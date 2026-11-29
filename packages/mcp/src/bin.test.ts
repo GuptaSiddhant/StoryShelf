@@ -15,9 +15,15 @@ afterAll(() => {
   rmSync(project, { recursive: true, force: true });
 });
 
-/** Start the bin the way a stdio client does: closed stdin, no SHELF_* variables. */
+/** A name the bin reads as a setting: `SHELF_*`, and the old `STORYSHELF_*` names it refuses. */
+const isShelfSetting = (name: string): boolean =>
+  name.startsWith("SHELF_") || name.startsWith("STORYSHELF_");
+
+/** Start the bin the way a stdio client does: closed stdin, no StoryShelf settings inherited. */
 function start(args: string[]): ReturnType<typeof spawnSync> {
-  const { SHELF_URL: _url, SHELF_TOKEN: _token, SHELF_SLUG: _slug, ...env } = process.env;
+  const env = Object.fromEntries(
+    Object.entries(process.env).filter(([name]) => !isShelfSetting(name)),
+  );
   return spawnSync(process.execPath, [BIN, ...args], {
     env,
     input: "",
