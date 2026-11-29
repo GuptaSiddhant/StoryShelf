@@ -258,10 +258,8 @@ describe("SnapshotModel.listByImportPath", () => {
     ]);
     expect(await model.listByBuildPick("missing", ["status"])).toEqual([]);
     expect(await model.listByBuildOmitting("missing", "mode")).toEqual([]);
-    expect(Object.keys((await model.listByBuildPick("b1", []))[0] ?? {})).toEqual(["id"]);
-    const [whole] = await model.listByBuildOmitting("b1");
-    expect(whole?.storyId).toBe("a");
-    expect(whole?.screenshotPath).toBe(mine.screenshotPath);
+    expect(await model.listByBuildPick("b1", [])).toEqual([{ id: mine.id }]);
+    expect(await model.listByBuildOmitting("b1")).toEqual(await model.listByBuild("b1"));
   });
 });
 
