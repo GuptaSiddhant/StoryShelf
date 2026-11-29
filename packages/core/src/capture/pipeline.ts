@@ -152,7 +152,7 @@ export async function persistRendered(
   }
   for (const id of a11yIds) {
     if (!failedStoryIds.has(id) && !flakyIds.has(id)) {
-      ctx.logger?.warn({ storyId: id }, "a11y violations found (non-blocking)");
+      ctx.logger?.info({ storyId: id }, "a11y violations found (non-blocking)");
       await emitAttemptLog(
         ctx.recordLog,
         ctx.logger,
@@ -789,7 +789,7 @@ export async function finalizeBuild(
     });
   }
   if (a11yFailedStoryIds.size > 0 && failedStoryIds.size === 0) {
-    ctx.logger?.warn(
+    ctx.logger?.info(
       { a11yStoryIds: [...a11yFailedStoryIds] },
       "a11y violations found (non-blocking)",
     );

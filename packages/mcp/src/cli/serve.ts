@@ -1,5 +1,7 @@
+import { readSetting } from "@storyshelf/common/settings";
 import { access } from "node:fs/promises";
 import { join, resolve } from "node:path";
+import { MISSING_URL_MESSAGE } from "../config.ts";
 import { printError } from "./output.ts";
 import { detectPackageRunner, installCommand } from "./runner.ts";
 import { defaultSpawnProcess, type SpawnProcess } from "./spawn.ts";
@@ -45,11 +47,14 @@ export async function runMcpServe(
 ): Promise<void> {
   const dir = resolve(options.dir ?? process.cwd());
   const file = await resolveMcpFile(dir);
+  const env = childEnv(options);
+  // The entry reads SHELF_URL itself; fail here with the one clear line instead of after a spawn.
+  if (!readSetting(env, "SHELF_URL")) throw new Error(MISSING_URL_MESSAGE);
   // stdout is the protocol channel for stdio servers: all status goes to stderr.
   await warnIfUninstalled(dir);
   printError(`Starting MCP server: ${file}`);
   const spawnProcess = deps.spawnProcess ?? defaultSpawnProcess;
-  const code = await spawnProcess(process.execPath, [file], { cwd: dir, env: childEnv(options) });
+  const code = await spawnProcess(process.execPath, [file], { cwd: dir, env });
   if (code !== 0) {
     throw new Error(`MCP server exited with code ${code}`);
   }

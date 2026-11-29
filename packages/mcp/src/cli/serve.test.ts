@@ -1,7 +1,7 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { resolveMcpFile, runMcpServe } from "./serve.ts";
 import type { SpawnOptions, SpawnProcess } from "./spawn.ts";
 
@@ -61,10 +61,21 @@ describe("runMcpServe", () => {
     expect(calls[0]?.options.env["PORT"]).toBe("4000");
   });
 
+  it("fails before spawning when no SHELF_URL is set", async () => {
+    scaffold();
+    const { calls, spawn } = stubSpawn(0);
+    vi.stubEnv("SHELF_URL", "");
+    await expect(runMcpServe({ dir }, { spawnProcess: spawn })).rejects.toThrow(
+      /SHELF_URL.*--url.*storyshelf-mcp init/u,
+    );
+    expect(calls).toHaveLength(0);
+    vi.unstubAllEnvs();
+  });
+
   it("throws on a non-zero exit", async () => {
     scaffold();
-    await expect(runMcpServe({ dir }, { spawnProcess: stubSpawn(2).spawn })).rejects.toThrow(
-      "code 2",
-    );
+    await expect(
+      runMcpServe({ dir, url: "https://s.test" }, { spawnProcess: stubSpawn(2).spawn }),
+    ).rejects.toThrow("code 2");
   });
 });
