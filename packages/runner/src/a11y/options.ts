@@ -21,6 +21,11 @@ const DEFAULT_RUN_ONLY = {
  */
 const DEFAULT_IFRAMES = false;
 
+/** A context that selects frames (`fromFrames`) needs frame collection, so it opts iframes back in. */
+function selectsFrames(context: unknown): boolean {
+  return JSON.stringify(context ?? null).includes('"fromFrames"');
+}
+
 /** What to hand to `axe.configure` / `axe.run` in the page (JSON-serialisable). */
 export interface A11yRunPlan {
   /** Why the story is skipped (`disable`, `test: "off"`); undefined when axe should run. */
@@ -41,8 +46,9 @@ export function resolveA11yRun(raw: unknown): A11yRunPlan {
   const config = asRecord(params["config"]) ?? {};
   const userOptions = asRecord(params["options"]);
   const rules = { ...disabledByConfig(config), ...asRecord(userOptions?.["rules"]) };
-  const options = { runOnly: DEFAULT_RUN_ONLY, iframes: DEFAULT_IFRAMES, ...userOptions, rules };
   const context = params["element"] ?? params["context"] ?? A11Y_ROOT_SELECTOR;
+  const iframes = DEFAULT_IFRAMES || selectsFrames(context);
+  const options = { runOnly: DEFAULT_RUN_ONLY, iframes, ...userOptions, rules };
   return { ...(skip ? { skip } : {}), config, options, context };
 }
 

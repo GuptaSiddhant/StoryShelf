@@ -244,6 +244,25 @@ describe("SnapshotModel.listByImportPath", () => {
     expect(omitted?.a11yViolations).toContain("serious");
     expect(omitted?.storyId).toBe("a");
   });
+
+  it("projects only the asked build, and handles missing builds and empty lists", async () => {
+    const { db } = makeDatabase();
+    const model = new SnapshotModel(db, { snapshots: db.tables.snapshots });
+    const mine = await model.create("p1", "b1", timedRow("a", "desktop", 5));
+    const other = await model.create("p1", "b2", timedRow("b", "desktop", 5));
+    expect((await model.listByBuildPick("b1", ["storyId"])).map((row) => row.id)).toEqual([
+      mine.id,
+    ]);
+    expect((await model.listByBuildOmitting("b2", "mode")).map((row) => row.id)).toEqual([
+      other.id,
+    ]);
+    expect(await model.listByBuildPick("missing", ["status"])).toEqual([]);
+    expect(await model.listByBuildOmitting("missing", "mode")).toEqual([]);
+    expect(Object.keys((await model.listByBuildPick("b1", []))[0] ?? {})).toEqual(["id"]);
+    const [whole] = await model.listByBuildOmitting("b1");
+    expect(whole?.storyId).toBe("a");
+    expect(whole?.screenshotPath).toBe(mine.screenshotPath);
+  });
 });
 
 const stamp = (n: number): string => `2026-01-0${n}T00:00:00.000Z`;

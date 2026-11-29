@@ -51,4 +51,11 @@ describe("resolveA11yRun", () => {
     expect(resolveA11yRun(null).options["iframes"]).toBe(false);
     expect(resolveA11yRun({ options: { iframes: true } }).options["iframes"]).toBe(true);
   });
+
+  it("keeps frame collection on for a context that selects frames, unless the story turns it off", () => {
+    const context = { fromFrames: ["#frame", "img"] };
+    expect(resolveA11yRun({ context }).options["iframes"]).toBe(true);
+    expect(resolveA11yRun({ context, options: { iframes: false } }).options["iframes"]).toBe(false);
+    expect(resolveA11yRun({ context: { include: ["main"] } }).options["iframes"]).toBe(false);
+  });
 });
