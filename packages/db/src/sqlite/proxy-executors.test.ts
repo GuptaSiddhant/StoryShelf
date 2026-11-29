@@ -5,7 +5,13 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, describe, expect, it } from "vitest";
 import { createSqliteDatabase } from "./index.ts";
-import { BUSY_WAIT_MS, createExecutors } from "./proxy-executors.ts";
+import {
+  BUSY_WAIT_MS,
+  clearPreparedStatements,
+  createExecutors,
+  MAX_PREPARED_STATEMENTS,
+  preparedStatementCount,
+} from "./proxy-executors.ts";
 
 function memory(): DatabaseSync {
   const sqlite = new DatabaseSync(":memory:", { returnArrays: true });
@@ -13,6 +19,38 @@ function memory(): DatabaseSync {
   sqlite.exec("INSERT INTO t VALUES ('a', 1), ('b', 2)");
   return sqlite;
 }
+
+describe("prepared statements", () => {
+  it("prepares one statement per SQL text and keeps answering correctly", async () => {
+    const sqlite = memory();
+    const executors = createExecutors(sqlite);
+    const select = "SELECT n FROM t WHERE id = ?";
+    expect(await executors.get(select, ["a"])).toEqual([1]);
+    expect(await executors.get(select, ["b"])).toEqual([2]);
+    expect(await executors.get(select, ["z"])).toBeUndefined();
+    expect(await executors.get(select, ["a"], "object")).toEqual({ n: 1 });
+    expect(await executors.get(select, ["b"])).toEqual([2]);
+    expect(preparedStatementCount(sqlite)).toBe(1);
+  });
+
+  it("stays within its bound", async () => {
+    const sqlite = memory();
+    const executors = createExecutors(sqlite);
+    const texts = Array.from({ length: MAX_PREPARED_STATEMENTS + 10 }, (_, n) => `SELECT ${n}`);
+    await Promise.all(texts.map(async (sql) => await executors.get(sql, [])));
+    expect(preparedStatementCount(sqlite)).toBeLessThanOrEqual(MAX_PREPARED_STATEMENTS);
+  });
+
+  it("answers against a changed schema after the cache is cleared", async () => {
+    const sqlite = memory();
+    const executors = createExecutors(sqlite);
+    expect(await executors.all("SELECT * FROM t WHERE id = 'a'", [])).toEqual([["a", 1]]);
+    sqlite.exec("ALTER TABLE t ADD COLUMN extra TEXT DEFAULT 'x'");
+    clearPreparedStatements(sqlite);
+    expect(preparedStatementCount(sqlite)).toBe(0);
+    expect(await executors.all("SELECT * FROM t WHERE id = 'a'", [])).toEqual([["a", 1, "x"]]);
+  });
+});
 
 describe("createExecutors", () => {
   const dirs: string[] = [];
