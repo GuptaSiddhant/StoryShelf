@@ -261,6 +261,20 @@ describe("SnapshotModel.listByImportPath", () => {
     expect(await model.listByBuildPick("b1", [])).toEqual([{ id: mine.id }]);
     expect(await model.listByBuildOmitting("b1")).toEqual(await model.listByBuild("b1"));
   });
+
+  it("lists full rows by id within one build, and runs no query for no ids", async () => {
+    const { db } = makeDatabase();
+    const model = new SnapshotModel(db, { snapshots: db.tables.snapshots });
+    const first = await model.create("p1", "b1", timedRow("a", "desktop", 5));
+    const second = await model.create("p1", "b1", timedRow("b", "desktop", 5));
+    const elsewhere = await model.create("p1", "b2", timedRow("a", "desktop", 5));
+    await model.update(first.id, { a11yViolations: JSON.stringify(["rule (serious): help"]) });
+    const rows = await model.listByIds("b1", [first.id, elsewhere.id]);
+    expect(rows.map((row) => row.id)).toEqual([first.id]);
+    expect(rows[0]?.a11yViolations).toContain("serious");
+    expect(await model.listByIds("b1", [])).toEqual([]);
+    expect((await model.listByIds("b1", [second.id]))[0]?.storyId).toBe("b");
+  });
 });
 
 const stamp = (n: number): string => `2026-01-0${n}T00:00:00.000Z`;

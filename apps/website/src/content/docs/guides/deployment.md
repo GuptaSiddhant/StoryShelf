@@ -40,17 +40,17 @@ Then `https://<slug>.stories.example.com` serves the latest published Storybook,
 
 ## Published Storybook compression
 
-Published-file gzip is off by default. To enable it on the StoryShelf server, set:
+Published Storybook files are compressed by default. To turn it off on the StoryShelf server, set:
 
 ```ts
 createShelfApp({
   database,
   storage,
-  config: { publishedCompression: true },
+  config: { publishedCompression: false },
 });
 ```
 
-Set `publishedCompression: false` or omit it to disable generation and serving of variants. Authorized public, signed-in and signed URL requests keep their existing access rules; signed URLs still answer `private, no-store`. When a build finishes publishing, the server makes a brotli and a gzip copy of each of its text-like files of 1 KB or more (JavaScript, CSS, HTML, JSON, SVG, ...) in the background, so the first request is already compressed. A client that accepts `br` gets brotli, otherwise gzip if it accepts that; each encoding has its own `ETag` and every answer sends `Vary: Accept-Encoding`. The copies are stored once per content hash, next to the content (`derived/published-br/` and `derived/published-gzip/`), and are deleted with it. A file published before this, or one the background pass skipped, gets its copy on its first request, which is answered uncompressed. Missing, invalid or unavailable copies always fall back to the original. Legacy files without a content hash remain uncompressed.
+Compression is on by default. Set `publishedCompression: false` to disable generation and serving of variants. Authorized public, signed-in and signed URL requests keep their existing access rules; signed URLs still answer `private, no-store`. When a build finishes publishing, the server makes a brotli and a gzip copy of each of its text-like files of 1 KB or more (JavaScript, CSS, HTML, JSON, SVG, ...) in the background, so the first request is already compressed. A client that accepts `br` gets brotli, otherwise gzip if it accepts that; each encoding has its own `ETag` and every answer sends `Vary: Accept-Encoding`. The copies are stored once per content hash, next to the content (`derived/published-br/` and `derived/published-gzip/`), and are deleted with it. A file published before this, or one the background pass skipped, gets its copy on its first request, which is answered uncompressed. Missing, invalid or unavailable copies always fall back to the original. Legacy files without a content hash remain uncompressed.
 
 Only compressible files up to 8 MiB are eligible. At most two generation jobs and four variant checks run per storage adapter in each process; work above those limits is skipped and can be attempted on a later request. A variant check that takes longer than 250 ms falls back to the original. Variant storage is additional to the original, shared by content hash, and useful for warm transfer size and latency at the cost of CPU, memory and persistent storage. Savings depend on the files and the workload; the first response is uncompressed.
 
@@ -181,7 +181,7 @@ Rules for the CDN:
 - **Public builds** are safe to cache for good: the build's URL names its content, so an entry never goes stale.
 - **Private projects** must bypass the cache. Their answers are `private`, and a CDN that stores them would serve one viewer's private build to anyone who asks for the same URL.
 - **`/_s/` and `/_r/` must bypass the cache.** They are signed, carry the token in the URL, and are `no-store` (a successful capture-grant answer may use `private`, never `public`).
-- **Compression.** When `publishedCompression` is on, the answer varies by `Accept-Encoding`; the server sends `Vary: Accept-Encoding`, and the CDN must key its cache on it.
+- **Compression.** Unless `publishedCompression` is `false`, the answer varies by `Accept-Encoding`; the server sends `Vary: Accept-Encoding`, and the CDN must key its cache on it.
 - **Never** add `public` or `s-maxage` to an answer the origin marked `private`. Authorization is decided at the origin, so a CDN that keeps a private answer serves it without the check.
 
 A 404 for a private build is the same for every caller and carries no `Cache-Control`; configure the CDN not to cache 404s on these paths, so that a build published later appears at once.

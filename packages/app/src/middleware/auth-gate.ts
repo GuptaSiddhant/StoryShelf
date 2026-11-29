@@ -7,7 +7,14 @@ import { safeReturnPath } from "../routers/oauth-state.ts";
 import { SERVICE_WORKER_PATH } from "../routers/service-worker.ts";
 import { getStore } from "../store.ts";
 
-/** Resolve the request user from the auth adapter (null when auth is off or a token is used). */
+const requestUsers = new WeakMap<Request, Promise<AuthUser | null>>();
+
+/**
+ * Resolve the request user from the auth adapter (null when auth is off or a token is used).
+ * The session is read once per request: the answer is kept against the `Request` object, so the
+ * store and the rate limiter share one `auth.check`. Nothing outlives the request, so a revoked
+ * session stops working on the next one.
+ */
 export async function resolveRequestUser(
   c: Pick<Context, "req">,
   auth?: Auth,
@@ -18,7 +25,13 @@ export async function resolveRequestUser(
   if (c.req.header("authorization")) {
     return null;
   }
-  return await auth.check(c.req.raw);
+  const known = requestUsers.get(c.req.raw);
+  if (known) {
+    return await known;
+  }
+  const asked = auth.check(c.req.raw);
+  requestUsers.set(c.req.raw, asked);
+  return await asked;
 }
 
 /**

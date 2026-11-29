@@ -77,7 +77,7 @@ export function setupPublishing(
     logger: logger.child({ component: "catalog" }),
   });
   const afterPublish = publishHooks(catalog, captureWillRun, delivery, options.database, {
-    enabled: config.publishedCompression === true,
+    enabled: config.publishedCompression !== false,
     storage: options.storage,
     logger: logger.child({ component: "precompress" }),
   });

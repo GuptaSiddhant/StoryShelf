@@ -196,6 +196,23 @@ export const filmGroupHead = css`
   }
 `;
 
+/** The head of a collapsed filmstrip group: a link that loads its snapshots in place. */
+export const filmGroupToggle = css`
+  /* film-group-toggle */
+  display: flex;
+  flex: 1;
+  gap: var(--space-2);
+  align-items: center;
+  justify-content: space-between;
+  min-width: 0;
+  color: inherit;
+  text-decoration: none;
+  &:hover {
+    color: var(--text-primary);
+    text-decoration: none;
+  }
+`;
+
 export const filmItem = css`
   /* film-item */
   display: grid;

@@ -22,7 +22,11 @@ import { mapLimit } from "../utils/map-limit.ts";
 import { diffPath } from "../utils/paths.ts";
 import { storeScreenshot } from "../utils/screenshot-store.ts";
 import type { InheritedStory } from "./affected.ts";
-import { freezeComparison, sourceSnapshotId } from "./comparison-reference.ts";
+import {
+  freezeComparison,
+  freezeComparisonWithImage,
+  sourceSnapshotId,
+} from "./comparison-reference.ts";
 import { diffStoredScreenshots, writeDiffOverlay } from "./diff-record.ts";
 import {
   buildFingerprint,
@@ -528,16 +532,22 @@ async function createWithBaseline(
 ): Promise<void> {
   const now = fingerprintOf(capture, viewport);
   const change = environmentChange(baseline, now);
-  const comparison = await freezeComparison(ctx.storage, ctx.project.id, ctx.build.id, baseline, {
-    defaultBranch: ctx.project.gitDefaultBranch,
-    mode: modeJsonOf(viewport),
-    target: browserOf(capture),
-    width: viewport.width,
-    height: viewport.height,
-    captureFingerprint: now.json,
-    sourceSnapshotId: await sourceSnapshotId(ctx.db, baseline),
-  });
-  const input = { ctx, capture, viewport, screenshot, baseline, now, change, comparison };
+  const { image, ...comparison } = await freezeComparisonWithImage(
+    ctx.storage,
+    ctx.project.id,
+    ctx.build.id,
+    baseline,
+    {
+      defaultBranch: ctx.project.gitDefaultBranch,
+      mode: modeJsonOf(viewport),
+      target: browserOf(capture),
+      width: viewport.width,
+      height: viewport.height,
+      captureFingerprint: now.json,
+      sourceSnapshotId: await sourceSnapshotId(ctx.db, baseline),
+    },
+  );
+  const input = { ctx, capture, viewport, screenshot, baseline, now, change, comparison, image };
   // Components measured differently across versions are only recorded as unknown, never migrated.
   if (change && change.changed.length > 0 && ctx.build.isDefault) {
     await persistMigration(input, change);
@@ -555,6 +565,8 @@ interface BaselineCapture {
   now: CaptureFingerprint;
   change: EnvironmentChange | null;
   comparison: { comparisonImagePath: string; comparisonMetadata: string };
+  /** The baseline bytes frozen as the comparison reference, still in memory. */
+  image: Buffer;
 }
 
 /** The fingerprint to write on the baseline: the capture's, keeping components it did not report. */
@@ -609,6 +621,13 @@ async function persistMigration(input: BaselineCapture, change: EnvironmentChang
   );
 }
 
+/** The capture's bytes when the renderer returned them (empty once the orchestrator stored them). */
+function capturedBytes(capture: RenderedSnapshot): { current?: Buffer } {
+  return !capture.storedPath && capture.screenshot?.length > 0
+    ? { current: capture.screenshot }
+    : {};
+}
+
 /** Diff against the baseline; a feature-branch environment change rides along as `envChange`. */
 async function persistDiff(input: BaselineCapture): Promise<void> {
   const { ctx, capture, screenshot, baseline, change } = input;
@@ -618,6 +637,7 @@ async function persistDiff(input: BaselineCapture): Promise<void> {
     baseline.screenshotPath === screenshot ? screenshot : input.comparison.comparisonImagePath,
     screenshot,
     capture.story.parameters?.diffThreshold,
+    { baseline: input.image, ...capturedBytes(capture) },
   );
   const diff = diffPath(
     ctx.project.id,

@@ -232,9 +232,15 @@ describe("setupPublishing: compressed copies", () => {
     expect(objects.has(publishedGzipPath(hash))).toBe(true);
   });
 
+  it("writes the copies by default, when compression is not configured", async () => {
+    const objects = await publishWith({}, { ok: true });
+    expect(objects.has(publishedBrotliPath(hash))).toBe(true);
+    expect(objects.has(publishedGzipPath(hash))).toBe(true);
+  });
+
   it("writes none when compression is off or the publish failed", async () => {
     for (const [config, outcome] of [
-      [{}, { ok: true }],
+      [{ publishedCompression: false }, { ok: true }],
       [{ publishedCompression: true }, { ok: false }],
     ] as const) {
       // oxlint-disable-next-line eslint/no-await-in-loop -- independent cases, run in turn
