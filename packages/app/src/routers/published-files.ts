@@ -126,6 +126,11 @@ export async function servePublishedFile(
   return file ? await respondWithFile(c, request, file, offered) : null;
 }
 
+/** `Vary: Accept-Encoding` whenever the answer may be negotiated (compression is on unless `false`). */
+function varyHeader(config: { publishedCompression?: boolean }): { vary?: string } {
+  return config.publishedCompression === false ? {} : { vary: "Accept-Encoding" };
+}
+
 /**
  * The copies the answer may be, best first (brotli, then gzip): none unless compression is enabled
  * and the file is content-addressed, text-like and accepted in that encoding.
@@ -135,7 +140,7 @@ function offeredEncodings(
   rel: string,
   contentHash: string | undefined,
 ): VariantEncoding[] {
-  return getStore().config.publishedCompression &&
+  return getStore().config.publishedCompression !== false &&
     contentHash !== undefined &&
     isCompressible(mimeFor(rel))
     ? acceptedEncodings(c.req.header("accept-encoding"))
@@ -181,7 +186,7 @@ async function respondWithFile(
   const common = {
     ...answerHeaders(request, file.contentHash !== undefined),
     ...validators.headers,
-    ...(config.publishedCompression ? { vary: "Accept-Encoding" } : {}),
+    ...varyHeader(config),
   };
   if (validators.fresh) {
     file.stream?.destroy();
@@ -297,6 +302,6 @@ function notModified(
   return c.body(null, 304, {
     ...answerHeaders(request, true),
     etag,
-    ...(getStore().config.publishedCompression ? { vary: "Accept-Encoding" } : {}),
+    ...varyHeader(getStore().config),
   });
 }

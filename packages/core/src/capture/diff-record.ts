@@ -35,8 +35,14 @@ function samePathResult(): DiffResult {
   };
 }
 
+/** Bytes the caller already holds for the two paths; a missing side is read from storage. */
+export interface DiffBuffers {
+  baseline?: Buffer;
+  current?: Buffer;
+}
+
 /**
- * Read two stored PNGs and diff them on the runner's image engine with the project's thresholds
+ * Diff two stored PNGs and diff them on the runner's image engine with the project's thresholds
  * (optionally a per-story pixel threshold).
  */
 export async function diffStoredScreenshots(
@@ -45,12 +51,13 @@ export async function diffStoredScreenshots(
   baselinePath: string,
   currentPath: string,
   diffThreshold?: number,
+  buffers: DiffBuffers = {},
 ): Promise<DiffResult> {
   if (baselinePath === currentPath) {
     return samePathResult();
   }
-  const current = await stores.storage.read(currentPath);
-  const previous = await stores.storage.read(baselinePath);
+  const current = buffers.current ?? (await stores.storage.read(currentPath));
+  const previous = buffers.baseline ?? (await stores.storage.read(baselinePath));
   return await stores.images.compare(previous, current, {
     ...DEFAULT_DIFF_OPTIONS,
     pixelThreshold: resolvePixelThreshold(project.pixelThreshold, diffThreshold),
