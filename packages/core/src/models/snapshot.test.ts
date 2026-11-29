@@ -238,7 +238,7 @@ describe("SnapshotModel.listByImportPath", () => {
       comparisonMetadata: "{}",
     });
     const [picked] = await model.listByBuildPick("b1", ["status", "storyName"]);
-    expect(Object.keys(picked ?? {}).toSorted()).toEqual(["id", "status", "storyName"]);
+    expect(new Set(Object.keys(picked ?? {}))).toEqual(new Set(["id", "status", "storyName"]));
     const [omitted] = await model.listByBuildOmitting("b1", "comparisonMetadata", "mode");
     expect(omitted).not.toHaveProperty("comparisonMetadata");
     expect(omitted?.a11yViolations).toContain("serious");
