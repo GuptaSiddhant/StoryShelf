@@ -33,7 +33,7 @@ export function returnPathOf(c: { req: { url: string } }): string {
 /** Component (story file) → design link(s) for a build's snapshots; files without a link are absent. */
 export async function loadDesignResolutions(
   project: Project,
-  snapshots: readonly Snapshot[],
+  snapshots: readonly Pick<Snapshot, "storyImportPath" | "designUrl">[],
 ): Promise<Map<string, DesignResolution>> {
   const { db, design } = getStore();
   if (design.length === 0) return new Map();
