@@ -4,7 +4,6 @@ import { ProjectModel } from "@storyshelf/core/models";
 import { createUrlBuilder } from "@storyshelf/core/urls";
 import type { ShelfRouter } from "../app-types.ts";
 import { renderSkippedBuildPage } from "../pages/build-detail-skipped.tsx";
-import { renderBuildDiffPage } from "../pages/build-diff.tsx";
 import { renderComponentPage } from "../pages/component-detail.tsx";
 import { renderActiveQueue } from "../pages/compute-jobs.tsx";
 import { renderLabelDetailPage, renderLabelsPage } from "../pages/label-detail.tsx";
@@ -14,14 +13,13 @@ import { renderProjectCreatePage } from "../pages/project-create.tsx";
 import { renderProjectsPage } from "../pages/projects.tsx";
 import { renderRootPage } from "../pages/root.tsx";
 import { getStore } from "../store.ts";
-import { loadBuildDiffData } from "./build-diff-data.ts";
 import { loadComponentPage } from "./component.handlers.ts";
 import { registerDesignCoverage } from "./design-coverage.ts";
-import { returnPathOf } from "./design.handlers.ts";
 import { flash } from "./flash.ts";
 import { registerGetStarted } from "./get-started.tsx";
 import { publicMessage } from "./helpers.ts";
 import { hxRedirect } from "./htmx.ts";
+import { answerReviewPage } from "./review-page.ts";
 import { getQueueView } from "./settings-insights.ts";
 import { registerSettingsPages } from "./settings.ts";
 function asString(value: FormDataEntryValue | null): string | undefined {
@@ -118,7 +116,6 @@ export function registerUiPages(app: ShelfRouter): void {
   app.get("/projects/:slug/builds/:buildId/diff", async (c) => {
     const slug = c.req.param("slug");
     const buildId = c.req.param("buildId");
-    const snapshotId = c.req.query("snapshot");
     const project = await new ProjectModel(getStore().db).getBySlug(slug);
     if (!project) {
       return c.notFound();
@@ -130,9 +127,7 @@ export function registerUiPages(app: ShelfRouter): void {
     if (build.status === "skipped") {
       return c.html(await renderSkippedBuildPage(project, build));
     }
-    const returnPath = returnPathOf(c);
-    const data = await loadBuildDiffData(c, project, build, { snapshotId, returnPath });
-    return c.html(renderBuildDiffPage(data));
+    return await answerReviewPage(c, project, build);
   });
 
   app.get("/projects/:slug/labels", async (c) => {

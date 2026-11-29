@@ -147,6 +147,23 @@ export class SnapshotModel {
   }
 
   /**
+   * The full rows (axe findings included) of some snapshots of one build, for a caller that read
+   * the list through {@link listByBuildSummary} and renders only these in detail. Ids of another
+   * build are left out; no ids is no query.
+   */
+  async listByIds(buildId: string, ids: readonly string[]): Promise<Snapshot[]> {
+    if (ids.length === 0) {
+      return [];
+    }
+    return (await this.db.list(this.tables.snapshots, {
+      where: and(
+        eq(col(this.tables.snapshots, "buildId"), buildId),
+        inArray(col(this.tables.snapshots, "id"), [...ids]),
+      ),
+    })) as unknown as Snapshot[];
+  }
+
+  /**
    * Every snapshot of a story file across the project's builds. Index paths are
    * stored raw (`./src/A.stories.tsx`), so both spellings of `importPath` match.
    */

@@ -114,7 +114,7 @@ async function statusOf(db: Awaited<ReturnType<typeof setup>>["db"], id: string)
 }
 
 describe("approve and reject from the review page", () => {
-  it("answers an HTMX approve with the next snapshot's viewer, the OOB header and list, and HX-Push-Url", async () => {
+  it("answers an HTMX approve with the next snapshot's viewer, the OOB header, section and counts, and HX-Push-Url", async () => {
     const { app, db } = await setup();
 
     const response = await hxPost(app, `${API}/snapshots/s1/approve`);
@@ -127,7 +127,17 @@ describe("approve and reject from the review page", () => {
     expect(html).toMatch(/<div[^>]*id="review-canvas"/u);
     expect(html).toMatch(/id="snapshot-heading"[^>]*>[^<]*Bravo/u);
     expect(html).toMatch(/<header[^>]*id="review-header"[^>]*hx-swap-oob="true"/u);
-    expect(html).toMatch(/<aside[^>]*id="review-filmstrip"[^>]*hx-swap-oob="true"/u);
+    // Only the touched filmstrip section and the counts travel out of band, never the whole list.
+    expect(html).not.toContain('id="review-filmstrip"');
+    expect(html).toMatch(/<section[^>]*id="film-group-[0-9a-f]+"[^>]*hx-swap-oob="true"/u);
+    expect(html).toMatch(/<label[^>]*id="film-toggle-label"[^>]*hx-swap-oob="true"/u);
+    expect(html).toContain("Snapshots · 2 to review");
+    expect(html).toContain(
+      '<span hx-swap-oob="innerHTML:[data-filter-switch] [data-view-value=review]">Needs review 2</span>',
+    );
+    expect(html).toContain(
+      '<span hx-swap-oob="innerHTML:[data-filter-switch] [data-view-value=done]">Done 1</span>',
+    );
     expect(html).toContain("1 of 3 reviewed");
     expect(html).toMatch(/data-snapshot-id="s1"[^>]*data-status="approved"/u);
     expect(html).not.toContain("<html");
