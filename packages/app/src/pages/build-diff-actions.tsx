@@ -37,8 +37,9 @@ interface DecisionTarget {
 }
 
 /**
- * Approve and reject swap the review canvas in place: the server answers with the next snapshot
- * (and the header and filmstrip out of band), or redirects when the baseline moved.
+ * Approve, reject and the previous/next buttons swap the review canvas in place: the server
+ * answers with that snapshot (and the filmstrip sections it touched, plus the header and counts
+ * after a decision, out of band), or redirects when the baseline moved.
  */
 const CANVAS = `#${REVIEW_CANVAS_ID}`;
 
@@ -226,7 +227,8 @@ function StepButton(props: {
       aria-label={label}
       title={label}
       hx-get={url}
-      hx-target="body"
+      hx-target={CANVAS}
+      hx-swap="outerHTML"
       hx-push-url="true"
       {...hook}
     />
