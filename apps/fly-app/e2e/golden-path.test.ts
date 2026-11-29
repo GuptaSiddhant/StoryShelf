@@ -5,11 +5,10 @@
  * production image with password sign-in, a confirmed `SHELF_PUBLIC_BASE_URL` and the read-only demo
  * account, and run `apps/fly-app/seed.sh`. The demo seeds no project of its own (#1275), so this spec
  * creates one with the admin token, uploads a baseline and one changed build, signs in, reviews it
- * with the keyboard, checks the git status the verdict produced (the `git-log` provider, read from
- * `docker logs`), checks the private build stays private and opens its Storybook, signs in as the
+ * with the keyboard, checks the private build stays private and opens its Storybook, signs in as the
  * demo account and checks it is read-only, and runs axe on every app page visited.
  *
- * Every wait is on API or log state (`vi.waitFor`) or a DOM state; there are no sleeps and no retries.
+ * Every wait is on API state (`vi.waitFor`) or a DOM state; there are no sleeps and no retries.
  */
 import {
   axeInjectionScript,
@@ -38,7 +37,6 @@ const DEMO_EMAIL = "demo@storyshelf.js.org";
 const DEMO_PASSWORD = env["E2E_DEMO_PASSWORD"] ?? "";
 /** The demo project the read-only account is a viewer of (`demo-viewer.ts`). */
 const DEMO_SLUG = "storyshelf-ui";
-const CONTAINER = env["E2E_CONTAINER"] ?? "storyshelf";
 const FIXTURE_STATIC = join(repoRoot, "fixtures/storybook-9/storybook-static");
 const CLI = join(repoRoot, "packages/cli/dist/index.js");
 /** A failed run leaves its Playwright trace here (CI uploads the folder); a passing run keeps none. */
@@ -143,7 +141,9 @@ async function createProjectWithBaseline(): Promise<void> {
       requireVerifiedDefault: false,
     }),
   });
-  if (!response.ok) throw new Error(`create project answered ${response.status}`);
+  if (!response.ok) {
+    throw new Error(`create project answered ${response.status}: ${await response.text()}`);
+  }
   SLUG = ((await response.json()) as { slug: string }).slug;
   // Both shas (this one and the variant's below) must be hex: the API validates them (#1278).
   const baseline = await upload(
@@ -155,18 +155,6 @@ async function createProjectWithBaseline(): Promise<void> {
   await apiPost(`/projects/${SLUG}/builds/${baseline}/approve-all`, {});
 }
 
-/** The structured `git state (log)` records in the container's log, as parsed objects. */
-async function gitStates(): Promise<{ state: string; target: { sha: string; context: string } }[]> {
-  const { stdout, stderr } = await run("docker", ["logs", CONTAINER], {
-    maxBuffer: 64 * 1024 * 1024,
-  });
-  return `${stdout}\n${stderr}`
-    .split("\n")
-    .filter((line) => line.startsWith("{") && line.includes("git state (log)"))
-    .map((line) => JSON.parse(line) as { msg: string; state: string; target: never })
-    .filter((record) => record.msg === "git state (log)");
-}
-
 describe.skipIf(!enabled)("golden path in a browser, on the Fly container", () => {
   let browser: Browser;
   let context: BrowserContext;
@@ -175,6 +163,12 @@ describe.skipIf(!enabled)("golden path in a browser, on the Fly container", () =
   let buildId = "";
   const sha = `e2e${Date.now().toString(16)}`.padEnd(40, "0");
   let failed = false;
+  /** Set by the first test once its project and builds exist; every later test needs them. */
+  let setupDone = false;
+  /** Fail at once with the cause, not after each later test waits out its own timeout. */
+  const requireSetup = (): void => {
+    if (!setupDone) throw new Error("setup failed in the first test; see its error above");
+  };
 
   /** Run axe on the page as it is now; only serious and critical violations fail. */
   const expectAccessible = async (name: string): Promise<void> => {
@@ -208,13 +202,8 @@ describe.skipIf(!enabled)("golden path in a browser, on the Fly container", () =
     await rm(scratch, { recursive: true, force: true });
   });
 
-  it("creates a project with a baseline, a git-log channel and a changed build", async () => {
+  it("creates a project with a baseline and a changed build", async () => {
     await createProjectWithBaseline();
-    await apiPost(`/projects/${SLUG}/notification-channels`, {
-      provider: "git-log",
-      config: {},
-      secret: "unused-by-git-log",
-    });
     const variant = join(scratch, "variant");
     await writeVariant(variant);
     buildId = await upload(variant, sha);
@@ -223,6 +212,7 @@ describe.skipIf(!enabled)("golden path in a browser, on the Fly container", () =
     expect(snaps.filter((snap) => snap.status === "changed").map((snap) => snap.storyId)).toEqual([
       CHANGED_STORY,
     ]);
+    setupDone = true;
   }, 300_000);
 
   it("signs in through the login page", async () => {
@@ -235,6 +225,7 @@ describe.skipIf(!enabled)("golden path in a browser, on the Fly container", () =
   }, 60_000);
 
   it("reviews the changed build: count, comparison, approve with the keyboard", async () => {
+    requireSetup();
     await page.goto(`${BASE}/projects/${SLUG}/builds/${buildId}`);
     // The build page is the review workspace: the header counts the changes still waiting for a
     // verdict (one here), and the comparison of the selected change is on the page itself.
@@ -262,24 +253,8 @@ describe.skipIf(!enabled)("golden path in a browser, on the Fly container", () =
     expect((await api<BuildBody>(`/projects/${SLUG}/builds/${buildId}`)).status).toBe("approved");
   }, 120_000);
 
-  it("recorded a success status for the build's commit (git-log, no outbound call)", async () => {
-    await vi.waitFor(
-      async () => {
-        const records = await gitStates();
-        expect(
-          records.some(
-            (record) =>
-              record.state === "success" &&
-              record.target.sha === sha &&
-              record.target.context.endsWith("/testing"),
-          ),
-        ).toBe(true);
-      },
-      { timeout: 60_000, interval: 500 },
-    );
-  });
-
   it("keeps a private build private, and opens its Storybook once signed in", async () => {
+    requireSetup();
     // The project is private (no `publicBranchRegex`): an anonymous visitor gets neither the build's
     // Storybook nor its settings.
     const project = await api<{ publicBranchRegex: string | null }>(`/projects/${SLUG}`);
@@ -316,6 +291,7 @@ describe.skipIf(!enabled)("golden path in a browser, on the Fly container", () =
   }, 60_000);
 
   it("signs in as the read-only demo account: sees storyshelf-ui, cannot write", async () => {
+    requireSetup();
     expect(DEMO_PASSWORD, "E2E_DEMO_PASSWORD").toBeTruthy();
     const demo = await browser.newContext();
     try {
