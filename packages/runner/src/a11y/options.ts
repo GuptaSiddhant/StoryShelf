@@ -14,6 +14,13 @@ const DEFAULT_RUN_ONLY = {
   values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa", "best-practice"],
 };
 
+/**
+ * axe is injected into the main frame only, so a child frame never answers axe's ping: with `iframes`
+ * on, axe waits out the ping (about 500 ms) on every story that holds an iframe and scans nothing
+ * there. `parameters.a11y.options.iframes` still overrides it.
+ */
+const DEFAULT_IFRAMES = false;
+
 /** What to hand to `axe.configure` / `axe.run` in the page (JSON-serialisable). */
 export interface A11yRunPlan {
   /** Why the story is skipped (`disable`, `test: "off"`); undefined when axe should run. */
@@ -34,7 +41,7 @@ export function resolveA11yRun(raw: unknown): A11yRunPlan {
   const config = asRecord(params["config"]) ?? {};
   const userOptions = asRecord(params["options"]);
   const rules = { ...disabledByConfig(config), ...asRecord(userOptions?.["rules"]) };
-  const options = { runOnly: DEFAULT_RUN_ONLY, ...userOptions, rules };
+  const options = { runOnly: DEFAULT_RUN_ONLY, iframes: DEFAULT_IFRAMES, ...userOptions, rules };
   const context = params["element"] ?? params["context"] ?? A11Y_ROOT_SELECTOR;
   return { ...(skip ? { skip } : {}), config, options, context };
 }

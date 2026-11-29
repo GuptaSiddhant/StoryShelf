@@ -588,6 +588,57 @@ describe("review pages for changed baselines", () => {
   });
 });
 
+async function countBaselineReads(extra: number): Promise<number> {
+  const { app, db } = await setup();
+  await Promise.all(
+    Array.from({ length: extra }, async (_unused, i) => {
+      await db.insert(db.tables.snapshots, {
+        id: `sx${i}`,
+        projectId: "p1",
+        buildId: "f1",
+        storyId: `story-${i}`,
+        storyName: "X",
+        storyTitle: "T",
+        viewportName: "desktop",
+        screenshotPath: `shots/f1/x${i}.png`,
+        status: "new",
+        createdAt: T1,
+        updatedAt: T1,
+      });
+    }),
+  );
+  const list = db.list.bind(db);
+  let reads = 0;
+  db.list = (async (table: Parameters<typeof list>[0], ...rest: unknown[]) => {
+    if (table === db.tables.baselines) reads += 1;
+    return await (list as (...args: unknown[]) => Promise<unknown>)(table, ...rest);
+  }) as typeof db.list;
+  await page(app, REVIEW);
+  return reads;
+}
+
+describe("review page baseline reads", () => {
+  it("reads baselines a constant number of times, not once per snapshot", async () => {
+    const few = await countBaselineReads(1);
+    const many = await countBaselineReads(12);
+    expect(many).toBe(few);
+  });
+});
+
+describe("snapshot image caching", () => {
+  it("keeps a snapshot's screenshot for a year and the rewritable diff for an hour", async () => {
+    const { app, db, objects } = await setup();
+    objects.set("diffs/f1/a.png", Buffer.from("diff"));
+    await db.update(db.tables.snapshots, "sf1", { diffPath: "diffs/f1/a.png" });
+
+    const image = await app.request(`${BASE}/f1/snapshots/sf1/image`);
+    expect(await image.text()).toBe("feature");
+    expect(image.headers.get("cache-control")).toBe("private, max-age=31536000, immutable");
+    const diff = await app.request(`${BASE}/f1/snapshots/sf1/diff`);
+    expect(diff.headers.get("cache-control")).toBe("private, max-age=3600");
+  });
+});
+
 describe("secondary default-branch comparison", () => {
   it("shows the current main image separately and preserves the approval target", async () => {
     const { app, db, objects } = await setup({ baselineId: "bl-feature", baselineVersion: T1 });

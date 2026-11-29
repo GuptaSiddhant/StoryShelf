@@ -46,4 +46,9 @@ describe("resolveA11yRun", () => {
     expect(plan.config).toEqual({});
     expect(resolveA11yRun("junk").context).toBe(A11Y_ROOT_SELECTOR);
   });
+
+  it("skips child frames by default and lets the story's options override it", () => {
+    expect(resolveA11yRun(null).options["iframes"]).toBe(false);
+    expect(resolveA11yRun({ options: { iframes: true } }).options["iframes"]).toBe(true);
+  });
 });

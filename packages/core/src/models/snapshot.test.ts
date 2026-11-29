@@ -228,6 +228,22 @@ describe("SnapshotModel.listByImportPath", () => {
     expect(summary).not.toHaveProperty("a11yViolations");
     expect((await model.listByBuild("b1"))[0]?.a11yViolations).toContain("serious");
   });
+
+  it("lists only the picked columns, or everything but the omitted ones", async () => {
+    const { db } = makeDatabase();
+    const model = new SnapshotModel(db, { snapshots: db.tables.snapshots });
+    const row = await model.create("p1", "b1", timedRow("a", "desktop", 5));
+    await model.update(row.id, {
+      a11yViolations: JSON.stringify(["rule (serious): help"]),
+      comparisonMetadata: "{}",
+    });
+    const [picked] = await model.listByBuildPick("b1", ["status", "storyName"]);
+    expect(Object.keys(picked ?? {}).toSorted()).toEqual(["id", "status", "storyName"]);
+    const [omitted] = await model.listByBuildOmitting("b1", "comparisonMetadata", "mode");
+    expect(omitted).not.toHaveProperty("comparisonMetadata");
+    expect(omitted?.a11yViolations).toContain("serious");
+    expect(omitted?.storyId).toBe("a");
+  });
 });
 
 const stamp = (n: number): string => `2026-01-0${n}T00:00:00.000Z`;
