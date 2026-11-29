@@ -15,6 +15,10 @@ export interface McpConfig {
   slug?: string;
 }
 
+/** The one stderr line when no server URL is set; names both ways to give it and where to start. */
+export const MISSING_URL_MESSAGE =
+  "storyshelf-mcp: SHELF_URL is not set. Set SHELF_URL or pass --url (run `storyshelf-mcp init` to set up a project).";
+
 /**
  * Read the connection from the environment (same variables as the CLI:
  * `SHELF_URL`, `SHELF_TOKEN`, `SHELF_SLUG`).
@@ -28,7 +32,7 @@ export function resolveConfig(
   warnIgnoredOldNames(refuseRenamedSettings(env, ["SHELF_URL", "SHELF_TOKEN", "SHELF_SLUG"]));
   const url = overrides.url ?? readSetting(env, "SHELF_URL");
   if (!url) {
-    throw new Error("SHELF_URL is required (or pass --url)");
+    throw new Error(MISSING_URL_MESSAGE);
   }
   const token = overrides.token ?? readSetting(env, "SHELF_TOKEN");
   const slug = overrides.slug ?? readSetting(env, "SHELF_SLUG");

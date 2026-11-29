@@ -51,6 +51,6 @@ describe("resolveConfig", () => {
   });
 
   it("throws without a url", () => {
-    expect(() => resolveConfig({})).toThrow("SHELF_URL is required");
+    expect(() => resolveConfig({})).toThrow(/SHELF_URL.*--url.*storyshelf-mcp init/u);
   });
 });

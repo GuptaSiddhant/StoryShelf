@@ -360,7 +360,27 @@ describe("persistCapture", () => {
       ],
     });
 
-    await persistCapture(ctx, new Set(), new Set(), new Set(["a"]));
+    const logger = { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() };
+    const lines: [string, string][] = [];
+    const logged = {
+      ...ctx,
+      logger: logger as unknown as CaptureContext["logger"],
+      recordLog: async (level: string, message: string): Promise<void> => {
+        lines.push([level, message]);
+        await Promise.resolve();
+      },
+    } as CaptureContext;
+
+    await persistCapture(logged, new Set(), new Set(), new Set(["a"]));
+
+    // Informational (AGENTS.md): the server logger gets `info`, never `warn`; the attempt log keeps
+    // `warn` because the triage insight reads warn/error lines as evidence.
+    expect(logger.info).toHaveBeenCalledWith(
+      { storyId: "a" },
+      "a11y violations found (non-blocking)",
+    );
+    expect(logger.warn).not.toHaveBeenCalled();
+    expect(lines).toContainEqual(["warn", "a11y violations found (non-blocking)"]);
 
     const rows = await ctx.db.list(ctx.db.tables.snapshots);
     expect(rows.find((row) => row.storyName === "a")?.a11yViolations).toBe(
