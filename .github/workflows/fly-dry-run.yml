@@ -6,8 +6,7 @@ name: Fly dry run
 #
 # `e2e: true` adds the browser golden path (#941) on the same container: a
 # confirmed SHELF_PUBLIC_BASE_URL and the read-only demo account are switched on at boot, and after the seed `apps/fly-app/e2e` creates
-# a project of its own with one changed build, signs in, approves it with the keyboard, checks the git
-# status recorded by the `git-log` provider and that a private build stays private, signs in as the
+# a project of its own with one changed build, signs in, approves it with the keyboard, checks that a private build stays private, signs in as the
 # read-only demo account, and runs axe on the pages it visits. Off by default;
 # ci.yml turns it on for `release/v*` PRs and manual runs, nightly.yml always.
 on:
