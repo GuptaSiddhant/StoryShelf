@@ -254,7 +254,7 @@ export interface ShelfConfig {
    * Opt-in, off by default — some deployments prefer no timing headers.
    */
   serverTiming?: boolean;
-  /** Persist gzip and brotli copies of published Storybook files, made when publishing ends (default off). */
+  /** Persist gzip and brotli copies of published Storybook files, made when publishing ends (default on; `false` turns it off). */
   publishedCompression?: boolean;
   /**
    * Act on `supersedes` when a build is created (ADR 0045, decision 3): cancel the older in-flight

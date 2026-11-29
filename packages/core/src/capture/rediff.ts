@@ -13,7 +13,7 @@ import type { Snapshot } from "../schema/snapshot.ts";
 import { mapLimit } from "../utils/map-limit.ts";
 import { diffPath } from "../utils/paths.ts";
 import {
-  freezeComparison,
+  freezeComparisonWithImage,
   isComparisonImagePath,
   parseComparisonReference,
   sourceSnapshotId,
@@ -132,16 +132,22 @@ async function diffPatch(
   row: Snapshot,
   baseline: Baseline,
 ): Promise<Partial<Snapshot>> {
-  const comparison = await freezeComparison(deps.storage, project.id, build.id, baseline, {
-    defaultBranch: project.gitDefaultBranch,
-    mode: row.mode ?? null,
-    target: row.browser ?? "chromium",
-    width: row.viewportWidth ?? null,
-    height: row.viewportHeight ?? null,
-    captureFingerprint:
-      parseComparisonReference(row.comparisonMetadata)?.captureFingerprint ?? null,
-    sourceSnapshotId: await sourceSnapshotId(deps.db, baseline),
-  });
+  const { image, ...comparison } = await freezeComparisonWithImage(
+    deps.storage,
+    project.id,
+    build.id,
+    baseline,
+    {
+      defaultBranch: project.gitDefaultBranch,
+      mode: row.mode ?? null,
+      target: row.browser ?? "chromium",
+      width: row.viewportWidth ?? null,
+      height: row.viewportHeight ?? null,
+      captureFingerprint:
+        parseComparisonReference(row.comparisonMetadata)?.captureFingerprint ?? null,
+      sourceSnapshotId: await sourceSnapshotId(deps.db, baseline),
+    },
+  );
   const result = await diffStoredScreenshots(
     deps,
     project,
@@ -149,6 +155,8 @@ async function diffPatch(
       ? row.screenshotPath
       : comparison.comparisonImagePath,
     row.screenshotPath,
+    undefined,
+    { baseline: image },
   );
   const target = diffPath(project.id, build.id, row.storyId, row.viewportName, row.browser);
   const overlay = await writeDiffOverlay(deps.storage, target, result, result.passed);

@@ -249,7 +249,10 @@ describe("capture-scoped signed asset caching", () => {
 
   it("keeps content negotiation: fresh with and without compression, Vary only when negotiating", async () => {
     atClock();
-    const off = await boot({ captureAssets: { cacheMaxAgeSeconds: 600 } });
+    const off = await boot({
+      publishedCompression: false,
+      captureAssets: { cacheMaxAgeSeconds: 600 },
+    });
     const plain = await get(off.app, off.token({ purpose: "capture" }), "assets/app.js", {
       "accept-encoding": "gzip",
     });

@@ -30,26 +30,18 @@ export function isSnapshotImageRead(c: Pick<Context, "req">): boolean {
   return c.req.method === "GET" && SNAPSHOT_IMAGE_PATH.test(c.req.path);
 }
 
-const signedInReads = new WeakMap<Request, Promise<boolean>>();
-
 /**
  * Whether this is a snapshot-image read by a signed-in user (a verified session; never a guess
  * from a cookie's presence). An anonymous or token caller stays in the shared bucket, so the
- * floor for unauthenticated callers is unchanged. The answer is kept per request, so the two
- * limiters that ask do one `auth.check`.
+ * floor for unauthenticated callers is unchanged. `resolveRequestUser` keeps its answer per
+ * request, so the limiters and the store share one `auth.check`.
  */
 export function signedInImageRead(auth?: Auth): (c: Context) => Promise<boolean> {
   return async (c) => {
     if (!auth || !isSnapshotImageRead(c)) {
       return false;
     }
-    const known = signedInReads.get(c.req.raw);
-    if (known) {
-      return await known;
-    }
-    const asked = resolveRequestUser(c, auth).then((user) => user !== null);
-    signedInReads.set(c.req.raw, asked);
-    return await asked;
+    return (await resolveRequestUser(c, auth)) !== null;
   };
 }
 

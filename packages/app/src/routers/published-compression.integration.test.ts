@@ -137,7 +137,7 @@ describe("published gzip access", () => {
   });
 
   it("does not negotiate or generate variants when disabled", async () => {
-    const { anonymous, session, publicApp, token, objects } = await setup();
+    const { anonymous, session, publicApp, token, objects } = await setup(false);
     try {
       const response = await anonymous.request(`/_s/${token}/iframe.html`, { headers });
       expect(response.headers.get("content-encoding")).toBeNull();
