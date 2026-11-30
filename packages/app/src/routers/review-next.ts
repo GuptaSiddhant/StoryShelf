@@ -5,8 +5,8 @@ import { snapshotPageUrl } from "../pages/build-diff-model.ts";
 import { renderReviewSwap } from "../pages/build-diff-swap.tsx";
 import { getStore } from "../store.ts";
 import { isOpenSnapshot } from "./baseline-guard.ts";
-import { loadBuildDiffData } from "./build-diff-data.ts";
 import { hxRefresh, isHxRequest } from "./htmx.ts";
+import { loadReviewSelection } from "./review-selection.ts";
 
 /**
  * The next snapshot still waiting for a decision after `currentId`, in list
@@ -36,15 +36,21 @@ export interface AdvanceTarget {
 
 /**
  * The review page, swapped in place on the next open snapshot (or, with nothing left open, the
- * one just decided, which then shows the build's done state). `HX-Push-Url` keeps the address
- * bar on `?snapshot=`, so reload and back land where the reviewer is.
+ * one just decided, which then shows the build's done state): its canvas, the header, the counts
+ * and the filmstrip sections of the decided snapshot and the next one, never the whole list.
+ * `HX-Push-Url` keeps the address bar on `?snapshot=`, so reload and back land where the reviewer is.
  */
 async function reviewSwap(c: Context, target: AdvanceTarget): Promise<Response> {
   const { project, build } = target;
   const snapshots = await new SnapshotModel(getStore().db).listByBuildSummary(build.id);
   const shown = nextOpenSnapshotId(snapshots, target.snapshotId) ?? target.snapshotId;
   const url = snapshotPageUrl(project, build, shown);
-  const data = await loadBuildDiffData(c, project, build, { snapshotId: shown, returnPath: url });
+  const data = await loadReviewSelection(c, project, build, {
+    snapshotId: shown,
+    previousId: target.snapshotId,
+    returnPath: url,
+    withDetails: true,
+  });
   c.header("HX-Push-Url", url);
   return c.html(renderReviewSwap(data));
 }

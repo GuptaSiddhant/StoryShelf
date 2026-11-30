@@ -4,6 +4,7 @@ import { HtmlEscapedCallbackPhase, resolveCallback } from "hono/utils/html";
 import { Style } from "../src/ui/css.ts";
 import { type PreviewState, previewState } from "./preview-state.ts";
 import { loadReviewClient } from "./review-client.ts";
+import { withFixedScreenshots } from "./screenshots.ts";
 import { type StageState, stageState } from "./stage-state.ts";
 
 /** The fixed "now" of every story: relative times ("3 d ago") and dates never change. */
@@ -101,7 +102,9 @@ export function jsxStory(factory: () => unknown, options: JsxStoryOptions = {}):
       async () => ({
         html: previewState(
           stageState(
-            finish(await withFrozenClock(async () => await renderJsx(factory()))),
+            finish(
+              withFixedScreenshots(await withFrozenClock(async () => await renderJsx(factory()))),
+            ),
             options.stage,
           ),
           options.preview,

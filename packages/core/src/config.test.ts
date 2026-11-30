@@ -10,9 +10,10 @@ describe("validateConfig", () => {
     expect(validateConfig({}).serverTiming).toBeUndefined();
   });
 
-  it("validates the published compression opt-in", () => {
+  it("validates the published compression switch (on unless `false`)", () => {
     expect(validateConfig({}).publishedCompression).toBeUndefined();
     expect(validateConfig({ publishedCompression: true }).publishedCompression).toBe(true);
+    expect(validateConfig({ publishedCompression: false }).publishedCompression).toBe(false);
     expect(() => validateConfig({ publishedCompression: "true" })).toThrow("Invalid ShelfConfig");
   });
 

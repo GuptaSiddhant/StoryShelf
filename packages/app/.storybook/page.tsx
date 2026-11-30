@@ -4,9 +4,9 @@ import { SERVICE_WORKER_REGISTRATION } from "../src/shell/boot-script.ts";
 import { clientScript } from "../src/shell/client-script.ts";
 import type { Store } from "../src/store.ts";
 import type { StoryDataset } from "../src/stories-fixtures/database.ts";
-import { baselineShot, currentShot, designShot, diffShot } from "./assets/screens.ts";
 import { resolveHtml, withFrozenClock } from "./render.tsx";
 import { forgetStoredChoices } from "./review-client.ts";
+import { withFixedScreenshots } from "./screenshots.ts";
 import { iconSprite } from "./shims/sprite.ts";
 import { setStoryStore, useStoryDataset } from "./shims/store.ts";
 import { type StageState, stageState } from "./stage-state.ts";
@@ -29,13 +29,6 @@ export interface PageStoryOptions {
   interactive?: boolean;
 }
 
-/** The fixed screenshots standing in for a snapshot's image, diff and baseline URLs. */
-const SCREENSHOTS: Record<string, string> = {
-  image: currentShot,
-  diff: diffShot,
-  baseline: baselineShot,
-};
-
 const markDataUri = `data:image/svg+xml,${encodeURIComponent(markSource)}`;
 
 /**
@@ -43,17 +36,11 @@ const markDataUri = `data:image/svg+xml,${encodeURIComponent(markSource)}`;
  * requests (the app's assets are not served here), the icon sprite inline, and the story's theme.
  */
 export function standalonePage(html: string, theme: string): string {
-  return html
+  return withFixedScreenshots(html)
     .replaceAll(/<script\b[^>]*\bsrc=[^>]*><\/script>/gu, "")
     .replaceAll(SERVICE_WORKER_REGISTRATION, "")
     .replaceAll(/<link\b[^>]*\brel="icon"[^>]*>/gu, "")
     .replaceAll("/assets/mark-storybook.svg", markDataUri)
-    .replaceAll(
-      /(?<attribute>src|<image href)="\/api\/v1\/[^"]*\/(?<kind>image|diff|baseline)"/gu,
-      (_match, attribute: string, kind: string) =>
-        `${attribute}="${SCREENSHOTS[kind] ?? currentShot}"`,
-    )
-    .replaceAll(/src="\/api\/v1\/[^"]*"/gu, `src="${designShot}"`)
     .replace('data-theme="system"', `data-theme="${theme}"`)
     .replace(/<body(?<attributes>[^>]*)>/u, `<body$<attributes>>${iconSprite}`);
 }

@@ -43,8 +43,26 @@ function memberOrder(a: Snapshot, b: Snapshot): number {
   return left < right ? -1 : 1;
 }
 
+/**
+ * Groups already computed per list. One answer of the review page groups the same list from the
+ * header, the filmstrip, the counts and the action bar; on a large build each pass costs
+ * milliseconds, so the result is kept for as long as the list lives. A list is never changed
+ * after it is loaded, and the groups are only read.
+ */
+const grouped = new WeakMap<readonly Snapshot[], SnapshotGroup[]>();
+
 /** Group snapshots by story and mode; groups are ordered by component title, then first appearance. */
 export function groupSnapshots(snapshots: Snapshot[]): SnapshotGroup[] {
+  const known = grouped.get(snapshots);
+  if (known) {
+    return known;
+  }
+  const groups = computeGroups(snapshots);
+  grouped.set(snapshots, groups);
+  return groups;
+}
+
+function computeGroups(snapshots: Snapshot[]): SnapshotGroup[] {
   const groups = new Map<string, Snapshot[]>();
   for (const snap of snapshots) {
     const key = `${snap.storyId}\u0000${snap.viewportName}`;
