@@ -58,6 +58,30 @@ export async function migrateStorage(
   return result;
 }
 
+/**
+ * What `migrate-to-s3.sh` prints for a run, and its exit code. Counts and the endpoint origin, then
+ * one line per failed key (storage paths: ids and content hashes; never the bucket or a credential).
+ * Any failure exits 1, so the operator never cleans up after a run that could not check everything.
+ */
+export function migrationReport(
+  result: MigrationResult,
+  dryRun: boolean,
+  endpointOrigin: string | null,
+): { lines: string[]; exitCode: 0 | 1 } {
+  const summary = JSON.stringify({
+    dryRun,
+    copied: result.copied.length,
+    skipped: result.skipped.length,
+    ignored: result.ignored.length,
+    failed: result.failed.length,
+    endpointOrigin,
+  });
+  const failures = result.failed.map((failure) =>
+    JSON.stringify({ failed: failure.key, reason: failure.reason }),
+  );
+  return { lines: [summary, ...failures], exitCode: failures.length > 0 ? 1 : 0 };
+}
+
 /** `HTTP <status>` when the bucket answered, else the error's name; never its message or body. */
 export function failureReason(error: unknown): string {
   const status = (error as { $metadata?: { httpStatusCode?: number } } | null)?.$metadata

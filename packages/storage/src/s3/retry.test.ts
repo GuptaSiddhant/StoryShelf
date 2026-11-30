@@ -1,9 +1,16 @@
-/** A 408 from the S3 server is retried by the adapter's own client; other client errors are not. */
-import { createServer, type Server } from "node:http";
-import type { AddressInfo } from "node:net";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { S3Client, type S3ClientConfig } from "@aws-sdk/client-s3";
+import type { StorageAdapter } from "@storyshelf/core/adapter/storage";
+/** A 408 from the S3 server is retried by the adapter's own client; other client errors are not. No network: the transport is faked. */
+import { Readable } from "node:stream";
+import { describe, expect, it } from "vitest";
+import { resolveS3Context } from "./client.ts";
 import { createS3Storage } from "./index.ts";
-import { markRequestTimeoutRetryable, REQUEST_TIMEOUT_STATUS } from "./retry.ts";
+import {
+  markRequestTimeoutRetryable,
+  REQUEST_TIMEOUT_RETRY_MIDDLEWARE,
+  REQUEST_TIMEOUT_STATUS,
+  retryRequestTimeouts,
+} from "./retry.ts";
 
 describe("markRequestTimeoutRetryable", () => {
   it("marks a 408 as retryable, not throttling", () => {
@@ -38,66 +45,83 @@ describe("markRequestTimeoutRetryable", () => {
   });
 });
 
-/** A local S3 stand-in that answers each request with the next status from `statuses` (then the last). */
-async function serve(
-  statuses: number[],
-): Promise<{ server: Server; url: string; hits: () => number }> {
+/**
+ * A fake transport under a real `S3Client`: each request gets the next status from `statuses` (then
+ * the last), with an empty body. No socket is opened; the client's own retry strategy still runs.
+ */
+function fakeTransport(statuses: number[]): { requestHandler: RequestHandler; hits: () => number } {
   let count = 0;
-  const server = createServer((_request, response) => {
-    const status = statuses[Math.min(count, statuses.length - 1)] ?? 200;
-    count += 1;
-    response.writeHead(status, { "content-length": "0" });
-    response.end();
-  });
-  await new Promise<void>((resolve) => {
-    server.listen(0, "127.0.0.1", resolve);
-  });
-  const { port } = server.address() as AddressInfo;
-  return { server, url: `http://127.0.0.1:${port}`, hits: () => count };
+  const requestHandler: RequestHandler = {
+    handle: async () => {
+      const statusCode = statuses[Math.min(count, statuses.length - 1)] ?? 200;
+      count += 1;
+      return await Promise.resolve({
+        response: { statusCode, headers: { "content-length": "0" }, body: Readable.from([]) },
+      });
+    },
+  };
+  return { requestHandler, hits: () => count };
 }
 
-describe("createS3Storage - 408 Request Timeout", () => {
-  let server: Server | undefined;
+type RequestHandler = NonNullable<S3ClientConfig["requestHandler"]> & {
+  handle: (request: unknown) => Promise<{ response: unknown }>;
+};
 
-  beforeEach(() => {
-    vi.stubEnv("AWS_ACCESS_KEY_ID", "test-key");
-    vi.stubEnv("AWS_SECRET_ACCESS_KEY", "test-secret");
+/** A real client on the fake transport, with the 408 middleware the adapter adds to its own client. */
+function storageOn(statuses: number[]): { storage: StorageAdapter; hits: () => number } {
+  const transport = fakeTransport(statuses);
+  const client = new S3Client({
+    region: "auto",
+    endpoint: "https://s3.test",
+    forcePathStyle: true,
+    credentials: { accessKeyId: "test-key", secretAccessKey: "test-secret" },
+    maxAttempts: 3,
+    requestHandler: transport.requestHandler,
   });
+  retryRequestTimeouts(client);
+  return { storage: createS3Storage({ bucket: "b", client }), hits: transport.hits };
+}
 
-  afterEach(async () => {
-    vi.unstubAllEnvs();
-    await new Promise<void>((resolve) => {
-      if (server) server.close(() => resolve());
-      else resolve();
-    });
-    server = undefined;
-  });
-
+describe("an S3 client with retryRequestTimeouts", () => {
   it("retries a HEAD that timed out, and answers from the next attempt", async () => {
-    const stub = await serve([408, 200]);
-    server = stub.server;
-    const storage = createS3Storage({ bucket: "b", endpoint: stub.url, region: "auto" });
+    const { storage, hits } = storageOn([408, 200]);
     await expect(storage.exists("p1/content/aa.png")).resolves.toBe(true);
-    expect(stub.hits()).toBe(2);
+    expect(hits()).toBe(2);
   });
 
-  it("gives up after the client's attempts when every answer is 408", async () => {
-    const stub = await serve([408]);
-    server = stub.server;
-    const storage = createS3Storage({ bucket: "b", endpoint: stub.url, region: "auto" });
+  it("gives up after the client's 3 attempts when every answer is 408", async () => {
+    const { storage, hits } = storageOn([408]);
     await expect(storage.exists("p1/content/aa.png")).rejects.toMatchObject({
       $metadata: { httpStatusCode: 408 },
     });
-    expect(stub.hits()).toBe(3);
+    expect(hits()).toBe(3);
   });
 
   it("does not retry a 403", async () => {
-    const stub = await serve([403, 200]);
-    server = stub.server;
-    const storage = createS3Storage({ bucket: "b", endpoint: stub.url, region: "auto" });
+    const { storage, hits } = storageOn([403, 200]);
     await expect(storage.exists("p1/content/aa.png")).rejects.toMatchObject({
       $metadata: { httpStatusCode: 403 },
     });
-    expect(stub.hits()).toBe(1);
+    expect(hits()).toBe(1);
+  });
+});
+
+/** Whether a client's middleware stack carries the 408 marking. */
+function carriesTimeoutRetry(client: S3Client): boolean {
+  return client.middlewareStack
+    .identify()
+    .some((name) => name.startsWith(REQUEST_TIMEOUT_RETRY_MIDDLEWARE));
+}
+
+describe("resolveS3Context - the 408 middleware", () => {
+  it("is on the client the adapter builds itself", () => {
+    const { ctx } = resolveS3Context({ bucket: "b", endpoint: "https://s3.test", region: "auto" });
+    expect(carriesTimeoutRetry(ctx.client)).toBe(true);
+  });
+
+  it("is not added to a client passed in", () => {
+    const client = new S3Client({ region: "auto" });
+    const { ctx } = resolveS3Context({ bucket: "b", client });
+    expect(carriesTimeoutRetry(ctx.client)).toBe(false);
   });
 });

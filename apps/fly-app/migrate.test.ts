@@ -1,6 +1,6 @@
 import { makeStorage } from "@storyshelf/core/test-helpers";
 import { describe, expect, it } from "vitest";
-import { failureReason, isStoredObject, migrateStorage } from "./migrate.ts";
+import { failureReason, isStoredObject, migrateStorage, migrationReport } from "./migrate.ts";
 
 function seeded() {
   const from = makeStorage();
@@ -101,5 +101,52 @@ describe("failureReason", () => {
     ["null", null, "unknown"],
   ])("names %s", (_label, error, expected) => {
     expect(failureReason(error)).toBe(expected);
+  });
+});
+
+describe("migrationReport", () => {
+  it("prints the counts, one line per failed key, and exits 1 when a key failed", async () => {
+    const { from, to } = seeded();
+    const exists = to.storage.exists.bind(to.storage);
+    to.storage.exists = async (key: string): Promise<boolean> => {
+      if (key === "p1/baselines/x.png") {
+        throw Object.assign(new Error("Unknown"), { $metadata: { httpStatusCode: 408 } });
+      }
+      return await exists(key);
+    };
+    const result = await migrateStorage(from.storage, to.storage);
+    const report = migrationReport(result, false, "https://fly.storage.tigris.dev");
+    expect(report.exitCode).toBe(1);
+    expect(report.lines).toEqual([
+      JSON.stringify({
+        dryRun: false,
+        copied: 2,
+        skipped: 0,
+        ignored: 5,
+        failed: 1,
+        endpointOrigin: "https://fly.storage.tigris.dev",
+      }),
+      JSON.stringify({ failed: "p1/baselines/x.png", reason: "HTTP 408" }),
+    ]);
+    expect(to.objects.has("p1/content/aa.png")).toBe(true);
+  });
+
+  it("prints only the counts and exits 0 when every key was checked", async () => {
+    const { from, to } = seeded();
+    const result = await migrateStorage(from.storage, to.storage, { dryRun: true });
+    const report = migrationReport(result, true, null);
+    expect(report).toEqual({
+      lines: [
+        JSON.stringify({
+          dryRun: true,
+          copied: 3,
+          skipped: 0,
+          ignored: 5,
+          failed: 0,
+          endpointOrigin: null,
+        }),
+      ],
+      exitCode: 0,
+    });
   });
 });
