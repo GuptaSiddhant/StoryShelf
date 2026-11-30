@@ -10,7 +10,7 @@ import {
   type SqliteProxyExecutors,
   type SqliteRemoteDatabase,
 } from "drizzle-orm/sqlite-proxy";
-import type { DatabaseSync, SQLInputValue } from "node:sqlite";
+import type { DatabaseSync, SQLInputValue, StatementSync } from "node:sqlite";
 import { setTimeout as delay } from "node:timers/promises";
 
 /** How long a statement waits for another connection's write lock (the old `busy_timeout`). */
@@ -78,7 +78,7 @@ interface Statement {
  * in the row mode asked for (arrays when none is given); `run` answers the run result.
  */
 function executeStatement(sqlite: DatabaseSync, statement: Statement): unknown {
-  const stmt = sqlite.prepare(statement.sql);
+  const stmt = preparedFor(sqlite, statement.sql);
   stmt.setReturnArrays(statement.rowMode !== "object");
   // Single contained cast: Drizzle's params are SQLite scalars by construction.
   // oxlint-disable-next-line typescript/no-unnecessary-type-assertion -- tsc requires the narrowing; the rule misfires on the variadic overloads
@@ -90,4 +90,30 @@ function executeStatement(sqlite: DatabaseSync, statement: Statement): unknown {
 
 function isBusy(error: unknown): boolean {
   return error instanceof Error && error.message.includes("database is locked");
+}
+
+/** Most statements one connection keeps prepared; a page uses a few dozen distinct ones. */
+export const MAX_PREPARED_STATEMENTS = 256;
+const prepared = new WeakMap<DatabaseSync, Map<string, StatementSync>>();
+
+/** The prepared form of `sql` on this connection, prepared once and kept (bounded, keyed by SQL text). */
+function preparedFor(sqlite: DatabaseSync, sql: string): StatementSync {
+  const cache = prepared.get(sqlite) ?? new Map<string, StatementSync>();
+  prepared.set(sqlite, cache);
+  const hit = cache.get(sql);
+  if (hit !== undefined) return hit;
+  const stmt = sqlite.prepare(sql);
+  if (cache.size >= MAX_PREPARED_STATEMENTS) cache.clear();
+  cache.set(sql, stmt);
+  return stmt;
+}
+
+/** Forget this connection's prepared statements (after a migration changed the schema). */
+export function clearPreparedStatements(sqlite: DatabaseSync): void {
+  prepared.get(sqlite)?.clear();
+}
+
+/** How many statements this connection keeps prepared. */
+export function preparedStatementCount(sqlite: DatabaseSync): number {
+  return prepared.get(sqlite)?.size ?? 0;
 }
