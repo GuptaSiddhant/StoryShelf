@@ -1,6 +1,6 @@
 import { makeStorage } from "@storyshelf/core/test-helpers";
 import { describe, expect, it } from "vitest";
-import { isStoredObject, migrateStorage } from "./migrate.ts";
+import { failureReason, isStoredObject, migrateStorage } from "./migrate.ts";
 
 function seeded() {
   const from = makeStorage();
@@ -71,6 +71,35 @@ describe("migrateStorage", () => {
 
   it("copies nothing from an empty volume", async () => {
     const result = await migrateStorage(makeStorage().storage, makeStorage().storage);
-    expect(result).toEqual({ copied: [], skipped: [], ignored: [] });
+    expect(result).toEqual({ copied: [], skipped: [], ignored: [], failed: [] });
+  });
+
+  it("records a key whose check fails and carries on with the rest", async () => {
+    const { from, to } = seeded();
+    const timedOut = Object.assign(new Error("Unknown"), {
+      name: "Unknown",
+      $metadata: { httpStatusCode: 408 },
+    });
+    const exists = to.storage.exists.bind(to.storage);
+    to.storage.exists = async (key: string): Promise<boolean> => {
+      if (key === "p1/builds/b1/storybook/index.json") throw timedOut;
+      return await exists(key);
+    };
+    const result = await migrateStorage(from.storage, to.storage, { dryRun: true });
+    expect(result.failed).toEqual([
+      { key: "p1/builds/b1/storybook/index.json", reason: "HTTP 408" },
+    ]);
+    expect(result.copied.toSorted()).toEqual(["p1/baselines/x.png", "p1/content/aa.png"]);
+  });
+});
+
+describe("failureReason", () => {
+  it.each([
+    ["an S3 answer", { $metadata: { httpStatusCode: 408 } }, "HTTP 408"],
+    ["an error with no status", new TypeError("fetch failed"), "TypeError"],
+    ["a thrown string", "boom", "unknown"],
+    ["null", null, "unknown"],
+  ])("names %s", (_label, error, expected) => {
+    expect(failureReason(error)).toBe(expected);
   });
 });

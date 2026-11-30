@@ -9,6 +9,15 @@ export interface MigrationResult {
   skipped: string[];
   /** Keys that are not stored objects: the database files, scratch space, half-written temp files. */
   ignored: string[];
+  /** Keys whose check or copy failed, with the reason; the run carries on past them. */
+  failed: MigrationFailure[];
+}
+
+/** One key the run could not check or copy. */
+export interface MigrationFailure {
+  key: string;
+  /** The HTTP status the bucket answered, else the error's name. */
+  reason: string;
 }
 
 /**
@@ -27,20 +36,34 @@ export function isStoredObject(key: string): boolean {
 /**
  * Copy every stored object of `from` that `to` does not have yet, by streaming, under the same
  * key (both adapters keep the storage path as the key). Safe to run again: an existing key is
- * skipped, so a run cut short resumes where it stopped. `dryRun` writes nothing.
+ * skipped, so a run cut short resumes where it stopped. `dryRun` writes nothing. A key whose check
+ * or copy fails is recorded in `failed` and the run goes on, so one bad answer from the bucket
+ * cannot hide whether the rest is there.
  */
 export async function migrateStorage(
   from: StorageAdapter,
   to: StorageAdapter,
   options: { dryRun?: boolean } = {},
 ): Promise<MigrationResult> {
-  const result: MigrationResult = { copied: [], skipped: [], ignored: [] };
+  const result: MigrationResult = { copied: [], skipped: [], ignored: [], failed: [] };
   for (const key of await from.list("")) {
-    // One at a time on purpose: a 1 GB machine must not open many streams at once.
-    // eslint-disable-next-line no-await-in-loop -- sequential copy
-    await copyOne(from, to, key, options, result);
+    try {
+      // One at a time on purpose: a 1 GB machine must not open many streams at once.
+      // eslint-disable-next-line no-await-in-loop -- sequential copy
+      await copyOne(from, to, key, options, result);
+    } catch (error) {
+      result.failed.push({ key, reason: failureReason(error) });
+    }
   }
   return result;
+}
+
+/** `HTTP <status>` when the bucket answered, else the error's name; never its message or body. */
+export function failureReason(error: unknown): string {
+  const status = (error as { $metadata?: { httpStatusCode?: number } } | null)?.$metadata
+    ?.httpStatusCode;
+  if (typeof status === "number") return `HTTP ${status}`;
+  return error instanceof Error ? error.name : "unknown";
 }
 
 /** Copy one key if it is a stored object the destination lacks, and record what happened. */

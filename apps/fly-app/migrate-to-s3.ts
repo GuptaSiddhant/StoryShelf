@@ -13,13 +13,19 @@ if (target.log.storage !== "s3") {
   throw new Error("SHELF_S3_BUCKET is not set: nothing to migrate to.");
 }
 const result = await migrateStorage(createLocalStorage(dataDir), target.storage, { dryRun });
-// Counts and the endpoint origin only: never a key, the bucket or a credential.
+// Counts and the endpoint origin; never the bucket or a credential. Only the keys that failed are
+// named (storage paths: ids and content hashes), so the operator knows what to check before cleaning up.
 process.stdout.write(
   `${JSON.stringify({
     dryRun,
     copied: result.copied.length,
     skipped: result.skipped.length,
     ignored: result.ignored.length,
+    failed: result.failed.length,
     endpointOrigin: target.log.endpointOrigin,
   })}\n`,
 );
+for (const failure of result.failed) {
+  process.stdout.write(`${JSON.stringify({ failed: failure.key, reason: failure.reason })}\n`);
+}
+if (result.failed.length > 0) process.exitCode = 1;
