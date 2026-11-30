@@ -16,7 +16,7 @@ import {
   toleratedFor,
 } from "./migration-errors.ts";
 import { applyConnectionPragmas, type SqliteConnectionOptions } from "./pragmas.ts";
-import { BUSY_WAIT_MS, drizzleOver } from "./proxy-executors.ts";
+import { BUSY_WAIT_MS, clearPreparedStatements, drizzleOver } from "./proxy-executors.ts";
 import {
   activateRetention,
   activateRetentionReadOnly,
@@ -63,6 +63,7 @@ export function createSqliteDatabase(
       tables: schema,
       migrate: async ({ logger, release }) => {
         await migrateGated(sqlite, logger, release);
+        clearPreparedStatements(sqlite);
         await activateRetention(path, retention);
         // From here a statement waits for a lock without blocking the event loop (`createExecutors`).
         sqlite.exec("PRAGMA busy_timeout = 0");
