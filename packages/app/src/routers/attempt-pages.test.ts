@@ -226,7 +226,11 @@ describe("access", () => {
       // oxlint-disable-next-line no-await-in-loop -- few requests
       expect((await app.request(path, as("outsider"))).status).toBe(404);
       // oxlint-disable-next-line no-await-in-loop -- few requests
-      expect((await app.request(path)).status).not.toBe(200);
+      const anonymous = await app.request(path);
+      expect(anonymous.status).toBe(302);
+      expect(anonymous.headers.get("location")).toBe(
+        `/auth/login?return_to=${encodeURIComponent(path)}`,
+      );
     }
   });
 
