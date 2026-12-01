@@ -68,6 +68,7 @@ import { registerAdminPages } from "./routers/admin-pages.ts";
 import { registerPublicOriginRoutes } from "./routers/admin-public-origin.tsx";
 import { registerAdmin } from "./routers/admin.ts";
 import { registerAssets } from "./routers/assets.ts";
+import { registerAttemptPages } from "./routers/attempt-pages.tsx";
 import { registerEngineAuth } from "./routers/auth.ts";
 import { registerBaselines } from "./routers/baselines.ts";
 import { registerBuilds } from "./routers/builds.ts";
@@ -511,6 +512,7 @@ function registerPageRoutes(
   registerUiPages(app);
   registerReviewForms(app);
   registerInsightFragments(app);
+  registerAttemptPages(app);
 }
 
 /** The site-admin System page, its public-origin routes and System → Git. */

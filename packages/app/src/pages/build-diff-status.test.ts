@@ -1,20 +1,18 @@
-import type { Build, CaptureAttempt, CaptureLog } from "@storyshelf/core/schema";
+import type { Build, CaptureAttempt } from "@storyshelf/core/schema";
 import { describe, expect, it } from "vitest";
 import type { BuildDetailsData } from "./build-detail.tsx";
 import { failureReason, isCapturing, isRetryable, statusView } from "./build-diff-status.ts";
 
 const build = (status: Build["status"]): Build => ({ status }) as Build;
-const attempt = (error: string | null, logs: Partial<CaptureLog>[] = []) => ({
-  attempt: { id: "a", error } as CaptureAttempt,
-  logs: logs as CaptureLog[],
-});
-const details = (attempts: BuildDetailsData["attempts"], published = false): BuildDetailsData => ({
+const attempt = (error: string | null) => ({ id: "a", error }) as CaptureAttempt;
+const details = (attempts: CaptureAttempt[], published = false): BuildDetailsData => ({
   testing: true,
   published,
   labels: [],
   components: null,
   stories: null,
-  attempts,
+  latestAttempt: attempts.at(-1) ?? null,
+  attemptCount: attempts.length,
   review: null,
 });
 
@@ -57,17 +55,7 @@ describe("failureReason", () => {
     );
   });
 
-  it("falls back to the last error log line, and to null", () => {
-    expect(
-      failureReason(
-        details([
-          attempt(null, [
-            { level: "error", message: "boom" },
-            { level: "info", message: "x" },
-          ]),
-        ]),
-      ),
-    ).toBe("boom");
+  it("is null without an error, an attempt or details", () => {
     expect(failureReason(details([attempt(null)]))).toBeNull();
     expect(failureReason(details([]))).toBeNull();
     expect(failureReason()).toBeNull();

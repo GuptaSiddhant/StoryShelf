@@ -229,6 +229,39 @@ describe("SnapshotModel.listByImportPath", () => {
     expect((await model.listByBuild("b1"))[0]?.a11yViolations).toContain("serious");
   });
 
+  it("lists only the picked columns, or everything but the omitted ones", async () => {
+    const { db } = makeDatabase();
+    const model = new SnapshotModel(db, { snapshots: db.tables.snapshots });
+    const row = await model.create("p1", "b1", timedRow("a", "desktop", 5));
+    await model.update(row.id, {
+      a11yViolations: JSON.stringify(["rule (serious): help"]),
+      comparisonMetadata: "{}",
+    });
+    const [picked] = await model.listByBuildPick("b1", ["status", "storyName"]);
+    expect(new Set(Object.keys(picked ?? {}))).toEqual(new Set(["id", "status", "storyName"]));
+    const [omitted] = await model.listByBuildOmitting("b1", "comparisonMetadata", "mode");
+    expect(omitted).not.toHaveProperty("comparisonMetadata");
+    expect(omitted?.a11yViolations).toContain("serious");
+    expect(omitted?.storyId).toBe("a");
+  });
+
+  it("projects only the asked build, and handles missing builds and empty lists", async () => {
+    const { db } = makeDatabase();
+    const model = new SnapshotModel(db, { snapshots: db.tables.snapshots });
+    const mine = await model.create("p1", "b1", timedRow("a", "desktop", 5));
+    const other = await model.create("p1", "b2", timedRow("b", "desktop", 5));
+    expect((await model.listByBuildPick("b1", ["storyId"])).map((row) => row.id)).toEqual([
+      mine.id,
+    ]);
+    expect((await model.listByBuildOmitting("b2", "mode")).map((row) => row.id)).toEqual([
+      other.id,
+    ]);
+    expect(await model.listByBuildPick("missing", ["status"])).toEqual([]);
+    expect(await model.listByBuildOmitting("missing", "mode")).toEqual([]);
+    expect(await model.listByBuildPick("b1", [])).toEqual([{ id: mine.id }]);
+    expect(await model.listByBuildOmitting("b1")).toEqual(await model.listByBuild("b1"));
+  });
+
   it("lists full rows by id within one build, and runs no query for no ids", async () => {
     const { db } = makeDatabase();
     const model = new SnapshotModel(db, { snapshots: db.tables.snapshots });

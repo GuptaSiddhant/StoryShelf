@@ -25,6 +25,15 @@ const RENDER_MEMBER = "private, no-store";
 /** Design renders are addressed by file version (`?v=`): immutable once the version matches the row. */
 const RENDER_IMMUTABLE = "private, max-age=31536000, immutable";
 
+/**
+ * A snapshot's screenshot is stored by the SHA-256 of its bytes, and a retry recreates the row under
+ * a new id, so the bytes behind `/snapshots/:id/image` never change. The diff overlay is not
+ * immutable: a re-diff rewrites its path in place, so it keeps the default. The lifetime is one day,
+ * not longer, to bound how long a shared browser keeps an image after the viewer signs out.
+ */
+const SNAPSHOT_IMAGE_MAX_AGE_SECONDS = 86_400;
+const SNAPSHOT_IMAGE = `private, max-age=${SNAPSHOT_IMAGE_MAX_AGE_SECONDS}, immutable`;
+
 const NO_STORE = "private, no-store";
 
 function imageResponse(buffer: Buffer, cacheControl = "private, max-age=3600"): Response {
@@ -59,7 +68,7 @@ async function authorizedSnapshot(c: Context): Promise<{ project: Project; snaps
 /** The snapshot's screenshot. */
 export async function serveSnapshotImage(c: Context): Promise<Response> {
   const { snapshot } = await authorizedSnapshot(c);
-  return imageResponse(await getStore().storage.read(snapshot.screenshotPath));
+  return imageResponse(await getStore().storage.read(snapshot.screenshotPath), SNAPSHOT_IMAGE);
 }
 
 /** The snapshot's diff image; 404 when it has none. */

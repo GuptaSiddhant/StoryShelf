@@ -158,7 +158,7 @@ describe("build page with testing", () => {
     } as never);
     const html = await page(app, build.id);
     expect(html).not.toContain(">Published<");
-    expect(html).toContain("Capture attempts");
+    expect(html).toContain("All attempts");
   });
 });
 

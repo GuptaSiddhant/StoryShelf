@@ -68,7 +68,7 @@ export interface ProjectSummary {
   project: Project;
   latest: Build | null;
   /** Up to three screenshots of the latest build. */
-  previews: Snapshot[];
+  previews: Pick<Snapshot, "id" | "storyTitle" | "storyName">[];
   /** Snapshots in the latest build still waiting for a decision. */
   pending: number;
   /** AI health digest (last 30 days) when one has finished. */

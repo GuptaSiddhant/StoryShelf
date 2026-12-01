@@ -47,14 +47,9 @@ function firstLine(text: string | null | undefined): string | null {
 }
 
 /**
- * Why the last capture attempt ended badly: the first line of its error, else its last error log
- * line; null when nothing was recorded. Read from the stored attempts, never a new table.
+ * Why the last capture attempt ended badly: the first line of its error; null when nothing was
+ * recorded. Read from the stored attempt summary, never its log lines.
  */
 export function failureReason(details?: BuildDetailsData): string | null {
-  const last = details?.attempts.at(-1);
-  if (!last) {
-    return null;
-  }
-  const logged = last.logs.findLast((line) => line.level === "error");
-  return firstLine(last.attempt.error) ?? firstLine(logged?.message);
+  return firstLine(details?.latestAttempt?.error);
 }
