@@ -4,7 +4,7 @@
 # Customer path on purpose: the Storybook is built with its own script and uploaded with the
 # PUBLISHED CLI from npm (not packages/cli/dist). The server URL and project slug live in
 # packages/app/.storybook/storyshelf.json, like a customer's committed config; only the project's CI
-# token comes from the environment. The Fly demo seed (apps/fly-app, fixtures/storybook-9) is a
+# token comes from the environment. The Fly demo seed (apps/fly-app, fixtures/storybook-10) is a
 # separate thing and unchanged. Independent of ci.yml, fly.yml and release.yml.
 #
 # Uploads are kept to what changes the demo: every push to main uploads (the baseline, and the place

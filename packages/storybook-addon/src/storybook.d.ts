@@ -6,7 +6,18 @@
 declare module "storybook/manager-api" {
   export const addons: {
     setConfig(config: {
-      sidebar: { renderLabel: (item: { id: string; type: string; name: string }) => unknown };
+      sidebar: {
+        renderLabel: (
+          item: { id: string; type: string; name: string; title?: string },
+          api?: unknown,
+          context?: { isMobile: boolean; location: "sidebar" | "bottom-bar" },
+        ) => unknown;
+        renderAriaLabel: (
+          item: { id: string; type: string; name: string; title?: string },
+          api?: unknown,
+          context?: { isMobile: boolean; location: "sidebar" | "bottom-bar" },
+        ) => string;
+      };
     }): void;
   };
 }

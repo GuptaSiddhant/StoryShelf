@@ -1,27 +1,22 @@
-import type { Meta, StoryObj } from "@storybook/react";
-
+import preview from "../.storybook/preview";
 import { Button } from "./Button";
 
-const meta: Meta<typeof Button> = {
+const meta = preview.meta({
   title: "Components/Themed",
   component: Button,
   args: { label: "Themed", variant: "secondary" },
-};
-
-export default meta;
-
-type Story = StoryObj<typeof Button>;
+});
 
 // Modes via the `storyshelf` key: captured on desktop plus a light and a dark mode.
-export const Surface: Story = {
+export const Surface = meta.story({
   parameters: {
     storyshelf: { modes: { light: { theme: "light" }, dark: { theme: "dark" } } },
   },
-};
+});
 
 // Modes via the `chromatic` key (alias): dark theme at a phone width.
-export const ChromaticAlias: Story = {
+export const ChromaticAlias = meta.story({
   parameters: {
     chromatic: { modes: { "dark mobile": { theme: "dark", viewport: "mobile1" } } },
-  } as unknown as Record<string, unknown>,
-};
+  },
+});

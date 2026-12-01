@@ -109,8 +109,8 @@ flowchart TB
 
     subgraph Fixtures["Fixtures (not workspaces)"]
         f8["fixtures/storybook-8\nSB 8.6 / :6008"]
-        f9["fixtures/storybook-9\nSB 9 / :6009"]
         f10["fixtures/storybook-10\nSB 10 ESM / :6010"]
+        f11["fixtures/storybook-11\nSB 11 ESM / :6011"]
     end
 
     cli --> hono

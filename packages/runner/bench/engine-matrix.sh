@@ -9,9 +9,9 @@
 #        https://cdn.playwright.dev/builds/cft/156.0.8078.4/linux64/chrome-headless-shell-linux64.zip into
 #        .tmp/pwb/chromium_headless_shell-1248/ (+ an empty INSTALLATION_COMPLETE file), then
 #        ln -s ../pwb/chromium_headless_shell-1248 .tmp/pwb-stock/chromium_headless_shell-1243
-#   3. A built fixture, e.g. (cd fixtures/storybook-9 && pnpm install && pnpm run build-storybook).
-# Then:  bench/engine-matrix.sh ../../fixtures/storybook-9/storybook-static ../../.tmp/run-sb9 5
-#        node --conditions=source bench/engine-diff.ts ../../.tmp/run-sb9      (pixel gate, threshold 0)
+#   3. A built fixture, e.g. (cd fixtures/storybook-10 && pnpm install && pnpm run build-storybook).
+# Then:  bench/engine-matrix.sh ../../fixtures/storybook-10/storybook-static ../../.tmp/run-sb10 5
+#        node --conditions=source bench/engine-diff.ts ../../.tmp/run-sb10      (pixel gate, threshold 0)
 set -euo pipefail
 root="$(git rev-parse --show-toplevel)"; cd "$root/packages/runner"
 static="$1"; out="$2"; passes="$3"; conc="${4:-1}"

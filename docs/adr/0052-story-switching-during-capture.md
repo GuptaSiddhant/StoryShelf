@@ -38,7 +38,7 @@ Facts read in the code on 2026-11-13:
 - **Signed URLs change during a long pass.** `renderInSlices` mints a new capture base for each
   slice of a remote capture.
 - **The benchmark exists.** `nub run bench` (#853, `scripts/bench/`) runs the real app on
-  `fixtures/storybook-9`, drops one warm-up run and reports the median of three.
+  `fixtures/storybook-10`, drops one warm-up run and reports the median of three.
 
 The risk is not speed. It is that a story's picture starts to depend on which stories were rendered
 before it on the same page. The product promise is that a result reports what was compared

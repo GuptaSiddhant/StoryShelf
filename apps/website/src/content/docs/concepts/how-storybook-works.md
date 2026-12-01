@@ -1,11 +1,11 @@
 ---
 title: How Storybook works
-description: The parts of a built Storybook that StoryShelf relies on — the two apps, the story index, the preview page and play functions — and how they differ across Storybook 8, 9 and 10.
+description: The parts of a built Storybook that StoryShelf relies on — the two apps, the story index, the preview page and play functions — and how they differ across Storybook 8.6 to 11.
 ---
 
 StoryShelf never runs your Storybook the way you do in development. It takes the **static build**, serves the files, opens one page per story and takes a screenshot. This page explains the pieces of Storybook that make captures possible, so you can tell why a story captures the way it does and what to check when it does not.
 
-It describes how StoryShelf uses Storybook 8, 9 and 10 (all three are tested against real builds). Storybook's own internals are not a public API and can change between releases, so StoryShelf keeps its contact surface small, as described in [What StoryShelf relies on](#what-storyshelf-relies-on).
+It describes how StoryShelf uses Storybook 8.6 to 11. The project's own fixtures are 8.6, 10 and 11; Storybook 9 shares 10's preview and manager APIs, so 8.6 and 10 cover it from both sides. Storybook's own internals are not a public API and can change between releases, so StoryShelf keeps its contact surface small, as described in [What StoryShelf relies on](#what-storyshelf-relies-on).
 
 ## Two apps in one build
 
@@ -40,12 +40,12 @@ A `storybook build` output holds, among other files:
 
 ## The story index
 
-The index is a JSON object with one entry per story. In the Storybook 8, 9 and 10 builds StoryShelf is tested with, an entry carries `id`, `name`, `title`, `importPath`, `tags` and `type`; Storybook 10 adds `subtype` and `exportName`.
+The index is a JSON object with one entry per story. In the Storybook 8.6 to 11 builds StoryShelf is used with, an entry carries `id`, `name`, `title`, `importPath`, `tags` and `type`; Storybook 10 adds `subtype` and `exportName`.
 
 StoryShelf captures the entries that are stories. It leaves out:
 
 - **docs entries** (`type: "docs"`), the Autodocs and MDX pages;
-- **test entries** (`subtype: "test"`), which Storybook 10 creates for CSF Next `.test()` functions. They are tests, not visual states.
+- **test entries** (`subtype: "test"`), which Storybook 10 and later create for CSF Next `.test()` functions. They are tests, not visual states.
 
 The index does **not** list story parameters, so settings such as `chromatic`/`storyshelf` parameters, [modes](/guides/modes/) and viewport defaults are read from the running preview instead (see [How parameters are discovered](/guides/interaction-testing/#how-parameters-are-discovered)). The index is also what [affected capture](/concepts/affected-capture/) and the component library start from: `importPath` says which source file each story comes from.
 
@@ -66,7 +66,7 @@ The preview keeps a handle on itself as `window.__STORYBOOK_PREVIEW__`. This is 
 
 A story's `play` function runs inside the preview page after the story has rendered, with the story's context (args, parameters, globals) and the `canvasElement` it rendered into. With [interaction testing](/guides/interaction-testing/) on, the runner runs it before the screenshot, so the image shows the story after the interactions:
 
-1. In the page, it finds the story through `__STORYBOOK_PREVIEW__`: Storybook 8, 9 and 10 expose a store that can load one story on demand, and the runner runs that story's play function with the context of the render already on screen. A preview that offers an `executePlay` method is asked to run it instead; none of the 8, 9 or 10 builds tested here does.
+1. In the page, it finds the story through `__STORYBOOK_PREVIEW__`: Storybook 8.6 to 11 expose a store that can load one story on demand, and the runner runs that story's play function with the context of the render already on screen. A preview that offers an `executePlay` method is asked to run it instead; none of the 8, 9 or 10 builds tested here does.
 2. It listens on the preview's channel for `playFunctionThrewException`, the event Storybook raises when `play` fails.
 3. It races the play function against the project's play timeout. A throw, a reported play exception or a timeout fails the capture with `play failed: <message>`.
 
@@ -86,19 +86,20 @@ It deliberately does **not** build on:
 - the **channel protocol** as a transport. StoryShelf has no manager to talk to; it only listens on the preview's channel for the play failure event.
 - Storybook's internal **services**. They are internal to Storybook and not a supported way for tools to integrate.
 
-## Differences between Storybook 8, 9 and 10
+## Differences between Storybook 8, 9, 10 and 11
 
-| Aspect                                                            | Storybook 8                                   | Storybook 9               | Storybook 10                                                        |
-| ----------------------------------------------------------------- | --------------------------------------------- | ------------------------- | ------------------------------------------------------------------- |
-| Index file                                                        | `index.json` (format version 5)               | `index.json` (5)          | `index.json` (5)                                                    |
-| Index entries                                                     | `type: "story"`                               | `type: "story"`           | `type: "story"` plus `subtype` (`story` or `test`) and `exportName` |
-| Parameters in the index                                           | No                                            | No                        | No                                                                  |
-| `.test()` stories (CSF Next)                                      | No `subtype` in the index                     | No `subtype` in the index | In the index with `subtype: "test"`; skipped by StoryShelf          |
-| `iframe.html` preview, `#storybook-root`, `__STORYBOOK_PREVIEW__` | Yes                                           | Yes                       | Yes                                                                 |
-| Play function path                                                | Store loads one story, runs its play function | Same                      | Same                                                                |
-| `globals` URL parameter for modes                                 | Works                                         | Works                     | Works                                                               |
+| Aspect                                                            | Storybook 8                                   | Storybook 9                         | Storybook 10                                                        | Storybook 11                                        |
+| ----------------------------------------------------------------- | --------------------------------------------- | ----------------------------------- | ------------------------------------------------------------------- | --------------------------------------------------- |
+| Index file                                                        | `index.json` (format version 5)               | `index.json` (5)                    | `index.json` (5)                                                    | Same as 10                                          |
+| Index entries                                                     | `type: "story"`                               | `type: "story"`                     | `type: "story"` plus `subtype` (`story` or `test`) and `exportName` | Same as 10                                          |
+| Parameters in the index                                           | No                                            | No                                  | No                                                                  | No                                                  |
+| `.test()` stories (CSF Next)                                      | No `subtype` in the index                     | No `subtype` in the index           | In the index with `subtype: "test"`; skipped by StoryShelf          | Same as 10                                          |
+| `iframe.html` preview, `#storybook-root`, `__STORYBOOK_PREVIEW__` | Yes                                           | Yes                                 | Yes                                                                 | Yes                                                 |
+| Play function path                                                | Store loads one story, runs its play function | Same                                | Same                                                                | Same                                                |
+| `globals` URL parameter for modes                                 | Works                                         | Works                               | Works                                                               | Works                                               |
+| A story's default viewport                                        | `parameters.viewport.defaultViewport`         | `globals.viewport` or the parameter | `globals.viewport` or the parameter                                 | `globals.viewport` only (the parameter was removed) |
 
-StoryShelf ships a test fixture for each version (`fixtures/storybook-8`, `-9` and `-10`, Vite and React), and its gated browser suite captures every one of them.
+StoryShelf ships a test fixture for each version (`fixtures/storybook-8`, `-10` and `-11`, Vite and React), and its gated browser suite captures every one of them. Storybook 9 is supported without a fixture of its own.
 
 ## Cheat sheet
 

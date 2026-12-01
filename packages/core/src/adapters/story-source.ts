@@ -12,6 +12,10 @@ export interface StoryViewportDefinition {
 /** Storybook `parameters.viewport` config; carried through discovery for per-story viewport capture. */
 export interface StoryViewportConfig {
   defaultViewport?: string;
+  /** Viewport name from the story's own `globals.viewport.value` (Storybook 9+); wins over the others. */
+  storyGlobalViewport?: string;
+  /** Viewport name from the resolved `globals.viewport.value`: project `initialGlobals` unless the story overrides it. */
+  globalViewport?: string;
   viewports?: Record<string, StoryViewportDefinition>;
 }
 

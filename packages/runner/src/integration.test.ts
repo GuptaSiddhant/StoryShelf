@@ -5,7 +5,7 @@ import type { StorageAdapter } from "@storyshelf/core/adapter/storage";
 import type { Build, Snapshot } from "@storyshelf/core/schema";
 import { createLocalStorage } from "@storyshelf/core/storage/local";
 import { createSqliteDatabase } from "@storyshelf/db/sqlite";
-import { mkdir, mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { inflateSync } from "node:zlib";
@@ -378,6 +378,39 @@ describe.skipIf(process.env["RUN_INTEGRATION"] !== "1")("browser integration smo
       { method: "POST" },
     );
     expect(approve.status).toBe(200);
+  }, 300_000);
+
+  it("viewport: a story's `globals.viewport` sets its capture size (Storybook 9+)", async () => {
+    const { app, staticDir } = getHarness();
+    const index = JSON.parse(await readFile(join(staticDir, "index.json"), "utf8")) as {
+      entries: Record<string, unknown>;
+    };
+    const storyId = "components-viewport--globals-mobile";
+    const project = await readJson<{ slug: string }>(
+      await app.request("/api/v1/projects", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ name: "Viewport Globals Smoke" }),
+      }),
+    );
+    const uploaded = await uploadBuild(app, project.slug, staticDir, {
+      gitSha: "e".repeat(40),
+      gitBranch: "feature/viewport-globals",
+      message: "viewport globals smoke",
+    });
+    const build = await waitForBuild(app, project.slug, uploaded.id, ["reviewing"]);
+    const snapshots = await readJson<Snapshot[]>(
+      await app.request(`/api/v1/projects/${project.slug}/builds/${build.id}/snapshots`),
+    );
+    const own = snapshots.filter((snapshot) => snapshot.storyId === storyId);
+    // Storybook 8.6 has no `globals.viewport`, so its fixture has no such story.
+    if (!(storyId in index.entries)) {
+      expect(own).toEqual([]);
+      return;
+    }
+    expect(own.find((snapshot) => snapshot.viewportName === "mobile1")).toMatchObject({
+      viewportWidth: 320,
+    });
   }, 300_000);
 
   it("reports which declared engines are installed, never launching to find out", async () => {

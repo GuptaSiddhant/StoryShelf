@@ -7,7 +7,7 @@ For a visual overview, see [`architecture-diagrams.md`](./architecture-diagrams.
 
 `package.json → workspaces.packages` covers `./apps/*` + `./packages/*` only (installed with `nub`, locked in `nub.lock`).
 
-`fixtures/storybook-{8,9,10}/` are **not** workspaces: independent `pnpm` installs with their own lockfiles, built on demand (`pnpm install && pnpm run build-storybook`). `storybook-static/` output is gitignored. Never import from fixtures; never add them to nub workspaces.
+`fixtures/storybook-{8,10,11}/` are **not** workspaces: independent `pnpm` installs with their own lockfiles, built on demand (`pnpm install && pnpm run build-storybook`). `storybook-static/` output is gitignored. Never import from fixtures; never add them to nub workspaces.
 
 ## Bundler rule: tsdown for libs, rolldown for apps
 
