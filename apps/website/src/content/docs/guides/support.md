@@ -12,12 +12,32 @@ description: What every release promises about upgrades, rollbacks, breaking cha
 
 ## Supported at launch
 
-| Area           | Supported                                                     | Preview          |
-| -------------- | ------------------------------------------------------------- | ---------------- |
-| Database       | SQLite, Postgres                                              | MySQL            |
+| Area           | Supported                                                | Preview                                 |
+| -------------- | -------------------------------------------------------- | --------------------------------------- |
+| Database       | SQLite, Postgres                                         | MySQL                                   |
 | How you run it | The Docker image, the npm scaffold (`create-storyshelf`) | The Terraform modules (AWS, GCP, Azure) |
+| Storybook      | 8.6, 9, 10 and 11                                        |                                         |
 
 A preview works and is documented, but may change between releases and gets fixes after the supported setups.
+
+## Storybook versions
+
+StoryShelf supports Storybook 8.6, 9, 10 and 11. Every change is tested against Storybook 10, and every night against 8.6, 10 and 11. Storybook 9 uses the same Storybook APIs as 10, so those runs cover it.
+
+We stop supporting a Storybook major version when **either** of these holds:
+
+- **Few people still use it.** Its share of weekly `storybook` downloads on npm stays under 5 % for two months in a row.
+- **Keeping it blocks a fix or a feature.** For example, a security fix that its dependencies can't take, or a capture feature that needs a newer Storybook API.
+
+When a new Storybook major is released, the oldest major we support is also dropped, so we test at most three versions.
+
+Dropping a version follows the release promise above:
+
+1. One release ahead, the release notes announce it, and `storyshelf upload` prints a warning when it sees that version.
+2. The next minor release drops it, listed under **Breaking**.
+3. Your version of StoryShelf keeps working with that Storybook. Stay on it until you upgrade Storybook.
+
+No Storybook version is dropped before February 2027.
 
 ## Upgrading
 
