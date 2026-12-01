@@ -21,9 +21,20 @@ const DEFAULT_RUN_ONLY = {
  */
 const DEFAULT_IFRAMES = false;
 
-/** A context that selects frames (`fromFrames`) needs frame collection, so it opts iframes back in. */
+/**
+ * A context that selects frames needs frame collection, so it opts iframes back in: either a
+ * `fromFrames` selector or a nested array (`[["#frame", "img"]]`), axe's frame-path form.
+ */
 function selectsFrames(context: unknown): boolean {
-  return JSON.stringify(context ?? null).includes('"fromFrames"');
+  if (Array.isArray(context)) {
+    return context.some((item) => Array.isArray(item) || selectsFrames(item));
+  }
+  if (context !== null && typeof context === "object") {
+    return Object.entries(context).some(
+      ([key, value]) => key === "fromFrames" || selectsFrames(value),
+    );
+  }
+  return false;
 }
 
 /** What to hand to `axe.configure` / `axe.run` in the page (JSON-serialisable). */

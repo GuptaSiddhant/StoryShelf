@@ -58,4 +58,13 @@ describe("resolveA11yRun", () => {
     expect(resolveA11yRun({ context, options: { iframes: false } }).options["iframes"]).toBe(false);
     expect(resolveA11yRun({ context: { include: ["main"] } }).options["iframes"]).toBe(false);
   });
+
+  it("keeps frame collection on for a nested-array frame path", () => {
+    const nested = { include: [["#frame", "img"]] };
+    expect(resolveA11yRun({ context: nested }).options["iframes"]).toBe(true);
+    expect(resolveA11yRun({ context: [["#frame", "img"]] }).options["iframes"]).toBe(true);
+    expect(
+      resolveA11yRun({ context: nested, options: { iframes: false } }).options["iframes"],
+    ).toBe(false);
+  });
 });
