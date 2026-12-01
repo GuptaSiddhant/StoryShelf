@@ -94,7 +94,7 @@ function checkCoverage(paths) {
   const orphans = [];
   for (const path of paths) {
     const file = join(DIST, path.slice(BASE.length), "index.md");
-    if (/\/changelog\/$/u.test(path) || !existsSync(file)) continue;
+    if (path.endsWith("/changelog/") || !existsSync(file)) continue;
     const markdown = readFileSync(file, "utf8").trim();
     if (!bundles.some((bundle) => bundle.includes(markdown))) orphans.push(path);
   }
