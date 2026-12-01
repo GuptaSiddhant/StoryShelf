@@ -142,6 +142,10 @@ export type RuntimeParamsPage = {
 /** Raw entry returned by `__STORYBOOK_PREVIEW__.extract()`. */
 export interface ExtractedEntry {
   parameters?: { chromatic?: StoryParameters; storyshelf?: StoryParameters };
+  /** Resolved globals (project `initialGlobals` overlaid by the story's `globals`), Storybook 9+. */
+  globals?: { viewport?: { value?: unknown } };
+  /** Only the story's own `globals`, Storybook 9+. */
+  storyGlobals?: { viewport?: { value?: unknown } };
 }
 
 /** A render that may currently be in flight, so that `cancel` can abort it. */

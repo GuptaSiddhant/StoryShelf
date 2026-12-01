@@ -1,12 +1,12 @@
 name: Capture
 
 # Reusable: real-browser capture tests, one matrix leg per Storybook fixture.
-# Called by ci.yml (storybook-9) and nightly.yml (every fixture).
+# Called by ci.yml (storybook-10) and nightly.yml (every fixture).
 on:
   workflow_call:
     inputs:
       fixtures:
-        description: JSON array of fixture directory names, for example '["storybook-9"]'.
+        description: JSON array of fixture directory names, for example '["storybook-10"]'.
         type: string
         required: true
 

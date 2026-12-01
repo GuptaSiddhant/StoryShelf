@@ -26,7 +26,7 @@ export default {
 };
 ```
 
-Storybook 8.6, 9 and 10 are supported. The addon sets `sidebar.renderLabel`, so whichever loads last wins: another addon, your own `renderLabel` in `.storybook/manager.ts`, or this addon. Adding it changes nothing for a Storybook you upload elsewhere, because the addon switches itself off.
+Storybook 8.6 to 11 are supported. The addon sets `sidebar.renderLabel` (and, for Storybook 11's screen readers, `sidebar.renderAriaLabel`, for example "Button / Primary, changed"), so whichever loads last wins: another addon, your own `renderLabel` in `.storybook/manager.ts`, or this addon. Adding it changes nothing for a Storybook you upload elsewhere, because the addon switches itself off.
 
 ## How it talks to StoryShelf
 

@@ -14,7 +14,7 @@ The public site lives in `apps/website/` and is built with **Astro Starlight** �
 `fixtures/` (outside workspaces, independent `pnpm` installs) holds Storybook fixtures for each supported major:
 
 - **`fixtures/storybook-8`** — SB 8.6 Vite React (default, 7 stories)
-- **`fixtures/storybook-9`** — SB 9 Vite React
+- **`fixtures/storybook-10`** — SB 10 Vite React
 - **`fixtures/storybook-10`** — SB 10 ESM + CSF-Next (`.test()` entries, `subtype:'test'`, run only with `runTests`)
 - **`fixtures/storybook-11`** — SB 11 alpha (upcoming)
 

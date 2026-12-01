@@ -37,7 +37,7 @@ const DEMO_EMAIL = "demo@storyshelf.js.org";
 const DEMO_PASSWORD = env["E2E_DEMO_PASSWORD"] ?? "";
 /** The demo project the read-only account is a viewer of (`demo-viewer.ts`). */
 const DEMO_SLUG = "storyshelf-ui";
-const FIXTURE_STATIC = join(repoRoot, "fixtures/storybook-9/storybook-static");
+const FIXTURE_STATIC = join(repoRoot, "fixtures/storybook-10/storybook-static");
 const CLI = join(repoRoot, "packages/cli/dist/index.js");
 /** A failed run leaves its Playwright trace here (CI uploads the folder); a passing run keeps none. */
 const TRACE_DIR = env["E2E_TRACE_DIR"] ?? join(repoRoot, ".tmp/e2e-trace");

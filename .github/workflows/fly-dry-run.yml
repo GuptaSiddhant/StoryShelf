@@ -49,7 +49,7 @@ jobs:
       - name: Build fixture Storybook
         uses: ./.github/actions/build-fixture
         with:
-          fixture: storybook-9
+          fixture: storybook-10
 
       # Same Dockerfile and build context as fly.yml's `flyctl deploy`, minus the push.
       - name: Build the Fly image

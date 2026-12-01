@@ -16,20 +16,6 @@
       "issue": 335
     },
     {
-      "advisory": "GHSA-82fw-gwwq-j7x9",
-      "target": "storybook-9",
-      "package": "@vitest/mocker",
-      "reviewBy": "2027-02-18",
-      "issue": 335
-    },
-    {
-      "advisory": "GHSA-qxg6-89mg-rqv8",
-      "target": "storybook-9",
-      "package": "@vitest/mocker",
-      "reviewBy": "2027-02-18",
-      "issue": 335
-    },
-    {
       "advisory": "GHSA-3g3m-2fjr-6pw4",
       "target": "storybook-10",
       "package": "glob",
@@ -60,20 +46,6 @@
     {
       "advisory": "GHSA-g3hv-75wg-m249",
       "target": "workspace",
-      "package": "minimatch",
-      "reviewBy": "2027-02-18",
-      "issue": 335
-    },
-    {
-      "advisory": "GHSA-3g3m-2fjr-6pw4",
-      "target": "storybook-9",
-      "package": "glob",
-      "reviewBy": "2027-02-18",
-      "issue": 335
-    },
-    {
-      "advisory": "GHSA-g3hv-75wg-m249",
-      "target": "storybook-9",
       "package": "minimatch",
       "reviewBy": "2027-02-18",
       "issue": 335
