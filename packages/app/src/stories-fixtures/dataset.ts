@@ -438,38 +438,100 @@ export const buildComponents: BuildComponent[] = [BUILD_MAIN, BUILD_REVIEW].flat
   }),
 );
 
-/** The failed build's one capture attempt, and the error that ended it. */
+const attemptOf = (
+  n: string,
+  buildId: string,
+  attemptNo: number,
+  patch: Partial<CaptureAttempt>,
+): CaptureAttempt => ({
+  id: id(`ATT${n}`),
+  projectId: PROJECT_ID,
+  buildId,
+  attemptNo,
+  status: "completed",
+  error: null,
+  reqId: `req_${n}`,
+  storyCount: 12,
+  failedCount: 0,
+  queuedAt: hoursAgo(20),
+  startedAt: hoursAgo(19.9),
+  finishedAt: hoursAgo(19.8),
+  createdAt: hoursAgo(20),
+  updatedAt: hoursAgo(19.8),
+  ...patch,
+});
+
+/**
+ * Capture attempts: the failed build's one failed attempt, the review build's passed one, the
+ * capturing build's running one, and the main build's retry (attempt 1 failed, attempt 2 passed
+ * with a log long enough to be cut).
+ */
 export const captureAttempts: CaptureAttempt[] = [
-  {
-    id: id("ATT001"),
-    projectId: PROJECT_ID,
-    buildId: BUILD_FAILED,
-    attemptNo: 1,
+  attemptOf("001", BUILD_FAILED, 1, {
     status: "failed",
     error: "page.goto: 404 for iframe.html\n    at capture (runner.ts:42)",
     reqId: null,
     storyCount: 0,
-    failedCount: 0,
-    queuedAt: hoursAgo(20),
-    startedAt: hoursAgo(19.9),
-    finishedAt: hoursAgo(19.8),
-    createdAt: hoursAgo(20),
-    updatedAt: hoursAgo(19.8),
-  },
+  }),
+  attemptOf("002", BUILD_REVIEW, 1, {}),
+  attemptOf("003", BUILD_CAPTURING, 1, {
+    status: "running",
+    storyCount: 0,
+    finishedAt: null,
+    startedAt: hoursAgo(0.2),
+  }),
+  attemptOf("004", BUILD_MAIN, 1, {
+    status: "failed",
+    error: "Timed out waiting for Storybook to start",
+    failedCount: 3,
+    finishedAt: hoursAgo(19.7),
+  }),
+  attemptOf("005", BUILD_MAIN, 2, { startedAt: hoursAgo(19.5), finishedAt: hoursAgo(19.3) }),
 ];
 
+let logCount = 0;
+const logLine = (
+  attemptSuffix: string,
+  buildId: string,
+  seq: number,
+  level: CaptureLog["level"],
+  message: string,
+  fields: string | null = null,
+  at = hoursAgo(19.9),
+): CaptureLog => ({
+  id: id(`L${(logCount += 1).toString(36).toUpperCase().padStart(5, "0")}`),
+  projectId: PROJECT_ID,
+  buildId,
+  attemptId: id(`ATT${attemptSuffix}`),
+  seq,
+  level,
+  message,
+  fields,
+  createdAt: new Date(Date.parse(at) + seq * 1500).toISOString(),
+});
+
+/** Two thousand and a hundred lines: more than an attempt page shows. */
+const longLog = Array.from({ length: 2100 }, (_, index) =>
+  logLine(
+    "005",
+    BUILD_MAIN,
+    index + 1,
+    index % 700 === 699 ? "warn" : "info",
+    index % 700 === 699 ? "story slow to settle" : `captured story ${index + 1}`,
+    JSON.stringify({ index: index + 1 }),
+    hoursAgo(19.5),
+  ),
+);
+
 export const captureLogs: CaptureLog[] = [
-  {
-    id: id("LOG001"),
-    projectId: PROJECT_ID,
-    buildId: BUILD_FAILED,
-    attemptId: id("ATT001"),
-    seq: 1,
-    level: "error",
-    message: "page.goto: 404 for iframe.html",
-    fields: null,
-    createdAt: hoursAgo(19.8),
-  },
+  logLine("001", BUILD_FAILED, 1, "info", "capture started", '{"stories":12,"browser":"chromium"}'),
+  logLine("001", BUILD_FAILED, 2, "warn", "story slow to settle", '{"storyId":"button--primary"}'),
+  logLine("001", BUILD_FAILED, 3, "error", "page.goto: 404 for iframe.html"),
+  logLine("002", BUILD_REVIEW, 1, "info", "capture started"),
+  logLine("002", BUILD_REVIEW, 2, "info", "capture finished", '{"stories":12}'),
+  logLine("003", BUILD_CAPTURING, 1, "info", "capture started", null, hoursAgo(0.2)),
+  logLine("004", BUILD_MAIN, 1, "error", "Timed out waiting for Storybook to start"),
+  ...longLog,
 ];
 
 /** The project's label types: one with a link template, one without (the label pages' table and links). */

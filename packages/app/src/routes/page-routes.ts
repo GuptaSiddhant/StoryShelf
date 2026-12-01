@@ -126,6 +126,9 @@ export const PAGE_ROUTE_CLASSES: Readonly<Record<string, RouteClass>> = {
   "POST /projects/:slug/insights/health/generate": "testing",
   "GET /projects/:slug/builds/:buildId/insights/panel": "testing",
   "POST /projects/:slug/builds/:buildId/insights/generate": "testing",
+  "GET /projects/:slug/builds/:buildId/attempts": "testing",
+  "GET /projects/:slug/builds/:buildId/attempts/:attemptNo": "testing",
+  "GET /projects/:slug/builds/:buildId/attempts/:attemptNo/log.txt": "testing",
   // review
   "POST /projects/:slug/builds/:buildId/comments": "review",
   "POST /projects/:slug/builds/:buildId/mention-suggest": "review",
