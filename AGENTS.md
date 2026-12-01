@@ -50,8 +50,8 @@ Real-browser suite (gated; `turbo test` stays hermetic):
 
 ```sh
 # from the repo root
-(cd fixtures/storybook-8 && pnpm install && pnpm run build-storybook)  # default, :6008
-# storybook-10 :6010 (CI default; CSF-Next .test() entries); storybook-11 :6011 (globals viewport)
+(cd fixtures/storybook-10 && pnpm install && pnpm run build-storybook)  # default, :6010 (CSF-Next .test() entries)
+# storybook-8 :6008; storybook-11 :6011 (globals viewport)
 npx -y playwright@1.63.0 install chromium   # one-time browser install
 (cd packages/runner && nub run test:integration)
 (cd packages/runner && FIXTURE_DIR="$(git rev-parse --show-toplevel)/fixtures/storybook-11" nub run test:integration)
@@ -82,7 +82,7 @@ rather than pushing and waiting.
 - `@storyshelf/mcp` also has a `storyshelf-mcp` bin: `init` scaffolds an MCP project, `serve` runs it, no arguments serves stdio/HTTP.
 - `storyshelf-server` — the instance binary, a `bin` of `@storyshelf/app` (`packages/app/src/server-bin/`): `serve` (via `startServer`, `--watch`), `migrate`, `purge`, `check-storage`, `doctor` (which reads the installed `@storyshelf/*` packages and their peers before importing the instance; a missing optional peer is named with its range and install line from the manifest). The instance module (`--entry`, else `package.json#storyshelf.server`, else `src/index.ts` and the usual names) default-exports `defineShelfInstance(async (env) => options, { afterSetup })`: configuration, never a constructed app (one that is refused, naming `defineShelfInstance`). The bin loads `.env`, refuses renamed settings, calls the factory and creates the one app with `createShelfApp(options, { mode })`: `serve` (everything, today's path), `migrate` (the database's setup only) or `tool` (no setup, consumer, timers, git-link sync or replay; `purge`, `check-storage` and `doctor` run as `tool` and never migrate). Only `serve` runs `afterSetup`. An app built before the bin's own fails the run (`appsConstructed()`). It never reads `.storybook/storyshelf.json` (#367).
 - `apps/dev-server` (local, no build), `apps/website` (Astro Starlight docs), `apps/fly-app` (deploy demo).
-- `fixtures/storybook-{8,10,11}` — Storybook 8.6 / 10 / 11 (pnpm, built on demand; 10 is the CI default; 9 is supported but has no fixture).
+- `fixtures/storybook-{8,10,11}` — Storybook 8.6 / 10 / 11 (pnpm, built on demand; 10 is the default, locally and in CI; 9 is supported but has no fixture).
 - `docs/` — `architecture/`, `repo-structure.md`, `testing.md`, `adr/`.
 
 Terminology: `"app"` = the product UI (`packages/app`); `"website"` = the public docs site
