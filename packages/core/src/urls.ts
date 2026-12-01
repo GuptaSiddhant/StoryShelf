@@ -64,6 +64,12 @@ export interface UrlBuilder {
   buildLog(slug: string, buildId: string): string;
   /** The retry control of the build page. */
   buildRetry(slug: string, buildId: string): string;
+  /** Every capture attempt of a build. */
+  attempts(slug: string, buildId: string): string;
+  /** One capture attempt, by its number; `level` (`warn` or `error`) filters its log. */
+  attempt(slug: string, buildId: string, attemptNo: number, level?: "warn" | "error"): string;
+  /** The plain-text log of one capture attempt. */
+  attemptLog(slug: string, buildId: string, attemptNo: number): string;
   /** The project settings page on its first tab (General). */
   settings(slug: string): string;
   /** One tab of the project settings: `general`, `capture`, `review`, `access` or `insights`. */
@@ -113,6 +119,11 @@ export function createUrlBuilder(baseUrl: string, contentHosts?: string): UrlBui
     project: (slug) => `${root}/projects/${slug}`,
     projectsNew: () => `${root}/projects/new`,
     buildsList: (slug) => `${root}/projects/${slug}/builds`,
+    attempts: (slug, buildId) => `${root}/projects/${slug}/builds/${buildId}/attempts`,
+    attempt: (slug, buildId, attemptNo, level) =>
+      `${root}/projects/${slug}/builds/${buildId}/attempts/${attemptNo}${level ? `?level=${level}` : ""}`,
+    attemptLog: (slug, buildId, attemptNo) =>
+      `${root}/projects/${slug}/builds/${buildId}/attempts/${attemptNo}/log.txt`,
     buildsCancel: (slug) => `${root}/projects/${slug}/builds/cancel`,
     build: (slug, buildId) => `${root}/projects/${slug}/builds/${buildId}/diff`,
     buildDiff: (slug, buildId) => `${root}/projects/${slug}/builds/${buildId}/diff`,

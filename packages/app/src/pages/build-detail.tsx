@@ -1,25 +1,25 @@
 import { groupComponents } from "@storyshelf/core/catalog";
 import { parseTestResults } from "@storyshelf/core/models";
-import { CaptureAttemptModel, CaptureLogModel, LabelModel } from "@storyshelf/core/models";
-import type { Build, CaptureAttempt, CaptureLog, Project } from "@storyshelf/core/schema";
+import { CaptureAttemptModel, LabelModel } from "@storyshelf/core/models";
+import type { Build, CaptureAttempt, Project } from "@storyshelf/core/schema";
 import type { HtmlEscapedString } from "hono/utils/html";
 import { loadReviewSection, type ReviewSectionData } from "../routers/review-section.handlers.ts";
 import { catalogOf, getStore, testingEnabled } from "../store.ts";
 import {
+  Alert,
   Badge,
-  Card,
   DefinitionList,
   Disclosure,
   HStack,
   Meta,
-  SectionTitle,
   VStack,
-  statusLabel,
-  statusTone,
 } from "../ui/components.tsx";
 import { a11ySummaryNote, type A11ySummary } from "./a11y-violations.tsx";
+import { attemptDurationMs, formatDuration } from "./build-attempt-model.ts";
+import { attemptUrls } from "./build-attempt.tsx";
 import { DefaultBranchNotice } from "./build-branch-notice.tsx";
 import { StaleBaselineNotice } from "./build-diff-stale.tsx";
+import { failureReason } from "./build-diff-status.ts";
 import { TestsCard } from "./build-tests.tsx";
 import { ChangeRequestsCard } from "./review-change-requests.tsx";
 import { ChangesetCard } from "./review-changeset.tsx";
@@ -38,22 +38,18 @@ export interface BuildDetailsData {
   /** Catalog counts; null when the build has no catalog. */
   components: number | null;
   stories: number | null;
-  attempts: { attempt: CaptureAttempt; logs: CaptureLog[] }[];
+  /** The newest capture attempt (summary only, never its log lines); null when there is none. */
+  latestAttempt: CaptureAttempt | null;
+  /** How many capture attempts the build has. */
+  attemptCount: number;
   /** Review section; null while the project has review off. */
   review: ReviewSectionData | null;
 }
 
-/** Load what the build page needs beyond the snapshots (attempts, labels, catalog, review). */
+/** Load what the build page needs beyond the snapshots (latest attempt, labels, catalog, review). */
 export async function loadBuildDetails(project: Project, build: Build): Promise<BuildDetailsData> {
   const { db } = getStore();
-  const logs = new CaptureLogModel(db);
   const attempts = await new CaptureAttemptModel(db).listByBuild(build.id).catch(() => []);
-  const withLogs = await Promise.all(
-    attempts.map(async (attempt) => ({
-      attempt,
-      logs: await logs.listByAttempt(attempt.id).catch(() => []),
-    })),
-  );
   const [catalog, labels] = await Promise.all([
     catalogOf()
       .load(project.id, build.id)
@@ -66,60 +62,54 @@ export async function loadBuildDetails(project: Project, build: Build): Promise<
     labels,
     components: catalog ? groupComponents(catalog.entries).length : null,
     stories: catalog ? catalog.entries.filter((entry) => entry.type === "story").length : null,
-    attempts: withLogs,
+    latestAttempt: attempts.at(-1) ?? null,
+    attemptCount: attempts.length,
     review: await loadReviewSection(project, build, catalog).catch(() => null),
   };
 }
 
-/** Map a capture log level to its badge tone. */
-function logTone(level: string): "neutral" | "success" | "warning" | "danger" | "info" {
-  if (level === "error") {
-    return "danger";
+/** "Captured in 2m 14s · attempt 2 of 2 · View log · All attempts" for the details panel. */
+function AttemptSummary(props: {
+  project: Project;
+  build: Build;
+  details: BuildDetailsData;
+}): Rendered | null {
+  const { project, build, details } = props;
+  const { latestAttempt: attempt } = details;
+  if (!details.testing || !attempt) {
+    return null;
   }
-  if (level === "warn") {
-    return "warning";
-  }
-  return level === "info" ? "info" : "neutral";
+  const urls = attemptUrls();
+  const ms = attemptDurationMs(attempt);
+  return (
+    <Meta as="p">
+      {ms === null ? "" : `Captured in ${formatDuration(ms)} · `}
+      attempt {attempt.attemptNo} of {details.attemptCount} ·{" "}
+      <a href={urls.attempt(project.slug, build.id, attempt.attemptNo)}>View log</a> ·{" "}
+      <a href={urls.attempts(project.slug, build.id)}>All attempts</a>
+    </Meta>
+  );
 }
 
-function AttemptsCard(props: { attempts: BuildDetailsData["attempts"] }): Rendered | null {
-  const { attempts } = props;
-  if (attempts.length === 0) {
+/** A failed build's reason: the first line of the newest attempt's error, linked to its page. */
+function FailureAlert(props: {
+  project: Project;
+  build: Build;
+  details: BuildDetailsData;
+}): Rendered | null {
+  const { project, build, details } = props;
+  const attempt = details.latestAttempt;
+  const reason = failureReason(details);
+  if (build.status !== "failed" || !attempt || !reason) {
     return null;
   }
   return (
-    <Card>
-      <SectionTitle>Capture attempts</SectionTitle>
-      {attempts.map(({ attempt, logs }, index): Rendered => (
-        <Disclosure
-          key={attempt.id}
-          variant="inline"
-          open={index === attempts.length - 1}
-          title={
-            <>
-              Attempt {attempt.attemptNo}
-              <Badge tone={statusTone(attempt.status)}>{statusLabel(attempt.status)}</Badge>
-              <Meta as="span">
-                {attempt.storyCount} stories
-                {attempt.reqId ? ` · ${attempt.reqId}` : ""}
-              </Meta>
-            </>
-          }
-        >
-          {attempt.error ? <Meta as="pre">{attempt.error}</Meta> : null}
-
-          <VStack>
-            {logs.map((line): Rendered => (
-              <HStack key={line.id} align="baseline" wrap={false}>
-                <Badge tone={logTone(line.level)}>{statusLabel(line.level)}</Badge>
-                <span>{line.message}</span>
-                {line.fields ? <Meta as="code">{line.fields}</Meta> : null}
-              </HStack>
-            ))}
-          </VStack>
-        </Disclosure>
-      ))}
-    </Card>
+    <Alert tone="danger" title="Capture failed">
+      {reason}{" "}
+      <a href={attemptUrls().attempt(project.slug, build.id, attempt.attemptNo)}>
+        See the full log
+      </a>
+    </Alert>
   );
 }
 
@@ -181,14 +171,16 @@ interface BuildDetailsProps {
   tests: ReturnType<typeof parseTestResults>;
 }
 
-/** The collapsed details panel: numbers, changes, stale baseline, tests, attempts, review state. */
+/** The collapsed details panel: numbers, changes, stale baseline, tests, latest attempt, review state. */
 export function BuildDetails(props: BuildDetailsProps): Rendered {
   const { project, build, details, staleCount, canReview } = props;
   const { review } = details;
   return (
     <Disclosure title="Build details" open={build.status === "failed"}>
       <VStack>
+        <FailureAlert project={project} build={build} details={details} />
         <BuildTags build={build} details={details} />
+        <AttemptSummary project={project} build={build} details={details} />
         <DefinitionList items={detailItems(build, details, props.snapshotCount, props.a11y)} />
         {details.testing ? (
           <DefaultBranchNotice project={project} build={build} canReview={canReview} />
@@ -203,7 +195,6 @@ export function BuildDetails(props: BuildDetailsProps): Rendered {
         ) : null}
         {review ? <ChangesetCard data={review} /> : null}
         <TestsCard results={props.tests} />
-        <AttemptsCard attempts={details.attempts} />
         {review && details.testing ? <VerdictCard data={review} /> : null}
         {review ? <ChangeRequestsCard data={review} /> : null}
         {review && details.testing ? <CommentsCard data={review} /> : null}

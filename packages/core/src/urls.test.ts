@@ -256,6 +256,18 @@ describe("storybook entry links", () => {
   });
 });
 
+describe("attempt pages", () => {
+  const urls = createUrlBuilder("https://shelf.example.com");
+
+  it("addresses attempts by number, with an optional level filter and a plain-text log", () => {
+    const base = "https://shelf.example.com/projects/web/builds/b1/attempts";
+    expect(urls.attempts("web", "b1")).toBe(base);
+    expect(urls.attempt("web", "b1", 2)).toBe(`${base}/2`);
+    expect(urls.attempt("web", "b1", 2, "warn")).toBe(`${base}/2?level=warn`);
+    expect(urls.attemptLog("web", "b1", 2)).toBe(`${base}/2/log.txt`);
+  });
+});
+
 describe("buildsCancel", () => {
   it("is the page route under the builds list, behind the content-host root", () => {
     expect(createUrlBuilder("").buildsCancel("web")).toBe("/projects/web/builds/cancel");
