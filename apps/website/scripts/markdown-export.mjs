@@ -285,7 +285,7 @@ const index = [
   "# StoryShelf",
   `> ${stamp}`,
   "> Self-hosted visual testing for Storybook: run visual regression tests in CI, review pixel diffs in the browser, approve changes before they ship, and publish the Storybook. Unlimited snapshots, no vendor lock-in.",
-  `Every page below is available as Markdown at its URL plus \`index.md\`. The whole documentation is in one file: [llms-full.txt](${SITE}/llms-full.txt), or in parts: ${BUNDLES.map((bundle) => `[${bundle.file}](${SITE}/${bundle.file})`).join(", ")}. See [Set up with an AI agent](${SITE}${BASE}/guides/ai-agent-setup/).`,
+  `Every page below is available as Markdown at its URL plus \`index.md\`. Fetch the part that fits your task, not the whole documentation: ${BUNDLES.map((bundle) => `[${bundle.file}](${SITE}/${bundle.file}) (${bundle.covers})`).join("; ")}. Everything in one very large file: [llms-full.txt](${SITE}/llms-full.txt). See [Set up with an AI agent](${SITE}${BASE}/guides/ai-agent-setup/).`,
   ...sections(docsMenu, pages),
   ...sections(packagesMenu, pages, "Packages: "),
   `## HTTP API\n\n${[
@@ -322,7 +322,9 @@ function pagesOfBundle(bundle) {
     const group = docsMenu.find((entry) => entry.label === label);
     return group ? orderOf(group.items ?? [], pages) : [];
   });
-  const extra = (bundle.pages ?? []).flatMap((href) => pages.get(`${BASE}${href}`) ?? []);
+  const menu = bundle.packages ? orderOf(packagesMenu, pages) : [];
+  const listed = (bundle.pages ?? []).flatMap((href) => pages.get(`${BASE}${href}`) ?? []);
+  const extra = [...menu, ...listed];
   const unique = new Map([...groups, ...extra].map((page) => [page.url, page]));
   const dropped = new Set(
     ["/changelog/", ...(bundle.exclude ?? [])].map((href) => `${SITE}${BASE}${href}`),

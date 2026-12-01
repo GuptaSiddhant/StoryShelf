@@ -9,14 +9,23 @@ A coding agent (Claude Code, Cursor, Codex and the like) can do the repetitive p
 
 Every page of this site is also available as Markdown at its URL plus `index.md` (each page links to it from its `<head>`, and has a **Copy page as Markdown** button). For whole-docs context:
 
-| File               | Contents                                                                 |
-| ------------------ | ------------------------------------------------------------------------ |
-| `/llms.txt`        | An index of every page, one line each                                    |
-| `/llms-start.txt`  | Start here, Concepts and the CLI: enough to set Shelf up in a repository |
-| `/llms-deploy.txt` | Deployment and operations                                                |
-| `/llms-api.txt`    | The REST API guides, the webhooks guide and the MCP server page          |
-| `/llms-full.txt`   | Everything above in one file (large; the changelog is left out)          |
-| `/openapi.json`    | The REST API as an OpenAPI 3 document                                    |
+Fetch the file that fits the task:
+
+- `/llms.txt`: index of every page
+- `/llms-start.txt`: set up a repository
+- `/llms-capture.txt`: CI jobs, modes, image engines, remote browsers
+- `/llms-review.txt`: approvals, merge gate, notifications, settings
+- `/llms-access.txt`: security, sign-in, roles and tokens
+- `/llms-deploy.txt`: run a server (deployment, sizing, configuration)
+- `/llms-cloud.txt`: AWS, Azure, GCP, backup and restore
+- `/llms-adapters.txt`: write a custom adapter
+- `/llms-ai.txt`: AI insights
+- `/llms-api.txt`: REST API, webhooks, MCP server
+- `/llms-packages.txt`: package overviews
+- `/llms-concepts.txt`: capture and publishing in depth
+- `/llms-help.txt`: troubleshooting, upgrading, migrating
+- `/llms-full.txt`: every page (about 200,000 tokens); last resort
+- `/openapi.json`: the REST API, OpenAPI 3
 
 Each file starts with the StoryShelf version it describes; if your server differs, trust the CLI's `--help`.
 
