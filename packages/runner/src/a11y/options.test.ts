@@ -46,4 +46,25 @@ describe("resolveA11yRun", () => {
     expect(plan.config).toEqual({});
     expect(resolveA11yRun("junk").context).toBe(A11Y_ROOT_SELECTOR);
   });
+
+  it("skips child frames by default and lets the story's options override it", () => {
+    expect(resolveA11yRun(null).options["iframes"]).toBe(false);
+    expect(resolveA11yRun({ options: { iframes: true } }).options["iframes"]).toBe(true);
+  });
+
+  it("keeps frame collection on for a context that selects frames, unless the story turns it off", () => {
+    const context = { fromFrames: ["#frame", "img"] };
+    expect(resolveA11yRun({ context }).options["iframes"]).toBe(true);
+    expect(resolveA11yRun({ context, options: { iframes: false } }).options["iframes"]).toBe(false);
+    expect(resolveA11yRun({ context: { include: ["main"] } }).options["iframes"]).toBe(false);
+  });
+
+  it("keeps frame collection on for a nested-array frame path", () => {
+    const nested = { include: [["#frame", "img"]] };
+    expect(resolveA11yRun({ context: nested }).options["iframes"]).toBe(true);
+    expect(resolveA11yRun({ context: [["#frame", "img"]] }).options["iframes"]).toBe(true);
+    expect(
+      resolveA11yRun({ context: nested, options: { iframes: false } }).options["iframes"],
+    ).toBe(false);
+  });
 });

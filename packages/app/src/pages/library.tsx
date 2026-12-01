@@ -78,11 +78,16 @@ interface LibraryData {
   health: HealthPanelData | null;
 }
 
+/** Snapshot JSON the library never reads: the frozen-comparison and mode columns. */
+const LIBRARY_OMITTED = ["comparisonMetadata", "mode"] as const;
+
 async function loadLibraryData(project: Project, build: Build): Promise<LibraryData> {
   const testing = testingEnabled();
   const [catalog, snapshots, branches] = await Promise.all([
     catalogOf().load(project.id, build.id),
-    testing ? new SnapshotModel(getStore().db).listByBuild(build.id) : Promise.resolve([]),
+    testing
+      ? new SnapshotModel(getStore().db).listByBuildOmitting(build.id, ...LIBRARY_OMITTED)
+      : Promise.resolve([]),
     distinctBranches(project.id),
   ]);
   const entries = catalog?.entries ?? entriesFromSnapshots(snapshots);

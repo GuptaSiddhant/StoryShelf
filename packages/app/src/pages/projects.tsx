@@ -28,6 +28,9 @@ const projectGrid = css`
   gap: var(--space-4);
 `;
 
+/** The only snapshot fields the overview reads: the status to count and the names on a preview. */
+const PREVIEW_COLUMNS = ["status", "storyTitle", "storyName"] as const;
+
 /** Latest build, a few previews, and the review backlog for one project. */
 async function summarize(project: Project): Promise<ProjectSummary> {
   const { db } = getStore();
@@ -36,7 +39,7 @@ async function summarize(project: Project): Promise<ProjectSummary> {
   if (!latest) {
     return { project, latest: null, previews: [], pending: 0, health };
   }
-  const snapshots = await new SnapshotModel(db).listByBuild(latest.id);
+  const snapshots = await new SnapshotModel(db).listByBuildPick(latest.id, PREVIEW_COLUMNS);
   const pending = snapshots.filter((snap) => snap.status === "new" || snap.status === "changed");
   const preferred = pending.length > 0 ? pending : snapshots;
   return { project, latest, previews: preferred.slice(0, 3), pending: pending.length, health };

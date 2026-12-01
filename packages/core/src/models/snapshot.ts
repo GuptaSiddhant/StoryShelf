@@ -14,6 +14,11 @@ export interface SnapshotTables {
   snapshots: Table;
 }
 
+/** Snapshot columns declared optional, the ones a list may leave out without breaking the row type. */
+export type OptionalSnapshotKey = {
+  [K in keyof Snapshot]-?: object extends Pick<Snapshot, K> ? K : never;
+}[keyof Snapshot];
+
 /** Data operations for snapshot records. */
 /** A snapshot row without its axe findings, as {@link SnapshotModel.listByBuildSummary} returns it. */
 export type SnapshotSummary = Omit<Snapshot, "a11yViolations">;
@@ -144,6 +149,34 @@ export class SnapshotModel {
       where: eq(col(this.tables.snapshots, "buildId"), buildId),
       columns: columnsExcept(this.tables.snapshots, "a11yViolations"),
     })) as unknown as SnapshotSummary[];
+  }
+
+  /**
+   * A build's snapshots with only `columns` read (plus `id`): for a list path that needs a few
+   * fields, so the JSON columns are never loaded to be thrown away.
+   */
+  async listByBuildPick<K extends keyof Snapshot>(
+    buildId: string,
+    columns: readonly K[],
+  ): Promise<Pick<Snapshot, K | "id">[]> {
+    return (await this.db.list(this.tables.snapshots, {
+      where: eq(col(this.tables.snapshots, "buildId"), buildId),
+      columns,
+    })) as unknown as Pick<Snapshot, K | "id">[];
+  }
+
+  /**
+   * A build's snapshots without the `omit` columns, for a list path that never reads them. Only
+   * optional columns can be left out, so the rows stay assignable to {@link Snapshot}.
+   */
+  async listByBuildOmitting<K extends OptionalSnapshotKey>(
+    buildId: string,
+    ...omit: readonly K[]
+  ): Promise<Omit<Snapshot, K>[]> {
+    return (await this.db.list(this.tables.snapshots, {
+      where: eq(col(this.tables.snapshots, "buildId"), buildId),
+      columns: columnsExcept(this.tables.snapshots, ...omit),
+    })) as unknown as Omit<Snapshot, K>[];
   }
 
   /**
