@@ -57,6 +57,7 @@ import {
   sameSiteWrites,
   storeScope,
 } from "./middleware/index.ts";
+import { linkHeader } from "./middleware/link-header.ts";
 import { isHealthRead, signedInImageRead } from "./middleware/rate-limit.ts";
 import { serverTiming } from "./middleware/server-timing.ts";
 import { setupGate, type MiddlewareWiring } from "./middleware/setup-gate.ts";
@@ -259,6 +260,8 @@ function mountTestingGate(app: ShelfRouter, testing: boolean): void {
  */
 function mountPortalBoundary(app: ShelfRouter, config: ShelfConfig): void {
   app.use("*", hostDispatch());
+  // Advertise the API on HTML pages (#1506); outside compression, so it lands on the final answer.
+  app.use("*", linkHeader());
   // Gzip portal HTML pages and JSON (#868). After hostDispatch, so content and alias hosts, which
   // serve published files with their own handling, never reach it.
   // Server-Timing (#872), opt-in, outside compression so the header lands on the final answer.

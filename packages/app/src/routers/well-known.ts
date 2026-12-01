@@ -1,6 +1,8 @@
 import type { Auth } from "@storyshelf/core/auth";
 import type { Context } from "hono";
 import type { ShelfRouter } from "../app-types.ts";
+import { API_DOCS_URL, OPENAPI_MEDIA_TYPE } from "../middleware/link-header.ts";
+import { notificationOrigin } from "../notifications-pause.ts";
 import { getStore } from "../store.ts";
 
 /** One SSO-capable login method with its IdP reply URLs. */
@@ -39,8 +41,36 @@ async function requestOrigin(c: Context): Promise<string> {
   return publicOrigin ? await publicOrigin.authOrigin(own) : (config.publicBaseUrl ?? own);
 }
 
+/**
+ * The RFC 9727 api-catalog. Absolute URLs only from a confirmed public origin; otherwise relative
+ * references (RFC 9264), never the request's Host.
+ */
+async function apiCatalog(): Promise<object> {
+  const origin = await notificationOrigin(getStore());
+  const base = origin ?? "";
+  return {
+    linkset: [
+      {
+        anchor: `${base}/api/v1/`,
+        "service-desc": [{ href: `${base}/api/v1/openapi.json`, type: OPENAPI_MEDIA_TYPE }],
+        "service-doc": [{ href: API_DOCS_URL, type: "text/html" }],
+        status: [{ href: `${base}/api/v1/health`, type: "application/json" }],
+      },
+    ],
+  };
+}
+
 /** Register public relying-party helper documents (no auth required). */
 export function registerWellKnown(app: ShelfRouter, auth: Auth): void {
+  app.on(["GET", "HEAD"], "/.well-known/api-catalog", async (c) => {
+    c.header(
+      "Content-Type",
+      'application/linkset+json; profile="https://www.rfc-editor.org/info/rfc9727"',
+    );
+    c.header("Cache-Control", "public, max-age=3600");
+    return c.body(JSON.stringify(await apiCatalog()));
+  });
+
   app.get("/.well-known/openid-configuration", async (c) => {
     const origin = await requestOrigin(c);
     const providers = ssoProviders(auth, origin);
