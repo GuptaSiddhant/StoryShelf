@@ -25,6 +25,7 @@ import {
   recordContentUses,
 } from "./content-uses.ts";
 import { inTransaction, open, rollbackQuietly, transactionStore } from "./lifecycle-transaction.ts";
+import { planPreparation } from "./prepared-baselines.ts";
 import { schema } from "./schema/index.ts";
 
 /** Not yet exposed by the adapter: all domain mutations and cleanup must be wired first. */
@@ -86,22 +87,27 @@ export interface PreparationResult {
 export async function prepareBaselineReferences(
   path: string,
   beforeCommit?: () => Promise<void>,
+  options: PrepareOptions = {},
 ): Promise<PreparationResult> {
   return await inTransaction(path, async (db) => {
-    const rows = db
-      .prepare(
-        "SELECT id FROM baselines WHERE source_build_id IS NOT NULL OR snapshot_id IS NOT NULL ORDER BY id",
-      )
-      .all() as unknown as [string][];
     releaseOrphanedPins(db);
+    // After the orphan release, so the plan sees the pins the loop would see (#1495).
+    const plan = planPreparation(db, options.skipPrepared ?? true);
     const outcomes: Prepared[] = [];
-    for (const [id] of rows) {
+    for (const id of plan.pending) {
       // oxlint-disable-next-line no-await-in-loop -- one baseline at a time: a failure must stop the rest before the rollback
       outcomes.push(await prepareLegacyBaseline(db, id));
     }
     await beforeCommit?.();
-    return await Promise.resolve(tally(outcomes));
+    const result = tally(outcomes);
+    return await Promise.resolve({ ...result, protected: result.protected + plan.alreadyPrepared });
   });
+}
+
+/** Knobs of {@link prepareBaselineReferences}. */
+export interface PrepareOptions {
+  /** Skip baselines provably prepared already (default). `false` runs every one through the loop, for equivalence tests. */
+  skipPrepared?: boolean;
 }
 
 /**

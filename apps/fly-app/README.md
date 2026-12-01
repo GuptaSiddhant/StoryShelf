@@ -45,11 +45,11 @@ The 1 GB volume used to hold SQLite **and** every published Storybook, screensho
 **Existing data.** Core's local storage and `@storyshelf/storage/s3` both use the storage path (`<projectId>/builds/…`, `<projectId>/content/…`, …) as the key, so the volume's tree copies over unchanged. The deploy that adds the bucket switches the app over at once, and until the copy finishes the old objects are missing from the bucket, so run the copy straight after the deploy:
 
 ```sh
-fly ssh console -a storyshelf -C "/app/migrate-to-s3.sh --dry-run"   # counts only, writes nothing
+fly ssh console -a storyshelf -C "/app/migrate-to-s3.sh --dry-run"   # counts (and failed keys), writes nothing
 fly ssh console -a storyshelf -C "/app/migrate-to-s3.sh"
 ```
 
-`migrate-to-s3.sh` copies every stored object under `/data` to the bucket under the same key, except `shelf.db*` (SQLite stays), the scratch directory and half-written temp files. It skips keys the bucket already has, so a run that is cut short can be run again, and it prints counts only. Then check that a published Storybook, a screenshot and a diff open on the demo, that a new capture appears in the bucket, and that `du -sh /data` no longer grows apart from `shelf.db`. Only after that, delete the copied directories from the volume by hand (never `shelf.db*`).
+`migrate-to-s3.sh` copies every stored object under `/data` to the bucket under the same key, except `shelf.db*` (SQLite stays), the scratch directory and half-written temp files. It skips keys the bucket already has, so a run that is cut short can be run again. It prints counts, and one line per key it could not check or copy (`{"failed": "<key>", "reason": "HTTP 408"}`), carrying on past them and exiting 1 if there were any. Clean up only after a run with `"copied":0` and `"failed":0`. Then check that a published Storybook, a screenshot and a diff open on the demo, that a new capture appears in the bucket, and that `du -sh /data` no longer grows apart from `shelf.db`. Only after that, delete the copied directories from the volume by hand (never `shelf.db*`).
 
 **Or re-seed instead of copying.** The demo is rebuildable: run `seed.sh` (the `seed` job does it after a deploy when the fixture changed; delete the demo project first to force it) and the `storyshelf-ui` project refills on the next upload from CI. Then delete the old object directories from the volume.
 
