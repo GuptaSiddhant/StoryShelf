@@ -50,6 +50,9 @@ describe("formatting", () => {
     expect(fieldsText(null)).toBeNull();
     expect(fieldsText('{"a":1,"b":"x","c":{"d":true}}')).toBe('a=1 b=x c={"d":true}');
     expect(fieldsText("plain")).toBe("plain");
+    expect(fieldsText('{"password":"correct horse","apiKey":{"a":1},"n":1}')).toBe(
+      "password=[redacted] apiKey=[redacted] n=1",
+    );
     expect(fieldsText('{"url":"https://x.test/?token=abc"}')).not.toContain("token=abc");
   });
 

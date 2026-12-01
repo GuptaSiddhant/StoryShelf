@@ -68,21 +68,23 @@ export async function renderAttemptsPage(project: Project, build: Build): Promis
         />
       ) : (
         <Table label="Capture attempts" stackOnPhone>
-          <thead>
-            <tr>
-              <th>Attempt</th>
-              <th>Status</th>
-              <th>Duration</th>
-              <th>Stories</th>
-              <th>Failed</th>
-              <th>Request id</th>
-            </tr>
-          </thead>
-          <tbody>
-            {attempts.map((attempt) => (
-              <AttemptRow key={attempt.id} project={project} build={build} attempt={attempt} />
-            ))}
-          </tbody>
+          <table>
+            <thead>
+              <tr>
+                <th>Attempt</th>
+                <th>Status</th>
+                <th>Duration</th>
+                <th>Stories</th>
+                <th>Failed</th>
+                <th>Request id</th>
+              </tr>
+            </thead>
+            <tbody>
+              {attempts.map((attempt) => (
+                <AttemptRow key={attempt.id} project={project} build={build} attempt={attempt} />
+              ))}
+            </tbody>
+          </table>
         </Table>
       )}
     </DocumentLayout>

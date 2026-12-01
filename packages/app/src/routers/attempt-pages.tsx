@@ -18,11 +18,14 @@ async function scoped(c: Context): Promise<{ project: Project; build: Build }> {
   return { project, build: await buildForProject(project.id, c.req.param("buildId") ?? "") };
 }
 
+/** The largest value of the 32-bit `attempt_no` column. */
+const MAX_ATTEMPT_NO = 2_147_483_647;
+
 /** The attempt number in the path, or a 404 when it is not a positive whole number. */
 function attemptNoOf(c: Context): number {
   const text = c.req.param("attemptNo") ?? "";
   const attemptNo = /^[1-9]\d*$/u.test(text) ? Number(text) : 0;
-  return attemptNo > 0 ? attemptNo : notFound("Attempt not found");
+  return attemptNo > 0 && attemptNo <= MAX_ATTEMPT_NO ? attemptNo : notFound("Attempt not found");
 }
 
 /** Register the attempt list, attempt and `log.txt` pages. */

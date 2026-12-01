@@ -100,15 +100,20 @@ function FailureAlert(props: {
   const { project, build, details } = props;
   const attempt = details.latestAttempt;
   const reason = failureReason(details);
-  if (build.status !== "failed" || !attempt || !reason) {
+  if (build.status !== "failed" || !attempt) {
     return null;
   }
   return (
     <Alert tone="danger" title="Capture failed">
-      {reason}{" "}
-      <a href={attemptUrls().attempt(project.slug, build.id, attempt.attemptNo)}>
-        See the full log
-      </a>
+      {reason ?? "No reason was recorded."}
+      {details.testing ? (
+        <>
+          {" "}
+          <a href={attemptUrls().attempt(project.slug, build.id, attempt.attemptNo)}>
+            See the full log
+          </a>
+        </>
+      ) : null}
     </Alert>
   );
 }

@@ -60,6 +60,16 @@ export function formatOffset(ms: number): string {
   return `+${minutes}:${seconds}.${String(total % 1000).padStart(3, "0")}`;
 }
 
+const SECRET_KEY = /pass|secret|token|key|auth|credential|cookie/iu;
+
+/** One field's value: wholly redacted when its key names a secret, never just its first word. */
+function fieldValueText(key: string, value: unknown): string {
+  if (SECRET_KEY.test(key)) {
+    return "[redacted]";
+  }
+  return typeof value === "string" ? value : JSON.stringify(value);
+}
+
 /** Stored `fields` JSON as dim `key=value` pairs, through the existing redaction. */
 export function fieldsText(fields: string | null): string | null {
   if (!fields) {
@@ -70,9 +80,7 @@ export function fieldsText(fields: string | null): string | null {
     const parsed: unknown = JSON.parse(fields);
     if (parsed !== null && typeof parsed === "object" && !Array.isArray(parsed)) {
       text = Object.entries(parsed)
-        .map(
-          ([key, value]) => `${key}=${typeof value === "string" ? value : JSON.stringify(value)}`,
-        )
+        .map(([key, value]) => `${key}=${fieldValueText(key, value)}`)
         .join(" ");
     }
   } catch {

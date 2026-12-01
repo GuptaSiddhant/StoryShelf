@@ -1,10 +1,11 @@
-import { CaptureLogModel } from "@storyshelf/core/models";
+import { CaptureLogModel, MemberModel } from "@storyshelf/core/models";
 import type { Build, Project } from "@storyshelf/core/schema";
 import { makeDatabase, makeStorage } from "@storyshelf/core/test-helpers";
 import { pino } from "pino";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createShelfApp } from "../index.tsx";
 import { TAIL_LIMIT } from "../pages/build-attempt-model.ts";
+import { stubAuth } from "../stub-auth.ts";
 import { stubRunner } from "../test-runner.ts";
 
 const T0 = "2026-01-01T00:00:00.000Z";
@@ -15,7 +16,7 @@ afterEach(() => {
 });
 
 /** A build with a failed attempt 1 (info, warn, error, a secret in fields) and a running attempt 2. */
-async function setup(options: { testing?: boolean; lines?: number } = {}) {
+async function setup(options: { testing?: boolean; lines?: number; auth?: boolean } = {}) {
   const { db } = makeDatabase();
   const { storage } = makeStorage();
   await db.insert(db.tables.projects, {
@@ -81,7 +82,41 @@ async function setup(options: { testing?: boolean; lines?: number } = {}) {
       ).toISOString(),
     } as never);
   }
+  await db.insert(db.tables.projects, {
+    id: "p2",
+    name: "Other",
+    slug: "other",
+    gitDefaultBranch: "main",
+    createdAt: T0,
+    updatedAt: T0,
+  } as Project);
+  await db.insert(db.tables.builds, {
+    id: "b2",
+    projectId: "p2",
+    gitSha: "sha-b2",
+    gitBranch: "main",
+    status: "failed",
+    createdAt: T0,
+    updatedAt: T0,
+  } as Build);
+  const users = {
+    admin: { id: "u-admin", email: "a@x.io", name: "Ada", role: "admin" as const },
+    viewer: { id: "u-viewer", email: "v@x.io", name: "Vee", role: "member" as const },
+    outsider: { id: "u-out", email: "o@x.io", name: "Out", role: "member" as const },
+  };
+  await new MemberModel(db).set("p1", users.viewer.id, "viewer");
+  const stub = stubAuth(null, {
+    check: async (request: Request) => {
+      await Promise.resolve();
+      const cookie = request.headers.get("cookie") ?? "";
+      return (
+        Object.entries(users).find(([key]) => cookie.includes(`storyshelf_session=${key}`))?.[1] ??
+        null
+      );
+    },
+  });
   return createShelfApp({
+    ...(options.auth ? { auth: stub } : {}),
     ...(options.testing === false ? {} : { testing: { runner: stubRunner() } }),
     database: db,
     storage,
@@ -119,7 +154,7 @@ describe("one attempt", () => {
     expect(html).toContain(`${BASE}/1/log.txt`);
   });
 
-  it("redacts secrets in fields", async () => {
+  it("redacts secrets in fields, and a secret-named key whole", async () => {
     const html = await (await (await setup()).request(`${BASE}/1`)).text();
     expect(html).toContain("url=");
     expect(html).not.toContain("token=abc");
@@ -173,6 +208,42 @@ describe("log.txt", () => {
   it("is 404 for an unknown attempt and without testing", async () => {
     expect((await (await setup()).request(`${BASE}/7/log.txt`)).status).toBe(404);
     expect((await (await setup({ testing: false })).request(`${BASE}/1/log.txt`)).status).toBe(404);
+  });
+});
+
+const as = (who: string) => ({ headers: { cookie: `storyshelf_session=${who}` } });
+
+describe("access", () => {
+  const paths = [BASE, `${BASE}/1`, `${BASE}/1/log.txt`];
+
+  it("shows the pages to a viewer and an admin, never to an outsider or an anonymous visitor", async () => {
+    const app = await setup({ auth: true });
+    for (const path of paths) {
+      // oxlint-disable-next-line no-await-in-loop -- few requests
+      expect((await app.request(path, as("viewer"))).status).toBe(200);
+      // oxlint-disable-next-line no-await-in-loop -- few requests
+      expect((await app.request(path, as("admin"))).status).toBe(200);
+      // oxlint-disable-next-line no-await-in-loop -- few requests
+      expect((await app.request(path, as("outsider"))).status).toBe(404);
+      // oxlint-disable-next-line no-await-in-loop -- few requests
+      expect((await app.request(path)).status).not.toBe(200);
+    }
+  });
+
+  it("answers 404 for a build of another project", async () => {
+    const app = await setup();
+    for (const path of ["attempts", "attempts/1", "attempts/1/log.txt"]) {
+      // oxlint-disable-next-line no-await-in-loop -- few requests
+      expect((await app.request(`/projects/kit/builds/b2/${path}`)).status).toBe(404);
+    }
+  });
+
+  it("answers 404 for a number beyond the column's range", async () => {
+    const app = await setup();
+    for (const no of ["2147483648", "99999999999999999999999"]) {
+      // oxlint-disable-next-line no-await-in-loop -- few requests
+      expect((await app.request(`${BASE}/${no}/log.txt`)).status).toBe(404);
+    }
   });
 });
 
