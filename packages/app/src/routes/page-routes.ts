@@ -99,6 +99,8 @@ export const PAGE_ROUTE_CLASSES: Readonly<Record<string, RouteClass>> = {
   "GET /auth/invites/:inviteId": "hosting",
   "POST /auth/invites/:inviteId": "hosting",
   "POST /auth/logout": "hosting",
+  "GET /.well-known/api-catalog": "hosting",
+  "HEAD /.well-known/api-catalog": "hosting",
   "GET /.well-known/openid-configuration": "hosting",
   "GET /.well-known/change-password": "hosting",
   "GET /profile": "hosting",

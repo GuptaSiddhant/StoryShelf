@@ -79,6 +79,17 @@ export default defineConfig({
           attrs: { rel: "apple-touch-icon", sizes: "180x180", href: "/apple-touch-icon.png" },
         },
         { tag: "meta", attrs: { name: "theme-color", content: "#5b3fd6" } },
+        // Agent discovery (#1506): the API guide, the OpenAPI document and the Markdown index.
+        { tag: "link", attrs: { rel: "service-doc", href: "/guides/api/" } },
+        {
+          tag: "link",
+          attrs: {
+            rel: "service-desc",
+            href: "/openapi.json",
+            type: "application/vnd.oai.openapi+json",
+          },
+        },
+        { tag: "link", attrs: { rel: "alternate", type: "text/markdown", href: "/llms.txt" } },
         {
           // Tables, and code blocks the page's own scripts left without a focus stop, that scroll
           // sideways on narrow screens must be keyboard-focusable.

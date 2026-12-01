@@ -20,6 +20,15 @@ A build-time copy is also emitted for CI, codegen, and SDK tooling without a liv
 
 So the spec is available three ways: the live endpoint (`GET /api/v1/openapi.json`), the same generator script run manually, and this site's static copy.
 
+## Agent discovery
+
+Every StoryShelf server advertises its API so tools and agents can find it without prior knowledge:
+
+- `GET /.well-known/api-catalog` ([RFC 9727](https://www.rfc-editor.org/rfc/rfc9727)) answers an `application/linkset+json` document that points at the OpenAPI document (`service-desc`), this guide (`service-doc`) and the health endpoint (`status`). Links are absolute once the server has a confirmed public origin and relative before.
+- Every HTML page carries a [`Link` header](https://www.rfc-editor.org/rfc/rfc8288) with the same three relations (`api-catalog`, `service-desc`, `service-doc`). API, asset and signed-URL responses do not.
+
+This site publishes the same hints in each page's `<head>`, a Markdown index at `/llms.txt`, and Content Signals in `robots.txt`.
+
 ## Base URL and authentication
 
 All API endpoints are relative to your server root, e.g. `https://shelf.example.com/api/v1/...`.

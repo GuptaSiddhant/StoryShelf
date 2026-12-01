@@ -10,6 +10,7 @@ export { authGate, resolveRequestUser } from "./auth-gate.ts";
 export { sameSiteWrites } from "./same-site-writes.ts";
 export { readOnlyWrites } from "./read-only-writes.ts";
 export { hostDispatch } from "./host-dispatch.ts";
+export { linkHeader } from "./link-header.ts";
 export { requireTesting } from "./require-testing.ts";
 export { requireReview } from "./require-review.ts";
 export { notFoundPage } from "./not-found-page.ts";
