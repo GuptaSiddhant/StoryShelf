@@ -28,9 +28,11 @@ const RENDER_IMMUTABLE = "private, max-age=31536000, immutable";
 /**
  * A snapshot's screenshot is stored by the SHA-256 of its bytes, and a retry recreates the row under
  * a new id, so the bytes behind `/snapshots/:id/image` never change. The diff overlay is not
- * immutable: a re-diff rewrites its path in place, so it keeps the default.
+ * immutable: a re-diff rewrites its path in place, so it keeps the default. The lifetime is one day,
+ * not longer, to bound how long a shared browser keeps an image after the viewer signs out.
  */
-const SNAPSHOT_IMAGE = "private, max-age=31536000, immutable";
+const SNAPSHOT_IMAGE_MAX_AGE_SECONDS = 86_400;
+const SNAPSHOT_IMAGE = `private, max-age=${SNAPSHOT_IMAGE_MAX_AGE_SECONDS}, immutable`;
 
 const NO_STORE = "private, no-store";
 

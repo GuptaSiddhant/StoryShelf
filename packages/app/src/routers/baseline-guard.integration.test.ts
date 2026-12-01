@@ -626,14 +626,14 @@ describe("review page baseline reads", () => {
 });
 
 describe("snapshot image caching", () => {
-  it("keeps a snapshot's screenshot for a year and the rewritable diff for an hour", async () => {
+  it("keeps a snapshot's screenshot for a day and the rewritable diff for an hour", async () => {
     const { app, db, objects } = await setup();
     objects.set("diffs/f1/a.png", Buffer.from("diff"));
     await db.update(db.tables.snapshots, "sf1", { diffPath: "diffs/f1/a.png" });
 
     const image = await app.request(`${BASE}/f1/snapshots/sf1/image`);
     expect(await image.text()).toBe("feature");
-    expect(image.headers.get("cache-control")).toBe("private, max-age=31536000, immutable");
+    expect(image.headers.get("cache-control")).toBe("private, max-age=86400, immutable");
     const diff = await app.request(`${BASE}/f1/snapshots/sf1/diff`);
     expect(diff.headers.get("cache-control")).toBe("private, max-age=3600");
   });
