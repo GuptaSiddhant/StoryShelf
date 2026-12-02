@@ -12,7 +12,8 @@
  *
  * The stub is reached from the container as `host.docker.internal`, a private address, so the
  * status arrives only through the operator allow-list (`SHELF_OUTBOUND_ALLOW_HOSTS` and
- * `SHELF_OUTBOUND_ALLOW_HTTP`, #1515); the workflow sets both with the GitLab connection variables.
+ * `SHELF_OUTBOUND_ALLOW_HTTP`, #1515), which the workflow sets. The test connects the stub on
+ * System › Git, so the connection is a stored one.
  *
  * Every wait is on API state (`vi.waitFor`) or a DOM state; there are no sleeps and no retries.
  */
@@ -78,8 +79,8 @@ function answer(res: ServerResponse, status: number, body: unknown): void {
 }
 
 /**
- * The few GitLab endpoints a link uses: the project lookup that approves it, and commit statuses,
- * which it records. Anything else answers 404 and is listed in `seen` for the failure message.
+ * The few GitLab endpoints a link uses: the token probe, the project lookup that approves it, and
+ * commit statuses, which it records. Anything else answers 404 and is listed in `seen` for the failure message.
  */
 function startGitLabStub(): Promise<{
   server: Server;
@@ -99,6 +100,10 @@ function startGitLabStub(): Promise<{
     seen.push(`${req.method} ${path}`);
     if (req.headers["private-token"] !== GITLAB_TOKEN) return answer(res, 401, {});
     if (req.method === "GET" && projectPaths.has(path)) return answer(res, 200, project);
+    // The System page's health probe.
+    if (req.method === "GET" && path === "/api/v4/personal_access_tokens/self") {
+      return answer(res, 200, { active: true, revoked: false });
+    }
     const sha = statusPath.exec(path)?.groups?.["sha"];
     if (req.method === "POST" && sha !== undefined) {
       let text = "";
@@ -333,9 +338,20 @@ describe.skipIf(!enabled)("golden path in a browser, on the Fly container", () =
 
   it("links the project to the stub GitLab, approved at once", async () => {
     requireSetup();
-    // The operator switch approves a link a project admin requests once the host covers it; the
-    // server's one GitLab connection (SHELF_GITLAB_*) points at the stub.
+    // A site admin connects the stub GitLab on System › Git (a stored connection: a link needs its
+    // row). The operator switch then approves a link a project admin requests once the host covers it.
     const csrf = await csrfOf(page, "/admin/git");
+    const connection = [
+      "kind=gitlab-token",
+      `gl_host=${encodeURIComponent(`http://host.docker.internal:${GITLAB_PORT}`)}`,
+      "gl_group=acme",
+      "gl_name=E2E%20GitLab",
+      `gl_token=${encodeURIComponent(GITLAB_TOKEN)}`,
+      "gl_expires=2099-12-31",
+      `csrf_token=${csrf}`,
+    ].join("&");
+    const connected = await postForm(page, "/admin/git/connections", connection);
+    expect(connected.status, `connect GitLab: ${connected.text.slice(0, 300)}`).toBeLessThan(400);
     const saved = await postForm(
       page,
       "/admin/git/settings",
