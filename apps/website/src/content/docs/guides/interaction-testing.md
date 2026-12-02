@@ -91,9 +91,9 @@ export const Hidden: Story = {
 
 `disableSnapshot` just disables; there is **no reviewer waive** in the build review UI (Approve/Reject only) — mark `flaky-test`/`flakyTest` in code or fix the test.
 
-## Storybook 10 `.test()` entries
+## Storybook 10+ `.test()` entries
 
-Storybook 10's CSF-Next `story.test("name", async ({ canvas, userEvent }) => { ... })` adds a test to a story. Write it as a statement of its own, not an exported call (Storybook's indexer does not see the latter):
+Storybook 10+'s CSF-Next `story.test("name", async ({ canvas, userEvent }) => { ... })` adds a test to a story. Write it as a statement of its own, not an exported call (Storybook's indexer does not see the latter):
 
 ```ts
 Primary.test("renders its label", async ({ canvas }) => {

@@ -32,6 +32,8 @@ describe("activate", () => {
     const page = env();
     expect(await activate(host, page.env)).toBe(true);
     expect(host.setConfig).toHaveBeenCalledOnce();
+    const [config] = host.setConfig.mock.calls[0] as [{ sidebar: object }];
+    expect(Object.keys(config.sidebar)).toEqual(["renderLabel", "renderAriaLabel"]);
     expect(page.fetcher).toHaveBeenCalledTimes(2);
   });
 

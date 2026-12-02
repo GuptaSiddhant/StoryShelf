@@ -11,8 +11,8 @@ import type {
 } from "../../runner/node_modules/playwright-core/index.js";
 
 /**
- * Loads the built addon in the built Storybook of each fixture (ADR 0042, decision 4): 8.6, 9 and
- * 10, which name the manager API differently. Gated (`RUN_INTEGRATION=1`); needs each fixture's
+ * Loads the built addon in the built Storybook of each fixture (ADR 0042, decision 4): 8.6, 10 and
+ * 11, which name the manager API differently. Gated (`RUN_INTEGRATION=1`); needs each fixture's
  * `pnpm install` and a Chromium (`npx playwright install chromium`).
  */
 
@@ -111,7 +111,7 @@ describe.skipIf(process.env["RUN_INTEGRATION"] !== "1")("addon in the fixture St
     await browser.close();
   });
 
-  it.each(["8", "9", "10"])(
+  it.each(["8", "10", "11"])(
     "shows badges that link to the review in Storybook %s, and nothing off a published build",
     async (version) => {
       const dir = buildWithAddon(version);

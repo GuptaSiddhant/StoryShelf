@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react";
 import { useEffect } from "react";
+import preview from "../.storybook/preview";
 import { Button } from "./Button";
 
 /**
@@ -8,15 +8,11 @@ import { Button } from "./Button";
  * every one of them, so their own snapshots and those of every other story must not change.
  * `.leak-tint` is defined in `.storybook/preview-head.html`.
  */
-const meta: Meta<typeof Button> = {
+const meta = preview.meta({
   title: "Leaks",
   component: Button,
   args: { label: "Leaky", variant: "primary" },
-};
-
-export default meta;
-
-type Story = StoryObj<typeof Button>;
+});
 
 /** Appends a fixed badge to `body`; nothing removes it. */
 function addBadge(id: string, text: string, top: number): void {
@@ -29,23 +25,23 @@ function addBadge(id: string, text: string, top: number): void {
 }
 
 /** A class on `body` that is never removed. */
-export const BodyClass: Story = {
+export const BodyClass = meta.story({
   render: (args) => {
     document.body.classList.add("leak-tint");
     return <Button {...args} label="Body class" />;
   },
-};
+});
 
 /** A node appended to `body`, outside Storybook's roots, as a modal or tooltip library does. */
-export const Portal: Story = {
+export const Portal = meta.story({
   render: (args) => {
     useEffect(() => addBadge("leak-portal", "portal", 8), []);
     return <Button {...args} label="Portal" />;
   },
-};
+});
 
 /** A style element in `head` that restyles every button and is never removed. */
-export const GlobalStyle: Story = {
+export const GlobalStyle = meta.story({
   render: (args) => {
     useEffect(() => {
       if (document.getElementById("leak-style")) return;
@@ -56,20 +52,20 @@ export const GlobalStyle: Story = {
     }, []);
     return <Button {...args} label="Global style" />;
   },
-};
+});
 
 /** An interval that keeps writing to the DOM after the story is gone. */
-export const Timer: Story = {
+export const Timer = meta.story({
   render: (args) => {
     useEffect(() => {
       window.setInterval(() => addBadge("leak-timer", "timer", 28), 100);
     }, []);
     return <Button {...args} label="Timer" />;
   },
-};
+});
 
 /** A font that finishes loading 200 ms after the render and is then applied to the document. */
-export const LateFont: Story = {
+export const LateFont = meta.story({
   render: (args) => {
     useEffect(() => {
       window.setTimeout(() => {
@@ -85,27 +81,27 @@ export const LateFont: Story = {
     }, []);
     return <Button {...args} label="Late font" />;
   },
-};
+});
 
 /** Writes to web storage; `StorageRead` shows whether it finds the value. */
-export const StorageWrite: Story = {
+export const StorageWrite = meta.story({
   render: (args) => {
     window.localStorage.setItem("leak", "written");
     window.sessionStorage.setItem("leak", "written");
     return <Button {...args} label="Storage write" />;
   },
-};
+});
 
 /** Reads what `StorageWrite` leaves in web storage: the label differs if it ran first. */
-export const StorageRead: Story = {
+export const StorageRead = meta.story({
   render: (args) => {
     const seen = window.localStorage.getItem("leak") ?? window.sessionStorage.getItem("leak");
     return <Button {...args} label={seen ? "Storage seen" : "Storage empty"} />;
   },
-};
+});
 
 /** A play function that mutates the document and the story's own button. */
-export const PlayMutates: Story = {
+export const PlayMutates = meta.story({
   render: (args) => <Button {...args} label="Play before" />,
   play: async ({ canvasElement }) => {
     const button = canvasElement.querySelector("button");
@@ -113,4 +109,4 @@ export const PlayMutates: Story = {
     document.documentElement.classList.add("leak-played");
     addBadge("leak-play", "play", 48);
   },
-};
+});

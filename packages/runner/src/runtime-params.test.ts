@@ -80,4 +80,28 @@ describe("extractAllParameters", () => {
   it("reads nothing from a page without a preview", async () => {
     expect(await extractAllParameters(pageWith())).toEqual({});
   });
+
+  it("reads a story's viewport from the extracted globals (Storybook 9+) next to its parameters", async () => {
+    const entries = {
+      "a--story": {
+        parameters: { viewport: { defaultViewport: "tablet" } },
+        globals: { viewport: { value: "mobile1", isRotated: false } },
+        storyGlobals: { viewport: { value: "mobile1", isRotated: false } },
+      },
+      "a--project": {
+        parameters: {},
+        globals: { viewport: { value: "desktop", isRotated: false } },
+        storyGlobals: {},
+      },
+      "a--legacy": { parameters: { viewport: { defaultViewport: "tablet" } } },
+    };
+    const parameters = await extractAllParameters(pageWith({ extract: async () => entries }));
+    expect(parameters["a--story"]?.viewport).toEqual({
+      defaultViewport: "tablet",
+      storyGlobalViewport: "mobile1",
+      globalViewport: "mobile1",
+    });
+    expect(parameters["a--project"]?.viewport).toEqual({ globalViewport: "desktop" });
+    expect(parameters["a--legacy"]?.viewport).toEqual({ defaultViewport: "tablet" });
+  });
 });

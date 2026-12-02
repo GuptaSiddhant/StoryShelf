@@ -89,9 +89,9 @@ apps/
   website/        website         — public docs (Astro Starlight)
   fly-app/        fly-app         — Fly demo (local adapters, workspace deps, multi-stage cached Dockerfile; deploys on a stable release via fly.yml)
 fixtures/
-  storybook-8/    storybook-fixture -- SB 8.6 Vite React (default, 7 stories; own pnpm install)
-  storybook-9/    storybook-fixture -- SB 9 Vite React
-  storybook-10/   storybook-fixture -- SB 10 ESM + CSF-Next (`.test()` entries, `subtype:'test'`, run only with `runTests`)
+  storybook-8/    storybook-fixture -- SB 8.6 Vite React (7 stories; own pnpm install)
+  storybook-10/   storybook-fixture -- SB 10 ESM + CSF-Next (default; `.test()` entries, `subtype:'test'`, run only with `runTests`)
+  storybook-11/   storybook-fixture -- SB 11 ESM + CSF-Next (`globals` viewport, `initialGlobals.viewport`)
 docs/                                       — architecture, ADRs, testing, website plan
 ```
 

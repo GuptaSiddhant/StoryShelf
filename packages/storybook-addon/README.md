@@ -34,7 +34,7 @@ export default {
 };
 ```
 
-Storybook 8.6, 9 and 10 are supported. The addon sets `sidebar.renderLabel`, so another addon or your
+Storybook 8.6 to 11 are supported. The addon sets `sidebar.renderLabel`, so another addon or your
 own `renderLabel` in `.storybook/manager.ts` replaces or is replaced by it, whichever loads last.
 Adding it changes nothing for a Storybook you upload elsewhere: the addon switches itself off.
 
@@ -58,8 +58,8 @@ test against the app's OpenAPI document.
 ```sh
 nub run test               # hermetic unit tests
 nub run build              # dist/ (and dist/legacy/ for Storybook 8.6)
-# Load the built addon in each fixture's Storybook (8.6, 9, 10) in a real browser:
-(cd ../../fixtures/storybook-8 && pnpm install)   # likewise storybook-9, storybook-10
+# Load the built addon in each fixture's Storybook (8.6, 10, 11) in a real browser:
+(cd ../../fixtures/storybook-8 && pnpm install)   # likewise storybook-10, storybook-11
 nub run test:integration
 ```
 

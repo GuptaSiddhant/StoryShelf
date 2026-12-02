@@ -85,7 +85,7 @@ It checks that a Storybook setup is found, that the client config loads, that a 
 
 **Does the server need access to my repository?** No. CI builds the Storybook and uploads it with the commit, branch and author; the server never clones your code. Git hosts are only contacted to post statuses and comments, if you set that up.
 
-**Which Storybook versions work?** Storybook 8, 9 and 10 are covered by the project's own fixtures. See [Capture & viewports](/concepts/capture/).
+**Which Storybook versions work?** Storybook 8.6 to 11 are supported (the project's own fixtures are 8.6, 10 and 11; 9 shares 10's APIs). See [Capture & viewports](/concepts/capture/).
 
 **Does it work without git, or in a monorepo?** Both. Uploads without git get a synthetic identity and environments act as branches ([Without git](/guides/without-git/)); a monorepo uses one config file and one project per Storybook ([Configuration](/guides/config/#monorepo)).
 

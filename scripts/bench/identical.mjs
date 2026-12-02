@@ -5,7 +5,7 @@ import { execFileSync } from "node:child_process";
  * How many rendered screenshots are byte-identical to their baseline? (issue #861, measurement only.)
  * Run: `nub run bench:identical [-- --repeats 3]`.
  *
- * Starts the real app like `nub run bench`, uploads `fixtures/storybook-9` as the baseline, then
+ * Starts the real app like `nub run bench`, uploads `fixtures/storybook-10` as the baseline, then
  * uploads variants of it (every upload is `--full`, so every story renders and can be compared):
  * the unchanged build repeated, a comment-only edit of the shared `Button.tsx`, and a real style
  * edit of it. For each variant it reports, per snapshot, whether the stored screenshot is
@@ -20,7 +20,7 @@ import { root, startApp, upload, waitForBuild } from "./harness.mjs";
 
 const args = process.argv.slice(2);
 const repeats = Number(args.includes("--repeats") ? args[args.indexOf("--repeats") + 1] : 3);
-const fixture = join(root, "fixtures/storybook-9");
+const fixture = join(root, "fixtures/storybook-10");
 const scratch = join(root, ".tmp/identical");
 
 const sha = (bytes) => createHash("sha256").update(bytes).digest("hex");
@@ -106,7 +106,7 @@ try {
     { method: "POST", headers: { authorization: "Bearer bench-admin-token" } },
   );
   if (!approved.ok) throw new Error(`approve-all answered ${approved.status}`);
-  const report = { fixture: "fixtures/storybook-9", snapshotsPerBuild: baseline.snapshots.size };
+  const report = { fixture: "fixtures/storybook-10", snapshotsPerBuild: baseline.snapshots.size };
 
   report.unchangedRepeats = [];
   for (let at = 1; at <= repeats; at += 1) {

@@ -26,7 +26,7 @@
  * Needs a built workspace (`nubx turbo run build --filter='!website'`) and a built Storybook.
  *
  * Usage: node scripts/packed-install-smoke.mjs [--storybook <dir>] [--keep]
- *   --storybook  a Storybook project dir holding .storybook/ and storybook-static/ (default fixtures/storybook-9)
+ *   --storybook  a Storybook project dir holding .storybook/ and storybook-static/ (default fixtures/storybook-10)
  *   --keep       keep the scratch directory
  */
 import { spawn, spawnSync } from "node:child_process";
@@ -53,7 +53,7 @@ const args = process.argv.slice(2);
 const keep = args.includes("--keep");
 const storybookArg = args.indexOf("--storybook");
 const storybookDir = resolve(
-  storybookArg === -1 ? join(root, "fixtures/storybook-9") : (args[storybookArg + 1] ?? ""),
+  storybookArg === -1 ? join(root, "fixtures/storybook-10") : (args[storybookArg + 1] ?? ""),
 );
 const ADMIN_TOKEN = "packed-smoke-admin-token";
 const PASSWORD = "packed-smoke-password";

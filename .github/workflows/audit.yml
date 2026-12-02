@@ -26,7 +26,7 @@ jobs:
       # One leg per lockfile, so each failure shows on its own and one never hides another.
       fail-fast: false
       matrix:
-        target: [workspace, storybook-8, storybook-9, storybook-10]
+        target: [workspace, storybook-8, storybook-10, storybook-11]
     steps:
       - name: Checkout
         uses: actions/checkout@v7
