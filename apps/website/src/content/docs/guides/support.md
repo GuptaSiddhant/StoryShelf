@@ -22,7 +22,7 @@ A preview works and is documented, but may change between releases and gets fixe
 
 ## Storybook versions
 
-StoryShelf supports Storybook 8.6, 9, 10 and 11. Every change to StoryShelf's code is tested against Storybook 10, and every night against 8.6, 10 and 11. Storybook 9 uses the same Storybook APIs as 10, so those runs cover it.
+StoryShelf supports Storybook 8.6, 9, 10 and 11. A pull request that changes StoryShelf's packages runs the capture tests against Storybook 10, and every night they run against 8.6, 10 and 11. Storybook 9 isn't tested directly: it uses the same Storybook APIs as 10, so the Storybook 10 runs cover it indirectly.
 
 We stop supporting a Storybook major version when **either** of these holds:
 
