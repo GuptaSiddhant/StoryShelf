@@ -1,8 +1,15 @@
+import type { ShelfOptions } from "@storyshelf/core/config";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { instanceDir } from "./__fixtures__/instance-dir.ts";
-import { buildInstance, isShelfApp, loadInstance, resolveInstanceEntry } from "./instance.ts";
+import {
+  buildInstance,
+  isShelfApp,
+  loadInstance,
+  resolveInstanceEntry,
+  withOutboundSettings,
+} from "./instance.ts";
 
 const APP = new URL("../index.tsx", import.meta.url).pathname;
 const FIXTURE = new URL("__fixtures__/instance-app.ts", import.meta.url).pathname;
@@ -103,5 +110,76 @@ export default defineShelfInstance(async () => {
     mkdirSync(join(dir, "app"));
     writeFileSync(join(dir, "app/server.ts"), "export const x = 1;\n");
     await expect(loadInstance(dir, "app/server.ts")).rejects.toThrow(/no instance definition/u);
+  });
+});
+
+/** Options with a logger that records its calls. */
+function logged(): {
+  options: ShelfOptions;
+  info: ReturnType<typeof vi.fn>;
+  warn: ReturnType<typeof vi.fn>;
+} {
+  const info = vi.fn();
+  const warn = vi.fn();
+  const logger = { info, warn } as unknown as NonNullable<ShelfOptions["logger"]>;
+  return { options: { logger, config: { adminToken: "t" } } as ShelfOptions, info, warn };
+}
+
+describe("outbound settings (#1515)", () => {
+  const ENV = {
+    SHELF_OUTBOUND_ALLOW_HOSTS: "gitlab.internal:8929,jira.internal",
+    SHELF_OUTBOUND_ALLOW_HTTP: "true",
+  };
+
+  it("fills config.outbound from the environment and logs host names only", () => {
+    const { options, info, warn } = logged();
+    const result = withOutboundSettings(options, ENV, "serve");
+    expect(result.config).toEqual({
+      adminToken: "t",
+      outbound: { allowHosts: ["gitlab.internal:8929", "jira.internal"], allowHttp: true },
+    });
+    expect(info).toHaveBeenCalledOnce();
+    expect(info).toHaveBeenCalledWith(
+      { allowHosts: ["gitlab.internal", "jira.internal"], allowHttp: true, source: "env" },
+      "outbound allow-list",
+    );
+    expect(JSON.stringify(info.mock.calls)).not.toContain("8929");
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it("keeps an explicit outbound in code options and warns that the variables are ignored", () => {
+    const { options, info, warn } = logged();
+    const own = { ...options, config: { outbound: { allowHosts: ["code.internal"] } } };
+    expect(withOutboundSettings(own, ENV, "serve")).toBe(own);
+    expect(info.mock.calls[0]?.[0]).toMatchObject({
+      allowHosts: ["code.internal"],
+      source: "options",
+    });
+    expect(warn).toHaveBeenCalledOnce();
+  });
+
+  it("logs only in serve, and refuses a bad entry in every mode", () => {
+    const { options, info } = logged();
+    withOutboundSettings(options, ENV, "tool");
+    expect(info).not.toHaveBeenCalled();
+    for (const mode of ["serve", "migrate", "tool"] as const) {
+      expect(() =>
+        withOutboundSettings(
+          options,
+          { SHELF_OUTBOUND_ALLOW_HOSTS: "metadata.google.internal" },
+          mode,
+        ),
+      ).toThrow(/metadata/u);
+    }
+  });
+
+  it("builds an app whose guard uses the environment's list", async () => {
+    const { dir } = instanceDir();
+    const loaded = await loadInstance(dir);
+    const built = await buildInstance(loaded, "tool", {
+      SHELF_OUTBOUND_ALLOW_HOSTS: "gitlab.internal",
+    });
+    expect(built.options.config?.outbound).toEqual({ allowHosts: ["gitlab.internal"] });
+    await built.app.lifecycle.teardown();
   });
 });

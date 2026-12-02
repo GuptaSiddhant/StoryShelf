@@ -126,8 +126,18 @@ createShelfApp({ database, storage, testing: { runner, compare: { threads: 2 }, 
 
 `config.outbound` controls the URLs project admins configure (webhooks, Slack and Teams, GitLab hosts and the GitHub Enterprise Server API base). By default they must be `https` and resolve only to public addresses.
 
-- `allowHosts` (array of exact hostnames, no wildcards) lets those hosts resolve to private addresses and use plain `http`, for example `["gitlab.internal.example", "ghes.internal.example"]`. This is the setting to change when a project admin sees "URL refused" for a self-hosted git host on a private network.
-- `allowHttp` (boolean, default `false`) allows plain `http` for any host. Use it for local development only; it does not lift the address check.
+| Option       | Variable                     | What it does                                                                                                                                                           |
+| ------------ | ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `allowHosts` | `SHELF_OUTBOUND_ALLOW_HOSTS` | Exact hosts, or `host:port`, that may resolve to private addresses. The variable is comma-separated, for example `gitlab.internal.example,jira.internal.example:8443`. |
+| `allowHttp`  | `SHELF_OUTBOUND_ALLOW_HTTP`  | `true` lets the hosts in `allowHosts` use plain `http`. Default `false`.                                                                                               |
+
+- An entry is an exact host name, an IP address or `host:port` (an IPv6 address with a port goes in brackets: `[fd00::5]:8443`). A host without a port matches every port; `host:port` matches that port only. Wildcards, schemes (`https://`), paths, credentials and CIDR ranges are refused at startup. The error names the bad entry, not the whole value.
+- A cloud metadata service is never reachable, even when listed: `169.254.169.254` (and the rest of `169.254.0.0/16`), `fd00:ec2::254`, `100.100.100.200` and `metadata.google.internal`. Listing one refuses startup, and a listed name that resolves to one is refused on every request.
+- Plain `http` needs both settings: `allowHttp` opens no host by itself, and a listed host stays on `https` until `allowHttp` is `true`. Every other host stays on `https`.
+- A redirect is checked again on every hop, so a listed host cannot redirect to a private address that is not listed.
+- An explicit `config.outbound` in the instance's code options wins; the variables are then ignored, with a warning, but still checked. `storyshelf-server serve` logs the effective list once at startup (`outbound allow-list`), as host names only.
+
+This is the setting to change when a project admin sees "URL refused" for a self-hosted git host on a private network. Each entry widens what project-set URLs can reach, so list only the hosts projects need.
 
 See [Security](/guides/security/#urls-that-projects-set).
 

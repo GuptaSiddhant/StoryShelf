@@ -1,3 +1,4 @@
+import { parseOutboundHost } from "@storyshelf/common/http";
 import type { Logger } from "pino";
 import { z } from "zod";
 import type { CaptureRunner } from "./adapters/capture-runner.ts";
@@ -9,6 +10,7 @@ import type { NotifierProvider } from "./adapters/notifier/provider.ts";
 import type { StorageAdapter } from "./adapters/storage.ts";
 import type { Ai } from "./ai.ts";
 import type { Auth } from "./auth.ts";
+import { readSetting, type SettingsEnv } from "./env-settings/index.ts";
 import type { IntegrationStatus } from "./integrations/availability.ts";
 import type { ShelfGitOptions } from "./integrations/git/connections/types.ts";
 import type { VapidConfig } from "./integrations/push/types.ts";
@@ -164,12 +166,106 @@ export interface CaptureAssetsConfig {
 /** Policy for URLs a project configured (webhooks, chat, GitLab hosts). */
 export interface OutboundConfig {
   /**
-   * Exact hostnames (no wildcards) that project URLs may reach even when they are private
-   * addresses or plain `http`, for example a self-hosted GitLab on a private network.
+   * Exact hostnames, or `host:port`, that project URLs may reach even when they resolve to private
+   * addresses, for example a self-hosted GitLab on a private network. No wildcards, schemes, paths
+   * or CIDR ranges. A cloud metadata host is refused even when listed. `SHELF_OUTBOUND_ALLOW_HOSTS`.
    */
   allowHosts?: string[];
-  /** Allow plain `http` for any host. For local development only. */
+  /**
+   * Allow plain `http` for the hosts in `allowHosts` only; every other host stays `https`.
+   * `SHELF_OUTBOUND_ALLOW_HTTP`.
+   */
   allowHttp?: boolean;
+}
+
+/** The operator's outbound allow-list variable: comma-separated exact hosts or `host:port`. */
+export const OUTBOUND_ALLOW_HOSTS_ENV = "SHELF_OUTBOUND_ALLOW_HOSTS";
+/** `true` lets the allow-listed hosts use plain `http`. */
+export const OUTBOUND_ALLOW_HTTP_ENV = "SHELF_OUTBOUND_ALLOW_HTTP";
+
+/** How an entry is named in a refusal: quoted, unless it may hold a credential (then its position). */
+function entryLabel(entry: string, index: number): string {
+  return entry.includes("@") || entry.length > 100 ? `entry ${index + 1}` : `"${entry}"`;
+}
+
+function allowHostsFromEnv(env: SettingsEnv): string[] | undefined {
+  const raw = readSetting(env, OUTBOUND_ALLOW_HOSTS_ENV)?.trim() ?? "";
+  if (raw === "") {
+    return undefined;
+  }
+  return raw.split(",").map((part, index) => {
+    const entry = part.trim();
+    const parsed = parseOutboundHost(entry);
+    if (!parsed.ok) {
+      throw new TypeError(
+        `${OUTBOUND_ALLOW_HOSTS_ENV}: ${entryLabel(entry, index)} ${parsed.problem}`,
+      );
+    }
+    return entry.toLowerCase();
+  });
+}
+
+function allowHttpFromEnv(env: SettingsEnv): boolean | undefined {
+  const raw = readSetting(env, OUTBOUND_ALLOW_HTTP_ENV)?.trim() ?? "";
+  if (raw === "") {
+    return undefined;
+  }
+  if (raw !== "true" && raw !== "false") {
+    throw new TypeError(`${OUTBOUND_ALLOW_HTTP_ENV} must be true or false`);
+  }
+  return raw === "true";
+}
+
+/**
+ * `config.outbound` from `SHELF_OUTBOUND_ALLOW_HOSTS` and `SHELF_OUTBOUND_ALLOW_HTTP`; undefined
+ * when neither is set. Every entry is parsed strictly (`parseOutboundHost`).
+ * @throws {TypeError} Naming the variable and the bad entry, never the whole value.
+ */
+export function outboundFromEnv(env: SettingsEnv): OutboundConfig | undefined {
+  const allowHosts = allowHostsFromEnv(env);
+  const allowHttp = allowHttpFromEnv(env);
+  if (allowHosts === undefined && allowHttp === undefined) {
+    return undefined;
+  }
+  return {
+    ...(allowHosts === undefined ? {} : { allowHosts }),
+    ...(allowHttp === undefined ? {} : { allowHttp }),
+  };
+}
+
+/** Which outbound policy applies, and where it came from. */
+export interface OutboundResolution {
+  outbound: OutboundConfig | undefined;
+  source: "options" | "env" | "none";
+  /** The variables are set but code options won. */
+  envIgnored: boolean;
+}
+
+/**
+ * The outbound policy of an instance: an explicit `config.outbound` in code options wins over the
+ * environment. The variables are validated either way, so a bad entry refuses boot even when unused.
+ */
+export function resolveOutboundConfig(
+  env: SettingsEnv,
+  fromOptions?: OutboundConfig,
+): OutboundResolution {
+  const fromEnv = outboundFromEnv(env);
+  if (fromOptions !== undefined) {
+    return { outbound: fromOptions, source: "options", envIgnored: fromEnv !== undefined };
+  }
+  return { outbound: fromEnv, source: fromEnv === undefined ? "none" : "env", envIgnored: false };
+}
+
+/** The boot log's view of a policy: host names only (no ports, schemes or addresses). */
+export function outboundLogFields(outbound?: OutboundConfig): {
+  allowHosts: string[];
+  allowHttp: boolean;
+} {
+  const hosts = (outbound?.allowHosts ?? []).flatMap((raw) => {
+    const parsed = parseOutboundHost(raw);
+    return parsed.ok ? [parsed.entry.host] : [];
+  });
+  return { allowHosts: [...new Set(hosts)], allowHttp: outbound?.allowHttp === true };
 }
 
 /**
@@ -406,7 +502,10 @@ export const shelfConfigSchema: z.ZodType<ShelfConfig> = z
             z
               .string()
               .min(1)
-              .regex(/^[^*\s/]+$/u, "exact hosts only, no wildcards"),
+              .refine(
+                (entry) => parseOutboundHost(entry).ok,
+                "an exact host or host:port: no wildcard, scheme, path, CIDR range or metadata host",
+              ),
           )
           .optional(),
         allowHttp: z.boolean().optional(),

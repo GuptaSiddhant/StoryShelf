@@ -1,4 +1,11 @@
-import type { ShelfOptions } from "@storyshelf/core/config";
+import {
+  OUTBOUND_ALLOW_HOSTS_ENV,
+  OUTBOUND_ALLOW_HTTP_ENV,
+  outboundLogFields,
+  resolveOutboundConfig,
+  type ShelfOptions,
+} from "@storyshelf/core/config";
+import { createShelfLogger } from "@storyshelf/core/logger";
 import { readFile } from "node:fs/promises";
 import { access } from "node:fs/promises";
 import { join, resolve } from "node:path";
@@ -134,9 +141,38 @@ export async function buildInstance(
   mode: ShelfAppMode,
   env: InstanceEnv,
 ): Promise<BuiltInstance> {
-  const options = await loaded.instance.factory(env);
+  const options = withOutboundSettings(await loaded.instance.factory(env), env, mode);
   if (appsConstructed() !== loaded.appsBefore) {
     throw new Error(`${loaded.entry} constructed an app besides the bin's. ${CONTRACT}`);
   }
   return { ...loaded, options, app: createShelfApp(options, { mode }) };
+}
+
+/**
+ * The operator's outbound allow-list (#1515): `config.outbound` from code options wins, else
+ * `SHELF_OUTBOUND_ALLOW_HOSTS` and `SHELF_OUTBOUND_ALLOW_HTTP`. A bad entry refuses boot in every
+ * command. `serve` logs the effective list once, as host names only.
+ */
+export function withOutboundSettings(
+  options: ShelfOptions,
+  env: InstanceEnv,
+  mode: ShelfAppMode,
+): ShelfOptions {
+  const resolution = resolveOutboundConfig(env, options.config?.outbound);
+  if (mode === "serve") {
+    const logger = options.logger ?? createShelfLogger();
+    if (resolution.envIgnored) {
+      logger.warn(
+        { ignored: [OUTBOUND_ALLOW_HOSTS_ENV, OUTBOUND_ALLOW_HTTP_ENV] },
+        "config.outbound is set in code options; the outbound variables are ignored",
+      );
+    }
+    logger.info(
+      { ...outboundLogFields(resolution.outbound), source: resolution.source },
+      "outbound allow-list",
+    );
+  }
+  return resolution.source === "env"
+    ? { ...options, config: { ...options.config, outbound: resolution.outbound } }
+    : options;
 }

@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { maxOfflineDaysOf, parseTrustProxy, uiConfigSchema, validateConfig } from "./config.ts";
+import {
+  maxOfflineDaysOf,
+  outboundFromEnv,
+  outboundLogFields,
+  parseTrustProxy,
+  resolveOutboundConfig,
+  uiConfigSchema,
+  validateConfig,
+} from "./config.ts";
 
 describe("validateConfig", () => {
   it("accepts the serverTiming opt-in", () => {
@@ -165,5 +173,129 @@ describe("ui.auth.publicLink", () => {
     expect(
       uiConfigSchema.safeParse({ auth: { publicLink: { href: "/x", label: "" } } }).success,
     ).toBe(false);
+  });
+});
+
+/** The message `outboundFromEnv` throws for an allow-list value, or "" when it accepts it. */
+function thrownFor(value: string): string {
+  try {
+    outboundFromEnv({ SHELF_OUTBOUND_ALLOW_HOSTS: value });
+    return "";
+  } catch (error) {
+    return (error as Error).message;
+  }
+}
+
+describe("outboundFromEnv", () => {
+  it("is undefined when neither variable is set or both are empty", () => {
+    expect(outboundFromEnv({})).toBeUndefined();
+    expect(
+      outboundFromEnv({ SHELF_OUTBOUND_ALLOW_HOSTS: " ", SHELF_OUTBOUND_ALLOW_HTTP: "" }),
+    ).toBeUndefined();
+  });
+
+  it("parses comma-separated exact hosts and host:port, and the http switch", () => {
+    expect(
+      outboundFromEnv({
+        SHELF_OUTBOUND_ALLOW_HOSTS: " GitLab.Internal , jira.internal:8443,10.0.0.5 ",
+        SHELF_OUTBOUND_ALLOW_HTTP: "true",
+      }),
+    ).toEqual({
+      allowHosts: ["gitlab.internal", "jira.internal:8443", "10.0.0.5"],
+      allowHttp: true,
+    });
+    expect(outboundFromEnv({ SHELF_OUTBOUND_ALLOW_HTTP: "false" })).toEqual({ allowHttp: false });
+  });
+
+  it.each([
+    ["*.internal", /"\*\.internal" is a wildcard/u],
+    ["https://gitlab.internal", /"https:\/\/gitlab\.internal" has a scheme/u],
+    ["gitlab.internal/api", /has a path/u],
+    ["10.0.0.0/8", /is a CIDR range/u],
+    ["gitlab.internal,,jira.internal", /"" is empty/u],
+    ["169.254.169.254", /metadata/u],
+    ["fd00:ec2::254", /metadata/u],
+    ["metadata.google.internal", /metadata/u],
+  ])("refuses %j at boot, naming the entry", (value, message) => {
+    expect(() => outboundFromEnv({ SHELF_OUTBOUND_ALLOW_HOSTS: value })).toThrow(message);
+  });
+
+  it("names the bad entry, never the whole value, and hides an entry with credentials", () => {
+    const message = thrownFor("good.internal,bad/path");
+    expect(message).toBe(
+      'SHELF_OUTBOUND_ALLOW_HOSTS: "bad/path" has a path or other characters a host does not',
+    );
+    expect(message).not.toContain("good.internal");
+    const secret = thrownFor("good.internal,user:hunter2@gitlab.internal");
+    expect(secret).toBe("SHELF_OUTBOUND_ALLOW_HOSTS: entry 2 has a username or password");
+    expect(secret).not.toContain("hunter2");
+  });
+
+  it("refuses an http switch that is not true or false", () => {
+    expect(() => outboundFromEnv({ SHELF_OUTBOUND_ALLOW_HTTP: "yes" })).toThrow(
+      "SHELF_OUTBOUND_ALLOW_HTTP must be true or false",
+    );
+  });
+});
+
+describe("resolveOutboundConfig", () => {
+  const env = { SHELF_OUTBOUND_ALLOW_HOSTS: "gitlab.internal" };
+
+  it("uses the environment when code options set no outbound", () => {
+    expect(resolveOutboundConfig(env)).toEqual({
+      outbound: { allowHosts: ["gitlab.internal"] },
+      source: "env",
+      envIgnored: false,
+    });
+    expect(resolveOutboundConfig({})).toEqual({
+      outbound: undefined,
+      source: "none",
+      envIgnored: false,
+    });
+  });
+
+  it("lets an explicit outbound in code options win over the environment", () => {
+    expect(resolveOutboundConfig(env, { allowHosts: ["code.internal"] })).toEqual({
+      outbound: { allowHosts: ["code.internal"] },
+      source: "options",
+      envIgnored: true,
+    });
+    expect(resolveOutboundConfig({}, {})).toEqual({
+      outbound: {},
+      source: "options",
+      envIgnored: false,
+    });
+  });
+
+  it("still refuses a bad variable when code options win", () => {
+    expect(() =>
+      resolveOutboundConfig({ SHELF_OUTBOUND_ALLOW_HOSTS: "169.254.169.254" }, {}),
+    ).toThrow(/metadata/u);
+  });
+});
+
+describe("outboundLogFields", () => {
+  it("lists host names only, without ports, once each", () => {
+    expect(
+      outboundLogFields({
+        allowHosts: ["gitlab.internal:8443", "gitlab.internal", "[fd00::5]:443"],
+        allowHttp: true,
+      }),
+    ).toEqual({ allowHosts: ["gitlab.internal", "fd00::5"], allowHttp: true });
+    expect(outboundLogFields()).toEqual({ allowHosts: [], allowHttp: false });
+  });
+});
+
+describe("config.outbound validation", () => {
+  it("accepts exact hosts and host:port, and refuses anything else", () => {
+    expect(
+      validateConfig({ outbound: { allowHosts: ["gitlab.internal", "jira.internal:8443"] } })
+        .outbound,
+    ).toEqual({ allowHosts: ["gitlab.internal", "jira.internal:8443"] });
+    for (const bad of ["*.internal", "https://x.internal", "10.0.0.0/8", "169.254.169.254"]) {
+      expect(() => validateConfig({ outbound: { allowHosts: [bad] } })).toThrow(
+        "Invalid ShelfConfig",
+      );
+    }
   });
 });
