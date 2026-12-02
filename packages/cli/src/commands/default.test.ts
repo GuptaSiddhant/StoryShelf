@@ -2,6 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createReporter } from "../output.ts";
 import { runDefaultCommand } from "./default.ts";
 import { resetTokenFlagWarning } from "./token-flag.ts";
 import { runUpload } from "./upload.ts";
@@ -48,6 +49,23 @@ function writeProject(config: unknown = DEFAULT_CONFIG): void {
   writeFileSync(join(dir, "storybook-static", "index.json"), "{}");
 }
 
+/** A reporter on a frozen clock, so phase durations never differ between runs. */
+function fixedClockReporter(): ReturnType<typeof createReporter> {
+  return createReporter({
+    interactive: false,
+    color: false,
+    now: () => 0,
+    write: (text) => {
+      err += text;
+    },
+  });
+}
+
+/** The seam for one run: a dry, verbose run with its own frozen-clock reporter. */
+function seam() {
+  return { cwd: dir, dryRun: true, verbose: true, reporter: fixedClockReporter() };
+}
+
 /** The lines that say what would be uploaded and where each value came from. */
 function resolved(text: string): string[] {
   return text
@@ -72,13 +90,12 @@ describe("bare storyshelf", () => {
   it("resolves exactly what `storyshelf upload` resolves for the same environment and config", async () => {
     writeProject();
     stubPullRequest();
-    const seam = { cwd: dir, dryRun: true, verbose: true };
-    await runUpload(seam);
+    await runUpload(seam());
     const viaUpload = { out: resolved(out), err };
     out = "";
     err = "";
     resetTokenFlagWarning();
-    await runDefaultCommand(seam);
+    await runDefaultCommand(seam());
     expect(resolved(out)).toEqual(viaUpload.out);
     expect(err).toBe(viaUpload.err);
     expect(viaUpload.out.join("\n")).toContain("as head-sha on feature/x");
