@@ -53,16 +53,17 @@ const AUTH_UI_TEXT = [
 function authUiFromEnv(env: Env): AuthUiConfig | undefined {
   const out: AuthUiConfig = {};
   for (const [key, name] of AUTH_UI_TEXT) {
-    const value = nonEmpty(env[name]);
+    const value = nonEmpty(readSetting(env, name));
     if (value !== undefined) {
       Object.assign(out, { [key]: value });
     }
   }
-  const href = nonEmpty(env["SHELF_AUTH_PUBLIC_LINK_URL"]);
+  const href = nonEmpty(readSetting(env, "SHELF_AUTH_PUBLIC_LINK_URL"));
   if (href !== undefined) {
     out.publicLink = {
       href,
-      label: nonEmpty(env["SHELF_AUTH_PUBLIC_LINK_LABEL"]) ?? "Browse without an account",
+      label:
+        nonEmpty(readSetting(env, "SHELF_AUTH_PUBLIC_LINK_LABEL")) ?? "Browse without an account",
     };
   }
   return Object.keys(out).length === 0 ? undefined : out;
@@ -70,8 +71,8 @@ function authUiFromEnv(env: Env): AuthUiConfig | undefined {
 
 /** The portal's brand (`SHELF_BRAND_NAME`, `SHELF_LOGO_URL`) and sign-in text; undefined while none is set. */
 export function uiFromEnv(env: Env): UIConfig | undefined {
-  const name = nonEmpty(env["SHELF_BRAND_NAME"]);
-  const logo = nonEmpty(env["SHELF_LOGO_URL"]);
+  const name = nonEmpty(readSetting(env, "SHELF_BRAND_NAME"));
+  const logo = nonEmpty(readSetting(env, "SHELF_LOGO_URL"));
   const auth = authUiFromEnv(env);
   if (name === undefined && logo === undefined && auth === undefined) {
     return undefined;
