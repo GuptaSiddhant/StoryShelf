@@ -1,0 +1,63 @@
+# Spike #1143 (scratch, branch ci/1143-emulated-cloud only; never merged): apply each cloud module's
+# examples/minimal on floci and LocalStack, boot, health, upload fixtures/storybook-10, destroy.
+name: Emulated cloud spike
+
+on:
+  push:
+    branches: [ci/1143-emulated-cloud]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: emulated-cloud-spike
+  cancel-in-progress: true
+
+jobs:
+  aws:
+    name: aws (${{ matrix.emulator }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        emulator: [floci, localstack]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd # v3.1.2
+        with:
+          terraform_version: "1.9.x"
+          terraform_wrapper: false
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - name: Build fixtures/storybook-10
+        run: |
+          pnpm --dir fixtures/storybook-10 install --frozen-lockfile
+          pnpm --dir fixtures/storybook-10 run build-storybook
+
+      - name: Resolve the current release image
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag=$(gh api "repos/${GITHUB_REPOSITORY}/releases/latest" --jq .tag_name)
+          echo "TF_VAR_image_version=${tag#v}" >> "$GITHUB_ENV"
+          echo "image ${tag#v}"
+
+      - name: Fail fast without the LocalStack token
+        if: ${{ matrix.emulator == 'localstack' }}
+        env:
+          HAS_TOKEN: ${{ secrets.LOCALSTACK_AUTH_TOKEN != '' }}
+        run: |
+          if [ "$HAS_TOKEN" != "true" ]; then echo "::error::LOCALSTACK_AUTH_TOKEN is not available"; exit 1; fi
+
+      - name: Spike
+        env:
+          LOCALSTACK_AUTH_TOKEN: ${{ matrix.emulator == 'localstack' && secrets.LOCALSTACK_AUTH_TOKEN || '' }}
+        run: bash .github/emulated-cloud-spike/aws.sh "${{ matrix.emulator }}"
