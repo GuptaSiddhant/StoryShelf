@@ -1,5 +1,7 @@
 import type { LabelType, Project } from "@storyshelf/core/schema";
+import { createUrlBuilder } from "@storyshelf/core/urls";
 import { csrfField } from "../shell/csrf-field.tsx";
+import { getStore } from "../store.ts";
 import {
   Alert,
   Badge,
@@ -7,9 +9,12 @@ import {
   Card,
   Field,
   FormActions,
+  HStack,
   Meta,
   SectionTitle,
   Table,
+  Form,
+  Absent,
 } from "../ui/components.tsx";
 
 type Rendered = ReturnType<typeof Card>;
@@ -19,12 +24,12 @@ function LabelTypeActions(props: { project: Project; labelType: LabelType }): Re
   const editable = labelType.key !== "persistent";
   const deletable = editable && labelType.key !== "branch";
   return (
-    <>
+    <HStack gap="sm" wrap={false}>
       {editable ? (
         <Button
-          variant="ghost"
+          variant="secondary"
           size="sm"
-          href={`/projects/${project.slug}/settings/labels?edit=${labelType.key}`}
+          href={`/projects/${project.slug}/settings/review?edit=${encodeURIComponent(labelType.key)}#labels`}
           aria-label={`Edit ${labelType.key}`}
         >
           Edit
@@ -39,14 +44,19 @@ function LabelTypeActions(props: { project: Project; labelType: LabelType }): Re
           hx-confirm="Delete this label type?"
         >
           {csrfField()}
-          <Button variant="ghost" type="submit" aria-label={`Delete ${labelType.key}`}>
+          <Button
+            variant="danger-secondary"
+            size="sm"
+            type="submit"
+            aria-label={`Delete ${labelType.key}`}
+          >
             Delete
           </Button>
         </form>
       ) : (
         <Meta as="span">built-in</Meta>
       )}
-    </>
+    </HStack>
   );
 }
 
@@ -62,7 +72,7 @@ function LabelTypeRow(props: {
         <Badge tone="neutral">{labelType.key}</Badge>
       </td>
       <td>{labelType.name}</td>
-      <td class="truncate max-w-cell">{labelType.linkTemplate ?? "—"}</td>
+      <td class="truncate max-w-cell">{labelType.linkTemplate ?? <Absent />}</td>
       <td>
         {isAdmin ? (
           <LabelTypeActions project={project} labelType={labelType} />
@@ -78,8 +88,9 @@ function LabelTypesCard(props: {
   project: Project;
   labelTypes: LabelType[];
   isAdmin: boolean;
+  browseUrl: string;
 }): Rendered {
-  const { project, labelTypes, isAdmin } = props;
+  const { project, labelTypes, isAdmin, browseUrl } = props;
   return (
     <Card>
       <SectionTitle>Label types</SectionTitle>
@@ -87,6 +98,13 @@ function LabelTypesCard(props: {
         Labels attach typed values to builds (e.g. pr=123, jira=ABC-123). Values link out via the
         template.
       </Meta>
+
+      <HStack>
+        <Button variant="secondary" size="sm" href={browseUrl}>
+          Browse labels
+        </Button>
+      </HStack>
+
       <Table label="Label types">
         <table>
           <thead>
@@ -120,8 +138,8 @@ function EditLabelTypeCard(props: { project: Project; editing: LabelType }): Ren
   const { project, editing } = props;
   return (
     <Card>
-      <SectionTitle level={3}>Edit label type: {editing.key}</SectionTitle>
-      <form
+      <SectionTitle>Edit label type: {editing.key}</SectionTitle>
+      <Form
         method="post"
         action={`/projects/${project.slug}/settings/labels/${editing.key}`}
         hx-post={`/projects/${project.slug}/settings/labels/${editing.key}`}
@@ -140,11 +158,11 @@ function EditLabelTypeCard(props: { project: Project; editing: LabelType }): Ren
           <Button variant="primary" type="submit">
             Save label type
           </Button>
-          <Button variant="ghost" href={`/projects/${project.slug}/settings/labels`}>
+          <Button variant="ghost" href={`/projects/${project.slug}/settings/review#labels`}>
             Cancel
           </Button>
         </FormActions>
-      </form>
+      </Form>
     </Card>
   );
 }
@@ -153,8 +171,8 @@ function CreateLabelTypeCard(props: { project: Project }): Rendered {
   const { project } = props;
   return (
     <Card>
-      <SectionTitle level={3}>Create label type</SectionTitle>
-      <form
+      <SectionTitle>Create label type</SectionTitle>
+      <Form
         method="post"
         action={`/projects/${project.slug}/settings/labels`}
         hx-post={`/projects/${project.slug}/settings/labels`}
@@ -179,11 +197,11 @@ function CreateLabelTypeCard(props: { project: Project }): Rendered {
           hint="Use {value} placeholder. Optional."
         />
         <FormActions>
-          <Button variant="primary" type="submit" icon="plus">
+          <Button variant="primary" type="submit">
             Add label type
           </Button>
         </FormActions>
-      </form>
+      </Form>
     </Card>
   );
 }
@@ -195,11 +213,17 @@ export function renderSettingsLabels(
   isAdmin: boolean,
   formState?: { globalError?: string; editKey?: string },
 ): unknown {
+  const urls = createUrlBuilder("/", getStore().config.publishedBaseDomain);
   const editing = isAdmin ? labelTypes.find((item) => item.key === formState?.editKey) : undefined;
   return (
-    <div class="grid max-w-form">
+    <div class="grid">
       {formState?.globalError ? <Alert tone="danger">{formState.globalError}</Alert> : null}
-      <LabelTypesCard project={project} labelTypes={labelTypes} isAdmin={isAdmin} />
+      <LabelTypesCard
+        project={project}
+        labelTypes={labelTypes}
+        isAdmin={isAdmin}
+        browseUrl={urls.labels(project.slug)}
+      />
       {editing ? <EditLabelTypeCard project={project} editing={editing} /> : null}
       {isAdmin ? <CreateLabelTypeCard project={project} /> : null}
     </div>

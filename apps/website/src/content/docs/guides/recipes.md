@@ -10,14 +10,14 @@ Each entry here is the shortest route to one goal, with a link to the full guide
 Scaffold a server, start it, and create a project from your Storybook folder. The default is SQLite and local disk, with no authentication, so there is nothing else to run.
 
 ```sh
-npx storyshelf server init
+npx create-storyshelf
 ```
 
 Then follow [Getting started](/guides/getting-started/): start the server, run `storyshelf init` in your Storybook, and upload a build. To see a finished instance first, open the [live demo](/guides/demo/).
 
 ## Run it on one server
 
-Use Docker Compose with Postgres and local disk, and put HTTPS in front of it. Set a strong `SECRET` and turn on authentication before sharing it. See [Docker Compose](/guides/deployment/docker-compose/), [Security and data handling](/guides/security/) and [Sizing and cost](/guides/sizing/).
+Use Docker Compose with Postgres and local disk, and put HTTPS in front of it. Set a strong `SHELF_SECRET` and turn on authentication before sharing it. See [Docker Compose](/guides/deployment/docker-compose/), [Security and data handling](/guides/security/) and [Sizing and cost](/guides/sizing/).
 
 ## Block pull requests until the visual review is approved
 
@@ -50,16 +50,20 @@ A serverless platform cannot run capture, but it can host Storybooks. Use a serv
 Chromium is the default. List the engines you want on the runner, and every project can then pick from them, each with its own baselines.
 
 ```ts
-import { createPlaywrightCaptureRunner } from "@storyshelf/runner-playwright";
+import { createCaptureRunner } from "@storyshelf/runner";
 
-createPlaywrightCaptureRunner({ browsers: ["chromium", "firefox", "webkit"] });
+createCaptureRunner({ browsers: ["chromium", "firefox", "webkit"] });
 ```
 
-Install the browsers on the host first. See [@storyshelf/runner-playwright](/packages/runner-playwright/#browsers).
+Install the browsers on the host first. See [@storyshelf/runner](/packages/runner/#browsers).
 
 ## Render in browsers on other machines
 
 To keep browsers off the app host, or to reach a private network, list a remote browser (a self-hosted Playwright server, Azure Playwright Workspaces or a hosted service). See [Remote browsers](/guides/remote-browsers/).
+
+## Test your app's pages, not only your components
+
+Render real routes as stories against mocked data (MSW), and StoryShelf captures, diffs and reviews them like any other story. See [Test app pages](/guides/app-pages/).
 
 ## Make large Storybooks faster
 
@@ -71,11 +75,11 @@ Local accounts work with no identity provider: an admin invites each person with
 
 ## Get alerts in Slack, Teams or email
 
-Add a channel on the project (**Settings → Notifications**) and pick which events it receives. Chat channels use an incoming-webhook URL; email needs an SMTP or HTTP mail transport. Notifications need a confirmed public URL. See [Notifications](/guides/notifications/), [@storyshelf/notify-chat](/packages/notify-chat/) and [@storyshelf/notify-email](/packages/notify-email/).
+Add a channel on the project (**Settings → Notifications**) and pick which events it receives. Slack, Teams, git and email providers are built in; chat channels use an incoming-webhook URL and email needs an SMTP or HTTP mail transport. Notifications need a confirmed public URL. See [Notifications](/guides/notifications/).
 
 ## Link stories to their Figma designs
 
-Register the Figma provider on the server and stories can link to their Figma designs, with previews and a warning when a design changes after the story. See [Design links](/guides/design-links/) and [@storyshelf/design-figma](/packages/design-figma/).
+Figma is built in, so stories can link to their Figma designs, with previews and a warning when a design changes after the story. See [Design links](/guides/design-links/).
 
 ## Back up or move baselines
 

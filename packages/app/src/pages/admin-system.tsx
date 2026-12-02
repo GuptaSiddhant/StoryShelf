@@ -19,11 +19,19 @@ import {
   PageHeader,
   SectionTitle,
   Stat,
+  StatGroup,
   Table,
   VStack,
+  statusLabel,
+  Absent,
+  valueWithUnit,
 } from "../ui/components.tsx";
+import { GitChannelsWarning } from "./admin-git-channels.tsx";
+import { UnverifiedDefaultNotice, type UnverifiedDefaultProject } from "./admin-system-branch.tsx";
+import { IntegrationsCard, type IntegrationsView } from "./admin-system-integrations.tsx";
 import { PublicOriginCard, type PublicOriginView } from "./admin-system-origin.tsx";
-import { CaptureTargetsCard } from "./admin-system-targets.tsx";
+import { RuntimeStatusCard } from "./admin-system-status.tsx";
+import { CaptureTargetsCard, type UnreachableView } from "./admin-system-targets.tsx";
 import { NotificationsPausedNotice } from "./notifications-paused.tsx";
 import { RetentionPausedNotice } from "./retention-paused.tsx";
 /** Data for the site-admin System page (adapters, health, safe config). */
@@ -45,12 +53,20 @@ export interface AdminSystemData {
   capture?: CaptureHostSummary | null;
   /** The browsers the capture runner offers (ADR 0007); omitted without a runner list. */
   targets?: readonly RunnerTarget[] | undefined;
+  /** Targets that failed to launch or connect since they last rendered; absent when none. */
+  unreachable?: ReadonlyMap<string, UnreachableView> | undefined;
   /** The public origin and where it came from; omitted when the store has no resolver. */
   publicOrigin?: PublicOriginView | undefined;
   /** Notifiers are wired but no public origin resolves, so nothing is sent (ADR 0014, decision 11). */
   notificationsPaused?: boolean | undefined;
   /** The database withheld build retention at boot (a baseline's source build cannot be pinned). */
   retentionPause?: RetentionPause | undefined;
+  /** Projects whose default-branch builds count without the git host's confirmation. */
+  unverifiedDefault?: readonly UnverifiedDefaultProject[] | undefined;
+  /** Integrations and whether projects are offered them (issue #1126); omitted when none is known. */
+  integrations?: IntegrationsView | undefined;
+  /** Per-project git channels not yet moved, and the release they stop in (ADR 0054, decision 8). */
+  gitChannels?: { count: number; release: string } | undefined;
 }
 
 /** What the deployment has paused and why: notifications (no public URL) and build retention. */
@@ -61,9 +77,9 @@ function PausedNotices(props: {
   if (!notificationsPaused && !retentionPause) {
     return null;
   }
-  // A stack keeps the alerts apart; the margin keeps the last one off the card below.
+  // A stack keeps the alerts apart; the page column keeps the last one off the card below.
   return (
-    <div class="mb-1">
+    <div>
       <VStack>
         <NotificationsPausedNotice paused={notificationsPaused} />
         <RetentionPausedNotice pause={retentionPause} />
@@ -113,7 +129,7 @@ function AdapterRow(props: {
 }): HtmlEscapedString | Promise<HtmlEscapedString> {
   const { adapter } = props;
   return (
-    <tr key={`${adapter.category}/${adapter.kind}`}>
+    <tr key={`${adapter.category}/${adapter.kind}/${adapter.name}`}>
       <td>
         <strong>{adapter.name}</strong>
         {adapter.description ? <Meta as="div">{adapter.description}</Meta> : null}
@@ -129,19 +145,19 @@ function AdapterRow(props: {
       </td>
       <td>
         <Meta as="span" mono>
-          {adapter.version}
+          {adapter.version || <Absent />}
         </Meta>
       </td>
       <td>
         <Badge tone={healthTone(adapter.state)} icon>
-          {adapter.state}
+          {statusLabel(adapter.state)}
         </Badge>
       </td>
       <td class="nowrap">
         <Meta as="span">{formatLatency(adapter.latencyMs)}</Meta>
       </td>
       <td>
-        <Meta as="span">{adapter.detail ?? "—"}</Meta>
+        <Meta as="span">{adapter.detail ?? <Absent />}</Meta>
       </td>
     </tr>
   );
@@ -173,7 +189,10 @@ function AdapterTable(props: AdapterTableProps): HtmlEscapedString | Promise<Htm
         </thead>
         <tbody>
           {report.adapters.map((adapter) => (
-            <AdapterRow key={`${adapter.category}/${adapter.kind}`} adapter={adapter} />
+            <AdapterRow
+              key={`${adapter.category}/${adapter.kind}/${adapter.name}`}
+              adapter={adapter}
+            />
           ))}
         </tbody>
       </table>
@@ -205,22 +224,20 @@ function ServerFacts(props: ServerFactsProps): HtmlEscapedString | Promise<HtmlE
   return (
     <Card>
       <SectionTitle>Server</SectionTitle>
-      <div class="grid grid--3">
-        <Stat label="Status" value={report.status} />
+      <StatGroup>
+        <Stat label="Status" value={statusLabel(report.status)} />
         <Stat label="Uptime" value={formatUptime(report.uptimeSecs)} />
         <Stat label="Version" value={report.version} />
-      </div>
+      </StatGroup>
       <Meta>
         Auth {authEnabled ? "enabled" : "disabled — all operations permitted"} · Purge TTL{" "}
-        {formatOptional(config.purgeTtlDays)} days · Branch TTL{" "}
-        {config.branchTtlDays === null
-          ? "disabled"
-          : `${formatOptional(config.branchTtlDays)} days`}
+        {valueWithUnit(config.purgeTtlDays, "days")} · Branch TTL{" "}
+        {config.branchTtlDays === null ? "disabled" : valueWithUnit(config.branchTtlDays, "days")}
       </Meta>
       {authMethods && authMethods.length > 0 ? (
         <HStack>
           {authMethods.map((method) => (
-            <Badge key={method}>{method}</Badge>
+            <Badge key={method}>{statusLabel(method)}</Badge>
           ))}
         </HStack>
       ) : null}
@@ -228,7 +245,7 @@ function ServerFacts(props: ServerFactsProps): HtmlEscapedString | Promise<HtmlE
       <Meta>
         Scratch dir {formatOptional(config.scratchDir)} · Published domain{" "}
         {formatOptional(storybookHostingOf(config)?.baseDomain)} · Max upload{" "}
-        {formatOptional(config.maxUploadBytes)} bytes
+        {valueWithUnit(config.maxUploadBytes, "bytes")}
       </Meta>
     </Card>
   );
@@ -247,16 +264,16 @@ function CredentialsCard(props: {
       <Meta>
         Webhook secrets, git tokens and notification secrets are encrypted with the server secret.
       </Meta>
-      <div class="grid grid--3">
+      <StatGroup>
         <Stat label="Current secret" value={String(probe.current)} />
         <Stat label="Previous secret" value={String(probe.previous)} />
         <Stat label="Unreadable" value={String(probe.unreadable.length)} />
-      </div>
+      </StatGroup>
       {probe.unreadable.length > 0 ? (
         <Alert tone="danger" title="Some credentials cannot be decrypted">
           No configured secret matches {probe.unreadable.length} stored credential(s) (
-          {[...new Set(probe.unreadable.map((row) => row.source))].join(", ")}). Check that SECRET
-          and SECRET_PREVIOUS are correct, or recreate them.
+          {[...new Set(probe.unreadable.map((row) => row.source))].join(", ")}). Check that
+          SHELF_SECRET and SHELF_SECRET_PREVIOUS are correct, or recreate them.
         </Alert>
       ) : null}
       {rotating && probe.previous > 0 ? (
@@ -274,8 +291,8 @@ function CredentialsCard(props: {
       ) : (
         <Meta>
           {rotating
-            ? "All credentials use the current secret. Remove SECRET_PREVIOUS."
-            : "To rotate, set SECRET to the new value and SECRET_PREVIOUS to the old one."}
+            ? "All credentials use the current secret. Remove SHELF_SECRET_PREVIOUS."
+            : "To rotate, set SHELF_SECRET to the new value and SHELF_SECRET_PREVIOUS to the old one."}
         </Meta>
       )}
     </Card>
@@ -288,7 +305,7 @@ function HostingOnlyNotice(props: {
 }): HtmlEscapedString | Promise<HtmlEscapedString> {
   const { hiddenSnapshots } = props;
   return (
-    <div class="mt-1">
+    <div>
       <Alert tone="info" title="Testing is off: Storybook hosting only">
         This instance publishes and serves Storybooks, but does not capture, compare or keep
         baselines, and no testing status is posted. Set the <code>testing</code> option to turn
@@ -301,24 +318,81 @@ function HostingOnlyNotice(props: {
   );
 }
 
+/** Hosting-only mode, or the projects that count default-branch claims unverified (ADR 0009). */
+function TestingNotice(props: {
+  data: AdminSystemData;
+}): HtmlEscapedString | Promise<HtmlEscapedString> | null {
+  const { data } = props;
+  return data.testing === false ? (
+    <HostingOnlyNotice hiddenSnapshots={data.hiddenSnapshots ?? 0} />
+  ) : (
+    <UnverifiedDefaultNotice projects={data.unverifiedDefault} />
+  );
+}
+
 /** The public origin and the capture browsers (ADR 0007), when the instance has them. */
 function CaptureCards(props: {
   data: AdminSystemData;
 }): HtmlEscapedString | Promise<HtmlEscapedString> {
-  const { publicOrigin, targets } = props.data;
+  const { publicOrigin, targets, unreachable } = props.data;
   return (
     <>
       {publicOrigin ? (
-        <div class="mt-1">
+        <div>
           <PublicOriginCard origin={publicOrigin} />
         </div>
       ) : null}
-      {targets && targets.length > 0 ? (
-        <div class="mt-1">
-          <CaptureTargetsCard targets={targets} />
+      {(targets && targets.length > 0) || (unreachable && unreachable.size > 0) ? (
+        <div>
+          <CaptureTargetsCard targets={targets ?? []} unreachable={unreachable} />
         </div>
       ) : null}
     </>
+  );
+}
+
+function RuntimeSection(props: {
+  rows: HealthReport["statuses"];
+}): HtmlEscapedString | Promise<HtmlEscapedString> {
+  return <RuntimeStatusCard rows={props.rows} />;
+}
+
+/** The integrations card, anchored for the settings pages' link; absent when no status is known. */
+function IntegrationsSection(props: {
+  view: IntegrationsView | undefined;
+}): HtmlEscapedString | Promise<HtmlEscapedString> | null {
+  const { view } = props;
+  return view && view.statuses.length > 0 ? (
+    <div id="integrations">
+      <IntegrationsCard view={view} />
+    </div>
+  ) : null;
+}
+
+/** The header's links: System → Git, AI usage when AI is on, and a recheck. */
+function SystemActions(props: {
+  aiEnabled: boolean;
+  authEnabled: boolean;
+}): HtmlEscapedString | Promise<HtmlEscapedString> {
+  return (
+    <HStack>
+      {props.authEnabled ? (
+        <Button variant="secondary" size="sm" href="/admin/invites/new">
+          Invite a user
+        </Button>
+      ) : null}
+      <Button variant="secondary" size="sm" href="/admin/git">
+        Git
+      </Button>
+      {props.aiEnabled ? (
+        <Button variant="secondary" size="sm" href="/admin/ai">
+          AI usage
+        </Button>
+      ) : null}
+      <Button variant="secondary" size="sm" href="/admin">
+        Recheck
+      </Button>
+    </HStack>
   );
 }
 
@@ -337,30 +411,26 @@ export function renderAdminSystemPage(data: AdminSystemData): RenderedContent {
           </>
         }
         actions={
-          <HStack>
-            {data.aiEnabled ? (
-              <Button variant="secondary" size="sm" href="/admin/ai">
-                AI usage
-              </Button>
-            ) : null}
-            <Button variant="secondary" size="sm" href="/admin">
-              Recheck
-            </Button>
-          </HStack>
+          <SystemActions aiEnabled={data.aiEnabled === true} authEnabled={data.authEnabled} />
         }
       />
       <PausedNotices data={data} />
-      {data.testing === false ? (
-        <HostingOnlyNotice hiddenSnapshots={data.hiddenSnapshots ?? 0} />
+      {data.gitChannels && data.gitChannels.count > 0 ? (
+        <div>
+          <GitChannelsWarning {...data.gitChannels} href="/admin/git" />
+        </div>
       ) : null}
+      <TestingNotice data={data} />
       <ServerFacts data={data} />
       <CaptureCards data={data} />
+      <RuntimeSection rows={report.statuses} />
       {credentials ? (
-        <div class="mt-1">
+        <div>
           <CredentialsCard probe={credentials} config={config} />
         </div>
       ) : null}
-      <div class="mt-1">
+      <IntegrationsSection view={data.integrations} />
+      <div>
         <Card>
           <SectionTitle>Adapters</SectionTitle>
           <Meta>

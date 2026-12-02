@@ -74,7 +74,7 @@ async function boot(mode: "trusted" | "sandboxed", compression = true) {
     config: {
       secret: SECRET,
       storybookHosting: { mode },
-      ...(compression ? { publishedCompression: true } : {}),
+      publishedCompression: compression,
     },
   });
   apps.push(app);

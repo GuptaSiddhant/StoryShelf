@@ -5,11 +5,18 @@ import {
   Badge,
   Button,
   Card,
+  Alert,
   CardSection,
+  Field,
+  FilterInput,
   HStack,
   Meta as MetaText,
   PageHeader,
   SectionTitle,
+  SelectField,
+  Stat,
+  StatGroup,
+  Table,
   VStack,
 } from "./components.tsx";
 
@@ -79,4 +86,95 @@ export const SectionTitles = jsxStory(() => (
       Danger level 3
     </SectionTitle>
   </VStack>
+));
+
+/** A card's children are one flow: title, text and table sit one gap apart, none touching. */
+export const CardFlow = jsxStory(() => (
+  <Card>
+    <SectionTitle>Adapters</SectionTitle>
+    <MetaText>Live probe per adapter, refreshed on every load.</MetaText>
+    <Table label="Adapters">
+      <table>
+        <thead>
+          <tr>
+            <th>Adapter</th>
+            <th>State</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>Database</td>
+            <td>
+              <Badge tone="success">Healthy</Badge>
+            </td>
+          </tr>
+          <tr>
+            <td>Storage</td>
+            <td>
+              <Badge tone="warning">Slow</Badge>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </Table>
+  </Card>
+));
+
+/** Stats stay a row down to phone width. */
+export const StatRow = jsxStory(() => (
+  <Card>
+    <SectionTitle>Server</SectionTitle>
+    <StatGroup>
+      <Stat label="Status" value="Healthy" tone="success" />
+      <Stat label="Uptime" value="3 d" />
+      <Stat label="Version" value="1.4.0" />
+    </StatGroup>
+  </Card>
+));
+
+/** One toolbar, one height: filter, select and buttons share a size. */
+export const Toolbar = jsxStory(() => (
+  <HStack>
+    <FilterInput label="Filter components" />
+    <SelectField
+      label="Branch"
+      name="toolbar-branch"
+      value="main"
+      layout="inline"
+      options={[
+        { value: "main", label: "main" },
+        { value: "next", label: "next" },
+      ]}
+    />
+    <Button variant="secondary">View Storybook</Button>
+    <Button>View</Button>
+  </HStack>
+));
+
+/** An alert above a field keeps one stack gap between them (#1286 L3). */
+export const AlertAboveField = jsxStory(() => (
+  <Card>
+    <VStack>
+      <Alert tone="warning" title="No public origin">
+        GitHub returns to this server&apos;s public address. Confirm it on the System page first.
+      </Alert>
+      <Field label="App name" name="app-name" value="StoryShelf" />
+    </VStack>
+  </Card>
+));
+
+/** A list's Add is a small secondary button at the end of the title row; the primary stays for the empty state. */
+export const SectionTitleWithAction = jsxStory(() => (
+  <Card>
+    <SectionTitle
+      actions={
+        <Button variant="secondary" size="sm" icon="plus" href="#add">
+          Add token
+        </Button>
+      }
+    >
+      API tokens
+    </SectionTitle>
+    <MetaText>Tokens are used by the CLI to upload builds.</MetaText>
+  </Card>
 ));

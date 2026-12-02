@@ -5,7 +5,6 @@ import {
   createClient,
   normalizeBaseUrl,
   postForm,
-  postFormWithProgress,
   postJson,
   RequestError,
 } from "./client.ts";
@@ -22,34 +21,44 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe("postFormWithProgress", () => {
-  it("posts the form and returns the parsed JSON response", async () => {
-    const fetchMock = vi.fn().mockResolvedValue(Response.json({ id: "01JABC" }, { status: 200 }));
+describe("skip calls", () => {
+  it("asks for the skip source with the branch and sha in the query", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(Response.json({ sourceBuildId: "b1", sha: "abc" }));
     vi.stubGlobal("fetch", fetchMock);
-    const form = new FormData();
-    form.set("gitSha", "abc123");
-    form.set("gitBranch", "main");
-
-    const result = await postFormWithProgress<{ id: string }>(
-      "https://shelf.test/api/v1/projects/demo/builds",
-      form,
-      { authorization: "Bearer token" },
+    const source = await createClient("https://shelf.test", "tok").projects.builds.skipSource(
+      "demo",
+      "feat/a b",
+      "def",
     );
-
-    expect(result.id).toBe("01JABC");
-    expect(fetchMock).toHaveBeenCalledWith(
-      "https://shelf.test/api/v1/projects/demo/builds",
-      expect.objectContaining({ method: "POST", body: form }),
+    expect(source).toEqual({ sourceBuildId: "b1", sha: "abc" });
+    expect(fetchMock.mock.calls[0]?.[0]).toBe(
+      "https://shelf.test/api/v1/projects/demo/builds/skip-source?branch=feat%2Fa+b&sha=def",
     );
   });
 
-  it("throws when the server responds with an error", async () => {
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("boom", { status: 400 })));
-    const form = new FormData();
-
-    await expect(
-      postFormWithProgress("https://shelf.test/projects/demo/builds", form),
-    ).rejects.toThrow(/Request failed \(400\): boom/u);
+  it("posts a skipped build as JSON, and a refusal is a RequestError", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(Response.json({ build: { id: "b2" }, buildUrl: "/builds/b2" }))
+      .mockResolvedValueOnce(new Response("no", { status: 409 }));
+    vi.stubGlobal("fetch", fetchMock);
+    const { builds } = createClient("https://shelf.test", "tok").projects;
+    const input = {
+      gitSha: "s",
+      gitBranch: "main",
+      sourceBuildId: "b1",
+      changedFiles: ["a"],
+      entryIds: ["a--b"],
+      idempotencyKey: "k1",
+    };
+    await expect(builds.createSkipped("demo", input)).resolves.toMatchObject({
+      build: { id: "b2" },
+    });
+    expect(fetchMock).toHaveBeenCalledWith(
+      "https://shelf.test/api/v1/projects/demo/builds/skipped",
+      expect.objectContaining({ method: "POST", body: JSON.stringify(input) }),
+    );
+    await expect(builds.createSkipped("demo", input)).rejects.toMatchObject({ status: 409 });
   });
 });
 
@@ -166,7 +175,7 @@ describe("server url forms", () => {
       "fetch",
       vi.fn().mockImplementation(async () => Response.json(body, { status: 413 })),
     );
-    await expect(postFormWithProgress("https://shelf.test/x", new FormData())).rejects.toThrow(
+    await expect(postForm("https://shelf.test/x", new FormData())).rejects.toThrow(
       "Request failed (413): Upload too large",
     );
   });
@@ -216,10 +225,6 @@ describe("failed posts show the server's message", () => {
   const posts: [string, () => Promise<unknown>][] = [
     ["postJson", async () => await postJson("https://shelf.test/x", { a: 1 })],
     ["postForm", async () => await postForm("https://shelf.test/x", new FormData())],
-    [
-      "postFormWithProgress",
-      async () => await postFormWithProgress("https://shelf.test/x", new FormData()),
-    ],
   ];
 
   for (const [name, post] of posts) {
@@ -261,5 +266,189 @@ describe("apiErrorText", () => {
     ]) {
       expect(apiErrorText(body)).toBe(body);
     }
+  });
+});
+
+describe("builds.get", () => {
+  it("reads one build with the bearer token", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(Response.json({ id: "b1", status: "capturing" }));
+    vi.stubGlobal("fetch", fetchMock);
+    const state = await createClient("https://shelf.test", "tok").projects.builds.get("demo", "b1");
+    expect(state.status).toBe("capturing");
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe("https://shelf.test/api/v1/projects/demo/builds/b1");
+    expect(init.headers).toMatchObject({ Authorization: "Bearer tok" });
+  });
+
+  it("keeps Retry-After seconds on a throttled answer", async () => {
+    const throttled = new Response("{}", { status: 429, headers: { "retry-after": "7" } });
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(throttled));
+    const error = await createClient("https://shelf.test")
+      .projects.builds.get("demo", "b1")
+      .catch((caught: unknown) => caught);
+    expect(error).toBeInstanceOf(RequestError);
+    expect((error as RequestError).retryAfterMs).toBe(7000);
+  });
+
+  it.each([{}, { "retry-after": "Wed, 21 Oct 2026 07:28:00 GMT" }])(
+    "has no retryAfterMs without a usable header (%j)",
+    async (headers) => {
+      vi.stubGlobal(
+        "fetch",
+        vi
+          .fn()
+          .mockResolvedValue(
+            new Response("{}", { status: 503, headers: headers as Record<string, string> }),
+          ),
+      );
+      const error = await createClient("https://shelf.test")
+        .projects.builds.get("demo", "b1")
+        .catch((caught: unknown) => caught);
+      expect((error as RequestError).retryAfterMs).toBeUndefined();
+    },
+  );
+});
+
+const throttled = (): Response =>
+  new Response("{}", { status: 429, headers: { "retry-after": "2" } });
+
+describe("429 retries on create and upload calls", () => {
+  const created = { build: { id: "b1" }, uploadUrl: "/u" };
+  const input = { gitSha: "abc", gitBranch: "main" };
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("waits Retry-After and repeats a create call", async () => {
+    vi.useFakeTimers();
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(throttled())
+      .mockResolvedValueOnce(Response.json(created));
+    vi.stubGlobal("fetch", fetchMock);
+    const pending = createClient("https://shelf.test").projects.builds.createJson("demo", input);
+    await vi.advanceTimersByTimeAsync(1999);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(await pending).toEqual(created);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("gives up after the retries and names the limit and trustProxy", async () => {
+    vi.useFakeTimers();
+    const fetchMock = vi.fn().mockImplementation(async () => throttled());
+    vi.stubGlobal("fetch", fetchMock);
+    const pending = createClient("https://shelf.test")
+      .projects.builds.inFlight("demo", "main")
+      .catch((caught: unknown) => caught);
+    await vi.advanceTimersByTimeAsync(10_000);
+    const error = (await pending) as RequestError;
+    expect(fetchMock).toHaveBeenCalledTimes(4);
+    expect(error).toBeInstanceOf(RequestError);
+    expect(error.status).toBe(429);
+    expect(error.message).toMatch(/rate limit.*trustProxy/u);
+  });
+
+  it("prints one stderr line before each wait, and nothing to stdout", async () => {
+    vi.useFakeTimers();
+    const stderr = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
+    const stdout = vi.spyOn(process.stdout, "write").mockImplementation(() => true);
+    const fetchMock = vi.fn().mockImplementation(async () => throttled());
+    vi.stubGlobal("fetch", fetchMock);
+    const pending = createClient("https://shelf.test")
+      .projects.builds.inFlight("demo", "main")
+      .catch((caught: unknown) => caught);
+    await vi.advanceTimersByTimeAsync(10_000);
+    await pending;
+    const lines = stderr.mock.calls
+      .map(([text]) => String(text))
+      .filter((text) => text.startsWith("Rate limited"));
+    expect(lines).toEqual([
+      "Rate limited by the server; retrying in 2s (attempt 1 of 3)\n",
+      "Rate limited by the server; retrying in 2s (attempt 2 of 3)\n",
+      "Rate limited by the server; retrying in 2s (attempt 3 of 3)\n",
+    ]);
+    expect(fetchMock).toHaveBeenCalledTimes(4);
+    expect(stdout).not.toHaveBeenCalled();
+    stderr.mockRestore();
+    stdout.mockRestore();
+  });
+
+  it.each([
+    { header: "1.5", seconds: 2 },
+    { header: "100", seconds: 30 },
+  ])(
+    "names the wait it uses, rounded up and capped (Retry-After $header)",
+    async ({ header, seconds }) => {
+      vi.useFakeTimers();
+      const stderr = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
+      const fetchMock = vi
+        .fn()
+        .mockResolvedValueOnce(
+          new Response("{}", { status: 429, headers: { "retry-after": header } }),
+        )
+        .mockResolvedValueOnce(Response.json(created));
+      vi.stubGlobal("fetch", fetchMock);
+      const pending = createClient("https://shelf.test").projects.builds.createJson("demo", input);
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(await pending).toEqual(created);
+      const lines = stderr.mock.calls
+        .map(([text]) => String(text))
+        .filter((text) => text.startsWith("Rate limited"));
+      expect(lines).toEqual([
+        `Rate limited by the server; retrying in ${seconds}s (attempt 1 of 3)\n`,
+      ]);
+      stderr.mockRestore();
+    },
+  );
+
+  it("does not retry other failures", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response("no", { status: 500 }));
+    vi.stubGlobal("fetch", fetchMock);
+    await expect(
+      createClient("https://shelf.test").projects.builds.createJson("demo", input),
+    ).rejects.toThrow("500");
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+});
+
+/** A fetch mock that answers every call with a JSON error body at `status`. */
+const refuse = (status: number) =>
+  vi.fn().mockResolvedValue(Response.json({ error: { message: "Unauthorized" } }, { status }));
+
+describe("a refused token on build creation", () => {
+  const input = { gitSha: "abc", gitBranch: "main" };
+
+  it.each([401, 403])(
+    "prints one line naming the server, project and SHELF_TOKEN (%i)",
+    async (status) => {
+      vi.stubGlobal("fetch", refuse(status));
+      const error = await createClient("https://shelf.test/shelf/", "shelf_secret_token")
+        .projects.builds.createJson("demo", input)
+        .catch((caught: unknown) => caught);
+      expect(error).toBeInstanceOf(RequestError);
+      expect((error as RequestError).status).toBe(status);
+      expect((error as Error).message).toBe(
+        "The server at https://shelf.test refused the token for project demo. Check SHELF_TOKEN (it may be wrong, revoked, or for another project), or run `storyshelf whoami` to see which token is in use",
+      );
+    },
+  );
+
+  it.each([401, 403])("never echoes the token (%i)", async (status) => {
+    vi.stubGlobal("fetch", refuse(status));
+    const error = (await createClient("https://shelf.test", "shelf_secret_token")
+      .projects.builds.createJson("demo", input)
+      .catch((caught: unknown) => caught)) as Error;
+    expect(error.message).not.toContain("shelf_secret_token");
+    expect(error.message).not.toContain("Request failed");
+  });
+
+  it("keeps the generic error for other statuses", async () => {
+    vi.stubGlobal("fetch", refuse(422));
+    const error = (await createClient("https://shelf.test")
+      .projects.builds.createJson("demo", input)
+      .catch((caught: unknown) => caught)) as Error;
+    expect(error.message).toBe("Request failed (422): Unauthorized");
   });
 });

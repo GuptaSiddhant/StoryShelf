@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseTrustProxy, validateConfig } from "./config.ts";
+import { maxOfflineDaysOf, parseTrustProxy, uiConfigSchema, validateConfig } from "./config.ts";
 
 describe("validateConfig", () => {
   it("accepts the serverTiming opt-in", () => {
@@ -10,9 +10,10 @@ describe("validateConfig", () => {
     expect(validateConfig({}).serverTiming).toBeUndefined();
   });
 
-  it("validates the published compression opt-in", () => {
+  it("validates the published compression switch (on unless `false`)", () => {
     expect(validateConfig({}).publishedCompression).toBeUndefined();
     expect(validateConfig({ publishedCompression: true }).publishedCompression).toBe(true);
+    expect(validateConfig({ publishedCompression: false }).publishedCompression).toBe(false);
     expect(() => validateConfig({ publishedCompression: "true" })).toThrow("Invalid ShelfConfig");
   });
 
@@ -30,6 +31,17 @@ describe("validateConfig", () => {
       );
     }
     expect(() => validateConfig({ captureAssets: { headers: {} } })).toThrow("Invalid ShelfConfig");
+  });
+
+  it("validates offline.maxOfflineDays: a positive whole number of days, default 30", () => {
+    expect(maxOfflineDaysOf(validateConfig({}))).toBe(30);
+    expect(maxOfflineDaysOf(validateConfig({ offline: { maxOfflineDays: 7 } }))).toBe(7);
+    for (const bad of [0, -1, 1.5, 366, "7"]) {
+      expect(() => validateConfig({ offline: { maxOfflineDays: bad } })).toThrow(
+        "Invalid ShelfConfig",
+      );
+    }
+    expect(() => validateConfig({ offline: { cache: true } })).toThrow("Invalid ShelfConfig");
   });
 
   it("rejects non-boolean serverTiming", () => {
@@ -124,5 +136,34 @@ describe("trustProxy", () => {
       "10.0.0.0/16",
       "2001:db8::/32",
     ]);
+  });
+});
+
+const parsesAsPublicLink = (href: string): boolean =>
+  uiConfigSchema.safeParse({ auth: { publicLink: { href, label: "Browse" } } }).success;
+
+describe("ui.auth.publicLink", () => {
+  it("accepts an https URL or a path on this server", () => {
+    expect(parsesAsPublicLink("https://storyshelf.fly.dev/_/demo/")).toBe(true);
+    expect(parsesAsPublicLink("/_/demo-design-system/")).toBe(true);
+  });
+
+  it("refuses anything that could run script or leave for another scheme or host", () => {
+    for (const href of [
+      "javascript:alert(1)",
+      "data:text/html,x",
+      "http://example.com/",
+      "//evil.example/",
+      "",
+      "/a b",
+    ]) {
+      expect(parsesAsPublicLink(href), href).toBe(false);
+    }
+  });
+
+  it("needs a label", () => {
+    expect(
+      uiConfigSchema.safeParse({ auth: { publicLink: { href: "/x", label: "" } } }).success,
+    ).toBe(false);
   });
 });

@@ -20,6 +20,15 @@ A build-time copy is also emitted for CI, codegen, and SDK tooling without a liv
 
 So the spec is available three ways: the live endpoint (`GET /api/v1/openapi.json`), the same generator script run manually, and this site's static copy.
 
+## Agent discovery
+
+Every StoryShelf server advertises its API so tools and agents can find it without prior knowledge:
+
+- `GET /.well-known/api-catalog` ([RFC 9727](https://www.rfc-editor.org/rfc/rfc9727)) answers an `application/linkset+json` document that points at the OpenAPI document (`service-desc`), this guide (`service-doc`) and the health endpoint (`status`). Links are absolute once the server has a confirmed public origin and relative before.
+- Every HTML page carries a [`Link` header](https://www.rfc-editor.org/rfc/rfc8288) with the same three relations (`api-catalog`, `service-desc`, `service-doc`). API, asset and signed-URL responses do not.
+
+This site publishes the same hints in each page's `<head>`, a Markdown index at `/llms.txt`, and Content Signals in `robots.txt`.
+
 ## Base URL and authentication
 
 All API endpoints are relative to your server root, e.g. `https://shelf.example.com/api/v1/...`.
@@ -34,9 +43,9 @@ Two auth mechanisms are supported:
 Create a token from the project settings page (**Tokens** tab) or with the CLI (requires site-admin token):
 
 ```sh
-npx storyshelf create --url $STORYSHELF_URL --name MyProject --token $STORYSHELF_ADMIN_TOKEN
+npx storyshelf create --url $SHELF_URL --name MyProject --token $SHELF_ADMIN_TOKEN
 # or initialize client config for an existing project:
-npx storyshelf init --url $STORYSHELF_URL --slug my-project
+npx storyshelf init --url $SHELF_URL --slug my-project
 ```
 
 Unconfigured servers (no auth adapter) accept all requests.
@@ -46,7 +55,7 @@ Unconfigured servers (no auth adapter) accept all requests.
 | Group       | Path prefix                                                                               | Typical use                                              |
 | ----------- | ----------------------------------------------------------------------------------------- | -------------------------------------------------------- |
 | Projects    | `/api/v1/projects`                                                                        | Create and manage Storybook projects                     |
-| Builds      | `/api/v1/projects/{slug}/builds`                                                          | Upload builds, list, retry, review                       |
+| Builds      | `/api/v1/projects/{slug}/builds`                                                          | Upload builds, list, retry, cancel, review               |
 | Snapshots   | `/api/v1/projects/{slug}/builds/{id}/snapshots`                                           | Inspect and approve/reject individual screenshots        |
 | Comments    | `/api/v1/projects/{slug}/builds/{id}/comments`                                            | Review discussion threads (build, story, snapshot)       |
 | Reviews     | `/api/v1/projects/{slug}/builds/{id}/reviews`, `…/changeset`                              | Build-level verdicts (approver and admin), the changeset |
@@ -56,6 +65,8 @@ Unconfigured servers (no auth adapter) accept all requests.
 | Webhooks    | `/api/v1/projects/{slug}/webhooks`                                                        | Outbound event notifications                             |
 | Insights    | `/api/v1/projects/{slug}/builds/{id}/insights`, `/api/v1/projects/{slug}/insights/health` | AI build triage and project health ([AI insights](/ai/)) |
 | Admin       | `/api/v1/admin`                                                                           | Site-wide operations (retention purge)                   |
+
+`POST /api/v1/projects/{slug}/builds/cancel` cancels older unfinished builds in one call (`testing` class, developer role). The optional JSON body takes `branch`, `keepNewest` (default 1 per branch) and `dryRun`; the answer is `{ "cancelled": [ids], "count": n, "dryRun": false }`. See [Clearing a backlog](#clearing-a-backlog).
 
 AI agents can use this API through the [MCP server](/ai/mcp/), which wraps the read and comment endpoints.
 
@@ -68,19 +79,19 @@ The core CI flow in three calls:
 1. **List (or create) the project**
 
    ```sh
-   curl -sS $STORYSHELF_URL/api/v1/projects
+   curl -sS $SHELF_URL/api/v1/projects
    ```
 
 2. **Upload the built Storybook** — create the build with JSON metadata, then stream the zip
 
    ```sh
-   CREATE=$(curl -sS -X POST $STORYSHELF_URL/api/v1/projects/my-app/builds \
-     -H "Authorization: Bearer $STORYSHELF_TOKEN" \
+   CREATE=$(curl -sS -X POST $SHELF_URL/api/v1/projects/my-app/builds \
+     -H "Authorization: Bearer $SHELF_TOKEN" \
      -H "Content-Type: application/json" \
      -d "{\"gitSha\":\"$GITHUB_SHA\",\"gitBranch\":\"$GITHUB_REF_NAME\"}")
    UPLOAD_URL=$(echo "$CREATE" | jq -r .uploadUrl)
-   curl -sS --fail-with-body -X PUT "$STORYSHELF_URL$UPLOAD_URL" \
-     -H "Authorization: Bearer $STORYSHELF_TOKEN" \
+   curl -sS --fail-with-body -X PUT "$SHELF_URL$UPLOAD_URL" \
+     -H "Authorization: Bearer $SHELF_TOKEN" \
      -H "Content-Type: application/zip" \
      --data-binary @storybook-static.zip
    ```
@@ -90,14 +101,14 @@ The core CI flow in three calls:
 3. **Follow the build to its terminal state**
 
    ```sh
-   curl -sS $STORYSHELF_URL/api/v1/projects/my-app/builds/<buildId>
+   curl -sS $SHELF_URL/api/v1/projects/my-app/builds/<buildId>
    ```
 
    Query builds by `?status=` and `?branch=`, and filter by a label value with `?labelKey=` + `?labelValue=`:
 
    ```sh
-   curl -sS "$STORYSHELF_URL/api/v1/projects/my-app/builds?branch=main"
-   curl -sS "$STORYSHELF_URL/api/v1/projects/my-app/builds?labelKey=environment&labelValue=staging"
+   curl -sS "$SHELF_URL/api/v1/projects/my-app/builds?branch=main"
+   curl -sS "$SHELF_URL/api/v1/projects/my-app/builds?labelKey=environment&labelValue=staging"
    ```
 
    The label filter returns only builds carrying that label value (AND with any `status`/`branch` filters).
@@ -107,13 +118,13 @@ The core CI flow in three calls:
 Snapshots with a pixel diff are `status: changed`. Approving a changed snapshot copies it to the branch baseline (per-branch baselines with default-branch fallback, ADR 0009):
 
 ```sh
-curl -sS -X POST $STORYSHELF_URL/api/v1/projects/my-app/builds/<buildId>/snapshots/<snapshotId>/approve
+curl -sS -X POST $SHELF_URL/api/v1/projects/my-app/builds/<buildId>/snapshots/<snapshotId>/approve
 ```
 
 Or approve everything at once:
 
 ```sh
-curl -sS -X POST $STORYSHELF_URL/api/v1/projects/my-app/builds/<buildId>/approve-all
+curl -sS -X POST $SHELF_URL/api/v1/projects/my-app/builds/<buildId>/approve-all
 ```
 
 If the baseline changed after the diff was computed (for example a merge to the default branch re-baselined
@@ -122,7 +133,7 @@ not review. Recompute the diffs against the current baselines from the stored sc
 builds are never recaptured automatically):
 
 ```sh
-curl -sS -X POST $STORYSHELF_URL/api/v1/projects/my-app/builds/<buildId>/rediff
+curl -sS -X POST $SHELF_URL/api/v1/projects/my-app/builds/<buildId>/rediff
 ```
 
 or approve anyway with `?force=true` on the `approve` / `approve-all` endpoint. `approve-all` skips snapshots
@@ -131,7 +142,7 @@ with a changed baseline and lists their ids in `skipped`.
 Raw PNGs are served per snapshot — image, pixel-diff overlay, and baseline:
 
 ```sh
-curl -sS $STORYSHELF_URL/api/v1/projects/my-app/builds/<buildId>/snapshots/<snapshotId>/image
+curl -sS $SHELF_URL/api/v1/projects/my-app/builds/<buildId>/snapshots/<snapshotId>/image
 ```
 
 ## Label types
@@ -140,23 +151,23 @@ Project-defined build label schemas live under `/api/v1/projects/{slug}/label-ty
 
 ```sh
 # List label types
-curl -sS $STORYSHELF_URL/api/v1/projects/my-app/label-types
+curl -sS $SHELF_URL/api/v1/projects/my-app/label-types
 
 # Create a label type
-curl -sS -X POST $STORYSHELF_URL/api/v1/projects/my-app/label-types \
-  -H "Authorization: Bearer $STORYSHELF_TOKEN" \
+curl -sS -X POST $SHELF_URL/api/v1/projects/my-app/label-types \
+  -H "Authorization: Bearer $SHELF_TOKEN" \
   -H "Content-Type: application/json" \
   -d '{ "key": "environment", "name": "Environment", "color": "#0f766e" }'
 
 # Update a label type (any of name / linkTemplate / color)
-curl -sS -X PATCH $STORYSHELF_URL/api/v1/projects/my-app/label-types/environment \
-  -H "Authorization: Bearer $STORYSHELF_TOKEN" \
+curl -sS -X PATCH $SHELF_URL/api/v1/projects/my-app/label-types/environment \
+  -H "Authorization: Bearer $SHELF_TOKEN" \
   -H "Content-Type: application/json" \
   -d '{ "color": "#0f766e", "linkTemplate": "https://console.example.com/env/{value}" }'
 
 # Delete a label type
-curl -sS -X DELETE $STORYSHELF_URL/api/v1/projects/my-app/label-types/environment \
-  -H "Authorization: Bearer $STORYSHELF_TOKEN"
+curl -sS -X DELETE $SHELF_URL/api/v1/projects/my-app/label-types/environment \
+  -H "Authorization: Bearer $SHELF_TOKEN"
 ```
 
 The built-in `persistent` and `branch` label types are seeded and read-only — `PATCH`/`DELETE` on them returns `400`. `PATCH` returns the updated `LabelType`; `DELETE` returns `204`.
@@ -176,7 +187,17 @@ Every error body is `{ "error": { "message": string } }`. Requests that an HTMX 
 Because the spec is a static JSON document, you can drive code generation or SDK tooling from it:
 
 ```sh
-curl -sS $STORYSHELF_URL/api/v1/openapi.json > openapi.json
+curl -sS $SHELF_URL/api/v1/openapi.json > openapi.json
 ```
 
 Point your favorite OpenAPI generator (or the Swagger UI console at `/api/v1/docs`) at the file. The schemas at the bottom of the document (e.g. `Project`, `Build`, `Snapshot`) are the canonical shapes for the API types.
+
+## Clearing a backlog
+
+A stopped machine, a runner outage or a burst of pushes can leave many builds `pending` or `capturing` ahead of the one you care about. Cancel the older ones in one step:
+
+- **Builds page:** when some branch has more than one unfinished build, **Cancel older unfinished builds (N)** appears. It asks for confirmation with the count.
+- **CLI:** `storyshelf cancel [--branch <name>] [--keep-newest <n>] [--dry-run]`. Run it with `--dry-run` first to see the IDs.
+- **API:** `POST /api/v1/projects/{slug}/builds/cancel` with `{ "branch"?, "keepNewest"?, "dryRun"? }`.
+
+It keeps the newest `keepNewest` unfinished builds of each branch (default 1; `0` cancels them all) and cancels the rest of the `pending`, `capturing` and `comparing` ones, each exactly as a single cancel does (its jobs end, it ends `cancelled`, `build:cancelled` is raised and git statuses settle), a batch at a time. Other builds are left alone, and one that reaches a verdict meanwhile is skipped. It needs the `testing` option and the developer role. Supersede on [Builds](/concepts/builds/) covers only the same branch and at most 50 builds per upload; this is the way out of a larger backlog.

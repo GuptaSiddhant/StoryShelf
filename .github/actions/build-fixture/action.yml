@@ -3,7 +3,7 @@ description: Install a fixture's own pnpm dependencies (store cached) and build 
 
 inputs:
   fixture:
-    description: Directory name under fixtures/ (for example storybook-9).
+    description: Directory name under fixtures/ (for example storybook-10).
     required: true
 
 runs:

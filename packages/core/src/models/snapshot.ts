@@ -1,5 +1,5 @@
 /** Snapshot records for captured stories within a build. */
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import type { Table } from "drizzle-orm";
 import { DEFAULT_BROWSER } from "../adapters/capture-runner.ts";
 import type { DatabaseAdapter } from "../adapters/database.ts";
@@ -13,6 +13,11 @@ import { col } from "./columns.ts";
 export interface SnapshotTables {
   snapshots: Table;
 }
+
+/** Snapshot columns declared optional, the ones a list may leave out without breaking the row type. */
+export type OptionalSnapshotKey = {
+  [K in keyof Snapshot]-?: object extends Pick<Snapshot, K> ? K : never;
+}[keyof Snapshot];
 
 /** Data operations for snapshot records. */
 /** A snapshot row without its axe findings, as {@link SnapshotModel.listByBuildSummary} returns it. */
@@ -147,6 +152,51 @@ export class SnapshotModel {
   }
 
   /**
+   * A build's snapshots with only `columns` read (plus `id`): for a list path that needs a few
+   * fields, so the JSON columns are never loaded to be thrown away.
+   */
+  async listByBuildPick<K extends keyof Snapshot>(
+    buildId: string,
+    columns: readonly K[],
+  ): Promise<Pick<Snapshot, K | "id">[]> {
+    return (await this.db.list(this.tables.snapshots, {
+      where: eq(col(this.tables.snapshots, "buildId"), buildId),
+      columns,
+    })) as unknown as Pick<Snapshot, K | "id">[];
+  }
+
+  /**
+   * A build's snapshots without the `omit` columns, for a list path that never reads them. Only
+   * optional columns can be left out, so the rows stay assignable to {@link Snapshot}.
+   */
+  async listByBuildOmitting<K extends OptionalSnapshotKey>(
+    buildId: string,
+    ...omit: readonly K[]
+  ): Promise<Omit<Snapshot, K>[]> {
+    return (await this.db.list(this.tables.snapshots, {
+      where: eq(col(this.tables.snapshots, "buildId"), buildId),
+      columns: columnsExcept(this.tables.snapshots, ...omit),
+    })) as unknown as Omit<Snapshot, K>[];
+  }
+
+  /**
+   * The full rows (axe findings included) of some snapshots of one build, for a caller that read
+   * the list through {@link listByBuildSummary} and renders only these in detail. Ids of another
+   * build are left out; no ids is no query.
+   */
+  async listByIds(buildId: string, ids: readonly string[]): Promise<Snapshot[]> {
+    if (ids.length === 0) {
+      return [];
+    }
+    return (await this.db.list(this.tables.snapshots, {
+      where: and(
+        eq(col(this.tables.snapshots, "buildId"), buildId),
+        inArray(col(this.tables.snapshots, "id"), [...ids]),
+      ),
+    })) as unknown as Snapshot[];
+  }
+
+  /**
    * Every snapshot of a story file across the project's builds. Index paths are
    * stored raw (`./src/A.stories.tsx`), so both spellings of `importPath` match.
    */
@@ -158,6 +208,33 @@ export class SnapshotModel {
         inArray(col(this.tables.snapshots, "storyImportPath"), [bare, `./${bare}`]),
       ),
     })) as unknown as Snapshot[];
+  }
+
+  /**
+   * The latest snapshot of the same story, mode (viewport) and target (engine) on an earlier build
+   * of `branch`: one bounded query (`LIMIT 1`), the build join done as a subquery. A build counts
+   * when it was created before `before` and is neither `failed` nor `cancelled`. Null when the
+   * story is new on the branch.
+   */
+  async latestEarlierOnBranch(
+    selected: Pick<Snapshot, "projectId" | "storyId" | "viewportName" | "browser">,
+    branch: string,
+    before: string,
+  ): Promise<Snapshot | null> {
+    const { snapshots } = this.tables;
+    const { builds } = this.db.tables;
+    const [row] = (await this.db.list(snapshots, {
+      where: and(
+        eq(col(snapshots, "projectId"), selected.projectId),
+        eq(col(snapshots, "storyId"), selected.storyId),
+        eq(col(snapshots, "viewportName"), selected.viewportName),
+        eq(col(snapshots, "browser"), selected.browser ?? DEFAULT_BROWSER),
+        sql`${col(snapshots, "buildId")} IN (SELECT ${col(builds, "id")} FROM ${builds} WHERE ${col(builds, "projectId")} = ${selected.projectId} AND ${col(builds, "gitBranch")} = ${branch} AND ${col(builds, "createdAt")} < ${before} AND ${col(builds, "status")} NOT IN ('failed', 'cancelled'))`,
+      ),
+      orderBy: sql`(SELECT ${col(builds, "createdAt")} FROM ${builds} WHERE ${col(builds, "id")} = ${col(snapshots, "buildId")}) DESC`,
+      limit: 1,
+    })) as unknown as Snapshot[];
+    return row ?? null;
   }
 
   /** Fetch a snapshot by id, or null if not found. */

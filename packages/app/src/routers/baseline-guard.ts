@@ -1,3 +1,4 @@
+import { DEFAULT_BROWSER } from "@storyshelf/core/adapter/capture-runner";
 /** Refuse to promote a screenshot over a baseline the reviewer has not seen. */
 import {
   BaselineModel,
@@ -108,28 +109,19 @@ export interface BaselineView {
   drifted: Record<string, "stale" | "removed">;
 }
 
-/** Resolve each snapshot's current baseline once and derive presence plus drift. */
+/** Load the build's baselines in one read, then derive each snapshot's presence plus drift from memory. */
 export async function loadBaselineView(
   project: Pick<Project, "id" | "gitDefaultBranch">,
   build: Pick<Build, "gitBranch" | "isDefault">,
   snapshots: Snapshot[],
 ): Promise<BaselineView> {
   const baselines = new BaselineModel(getStore().db);
-  const entries = await Promise.all(
-    snapshots.map(async (snapshot) => {
-      const current = await baselines.resolve(
-        project.id,
-        snapshot.storyId,
-        snapshot.viewportName,
-        build.gitBranch,
-        project.gitDefaultBranch,
-        snapshot.browser,
-      );
-      return { snapshot, current };
-    }),
-  );
+  const map = await baselines.loadFor(project.id, build.gitBranch, project.gitDefaultBranch, [
+    ...new Set(snapshots.map((snapshot) => snapshot.browser ?? DEFAULT_BROWSER)),
+  ]);
   const view: BaselineView = { hasBaseline: {}, drifted: {} };
-  for (const { snapshot, current } of entries) {
+  for (const snapshot of snapshots) {
+    const current = map.get(snapshot.storyId, snapshot.viewportName, snapshot.browser);
     view.hasBaseline[snapshot.id] = Boolean(snapshot.comparisonImagePath ?? current);
     const status = baselineStatus(snapshot, current);
     if (

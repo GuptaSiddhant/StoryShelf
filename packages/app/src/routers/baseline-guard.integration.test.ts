@@ -144,6 +144,7 @@ function testLifecycle(db: DatabaseAdapter, beforeWrite?: LifecycleHook): BuildR
     markStorageDeleted: async () => "not-deleting",
     completeDeletion: async () => "not-deleting",
     recordContentUses: async () => [],
+    contentUsage: async () => ({ bytes: 0, blobs: 0, unsized: 0 }),
     claimContent: async () => [],
     holdsContentClaim: async () => false,
     abandonContentClaim: async () => {},
@@ -353,7 +354,7 @@ describe("approval guard for changed baselines", () => {
   });
 
   it.each(["approve", "reject"])(
-    "sends htmx to the next open snapshot after %s",
+    "swaps htmx to the next open snapshot after %s",
     async (action) => {
       const { app, db } = await setup();
       await db.insert(db.tables.snapshots, {
@@ -379,10 +380,14 @@ describe("approval guard for changed baselines", () => {
         "/projects/test-project/builds/f1/diff?snapshot=sf1",
       );
 
-      expect(response.headers.get("hx-redirect")).toBe(
+      // In place since #937: the next snapshot as HTML to swap in, its address pushed.
+      expect(response.status).toBe(200);
+      expect(response.headers.get("hx-push-url")).toBe(
         "/projects/test-project/builds/f1/diff?snapshot=sf-next",
       );
+      expect(response.headers.get("hx-redirect")).toBeNull();
       expect(response.headers.get("hx-refresh")).toBeNull();
+      expect(await response.text()).toMatch(/id="snapshot-heading"[^>]*>[^<]*Next/u);
     },
   );
 });
@@ -465,7 +470,7 @@ describe("re-diff after a baseline change", () => {
       app,
       "f1/snapshots/sf1/approve",
       true,
-      "/projects/test-project/builds/f1",
+      "/projects/test-project/builds",
     );
 
     expect(response.headers.get("hx-refresh")).toBe("true");
@@ -564,11 +569,11 @@ describe("review pages for changed baselines", () => {
     expect(await page(app, REVIEW)).not.toContain("Baseline changed since this build");
   });
 
-  it("surfaces the same notice on the build overview", async () => {
+  it("surfaces the notice on the build page, with Re-diff in its details", async () => {
     const { app, db } = await setup();
     await moveMainBaseline(db);
 
-    const body = await page(app, "/projects/test-project/builds/f1");
+    const body = await page(app, "/projects/test-project/builds/f1/diff");
 
     expect(body).toContain("Baseline changed since this build was captured");
     expect(body).toContain("Re-diff against current baselines");
@@ -580,6 +585,57 @@ describe("review pages for changed baselines", () => {
     await moveMainBaseline(db);
 
     expect(await page(app, REVIEW)).not.toContain("Baseline changed since this build");
+  });
+});
+
+async function countBaselineReads(extra: number): Promise<number> {
+  const { app, db } = await setup();
+  await Promise.all(
+    Array.from({ length: extra }, async (_unused, i) => {
+      await db.insert(db.tables.snapshots, {
+        id: `sx${i}`,
+        projectId: "p1",
+        buildId: "f1",
+        storyId: `story-${i}`,
+        storyName: "X",
+        storyTitle: "T",
+        viewportName: "desktop",
+        screenshotPath: `shots/f1/x${i}.png`,
+        status: "new",
+        createdAt: T1,
+        updatedAt: T1,
+      });
+    }),
+  );
+  const list = db.list.bind(db);
+  let reads = 0;
+  db.list = (async (table: Parameters<typeof list>[0], ...rest: unknown[]) => {
+    if (table === db.tables.baselines) reads += 1;
+    return await (list as (...args: unknown[]) => Promise<unknown>)(table, ...rest);
+  }) as typeof db.list;
+  await page(app, REVIEW);
+  return reads;
+}
+
+describe("review page baseline reads", () => {
+  it("reads baselines a constant number of times, not once per snapshot", async () => {
+    const few = await countBaselineReads(1);
+    const many = await countBaselineReads(12);
+    expect(many).toBe(few);
+  });
+});
+
+describe("snapshot image caching", () => {
+  it("keeps a snapshot's screenshot for a day and the rewritable diff for an hour", async () => {
+    const { app, db, objects } = await setup();
+    objects.set("diffs/f1/a.png", Buffer.from("diff"));
+    await db.update(db.tables.snapshots, "sf1", { diffPath: "diffs/f1/a.png" });
+
+    const image = await app.request(`${BASE}/f1/snapshots/sf1/image`);
+    expect(await image.text()).toBe("feature");
+    expect(image.headers.get("cache-control")).toBe("private, max-age=86400, immutable");
+    const diff = await app.request(`${BASE}/f1/snapshots/sf1/diff`);
+    expect(diff.headers.get("cache-control")).toBe("private, max-age=3600");
   });
 });
 
@@ -681,9 +737,9 @@ describe("per-snapshot baseline presentation", () => {
     const feature = await (
       await app.request("/projects/test-project/builds/f1/diff?snapshot=sf2")
     ).text();
-    expect(main).toContain("Default branch");
-    expect(feature).toContain("Accepted branch");
-    expect(feature).toContain("Reference build and commit are unavailable");
+    expect(main).toContain("vs main ·");
+    expect(feature).toContain("vs feature/x, accepted on this branch");
+    expect(feature).toContain("reference build unknown");
   });
 });
 
@@ -744,7 +800,8 @@ describe("inherited baseline origin", () => {
     const html = await (
       await app.request("/projects/test-project/builds/f1/diff?snapshot=sf1")
     ).text();
-    expect(html).toContain("Reference build original, commit abcdef1");
+    expect(html).toContain('href="/projects/test-project/builds/original/diff"');
+    expect(html).toContain(">abcdef1</a>");
   });
 });
 
@@ -779,7 +836,7 @@ describe("frozen comparison history", () => {
     const html = await (
       await app.request("/projects/test-project/builds/f1/diff?snapshot=sf1")
     ).text();
-    expect(html).toContain("Default branch");
+    expect(html).toContain("vs main ·");
     expect(html).toContain('alt="Baseline for T / A"');
     expect((await post(app, "f1/snapshots/sf1/approve")).status).toBe(409);
     for (const unsafePath of [

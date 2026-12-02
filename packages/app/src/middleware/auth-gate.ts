@@ -2,9 +2,19 @@ import type { Auth } from "@storyshelf/core/auth";
 import type { AuthUser } from "@storyshelf/core/types";
 import { STORYBOOK_READ_PREFIX, STORYBOOK_TOKEN_PREFIX } from "@storyshelf/core/utils";
 import type { Context, Next } from "hono";
+import { MANIFEST_PATH } from "../routers/manifest.ts";
+import { safeReturnPath } from "../routers/oauth-state.ts";
+import { SERVICE_WORKER_PATH } from "../routers/service-worker.ts";
 import { getStore } from "../store.ts";
 
-/** Resolve the request user from the auth adapter (null when auth is off or a token is used). */
+const requestUsers = new WeakMap<Request, Promise<AuthUser | null>>();
+
+/**
+ * Resolve the request user from the auth adapter (null when auth is off or a token is used).
+ * The session is read once per request: the answer is kept against the `Request` object, so the
+ * store and the rate limiter share one `auth.check`. Nothing outlives the request, so a revoked
+ * session stops working on the next one.
+ */
 export async function resolveRequestUser(
   c: Pick<Context, "req">,
   auth?: Auth,
@@ -15,7 +25,13 @@ export async function resolveRequestUser(
   if (c.req.header("authorization")) {
     return null;
   }
-  return await auth.check(c.req.raw);
+  const known = requestUsers.get(c.req.raw);
+  if (known) {
+    return await known;
+  }
+  const asked = auth.check(c.req.raw);
+  requestUsers.set(c.req.raw, asked);
+  return await asked;
 }
 
 /**
@@ -32,6 +48,13 @@ const PUBLISHED_STORYBOOK = /^\/projects\/[^/]+\/storybook(?:\/|$)/u;
  * the signed-URL prefix and `/_/` alone is not a link.
  */
 const SHORT_LINK = /^\/_\/[^/]+(?:\/|$)/u;
+
+/** The login page, told to bring the visitor back to the page they asked for (same-origin only). */
+function loginPathFor(c: Pick<Context, "req">): string {
+  const url = new URL(c.req.url);
+  const back = safeReturnPath(`${url.pathname}${url.search}`, "/");
+  return `/auth/login?return_to=${encodeURIComponent(back)}`;
+}
 
 /**
  * Gate the server-rendered UI behind auth (ADR 0008): unauthenticated HTML
@@ -51,6 +74,8 @@ export function authGate() {
       path.startsWith("/api/") ||
       path.startsWith("/auth/") ||
       path.startsWith("/assets/") ||
+      path === MANIFEST_PATH ||
+      path === SERVICE_WORKER_PATH ||
       path.startsWith(STORYBOOK_TOKEN_PREFIX) ||
       path.startsWith(STORYBOOK_READ_PREFIX) ||
       path.startsWith("/.well-known/") ||
@@ -61,10 +86,11 @@ export function authGate() {
       await next();
       return;
     }
+    const login = loginPathFor(c);
     if (c.req.header("HX-Request") === "true") {
-      c.header("HX-Redirect", "/auth/login");
+      c.header("HX-Redirect", login);
       return c.body(null, 204);
     }
-    return c.redirect("/auth/login", 302);
+    return c.redirect(login, 302);
   };
 }

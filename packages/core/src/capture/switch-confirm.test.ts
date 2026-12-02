@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { RenderedSnapshot } from "../adapters/capture-runner.ts";
+import type { StoryEntry, Viewport } from "../adapters/story-source.ts";
 import { BaselineMap } from "../models/baseline-map.ts";
 import type { Baseline } from "../schema/baseline.ts";
-import type { StoryEntry, Viewport } from "./adapter.ts";
 import { replaceStories, switchRequestOf, unconfirmedStories } from "./switch-confirm.ts";
 
 const story = (id: string): StoryEntry => ({ id, title: "T", name: id, type: "story" });

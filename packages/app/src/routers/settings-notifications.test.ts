@@ -27,6 +27,7 @@ function stubProvider(kind: string) {
     kind,
     category: "notifier" as const,
     schema: z.object({}).loose(),
+    ...(kind === "email" ? { audience: "person" as const } : {}),
   };
   return {
     metadata,
@@ -114,12 +115,13 @@ function postForm(
 describe("notifications settings tab", () => {
   it("renders channels, providers, and my preferences", async () => {
     const app = testApp(await seed(), false);
-    const page = await app.request("/projects/notify-project/settings/notifications");
+    const page = await app.request("/projects/notify-project/settings/review");
     expect(page.status).toBe(200);
     const html = await page.text();
     expect(html).toContain("My notifications for this project");
-    expect(html).toContain("Add a message channel");
-    expect(html).toContain("Add a git channel");
+    expect(html).toContain("Add channel");
+    expect(html).not.toContain("Add a git channel");
+    expect(html).toContain("/projects/notify-project/settings/git");
     expect(html).toContain("Build failed");
     expect(html).not.toContain("settings/status");
   });
@@ -128,11 +130,11 @@ describe("notifications settings tab", () => {
     const paused = "Notifications are paused until a public URL is set";
     const without = testApp(await seed(), false);
     expect(
-      await (await without.request("/projects/notify-project/settings/notifications")).text(),
+      await (await without.request("/projects/notify-project/settings/review")).text(),
     ).toContain(paused);
     const withOrigin = testApp(await seed(), false, "https://shelf.example.com");
     expect(
-      await (await withOrigin.request("/projects/notify-project/settings/notifications")).text(),
+      await (await withOrigin.request("/projects/notify-project/settings/review")).text(),
     ).not.toContain(paused);
   });
 
@@ -144,7 +146,7 @@ describe("notifications settings tab", () => {
       { provider: "email", target: "team@example.com", events: "build.created", style: "compact" },
       app,
     );
-    expect(saved.status).toBe(201);
+    expect(saved.status).toBe(302);
     const rows = await new NotificationChannelModel(seeded.db, undefined, secret).list("p1");
     expect(rows).toHaveLength(1);
     expect(rows[0]?.provider).toBe("email");
@@ -159,7 +161,7 @@ describe("notifications settings tab", () => {
       { provider: "log", target: "https://hooks.example.com/x" },
       app,
     );
-    expect(saved.status).toBe(201);
+    expect(saved.status).toBe(302);
     const bad = await postForm(
       "/projects/notify-project/settings/notifications",
       { provider: "pigeon", target: "x" },
@@ -205,7 +207,7 @@ describe("notifications settings tab", () => {
       app,
     );
     expect(saved.status).not.toBe(401);
-    const page = await app.request("/projects/notify-project/settings/notifications", {
+    const page = await app.request("/projects/notify-project/settings/review", {
       headers: { cookie: "storyshelf_session=ok", "sec-fetch-site": "same-origin" },
     });
     expect(await page.text()).toContain('value="build:approved" checked');
@@ -295,7 +297,7 @@ describe("notifications settings tab", () => {
     ]);
     expect(row).toMatchObject({ enabled: false, reviewRequests: true });
     const html = await (
-      await app.request(path, {
+      await app.request("/projects/notify-project/settings/review", {
         headers: { cookie: "storyshelf_session=ok", "sec-fetch-site": "same-origin" },
       })
     ).text();
@@ -322,7 +324,7 @@ describe("notifications settings tab", () => {
   it("lists every subscribable topic, review ones included, and the review switch", async () => {
     const seeded = await seed();
     const app = testApp(seeded, true);
-    const page = await app.request("/projects/notify-project/settings/notifications", {
+    const page = await app.request("/projects/notify-project/settings/review", {
       headers: { cookie: "storyshelf_session=ok", "sec-fetch-site": "same-origin" },
     });
     const html = await page.text();
@@ -340,7 +342,7 @@ describe("notifications settings tab", () => {
   it("explains the switch when email is off, and shows it off for a list that leaves it out", async () => {
     const seeded = await seed();
     const app = testApp(seeded, true);
-    const path = "/projects/notify-project/settings/notifications";
+    const path = "/projects/notify-project/settings/review";
     const page = async () =>
       await (
         await app.request(path, {
@@ -357,131 +359,51 @@ describe("notifications settings tab", () => {
     expect(await page()).toMatch(/name="reviewRequests"(?![^>]*checked)/u);
   });
 
-  it("creates a git channel with the token as its secret and no event filter", async () => {
-    const seeded = await seed();
-    const app = testApp(seeded, false);
-    const saved = await postForm(
-      "/projects/notify-project/settings/notifications",
-      {
-        gitProvider: "github",
-        owner: "acme",
-        repo: "widgets",
-        prefix: "storyshelf-web",
-        host: "",
-        token: "ghp_secret",
-      },
-      app,
-    );
-    expect(saved.status).toBe(201);
-    const model = new NotificationChannelModel(seeded.db, undefined, secret);
-    const [row] = await model.list("p1");
-    expect(row?.provider).toBe("github");
-    expect(NotificationChannelModel.configOf(row!)).toEqual({
-      owner: "acme",
-      repo: "widgets",
-      prefix: "storyshelf-web",
-    });
-    expect(row?.events).toBeNull();
-    expect(row?.secretEncrypted).not.toContain("ghp_secret");
-    expect(model.decryptSecret(row!)).toBe("ghp_secret");
-    const page = await app.request("/projects/notify-project/settings/notifications");
-    const html = await page.text();
-    expect(html).toContain("acme/widgets (storyshelf-web)");
-    expect(html).toContain("build state");
-  });
-
-  it("stores a GitHub App channel's private key as its encrypted secret, never echoed", async () => {
+  it("refuses a git channel from a stale form: nothing is stored and no token is echoed", async () => {
     const seeded = await seed();
     const app = testApp(seeded, false);
     const key = "-----BEGIN PRIVATE KEY-----\nabc\n-----END PRIVATE KEY-----";
-    const saved = await postForm(
-      "/projects/notify-project/settings/notifications",
-      {
-        gitProvider: "github",
-        owner: "acme",
-        repo: "widgets",
-        mode: "checks",
-        appId: "12",
-        installationId: "34",
-        token: "",
-        privateKey: key,
-      },
-      app,
-    );
-    expect(saved.status).toBe(201);
-    const model = new NotificationChannelModel(seeded.db, undefined, secret);
-    const [row] = await model.list("p1");
-    expect(NotificationChannelModel.configOf(row!)).toEqual({
-      owner: "acme",
-      repo: "widgets",
-      mode: "checks",
-      appId: "12",
-      installationId: "34",
-    });
-    expect(row?.secretEncrypted).not.toContain("PRIVATE KEY");
-    expect(model.decryptSecret(row!)).toBe(key);
-    const page = await (
-      await app.request("/projects/notify-project/settings/notifications")
-    ).text();
-    expect(page).not.toContain("BEGIN PRIVATE KEY");
-  });
-
-  it("asks for the private key, not a token, when a checks channel has none", async () => {
-    const app = testApp(await seed(), false);
-    const missing = await postForm(
-      "/projects/notify-project/settings/notifications",
-      { gitProvider: "github", owner: "a", repo: "b", mode: "checks", token: "ghp_ignored" },
-      app,
-    );
-    expect(missing.status).toBe(400);
-    expect(await missing.text()).toContain("A git channel needs a token or private key");
-  });
-
-  it("shows a failing git channel's last error on the page", async () => {
-    const seeded = await seed();
-    const app = testApp(seeded, false);
-    await postForm(
-      "/projects/notify-project/settings/notifications",
-      { gitProvider: "github", owner: "acme", repo: "widgets", token: "t" },
-      app,
-    );
-    const model = new NotificationChannelModel(seeded.db, undefined, secret);
-    const [row] = await model.list("p1");
-    await model.recordOutcome(row!.id, "HTTP 401: Bad credentials");
-    const html = await (
-      await app.request("/projects/notify-project/settings/notifications")
-    ).text();
-    expect(html).toContain("failing");
-    expect(html).toContain("HTTP 401: Bad credentials");
-    // The failure time and the error are separate lines, so the time never wraps mid-phrase, and
-    // the error truncates with its whole text on hover.
-    expect(html).toMatch(/<span class="truncate max-w-cell"><span[^>]*>Failed /u);
-    expect(html).toContain('<span class="truncate max-w-cell" title="HTTP 401: Bad credentials">');
-  });
-
-  it("reports git form problems on the fields they concern", async () => {
-    const seeded = await seed();
-    const app = testApp(seeded, false);
-    const path = "/projects/notify-project/settings/notifications";
-    const noOwner = await postForm(
-      path,
-      { gitProvider: "github", repo: "widgets", token: "t" },
-      app,
-    );
-    expect(noOwner.status).toBe(400);
-    const noToken = await postForm(path, { gitProvider: "github", owner: "a", repo: "b" }, app);
-    expect(noToken.status).toBe(400);
-    expect(await noToken.text()).toContain("A git channel needs a token");
-    const unknown = await postForm(
-      path,
-      { gitProvider: "email", owner: "a", repo: "b", token: "t" },
-      app,
-    );
-    expect(unknown.status).toBe(400);
-    expect(await unknown.text()).toContain("Unknown git provider: email");
+    const posts: Record<string, string>[] = [
+      { gitProvider: "github", owner: "acme", repo: "widgets", token: "ghp_secret" },
+      { gitProvider: "github", owner: "a", repo: "b", mode: "checks", appId: "1", privateKey: key },
+    ];
+    for (const fields of posts) {
+      // oxlint-disable-next-line eslint/no-await-in-loop -- each post is checked on its own
+      const refused = await postForm(
+        "/projects/notify-project/settings/notifications",
+        fields,
+        app,
+      );
+      expect(refused.status).toBe(400);
+      // oxlint-disable-next-line eslint/no-await-in-loop -- each post is checked on its own
+      const html = await refused.text();
+      expect(html).toContain("Per-project git channels are no longer accepted");
+      expect(html).not.toContain("ghp_secret");
+      expect(html).not.toContain("BEGIN PRIVATE KEY");
+    }
     expect(
       await new NotificationChannelModel(seeded.db, undefined, secret).list("p1"),
     ).toHaveLength(0);
+  });
+
+  it("lists an existing git channel with its last error and the release in which it stops", async () => {
+    const seeded = await seed();
+    const app = testApp(seeded, false);
+    const model = new NotificationChannelModel(seeded.db, undefined, secret);
+    const row = await model.create({
+      projectId: "p1",
+      provider: "github",
+      config: { owner: "acme", repo: "widgets", prefix: "storyshelf-web" },
+      secret: "ghp_secret",
+    });
+    await model.recordOutcome(row.id, "HTTP 401: Bad credentials");
+    const html = await (await app.request("/projects/notify-project/settings/review")).text();
+    expect(html).toContain("acme/widgets (storyshelf-web)");
+    expect(html).toContain("Failing");
+    expect(html).toMatch(/Failed [^<]*HTTP 401: Bad credentials/u);
+    expect(html).toContain("This git channel stops posting in 0.19.0");
+    expect(html).not.toContain("ghp_secret");
+    expect(html).not.toContain("Add a git channel");
   });
 
   it("does not let the message form create a git channel", async () => {
@@ -493,5 +415,138 @@ describe("notifications settings tab", () => {
       app,
     );
     expect(bad.status).toBe(400);
+  });
+});
+
+describe("dialog forms (ADR 0012, decision 10)", () => {
+  const hx = { "HX-Request": "true" };
+
+  it("answers an HTMX request with the add form's fragment and a plain one with the page", async () => {
+    const app = testApp(await seed(), false);
+    const path = "/projects/notify-project/settings/notifications/new";
+    const fragment = await (await app.request(path, { headers: hx })).text();
+    expect(fragment).toContain('id="add-channel-form"');
+    expect(fragment).not.toContain("<html");
+    expect(fragment).toContain('data-option-fields="provider"');
+    expect(fragment).toContain('name="csrf_token"');
+    const page = await (await app.request(path)).text();
+    expect(page).toContain("<html");
+    expect(page).toContain('id="add-channel-form"');
+    expect(page).toContain("Add channel");
+  });
+
+  it("re-renders the add form inside the dialog on a refusal, keeping the chosen kind", async () => {
+    const app = testApp(await seed(), false);
+    const refused = await app.request("/projects/notify-project/settings/notifications", {
+      method: "POST",
+      headers: {
+        ...hx,
+        cookie: "storyshelf_session=ok",
+        "content-type": "application/x-www-form-urlencoded",
+        "sec-fetch-site": "same-origin",
+        "x-csrf-token": getCsrfToken(secret, "ok"),
+      },
+      body: new URLSearchParams({
+        provider: "email",
+        target: "",
+        events: "build.created",
+      }).toString(),
+    });
+    expect(refused.status).toBe(400);
+    const html = await refused.text();
+    expect(html).toContain('id="add-channel-form"');
+    expect(html).not.toContain("<html");
+    expect(html).toContain("Enter a target");
+    expect(html).toContain('value="build.created"');
+  });
+
+  it("refuses fields of another kind than the one selected", async () => {
+    const app = testApp(await seed(), false);
+    const refused = await postForm(
+      "/projects/notify-project/settings/notifications",
+      { provider: "email", target: "a@example.com" },
+      app,
+    );
+    expect(refused.status).toBe(302);
+    const unknown = await postForm(
+      "/projects/notify-project/settings/notifications",
+      { provider: "nope", target: "x" },
+      app,
+    );
+    expect(unknown.status).toBe(400);
+  });
+
+  it("edits a message channel: the address, the events and the style, keeping the secret on a blank URL", async () => {
+    const seeded = await seed();
+    const app = testApp(seeded, false);
+    const model = new NotificationChannelModel(seeded.db, undefined, secret);
+    const email = await model.create({
+      projectId: "p1",
+      provider: "email",
+      config: { to: "a@example.com", style: "compact" },
+    });
+    const log = await model.create({
+      projectId: "p1",
+      provider: "log",
+      config: { style: "compact" },
+      secret: "https://hooks.example.com/old",
+    });
+    const base = "/projects/notify-project/settings/notifications";
+    const form = await (await app.request(`${base}/${email.id}/edit`, { headers: hx })).text();
+    expect(form).toContain('value="a@example.com"');
+    const saved = await postForm(
+      `${base}/${email.id}/edit`,
+      { target: "b@example.com", events: "build.approved", style: "verbose" },
+      app,
+    );
+    expect(saved.status).toBe(302);
+    const row = await model.get(email.id);
+    expect(NotificationChannelModel.configOf(row!)).toMatchObject({
+      to: "b@example.com",
+      style: "verbose",
+    });
+    expect(NotificationChannelModel.eventsOf(row!)).toEqual(["build.approved"]);
+    await postForm(`${base}/${log.id}/edit`, { target: "", style: "verbose" }, app);
+    const kept = await model.get(log.id);
+    expect(model.decryptSecret(kept!)).toBe("https://hooks.example.com/old");
+    const blankEmail = await postForm(`${base}/${email.id}/edit`, { target: "" }, app);
+    expect(blankEmail.status).toBe(400);
+  });
+
+  it("does not edit a git channel or another project's channel", async () => {
+    const seeded = await seed();
+    const app = testApp(seeded, false);
+    const model = new NotificationChannelModel(seeded.db, undefined, secret);
+    const git = await model.create({
+      projectId: "p1",
+      provider: "github",
+      config: { owner: "o", repo: "r" },
+      secret: "t",
+    });
+    const base = "/projects/notify-project/settings/notifications";
+    expect((await app.request(`${base}/${git.id}/edit`)).status).toBe(404);
+    expect((await app.request(`${base}/missing/edit`)).status).toBe(404);
+  });
+
+  it("serves the member, token, webhook, general and review forms as fragments and pages", async () => {
+    const app = testApp(await seed(), false);
+    const forms: Record<string, string> = {
+      "/projects/notify-project/settings/members/new": "add-member-form",
+      "/projects/notify-project/settings/members/groups/new": "add-group-mapping-form",
+      "/projects/notify-project/settings/tokens/new": "create-token-form",
+      "/projects/notify-project/settings/webhooks/new": "add-webhook-form",
+      "/projects/notify-project/settings/general/edit": "edit-general-form",
+      "/projects/notify-project/settings/review/edit": "edit-review-form",
+    };
+    await Promise.all(
+      Object.entries(forms).map(async ([path, id]) => {
+        const fragment = await app.request(path, { headers: hx });
+        expect(fragment.status, path).toBe(200);
+        const text = await fragment.text();
+        expect(text, path).toContain(`id="${id}"`);
+        expect(text, path).not.toContain("<html");
+        expect(await (await app.request(path)).text(), path).toContain("<html");
+      }),
+    );
   });
 });

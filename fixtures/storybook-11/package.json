@@ -1,0 +1,23 @@
+{
+  "name": "storybook-fixture-v11",
+  "private": true,
+  "description": "Minimal deterministic Storybook used as the capture test fixture and try-it sample.",
+  "type": "module",
+  "scripts": {
+    "storybook": "storybook dev -p 6011",
+    "build-storybook": "storybook build -o storybook-static --stats-json"
+  },
+  "dependencies": {
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1"
+  },
+  "devDependencies": {
+    "@storybook/react": "^11.0.0",
+    "@storybook/react-vite": "^11.0.0",
+    "@types/react": "^18.3.31",
+    "@types/react-dom": "^18.3.7",
+    "storybook": "^11.0.0",
+    "typescript": "^6.0.3",
+    "vite": "^6.4.5"
+  }
+}

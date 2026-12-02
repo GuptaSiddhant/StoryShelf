@@ -11,16 +11,19 @@ export interface SqlChunk {
   queryChunks?: SqlChunk[];
 }
 
-/** Flatten the string parts of a drizzle SQL chunk into a single string. */
+/**
+ * The text of a drizzle string chunk (Drizzle 1.0 holds a string, 0.45 an array of strings), or
+ * undefined for any other chunk.
+ */
 function textOf(chunk: SqlChunk | undefined): string | undefined {
-  if (
-    chunk === undefined ||
-    !Array.isArray(chunk.value) ||
-    !chunk.value.every((part) => typeof part === "string")
-  ) {
+  if (chunk === undefined || chunk === null || typeof chunk !== "object" || "brand" in chunk) {
     return undefined;
   }
-  return chunk.value.join("");
+  if (typeof chunk.value === "string") return chunk.value;
+  if (Array.isArray(chunk.value) && chunk.value.every((part) => typeof part === "string")) {
+    return chunk.value.join("");
+  }
+  return undefined;
 }
 
 /** Test whether an in-memory row satisfies a drizzle where-clause. */
@@ -30,23 +33,30 @@ export function whereMatches(
   table: Table,
   lookup?: RowLookup,
 ): boolean {
-  let current = where.queryChunks as unknown as SqlChunk[];
-  let wrapped = current[1]?.queryChunks;
-  while (wrapped !== undefined && textOf(current[0]) === "(" && textOf(current.at(-1)) === ")") {
-    current = wrapped;
-    wrapped = current[1]?.queryChunks;
-  }
-  // Drizzle's `and(singleCondition)` emits the condition directly, without
-  // the enclosing parens produced for two or more clauses, so unwrap it.
-  if (current.length === 1 && current[0]?.queryChunks !== undefined) {
-    current = current[0].queryChunks as unknown as SqlChunk[];
-  }
-  if (current.some((chunk) => textOf(chunk)?.trim() === "and")) {
-    return current
-      .filter((chunk) => textOf(chunk) === undefined)
-      .every((chunk) => matchChunk(chunk.queryChunks ?? [], row, table, lookup));
-  }
-  return matchChunk(current, row, table, lookup);
+  return conjuncts(where.queryChunks as unknown as SqlChunk[]).every((chunks) =>
+    matchChunk(chunks, row, table, lookup),
+  );
+}
+
+/** A text chunk without its parentheses and spaces, or undefined for any other chunk. */
+function glueOf(chunk: SqlChunk): string | undefined {
+  return textOf(chunk)?.replaceAll(/[()\s]/gu, "");
+}
+
+/**
+ * Split a where-clause into the predicates it ANDs together. A node whose only text is parentheses
+ * and `and` (`((a) and (b))`, `(a)`, a single `and(a)`) is glue around nested SQL; anything else is
+ * one predicate.
+ */
+function conjuncts(chunks: SqlChunk[]): SqlChunk[][] {
+  const nested = chunks.filter((chunk) => glueOf(chunk) === undefined);
+  const glue = chunks.map((chunk) => glueOf(chunk)).filter((text) => text !== undefined);
+  const isGlue =
+    nested.length > 0 &&
+    nested.every((chunk) => chunk.queryChunks !== undefined) &&
+    glue.every((text) => text === "" || text === "and");
+  if (!isGlue) return [chunks];
+  return nested.flatMap((chunk) => conjuncts(chunk.queryChunks ?? []));
 }
 
 /** Rows of the table named `name` in the fake store, for conditions that read another table. */
@@ -71,6 +81,29 @@ function verdictFenceMatches(chunks: SqlChunk[], text: string, lookup?: RowLooku
   return newest !== undefined && newest["id"] === params[1];
 }
 
+/**
+ * `SnapshotModel.latestEarlierOnBranch`: `build_id in (select id from builds where project_id = ?
+ * and git_branch = ? and created_at < ? and status not in ('failed', 'cancelled'))`; the params are
+ * the project, the branch and the instant, in that order.
+ */
+function earlierBuildMatches(
+  chunks: SqlChunk[],
+  row: Record<string, unknown>,
+  lookup?: RowLookup,
+): boolean {
+  const params = (chunks as unknown[]).filter((chunk) => typeof chunk === "string") as string[];
+  const [projectId, branch, before] = params;
+  return (lookup?.("builds") ?? []).some(
+    (build) =>
+      build["id"] === row["buildId"] &&
+      build["projectId"] === projectId &&
+      build["gitBranch"] === branch &&
+      String(build["createdAt"]) < String(before) &&
+      build["status"] !== "failed" &&
+      build["status"] !== "cancelled",
+  );
+}
+
 function matchChunk(
   chunks: SqlChunk[],
   row: Record<string, unknown>,
@@ -78,6 +111,9 @@ function matchChunk(
   lookup?: RowLookup,
 ): boolean {
   const text = chunks.map((c) => textOf(c) ?? "").join("");
+  if (/\bselect\b/iu.test(text) && text.includes("'failed'")) {
+    return earlierBuildMatches(chunks, row, lookup);
+  }
   if (/\bselect\b/iu.test(text)) {
     return verdictFenceMatches(chunks, text, lookup);
   }
@@ -308,8 +344,16 @@ function findOrderColumn(nodes: SqlChunk[]): string | undefined {
 }
 
 /** Sort rows per a drizzle order-by expression (single-column asc/desc). */
-export function orderRows(rows: unknown[], orderBy: SQL, table: Table): unknown[] {
+export function orderRows(
+  rows: unknown[],
+  orderBy: SQL,
+  table: Table,
+  lookup?: RowLookup,
+): unknown[] {
   const chunks = orderBy.queryChunks as unknown as SqlChunk[];
+  if (/\bselect\b/iu.test(sqlText(chunks))) {
+    return orderByBuildCreation(rows, lookup);
+  }
   const columnName = findOrderColumn(chunks);
   if (columnName === undefined) {
     return rows;
@@ -323,6 +367,14 @@ export function orderRows(rows: unknown[], orderBy: SQL, table: Table): unknown[
     );
     return descending ? -order : order;
   });
+}
+
+/** `order by (select created_at from builds where id = build_id) desc`: newest build first. */
+function orderByBuildCreation(rows: unknown[], lookup?: RowLookup): unknown[] {
+  const created = new Map((lookup?.("builds") ?? []).map((b) => [b["id"], String(b["createdAt"])]));
+  const at = (row: unknown): string =>
+    created.get((row as Record<string, unknown>)["buildId"]) ?? "";
+  return rows.toSorted((left, right) => at(right).localeCompare(at(left)));
 }
 
 function columnKey(table: Table, dbName: string): string {

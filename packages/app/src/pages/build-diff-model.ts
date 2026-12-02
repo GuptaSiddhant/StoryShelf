@@ -43,14 +43,35 @@ function memberOrder(a: Snapshot, b: Snapshot): number {
   return left < right ? -1 : 1;
 }
 
-/** Group snapshots by story and mode, keeping first-appearance order. */
+/**
+ * Groups already computed per list. One answer of the review page groups the same list from the
+ * header, the filmstrip, the counts and the action bar; on a large build each pass costs
+ * milliseconds, so the result is kept for as long as the list lives. A list is never changed
+ * after it is loaded, and the groups are only read.
+ */
+const grouped = new WeakMap<readonly Snapshot[], SnapshotGroup[]>();
+
+/** Group snapshots by story and mode; groups are ordered by component title, then first appearance. */
 export function groupSnapshots(snapshots: Snapshot[]): SnapshotGroup[] {
+  const known = grouped.get(snapshots);
+  if (known) {
+    return known;
+  }
+  const groups = computeGroups(snapshots);
+  grouped.set(snapshots, groups);
+  return groups;
+}
+
+function computeGroups(snapshots: Snapshot[]): SnapshotGroup[] {
   const groups = new Map<string, Snapshot[]>();
   for (const snap of snapshots) {
     const key = `${snap.storyId}\u0000${snap.viewportName}`;
     groups.set(key, [...(groups.get(key) ?? []), snap]);
   }
-  return [...groups.entries()].flatMap(([key, list]): SnapshotGroup[] => {
+  const entries = [...groups.entries()].toSorted(([, left], [, right]) =>
+    (left[0]?.storyTitle ?? "").localeCompare(right[0]?.storyTitle ?? ""),
+  );
+  return entries.flatMap(([key, list]): SnapshotGroup[] => {
     const members = list.toSorted(memberOrder);
     const [primary] = members;
     if (!primary) return [];
@@ -125,6 +146,9 @@ export function diffPercent(snapshot: Pick<Snapshot, "diffRatio">): string | nul
 export function snapshotPageUrl(project: Project, build: Build, snapshotId: string): string {
   return `/projects/${project.slug}/builds/${build.id}/diff?snapshot=${snapshotId}`;
 }
+
+/** The id the review forms swap in place: the viewer, comments and action bar of one snapshot. */
+export const REVIEW_CANVAS_ID = "review-canvas";
 
 /** API URL of a snapshot image (`image`), its diff overlay, or its baseline. */
 export function snapshotImageUrl(

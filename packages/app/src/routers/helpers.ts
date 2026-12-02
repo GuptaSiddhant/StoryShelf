@@ -43,8 +43,8 @@ export function unauthorized(): never {
 }
 
 /** Throw a 403 Forbidden error for requests lacking the required role. */
-export function forbidden(): never {
-  throw new HTTPException(403, { message: "Forbidden" });
+export function forbidden(message = "Forbidden"): never {
+  throw new HTTPException(403, { message });
 }
 
 /** Throw a 404 Not Found error with a custom message. */
@@ -199,16 +199,31 @@ export async function resolveAuthorizedProject(
   return found;
 }
 
-/** The token's project when its owner's effective role is one of `minRoles`; 403 otherwise. */
+/**
+ * The token's project when its owner's effective role is one of `minRoles`; 403 otherwise, saying
+ * which role the token has and which it needs. With no auth adapter (development mode, ADR 0008)
+ * a project token may do anything, as `assertRole` permits for everyone.
+ */
 async function authorizeToken(
   { project, token }: { project: Project; token: Token },
   minRoles: readonly ProjectRole[],
 ): Promise<Project> {
+  if (!getStore().authEnabled) {
+    return project;
+  }
   const role = await tokenProjectRole(token, project.id);
   if (!role || !minRoles.includes(role)) {
-    forbidden();
+    forbidden(tokenRefusal(role, minRoles));
   }
   return project;
+}
+
+/** Why a token was refused: its role (or none, when its owner is gone) and the roles that may. */
+function tokenRefusal(role: ProjectRole | null, minRoles: readonly ProjectRole[]): string {
+  const needs = `needs the ${minRoles.join(" or ")} role`;
+  return role
+    ? `This token has the ${role} role on the project but this action ${needs}. Create a token as a project developer or admin.`
+    : `This token's owner has no role on the project, so it cannot act; this action ${needs}. Create a new token.`;
 }
 
 /**
@@ -232,6 +247,35 @@ export async function resolveReviewer(c: Context): Promise<string | null> {
   return await tokenReviewer(requestHasAdminToken(c) ? null : header.slice("Bearer ".length));
 }
 
+/**
+ * Who a comment is attributed to: the session user, else the owner of the bearer token (the same
+ * attribution as {@link resolveReviewer}). Unlike a verdict, a comment never needs a user: the
+ * admin token, a token without an owner (or whose owner is gone) and an instance without auth keep
+ * `null`.
+ */
+export async function resolveCommenter(c: Context): Promise<string | null> {
+  const { authEnabled, user } = getStore();
+  if (!authEnabled) {
+    return null;
+  }
+  if (user) {
+    return user.id;
+  }
+  const header = c.req.header("authorization");
+  if (!header?.startsWith("Bearer ") || requestHasAdminToken(c)) {
+    return null;
+  }
+  return await tokenOwnerId(header.slice("Bearer ".length));
+}
+
+/** The id of the existing user owning bearer `secret`; null for an unknown or ownerless token. */
+async function tokenOwnerId(secret: string): Promise<string | null> {
+  const { db } = getStore();
+  const token = await new TokenModel(db).findByHash(sha256(secret));
+  const owner = token?.userId ? await new UserModel(db).get(token.userId) : null;
+  return owner?.id ?? null;
+}
+
 /** The user owning bearer `secret` (null for the admin token); 403 when no user can be traced. */
 async function tokenReviewer(secret: string | null): Promise<string> {
   const { db } = getStore();
@@ -244,16 +288,19 @@ async function tokenReviewer(secret: string | null): Promise<string> {
   return token.userId;
 }
 
+/** Whether the caller is a site-level admin (always true when auth is disabled). */
+export function isSiteAdmin(c: Context): boolean {
+  if (!getStore().authEnabled) {
+    return true;
+  }
+  return getStore().user?.role === "admin" || requestHasAdminToken(c);
+}
+
 /** Require a site-level admin (or permit when auth is disabled). */
 export function requireSiteAdmin(c: Context): void {
-  if (!getStore().authEnabled) {
-    return;
+  if (!isSiteAdmin(c)) {
+    forbidden();
   }
-  const { user } = getStore();
-  if (user?.role === "admin" || requestHasAdminToken(c)) {
-    return;
-  }
-  forbidden();
 }
 
 /** Require the current session user to hold one of the given project roles. */

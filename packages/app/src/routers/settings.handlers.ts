@@ -9,6 +9,7 @@ import {
 } from "@storyshelf/core/models";
 import { PackageUsageModel } from "@storyshelf/core/models";
 import { MemberModel } from "@storyshelf/core/models";
+import { UserModel } from "@storyshelf/core/models";
 import { NotificationChannelModel } from "@storyshelf/core/models";
 import { NotificationSubscriptionModel } from "@storyshelf/core/models";
 import { ProjectGroupMappingModel } from "@storyshelf/core/models";
@@ -20,30 +21,42 @@ import type { Project } from "@storyshelf/core/schema";
 import type { ProjectGroupMapping } from "@storyshelf/core/schema";
 import type { Token } from "@storyshelf/core/schema";
 import type { AuthUser } from "@storyshelf/core/types";
-import { sanitizeErrorText, type SecretInput } from "@storyshelf/core/utils";
+import { maskUrlForDisplay, sanitizeErrorText, type SecretInput } from "@storyshelf/core/utils";
 import type { Context } from "hono";
 import { credentialKeys } from "../credential-keys.ts";
+import { unofferedIntegrations, unofferedReason } from "../integrations.ts";
 import { notificationsPaused } from "../notifications-pause.ts";
 import {
+  insightsShown,
   renderProjectSettingsPage,
   type SettingsFormState,
-  type SettingsTab,
+  type SettingsUnoffered,
 } from "../pages/project-settings.tsx";
 import type { SettingsAiData } from "../pages/settings-ai.tsx";
 import type { DesignCredentialState } from "../pages/settings-design-credential.tsx";
 import type { SettingsDesignData, SettingsDesignProvider } from "../pages/settings-design.tsx";
+import type { SettingsGitData } from "../pages/settings-git.tsx";
 import type { SettingsLink, SettingsLinkCandidate } from "../pages/settings-links.tsx";
-import type { SettingsMember } from "../pages/settings-members.tsx";
+import { memberIdentityOf, type SettingsMember } from "../pages/settings-members.tsx";
 import type {
   SettingsMySubscription,
   SettingsNotificationChannel,
   SettingsNotifyProvider,
 } from "../pages/settings-notifications.tsx";
+import {
+  isSettingsTab,
+  SECTION_TAB,
+  type SettingsSection,
+  type SettingsTab,
+} from "../pages/settings-tabs.ts";
 import type { SettingsWebhook } from "../pages/settings-webhooks.tsx";
+import { filterVisible } from "../project-visibility.ts";
 import { getStore } from "../store.ts";
 import { runnerTargets } from "../targets.ts";
 import { notFound } from "./helpers.ts";
 import { isSiteAdmin } from "./insights.handlers.ts";
+import { loadGitSection } from "./settings-git-data.ts";
+import { loadSettingsInsights } from "./settings-insights.ts";
 /** Aggregated data for rendering a settings tab. */
 export interface SettingsData {
   project: Project;
@@ -59,6 +72,7 @@ export interface SettingsData {
   notifyProviders: SettingsNotifyProvider[];
   mySubscription: SettingsMySubscription | null;
   isAdmin: boolean;
+  git: SettingsGitData | null;
 }
 
 /** Tokens without hashes for the settings UI. */
@@ -78,7 +92,7 @@ async function loadWebhookSummaries(
   const webhooksDb = await new WebhookModel(db).list(projectId);
   return webhooksDb.map((webhook) => ({
     id: webhook.id,
-    url: webhook.url,
+    url: maskUrlForDisplay(webhook.url),
     events: WebhookModel.eventsOf(webhook),
   }));
 }
@@ -102,7 +116,13 @@ async function loadProjectRoster(
   projectId: string,
 ): Promise<{ labelTypes: LabelType[]; members: SettingsMember[] }> {
   const labelTypes = await new LabelModel(db).listTypes(projectId);
-  const members = await new MemberModel(db).list(projectId);
+  const users = new UserModel(db);
+  const rows = await new MemberModel(db).list(projectId);
+  const members = await Promise.all(
+    rows.map(async (member) =>
+      Object.assign(member, memberIdentityOf(await users.get(member.userId))),
+    ),
+  );
   return { labelTypes, members };
 }
 
@@ -144,7 +164,9 @@ async function loadNotificationChannels(
   notifiers: readonly NotifierProvider[],
 ): Promise<SettingsNotificationChannel[]> {
   const rows = await new NotificationChannelModel(db, undefined, secret).list(projectId);
-  return rows.map((row) => ({
+  // A channel of a kind the server does not offer is hidden, not deleted; System lists it (#1126).
+  const offered = rows.filter((row) => unofferedReason(row.provider) === undefined);
+  return offered.map((row) => ({
     id: row.id,
     provider: row.provider,
     delivery: deliveryOf(notifiers, row.provider),
@@ -179,43 +201,61 @@ async function loadMySubscription(
   };
 }
 
-/** Notification channels, providers, and my subscription for the UI. */
+/** Notification providers and my subscription for the UI (the channels are admin data). */
 async function loadNotificationSection(
   db: DatabaseAdapter,
-  secret: SecretInput,
   projectId: string,
   userId: string | undefined,
   notifiers: readonly NotifierProvider[],
 ): Promise<{
-  notificationChannels: SettingsNotificationChannel[];
   notifyProviders: SettingsNotifyProvider[];
   mySubscription: SettingsMySubscription | null;
 }> {
-  const notificationChannels = await loadNotificationChannels(db, secret, projectId, notifiers);
   const mySubscription = await loadMySubscription(db, projectId, userId);
   const notifyProviders = notifiers.map((candidate) => ({
     kind: candidate.metadata.kind,
     name: candidate.metadata.name,
     delivery: deliveryOf(notifiers, candidate.metadata.kind),
   }));
-  return { notificationChannels, notifyProviders, mySubscription };
+  return { notifyProviders, mySubscription };
 }
 
-/** Roster, tokens and webhooks for the settings UI. */
-async function loadInventorySection(
-  db: DatabaseAdapter,
-  projectId: string,
-): Promise<{
-  labelTypes: LabelType[];
-  members: SettingsMember[];
-  groupMappings: ProjectGroupMapping[];
+/** Admin-only data (#1473): what the settings page shows only to a project or site admin. */
+interface AdminSettingsData {
   tokens: Omit<Token, "hash">[];
   webhooks: SettingsWebhook[];
-}> {
-  const { labelTypes, members, groupMappings } = await loadMembersSection(db, projectId);
-  const tokens = await loadTokenSummaries(db, projectId);
-  const webhooks = await loadWebhookSummaries(db, projectId);
-  return { labelTypes, members, groupMappings, tokens, webhooks };
+  notificationChannels: SettingsNotificationChannel[];
+  design: SettingsDesignData;
+  git: SettingsGitData | null;
+}
+
+/** What a caller below admin is given in place of `AdminSettingsData`: nothing was read. */
+const NO_ADMIN_DATA: AdminSettingsData = {
+  tokens: [],
+  webhooks: [],
+  notificationChannels: [],
+  design: { files: [], components: [], providers: [] },
+  git: null,
+};
+
+/**
+ * Tokens, webhooks, channels, design credentials and git links, read only for an admin. This is the
+ * data half of the settings gate (`ADMIN_ONLY_SECTIONS` is the markup half): a Viewer's page is
+ * built from `NO_ADMIN_DATA`, so a section added later cannot leak what was never loaded.
+ */
+async function loadAdminData(project: Project, isAdmin: boolean): Promise<AdminSettingsData> {
+  if (!isAdmin) {
+    return NO_ADMIN_DATA;
+  }
+  const { db, config, design: designProviders, notifiers } = getStore();
+  const keys = credentialKeys(config);
+  return {
+    tokens: await loadTokenSummaries(db, project.id),
+    webhooks: await loadWebhookSummaries(db, project.id),
+    notificationChannels: await loadNotificationChannels(db, keys, project.id, notifiers),
+    design: await loadDesignSection(db, keys, designProviders, project.id),
+    git: await loadGitSection(project),
+  };
 }
 
 /** Package links plus the other projects that can be picked as upstream. */
@@ -223,6 +263,8 @@ async function loadLinksSection(
   db: DatabaseAdapter,
   project: Project,
 ): Promise<{ links: SettingsLink[]; linkCandidates: SettingsLinkCandidate[] }> {
+  // Existing links name their upstream from the full list (they are this project's own
+  // settings); only the picker of new upstreams is limited to projects the viewer can open.
   const projects = await new ProjectModel(db).list();
   const byId = new Map(projects.map((candidate) => [candidate.id, candidate]));
   const rows = await new PackageUsageModel(db).listLinks(project.id);
@@ -232,7 +274,7 @@ async function loadLinksSection(
       ? [{ packageName: row.packageName, upstreamSlug: upstream.slug, upstreamName: upstream.name }]
       : [];
   });
-  const linkCandidates = projects
+  const linkCandidates = (await filterVisible(db, getStore(), projects))
     .filter((candidate) => candidate.id !== project.id)
     .map((candidate) => ({ slug: candidate.slug, name: candidate.name }));
   return { links, linkCandidates };
@@ -303,25 +345,22 @@ async function loadSettingsData(slug: string): Promise<SettingsData | null> {
   if (!project) {
     return null;
   }
-  const { db, config, user, authEnabled, design: designProviders, notifiers } = getStore();
-  const inventory = await loadInventorySection(db, project.id);
-  const notifications = await loadNotificationSection(
-    db,
-    credentialKeys(config),
-    project.id,
-    user?.id,
-    notifiers,
-  );
-  const isAdmin = isProjectAdmin(authEnabled, user, inventory.members);
+  const { db, user, authEnabled, notifiers } = getStore();
+  const roster = await loadMembersSection(db, project.id);
+  const isAdmin = isProjectAdmin(authEnabled, user, roster.members);
+  const notifications = await loadNotificationSection(db, project.id, user?.id, notifiers);
   const linksSection = await loadLinksSection(db, project);
-  const design = await loadDesignSection(db, credentialKeys(config), designProviders, project.id);
-  return { project, ...inventory, ...notifications, ...linksSection, design, isAdmin };
+  const adminData = await loadAdminData(project, isAdmin);
+  return { project, ...roster, ...notifications, ...linksSection, ...adminData, isAdmin };
 }
 
-/** Render the project settings page for the given tab, optionally with form state. */
+/**
+ * Render the project settings page for a tab, or for the tab that holds a section (a refused form
+ * names its section, and only that section shows the form state).
+ */
 export async function renderSettingsPage(
   c: Context,
-  tab: SettingsTab,
+  target: SettingsSection | SettingsTab,
   formState?: SettingsFormState,
 ): Promise<string> {
   const slug = c.req.param("slug") ?? "";
@@ -329,10 +368,17 @@ export async function renderSettingsPage(
   if (!data) {
     notFound("Project not found");
   }
+  const tab = isSettingsTab(target) ? target : SECTION_TAB[target];
+  const insights = await loadSettingsInsights(data.project, tab === "insights");
+  if (tab === "insights" && !insightsShown(insights)) {
+    notFound("Nothing to show: capture is off and the project has no AI health digest");
+  }
   return await renderProjectSettingsPage(
     {
       project: data.project,
       activeTab: tab,
+      formSection: target === "access" ? undefined : target,
+      insights,
       labelTypes: data.labelTypes,
       links: data.links,
       linkCandidates: data.linkCandidates,
@@ -345,12 +391,27 @@ export async function renderSettingsPage(
       notifyProviders: data.notifyProviders,
       mySubscription: data.mySubscription,
       isAdmin: data.isAdmin,
+      canDeleteProject: data.isAdmin && isSiteAdmin(c),
+      git: data.git ?? undefined,
       notificationsPaused: data.notifyProviders.length > 0 && (await notificationsPaused()),
       ai: aiSettingsData(c),
       targets: await runnerTargets(),
+      unoffered: unofferedFor(c),
     },
     formState,
   );
+}
+
+/** What a site admin is told the server does not offer projects (issue #1126); nobody else is. */
+function unofferedFor(c: Context): SettingsUnoffered | undefined {
+  if (!isSiteAdmin(c)) {
+    return undefined;
+  }
+  return {
+    notifications: unofferedIntegrations("notifiers"),
+    design: unofferedIntegrations("design"),
+    git: true,
+  };
 }
 
 /** AI availability and profile choices for the settings AI tab. */
@@ -362,15 +423,6 @@ function aiSettingsData(c: Context): SettingsAiData {
     defaultProfile: ai?.defaultProfile() ?? "",
     isSiteAdmin: isSiteAdmin(c),
   };
-}
-
-/** Find a project by slug or throw 404. */
-export async function findProject(slug: string): Promise<Project> {
-  const project = await new ProjectModel(getStore().db).getBySlug(slug);
-  if (!project) {
-    notFound("Project not found");
-  }
-  return project;
 }
 
 /** Trim a form value to a string, dropping files and blanks. */

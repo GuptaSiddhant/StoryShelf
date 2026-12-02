@@ -3,6 +3,7 @@ import { BuildModel, ProjectModel, SnapshotModel } from "@storyshelf/core/models
 import { makeDatabase, makeStorage } from "@storyshelf/core/test-helpers";
 import { describe, expect, it } from "vitest";
 import { createShelfApp } from "../index.tsx";
+import { stubAuth } from "../stub-auth.ts";
 
 type Db = ReturnType<typeof makeDatabase>["db"];
 
@@ -43,7 +44,7 @@ describe("projects overview", () => {
   it("shows the setup guide expanded with copyable commands when there are no projects", async () => {
     const html = await get("/projects");
     expect(html).toContain("No projects yet");
-    expect(html).toContain("<details open");
+    expect(html).toMatch(/<details[^>]* open/u);
     expect(html).toContain("data-copy=");
     expect(html).not.toContain('data-filter-input="true"');
   });
@@ -56,7 +57,7 @@ describe("projects overview", () => {
     expect(html).toContain("/snapshots/");
     expect(html).toContain('data-filter-input="true"');
     expect(html).toContain('data-filter-text="Docs docs acme/docs"');
-    expect(html).not.toContain("<details open");
+    expect(html).not.toMatch(/<details[^>]* open/u);
   });
 });
 
@@ -81,5 +82,73 @@ describe("project builds list", () => {
     const miss = await get("/projects/docs/builds?branch=nope", seedProject);
     expect(hit).toContain("<table");
     expect(miss).toContain("No builds match the current filter.");
+  });
+});
+
+/** A default install's app, with sign-in on and no admin token (the CLI cannot create a project). */
+async function getSignedInNoToken(path: string): Promise<string> {
+  const { db } = makeDatabase();
+  const { storage } = makeStorage();
+  const user = { id: "user_1", email: "ada@example.com", name: "Ada", role: "admin" as const };
+  const app = createShelfApp({
+    database: db,
+    storage,
+    auth: stubAuth(user),
+    logger: createShelfLogger({ level: "silent" }),
+    config: { secret: "s" },
+  });
+  return await (await app.request(path)).text();
+}
+
+describe("first-run copy", () => {
+  it("names the one button New project on an empty overview, and drops the pricing sentence", async () => {
+    const html = await get("/projects");
+    expect(html).toContain("New project");
+    expect(html).not.toContain("Create project");
+    expect(html).not.toContain("free and unlimited");
+  });
+
+  it("tells a signed-in user with no admin token to choose New project, above", async () => {
+    const html = await getSignedInNoToken("/projects");
+    expect(html).toContain("1. Choose New project, above.");
+    expect(html).not.toContain("Choose Create project");
+    expect(html).not.toContain("free and unlimited");
+  });
+});
+
+/** The projects page for a signed-in user with the given site role and no projects. */
+async function projectsPageAs(role: "member" | "viewer" | "admin"): Promise<string> {
+  const { db } = makeDatabase();
+  const { storage } = makeStorage();
+  const user = { id: "ada", email: "ada@example.com", name: "Ada", role };
+  const app = createShelfApp({
+    database: db,
+    storage,
+    auth: stubAuth(user),
+    logger: createShelfLogger({ level: "silent" }),
+  });
+  return await (await app.request("/projects")).text();
+}
+
+describe("projects overview for a signed-in non-admin with no projects", () => {
+  it("says the user has not been added and asks an admin, with no setup steps", async () => {
+    const pages = await Promise.all(
+      (["member", "viewer"] as const).map(async (role) => await projectsPageAs(role)),
+    );
+    for (const html of pages) {
+      expect(html).toContain("You have not been added to a project yet. Ask an admin.");
+      expect(html).not.toContain("Create your first project");
+      expect(html).not.toContain("Set up your first upload");
+      expect(html).not.toContain("storyshelf create");
+      expect(html).not.toContain("SHELF_ADMIN_TOKEN");
+      expect(html).not.toContain("data-copy=");
+    }
+  });
+
+  it("keeps the admin's own empty state and setup steps", async () => {
+    const html = await projectsPageAs("admin");
+    expect(html).toContain("Create your first project to start visual testing.");
+    expect(html).toContain("Set up your first upload");
+    expect(html).not.toContain("You have not been added to a project yet.");
   });
 });

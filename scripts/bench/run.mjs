@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { root, startApp, storageReport, upload, waitForBuild } from "./harness.mjs";
 import { captureReport, pagesReport, servingReport } from "./measure.mjs";
 
-export const FIXTURE = join(root, "fixtures/storybook-9/storybook-static");
+export const FIXTURE = join(root, "fixtures/storybook-10/storybook-static");
 
 /** A copy of the built Storybook with one asset changed by one byte (a one-file change). */
 function changedCopy(into) {
@@ -38,8 +38,8 @@ export async function runOnce(dir, scratch, options = {}) {
   const system = await startApp(dir, options);
   try {
     const story = firstStory();
-    const first = await step(system, FIXTURE, "sha-1");
-    const unchanged = await step(system, FIXTURE, "sha-2");
+    const first = await step(system, FIXTURE, "1111111");
+    const unchanged = await step(system, FIXTURE, "2222222");
     // The row ADR 0052's speed gate measures is a FULL capture of an unchanged build: the upload
     // passes `--full`, so every story renders again. A smaller count means affected capture ran.
     if (unchanged.capture.snapshots !== first.capture.snapshots) {
@@ -48,7 +48,7 @@ export async function runOnce(dir, scratch, options = {}) {
       );
     }
     const changed = changedCopy(join(scratch, "changed"));
-    const oneFile = await step(system, changed.dir, "sha-3");
+    const oneFile = await step(system, changed.dir, "3333333");
     return {
       storage: {
         firstUpload: first.storage,

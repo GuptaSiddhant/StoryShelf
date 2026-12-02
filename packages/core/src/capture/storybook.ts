@@ -9,8 +9,8 @@ import type {
   StoryViewportConfig,
   StoryViewportDefinition,
   Viewport,
-} from "./adapter.ts";
-import type { DiscoverOptions } from "./adapter.ts";
+} from "../adapters/story-source.ts";
+import type { DiscoverOptions } from "../adapters/story-source.ts";
 import { extractDesignUrl, type DesignUrlParser } from "./design.ts";
 import { declaredIgnoreSelectors } from "./ignore-regions.ts";
 import { applyModes, buildGlobalsParam } from "./modes.ts";
@@ -42,15 +42,44 @@ interface StorybookParameters {
   design?: unknown;
 }
 
-/** Merge the `chromatic` and `storyshelf` parameter layers (`storyshelf` wins). */
-export function mergeParameters(entry: {
+/** The `globals` shape of a story entry read from the preview's `extract()` (Storybook 9+). */
+interface StoryGlobalsLike {
+  viewport?: { value?: unknown };
+}
+
+/** A story entry as `mergeParameters` reads it: index parameters, plus preview globals when known. */
+interface MergeableEntry {
   parameters?: StorybookParameters;
-}): StoryParameters | undefined {
+  /** Resolved globals: project `initialGlobals` overlaid by the story's `globals`. */
+  globals?: StoryGlobalsLike;
+  /** Only the story's own `globals`. */
+  storyGlobals?: StoryGlobalsLike;
+}
+
+function viewportNameOf(globals: StoryGlobalsLike | undefined): string | undefined {
+  const value = globals?.viewport?.value;
+  return typeof value === "string" && value !== "" ? value : undefined;
+}
+
+/** Carry the viewport named by `globals` (and the inline `parameters.viewport`) onto the parameters. */
+function withViewport(merged: StoryParameters, entry: MergeableEntry): void {
+  const storyGlobalViewport = viewportNameOf(entry.storyGlobals);
+  const globalViewport = viewportNameOf(entry.globals);
+  if (!entry.parameters?.viewport && !storyGlobalViewport && !globalViewport) return;
+  merged.viewport = {
+    ...entry.parameters?.viewport,
+    ...(storyGlobalViewport ? { storyGlobalViewport } : {}),
+    ...(globalViewport ? { globalViewport } : {}),
+  };
+}
+
+/** Merge the `chromatic` and `storyshelf` parameter layers (`storyshelf` wins). */
+export function mergeParameters(entry: MergeableEntry): StoryParameters | undefined {
   const { figma: _figma, ...storyshelf } = entry.parameters?.storyshelf ?? {};
   const merged: StoryParameters = { ...entry.parameters?.chromatic, ...storyshelf };
   const modes = mergeModes(entry.parameters?.chromatic?.modes, entry.parameters?.storyshelf?.modes);
   if (modes) merged.modes = modes;
-  if (entry.parameters?.viewport) merged.viewport = entry.parameters.viewport;
+  withViewport(merged, entry);
   if ("ignoreSelectors" in merged) {
     const declared = declaredIgnoreSelectors(merged.ignoreSelectors);
     if (declared) merged.ignoreSelectors = declared;
@@ -102,9 +131,14 @@ function namedViewport(entry: Pick<StoryEntry, "parameters">, name: string): Vie
   );
 }
 
+/** Story `globals`, then project `initialGlobals`, then `parameters.viewport.defaultViewport` (8.6 to 10). */
+function viewportName(config: StoryViewportConfig | undefined): string | undefined {
+  return config?.storyGlobalViewport ?? config?.globalViewport ?? config?.defaultViewport;
+}
+
 function storyViewport(entry: Pick<StoryEntry, "parameters">): Viewport | undefined {
   const config = entry.parameters?.viewport;
-  const name = config?.defaultViewport;
+  const name = viewportName(config);
   const inline = name ? config?.viewports?.[name] : undefined;
   const resolved =
     name && inline

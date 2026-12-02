@@ -159,7 +159,30 @@ describe("storybook routes", () => {
     const { app } = await seededApp();
     const response = await app.request("/projects/test-project/storybook/build/b1/");
     expect(response.status).toBe(200);
-    expect(await response.text()).toContain("iframe");
+    const body = await response.text();
+    expect(body).toContain("iframe");
+    // Landmarks: one h1 and a main around the frame.
+    expect(body.match(/<h1[ >]/gu)).toHaveLength(1);
+    expect(body).toMatch(/<main[^>]*>[\s\S]*<iframe/u);
+  });
+
+  it("gives the viewer bar the app's tokens, theme and small buttons (#1285)", async () => {
+    const { app } = await seededApp();
+    const body = await (await app.request("/projects/test-project/storybook/build/b1/")).text();
+    // The token stylesheet carries both themes, and the document declares them.
+    expect(body).toContain("--surface-card");
+    expect(body).toContain('[data-theme="dark"]');
+    expect(body).toContain('<meta name="color-scheme" content="light dark"/>');
+    expect(body).toContain("storyshelf_theme");
+    // The two bar controls are the app's small secondary button, in the page font.
+    expect(body.match(/class="ss-btn[^"]*"/gu)?.length).toBeGreaterThanOrEqual(2);
+    expect(body).toContain("View full Storybook");
+    expect(body).toContain("Copy link");
+    // Crumbs use the app's separator; no literal colour or font left in the document.
+    expect(body).toContain("›");
+    expect(body).not.toContain("var(--border, #ddd)");
+    expect(body).not.toContain("system-ui, sans-serif");
+    expect(body).not.toContain("btn-link");
   });
 
   it("serves a preparing state when statics are not yet extracted", async () => {
@@ -173,6 +196,18 @@ describe("storybook routes", () => {
     const body = await response.text();
     expect(body).toContain("Preparing preview");
     expect(body).not.toContain("<iframe");
+    // WCAG 2.2.1: no meta refresh; a polite status, a pause control and a no-JS link instead.
+    expect(body).not.toContain("http-equiv");
+    expect(body).toContain('aria-live="polite"');
+    expect(body).toContain("Pause automatic check");
+    // Without JavaScript the pause control stays hidden; the script shows it.
+    expect(body).toMatch(/<button[^>]*id="prep-toggle"[^>]*hidden/u);
+    expect(body).toContain(">Check again</a>");
+    // The waiting state is the app's empty state with the shared tokens, not a faded block, and the old header rules are gone (#1285).
+    expect(body).toContain("--surface-card");
+    expect(body).toContain('<meta name="color-scheme" content="light dark"/>');
+    expect(body).not.toContain('class="crumb"');
+    expect(body).toMatch(/<h1 class="ss-empty-title[^"]*">Preparing preview<\/h1>/u);
   });
 
   it("serves a static JS asset with the correct content type", async () => {
@@ -509,7 +544,100 @@ describe("short links for a signed-out visitor (auth on)", () => {
     const responses = await Promise.all(paths.map(async (path) => await app.request(path)));
     expect(
       responses.map((response) => [response.status, response.headers.get("location")]),
-    ).toEqual(paths.map(() => [302, "/auth/login"]));
+    ).toEqual(paths.map((path) => [302, `/auth/login?return_to=${encodeURIComponent(path)}`]));
+  });
+});
+
+describe("published answers by access (#923)", () => {
+  const ulid = "01ARZ3NDEKTSV4RRFFQ69G5FAV";
+  const viewer = { id: "u1", email: "a@example.com", name: "Ada", role: "admin" as const };
+
+  /** One private build, reachable by its path, its ULID and its slug, with the files a page needs. */
+  async function privateBuildApp(auth: ReturnType<typeof stubAuth>) {
+    const { db } = makeDatabase();
+    const { storage, objects } = makeStorage();
+    await db.insert(db.tables.projects, mockProject());
+    await db.insert(db.tables.builds, mockBuild({ public: false }));
+    await db.insert(
+      db.tables.builds,
+      mockBuild({ id: ulid, public: false, gitBranch: "feature/x" }),
+    );
+    for (const id of ["b1", ulid]) {
+      objects.set(`${storybookDir("p1", id)}/index.html`, Buffer.from("<html>storybook</html>"));
+      objects.set(`${storybookDir("p1", id)}/iframe.js`, Buffer.from("console.log('hi')"));
+    }
+    return createShelfApp({ database: db, storage, logger: silentLogger, auth });
+  }
+
+  it("answers a signed-in viewer's private build path as private, never shared", async () => {
+    const app = await privateBuildApp(stubAuth(viewer));
+    const response = await app.request("/projects/test-project/storybook/build/b1/iframe.js");
+    expect(response.status).toBe(200);
+    expect(response.headers.get("cache-control")).toBe("private, no-cache");
+    expect(response.headers.get("etag")).toMatch(/^"[0-9a-f]{64}"$/u);
+  });
+
+  it("answers 304 when a viewer's cached copy still matches, with the same validators", async () => {
+    const app = await privateBuildApp(stubAuth(viewer));
+    const url = "/projects/test-project/storybook/build/b1/iframe.js";
+    const first = await app.request(url);
+    const etag = first.headers.get("etag") ?? "";
+    const again = await app.request(url, { headers: { "if-none-match": etag } });
+    expect(again.status).toBe(304);
+    expect(again.headers.get("cache-control")).toBe("private, no-cache");
+    expect(again.headers.get("etag")).toBe(etag);
+    const other = await app.request(url, { headers: { "if-none-match": '"stale"' } });
+    expect(other.status).toBe(200);
+  });
+
+  it("keeps a public build's path publicly cacheable", async () => {
+    const { app } = await seededApp();
+    const response = await app.request("/projects/test-project/storybook/build/b1/iframe.js");
+    expect(response.status).toBe(200);
+    expect(response.headers.get("cache-control")).toBe("public, max-age=31536000, immutable");
+  });
+
+  it("answers a signed-in viewer's private build by its ULID short link as private", async () => {
+    const app = await privateBuildApp(stubAuth(viewer));
+    const response = await app.request(`/_/${ulid}/iframe.js`);
+    expect(response.status).toBe(200);
+    expect(response.headers.get("cache-control")).toBe("private, no-cache");
+  });
+
+  it("answers a signed-in viewer's private slug short link as private, root and files alike", async () => {
+    const { db } = makeDatabase();
+    const { storage, objects } = makeStorage();
+    await db.insert(db.tables.projects, mockProject());
+    await db.insert(db.tables.builds, mockBuild({ public: false }));
+    objects.set(`${storybookDir("p1", "b1")}/index.html`, Buffer.from("<html>storybook</html>"));
+    objects.set(`${storybookDir("p1", "b1")}/iframe.html`, Buffer.from("<html>preview</html>"));
+    objects.set(`${storybookDir("p1", "b1")}/iframe.js`, Buffer.from("console.log('hi')"));
+    const app = createShelfApp({
+      database: db,
+      storage,
+      logger: silentLogger,
+      auth: stubAuth(viewer),
+    });
+    const root = await app.request("/_/test-project/");
+    expect(root.status).toBe(200);
+    expect(root.headers.get("cache-control")).toBe("private, no-cache");
+    const file = await app.request("/_/test-project/iframe.js");
+    expect(file.status).toBe(200);
+    expect(file.headers.get("cache-control")).toBe("private, no-cache");
+  });
+
+  it("answers a private landing page as private, to be revalidated", async () => {
+    const app = await privateBuildApp(stubAuth(viewer));
+    const response = await app.request("/projects/test-project/storybook/build/b1/");
+    expect(response.status).toBe(200);
+    expect(response.headers.get("cache-control")).toBe("private, no-cache");
+  });
+
+  it("answers a public landing page as public, to be revalidated", async () => {
+    const { app } = await seededApp();
+    const response = await app.request("/projects/test-project/storybook/build/b1/");
+    expect(response.status).toBe(200);
+    expect(response.headers.get("cache-control")).toBe("public, no-cache");
   });
 });
 

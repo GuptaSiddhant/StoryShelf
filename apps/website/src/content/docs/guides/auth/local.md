@@ -10,13 +10,14 @@ import { createShelfAuth } from "@storyshelf/auth";
 
 const shelf = createShelfAuth({
   db: database,
-  secret: process.env.SECRET!,
-  baseURL: process.env.PUBLIC_BASE_URL!,
+  secret: process.env.SHELF_SECRET!,
+  baseURL: process.env.SHELF_PUBLIC_BASE_URL!,
 });
 
 const app = createShelfApp({ database, storage, auth: shelf.adapter });
 
-// Invite (admin): relay one URL out-of-band: /auth/invites/<inviteId>?token=<token>
+// Invite (site admin): the UI and `storyshelf-server invite` call this for you, and the
+// one-time link is /auth/invites/<inviteId>?token=<token>
 const { inviteId, token } = await shelf.adapter.issueInvite({
   email: "ada@example.com",
   name: "Ada",
@@ -37,16 +38,18 @@ Local emails are **identifiers, not mailboxes**. Deliverability is never checked
 `apps/dev-server` and `apps/fly-app` provision a local admin from the environment on every boot:
 
 ```bash
-AUTH_PASSWORD=a-long-admin-password   # at least 12 characters
-AUTH_EMAIL=admin@example.com                # optional, defaults to admin@example.com
-SECRET=$(openssl rand -hex 32)        # ≥ 32 characters
+SHELF_ADMIN_PASSWORD=a-long-admin-password   # at least 12 characters
+SHELF_ADMIN_EMAIL=admin@example.com                # optional, defaults to admin@example.com
+SHELF_SECRET=$(openssl rand -hex 32)        # ≥ 32 characters
 ```
 
 ## Invite playbook
 
-1. Admin (server or `POST` via `STORYSHELF_ADMIN_TOKEN`) calls `shelf.adapter.issueInvite({ email, name, role })`.
-2. Copy the one-time URL `/auth/invites/<inviteId>?token=<token>` and relay it out-of-band (Slack, email, 1:1 — no SMTP in StoryShelf).
+1. A site admin creates the invite, in either of two ways:
+   - **In the app:** open **System**, choose **Invite a user**, enter the email (and optionally a name and role). From a project's **Add member** dialog, an address with no account offers the same action.
+   - **On the server:** run `storyshelf-server invite <email> [--name <name>] [--role member|viewer|admin]` in the instance project. It uses `SHELF_ADMIN_TOKEN` and prints the link once.
+2. Copy the one-time link and relay it out-of-band (Slack, email, 1:1 — no SMTP in StoryShelf). It is shown once and never logged or stored apart from its hash in the invite record; lose it and invite again. The link is absolute when `SHELF_PUBLIC_BASE_URL` is set or an origin is confirmed; otherwise it is the path `/auth/invites/<inviteId>?token=<token>`, to put your server's address in front of.
 3. User opens the link, sets a password (≥ 12), and is auto-signed-in to `/profile`.
 4. Expired or superseded links show “Invalid or expired invite”; generic “Invalid credentials” on login avoids enumeration. Re-invite to recover.
 
-See [Configuration](/guides/auth/configuration/) for `resolveAuthOptions` and `SECRET` handling, and [Auth concepts](/concepts/auth/) for the engine vs shelf table split.
+See [Configuration](/guides/auth/configuration/) for `resolveAuthOptions` and `SHELF_SECRET` handling, and [Auth concepts](/concepts/auth/) for the engine vs shelf table split.

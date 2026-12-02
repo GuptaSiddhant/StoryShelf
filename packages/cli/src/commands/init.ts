@@ -1,14 +1,16 @@
 import prompts from "prompts";
 import { createClient } from "../client.ts";
 import {
-  assertStorybookMain,
   detectStorybookMeta,
+  findStorybookMain,
   loadStorybookConfig,
   type StorybookConfig,
   type StorybookMeta,
   writeStorybookConfig,
 } from "../config.ts";
+import { monorepoHint } from "../config/workspace.ts";
 import { printError, printLine } from "../output.ts";
+import { readSetting } from "../settings.ts";
 
 /** Options for the `init` command (client config). */
 export interface InitOptions {
@@ -119,8 +121,8 @@ function mergeWithExisting(
   options: InitOptions,
   existing: StorybookConfig | null,
 ): MergedInitOptions {
-  const url = options.url ?? process.env["STORYSHELF_URL"];
-  const slug = options.slug ?? process.env["STORYSHELF_SLUG"];
+  const url = options.url ?? readSetting(process.env, "SHELF_URL");
+  const slug = options.slug ?? readSetting(process.env, "SHELF_SLUG");
   if (!existing) {
     return {
       url,
@@ -256,8 +258,8 @@ async function trySyncToken(
 /** Candidate tokens for the meta sync, in try order. */
 function collectSyncTokens(token?: string): string[] {
   return [
-    token ?? process.env["STORYSHELF_TOKEN"] ?? process.env["SHELF_TOKEN"],
-    process.env["STORYSHELF_ADMIN_TOKEN"] ?? process.env["ADMIN_TOKEN"],
+    token ?? readSetting(process.env, "SHELF_TOKEN"),
+    readSetting(process.env, "SHELF_ADMIN_TOKEN"),
   ].filter((candidate): candidate is string => Boolean(candidate));
 }
 
@@ -300,7 +302,7 @@ async function syncStorybookMeta(
   const { synced, notFound } = await runTokenLoop(url, slug, metaToSync, tokens);
   if (!synced && notFound) {
     printError(
-      `Project "${slug}" does not exist on ${url} — run \`storyshelf create --url ${url} --name <name> --token $STORYSHELF_ADMIN_TOKEN\` first`,
+      `Project "${slug}" does not exist on ${url} — run \`storyshelf create --url ${url} --name <name> --token $SHELF_ADMIN_TOKEN\` first`,
     );
     process.exitCode = 1;
   }
@@ -324,14 +326,28 @@ async function finalizeInit(
 }
 
 /**
+ * The root has no `.storybook/main.*`: name the workspace package that has one, if any, so the
+ * user runs init from there (a monorepo root is the usual cause).
+ */
+async function assertInitStorybook(cwd: string): Promise<void> {
+  if (await findStorybookMain(cwd)) {
+    return;
+  }
+  const hint = await monorepoHint(cwd);
+  throw new Error(
+    `.storybook/main.* not found — ensure Storybook is set up in this project${hint ? `. ${hint}` : ""}`,
+  );
+}
+
+/**
  * Initialize .storybook/storyshelf.json for the current Storybook.
- * Fails if .storybook/main.* is not found.
+ * Fails if .storybook/main.* is not found (naming the workspace package that has one).
  *
  * @param options - Init command options.
  */
 export async function runInit(options: InitOptions): Promise<void> {
   const cwd = options.cwd ?? process.cwd();
-  await assertStorybookMain(cwd);
+  await assertInitStorybook(cwd);
   const answers = await resolveInitAnswers(options, cwd);
   if (!answers) {
     return;

@@ -4,8 +4,9 @@
  * Canonical home of the database contract — {@link DatabaseAdapter},
  * {@link Tables}, {@link TxStore}, {@link ListOptions}, and
  * {@link DrizzleAdapterOptions}. Driver machinery lives in the database
- * packages (`@storyshelf/db-sqlite`, `@storyshelf/db-postgres`).
+ * packages (`@storyshelf/db/sqlite`, `@storyshelf/db/postgres`).
  */
+import type { InferInsertModel, InferSelectModel } from "drizzle-orm";
 import type { SQL } from "drizzle-orm";
 import { getTableColumns } from "drizzle-orm";
 import type { Table } from "drizzle-orm";
@@ -28,6 +29,8 @@ export {
   type SchemaLevelStore,
 } from "./schema-level.ts";
 
+export { readSchemaRelease } from "./schema-release.ts";
+
 export {
   duplicateGroupsSql,
   logSkippedIndex,
@@ -40,6 +43,16 @@ export {
   BaselineSourceIntegrityError,
   type BaselineSourceProblem,
 } from "./baseline-source-integrity-error.ts";
+
+import type { ReadOnlyRetentionContext } from "./retention-readiness.ts";
+
+export {
+  assertRetentionReady,
+  RetentionNotReadyError,
+  schemaServesRelease,
+  type ReadOnlyRetentionContext,
+  type RetentionRowQuery,
+} from "./retention-readiness.ts";
 
 /** Type-safe table map enforced on every DatabaseAdapter. */
 export interface Tables {
@@ -71,11 +84,14 @@ export interface Tables {
   aiBudgetAlerts: Table;
   notificationChannels: Table;
   notificationSubscriptions: Table;
+  pushSubscriptions: Table;
   users: Table;
   userInviteTokens: Table;
   projectMembers: Table;
   projectGroupMappings: Table;
   contentUses: Table;
+  gitConnections: Table;
+  gitRepositoryLinks: Table;
 }
 
 /** Table keys every DatabaseAdapter must expose (contract + validation share this). */
@@ -154,6 +170,29 @@ export function listSelection(
   return Object.fromEntries([...keys].map((key) => [key, all[key]]));
 }
 
+/** The `limit` and `offset` a list query applies; a missing key is not applied. */
+export interface ListPage {
+  limit?: number;
+  offset?: number;
+}
+
+/**
+ * The page a list applies, by the rule every adapter has always used: a `limit` only when it is a
+ * number ≥ 0, an `offset` only when it is non-zero (`NaN` neither). Drizzle 1.0 emits whatever it is
+ * given (a negative `LIMIT` is an error on Postgres and MySQL), so each dialect pages through this
+ * and list results stay what they were.
+ */
+export function listPage(opts: Pick<ListOptions, "limit" | "offset">): ListPage {
+  const page: ListPage = {};
+  if (typeof opts.limit === "number" && opts.limit >= 0) {
+    page.limit = opts.limit;
+  }
+  if (opts.offset !== undefined && opts.offset !== 0 && !Number.isNaN(opts.offset)) {
+    page.offset = opts.offset;
+  }
+  return page;
+}
+
 /**
  * Transactional CRUD subset available inside {@link DatabaseAdapter.transact}.
  * Mirrors the adapter surface minus metadata, lifecycle, and raw `all`
@@ -161,19 +200,19 @@ export function listSelection(
  */
 export interface TxStore {
   /** Insert a row and return the inserted record. */
-  insert<T extends Table>(table: T, values: T["$inferInsert"]): Promise<T["$inferSelect"]>;
+  insert<T extends Table>(table: T, values: InferInsertModel<T>): Promise<InferSelectModel<T>>;
   /** Update a row by id and return the updated record. */
   update<T extends Table>(
     table: T,
     id: string,
-    values: Partial<T["$inferInsert"]>,
-  ): Promise<T["$inferSelect"]>;
+    values: Partial<InferInsertModel<T>>,
+  ): Promise<InferSelectModel<T>>;
   /** Fetch a single row by id, or null if not found. */
-  get<T extends Table>(table: T, id: string): Promise<T["$inferSelect"] | null>;
+  get<T extends Table>(table: T, id: string): Promise<InferSelectModel<T> | null>;
   /** Delete a row by id. */
   remove(table: Table, id: string): Promise<void>;
   /** List rows matching the given options. */
-  list<T extends Table>(table: T, opts?: ListOptions): Promise<T["$inferSelect"][]>;
+  list<T extends Table>(table: T, opts?: ListOptions): Promise<InferSelectModel<T>[]>;
   /** Count rows matching an optional where condition. */
   count(table: Table, where?: SQL): Promise<number>;
 }
@@ -286,7 +325,15 @@ export interface BuildReferenceLifecycle {
     buildId: string,
     hashes: readonly string[],
     staleBefore?: string,
+    sizes?: ReadonlyMap<string, number>,
   ): Promise<string[]>;
+  /**
+   * What the project's live content weighs, from the sizes recorded with each use: one SQL
+   * aggregate, never a storage listing. A blob counts once however many builds use it, and only
+   * while some use of it is unreleased. `unsized` counts the blobs with no recorded size (uses
+   * recorded before sizes were kept); they add nothing to `bytes`.
+   */
+  contentUsage(projectId: string): Promise<ContentUsage>;
   /**
    * Claim for deletion, under the pass's `token` (a fresh id per collector pass), every hash whose
    * uses are all released, the latest release older than `idleBefore` (an ISO instant), and no
@@ -308,6 +355,16 @@ export interface BuildReferenceLifecycle {
   abandonContentClaim(hash: string, token: string): Promise<void>;
   /** The blob of a claimed hash is deleted: drop its `content_uses` rows, if the token still holds it. */
   finishContentCollection(hash: string, token: string): Promise<void>;
+}
+
+/** The weight of a project's live shared content; see {@link BuildReferenceLifecycle.contentUsage}. */
+export interface ContentUsage {
+  /** Sum of the recorded sizes of the project's distinct live blobs. */
+  bytes: number;
+  /** Distinct live blobs with a recorded size. */
+  blobs: number;
+  /** Distinct live blobs with no recorded size. */
+  unsized: number;
 }
 
 /**
@@ -352,31 +409,38 @@ export interface DatabaseAdapter extends Adapter<DatabaseAdapterMetadata> {
    * integrity problem. Absent otherwise (including adapters that never implement it).
    */
   readonly retentionPause?: RetentionPause | undefined;
+  /**
+   * For a `tool` command that does not set the adapter up: expose `buildReferenceLifecycle` from
+   * reads alone when the database was already prepared by this release (never migrates, never
+   * writes `schema_meta`, never prepares baseline pins), else throw {@link RetentionNotReadyError}
+   * with one line that names the fix. Optional: an adapter without it keeps failing closed.
+   */
+  readonly activateRetentionReadOnly?: (context: ReadOnlyRetentionContext) => Promise<void>;
   /** Table handles for this adapter's dialect, enforced with type safety. */
   readonly tables: Tables;
   /** Insert a row and return the inserted record. */
-  insert<T extends Table>(table: T, values: T["$inferInsert"]): Promise<T["$inferSelect"]>;
+  insert<T extends Table>(table: T, values: InferInsertModel<T>): Promise<InferSelectModel<T>>;
   /** Update a row by id and return the updated record. */
   update<T extends Table>(
     table: T,
     id: string,
-    values: Partial<T["$inferInsert"]>,
-  ): Promise<T["$inferSelect"]>;
+    values: Partial<InferInsertModel<T>>,
+  ): Promise<InferSelectModel<T>>;
   /** Atomically update a row only while `where` matches; return the current row, or null if absent.
    * Custom adapters must implement the condition in the same database statement as the update.
    */
   updateWhere<T extends Table>(
     table: T,
     id: string,
-    values: Partial<T["$inferInsert"]>,
+    values: Partial<InferInsertModel<T>>,
     where: SQL,
-  ): Promise<T["$inferSelect"] | null>;
+  ): Promise<InferSelectModel<T> | null>;
   /** Fetch a single row by id, or null if not found. */
-  get<T extends Table>(table: T, id: string): Promise<T["$inferSelect"] | null>;
+  get<T extends Table>(table: T, id: string): Promise<InferSelectModel<T> | null>;
   /** Delete a row by id. */
   remove(table: Table, id: string): Promise<void>;
   /** List rows matching the given options. */
-  list<T extends Table>(table: T, opts?: ListOptions): Promise<T["$inferSelect"][]>;
+  list<T extends Table>(table: T, opts?: ListOptions): Promise<InferSelectModel<T>[]>;
   /** Count rows matching an optional where condition. */
   count(table: Table, where?: SQL): Promise<number>;
   /** Run an arbitrary SQL query and return typed rows. */

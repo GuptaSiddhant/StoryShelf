@@ -1,10 +1,11 @@
 import { createShelfAuth, samlPreset, type ShelfAuth } from "@storyshelf/auth";
 import { baseAuthTables } from "@storyshelf/auth";
 import type { DatabaseAdapter } from "@storyshelf/core/adapter/database";
+import type { ShelfOptions } from "@storyshelf/core/config";
 import { BuildModel, MemberModel } from "@storyshelf/core/models";
 import { makeStorage } from "@storyshelf/core/test-helpers";
 import { ulid } from "@storyshelf/core/utils";
-import { createSqliteDatabase } from "@storyshelf/db-sqlite";
+import { createSqliteDatabase } from "@storyshelf/db/sqlite";
 import { pino } from "pino";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createShelfApp } from "../index.tsx";
@@ -58,7 +59,11 @@ async function testEngine(): Promise<{ db: DatabaseAdapter; shelf: ShelfAuth }> 
   return { db, shelf };
 }
 
-function testApp(db: DatabaseAdapter, shelf: ShelfAuth): ReturnType<typeof createShelfApp> {
+function testApp(
+  db: DatabaseAdapter,
+  shelf: ShelfAuth,
+  ui?: ShelfOptions["ui"],
+): ReturnType<typeof createShelfApp> {
   const { storage } = makeStorage();
   return createShelfApp({
     database: db,
@@ -66,6 +71,7 @@ function testApp(db: DatabaseAdapter, shelf: ShelfAuth): ReturnType<typeof creat
     auth: shelf.adapter,
     logger: silentLogger,
     config: { secret: SECRET, publicBaseUrl: BASE_URL },
+    ...(ui ? { ui } : {}),
   });
 }
 
@@ -102,6 +108,18 @@ describe("engine auth routes", () => {
     expect(html).toContain("data-passkey-login");
     expect(html).toContain("Acme");
     expect(html).toContain("/auth/engine/acme-saml");
+  });
+
+  it("renders the public link under the form only when one is configured", async () => {
+    const { db, shelf } = await testEngine();
+    const link = { href: "/_/demo/", label: "Browse the demo without an account" };
+    const withLink = await (
+      await testApp(db, shelf, { auth: { publicLink: link } }).request("/auth/login")
+    ).text();
+    expect(withLink).toContain('href="/_/demo/"');
+    expect(withLink).toContain("Browse the demo without an account");
+    const without = await (await testApp(db, shelf).request("/auth/login")).text();
+    expect(without).not.toContain("without an account");
   });
 
   it("renders sign-in without the app sidebar or admin links", async () => {
@@ -145,6 +163,74 @@ describe("engine auth routes", () => {
     });
     expect(response.status).toBe(401);
     expect(await response.text()).toContain("Invalid credentials");
+  });
+
+  it("names the configured origin when the page was opened at another address (#1431)", async () => {
+    const { db, shelf } = await testEngine();
+    const lines: string[] = [];
+    const logger = pino({ level: "warn" }, { write: (line: string) => lines.push(line) });
+    const app = createShelfApp({
+      database: db,
+      storage: makeStorage().storage,
+      auth: shelf.adapter,
+      logger,
+      config: { secret: SECRET, publicBaseUrl: BASE_URL },
+    });
+    await signup(shelf, "ada@example.com");
+
+    // The right password, the wrong password and an unknown account get the same answer: the engine
+    // refuses the origin before it reads the credentials, so nothing about the account leaks.
+    const pages = await Promise.all(
+      [
+        ["ada@example.com", "hunter2hunter2"],
+        ["ada@example.com", "wrongpassword12"],
+        ["nobody@example.com", "wrongpassword12"],
+      ].map(async ([email = "", password = ""]) => {
+        const form = new FormData();
+        form.set("email", email);
+        form.set("password", password);
+        const response = await app.request("/auth/engine/login", {
+          method: "POST",
+          headers: { origin: "http://127.0.0.1:3000", "sec-fetch-site": "same-origin" },
+          body: form,
+        });
+        expect(response.status).toBe(403);
+        expect(response.headers.get("set-cookie") ?? "").not.toContain("storyshelf_session=");
+        return await response.text();
+      }),
+    );
+    for (const html of pages) {
+      expect(html).toContain("This server is configured for <code>http://localhost:3000</code>");
+      expect(html).toContain("SHELF_PUBLIC_BASE_URL");
+      expect(html).not.toContain("Invalid credentials");
+    }
+
+    const refusals = lines
+      .map((line) => JSON.parse(line) as Record<string, unknown>)
+      .filter((line) => String(line["msg"]).startsWith("sign-in refused"));
+    expect(refusals).toHaveLength(3);
+    expect(refusals[0]).toMatchObject({
+      requestOrigin: "http://127.0.0.1:3000",
+      configuredOrigin: "http://localhost:3000",
+    });
+    expect(lines.join("\n")).not.toMatch(/hunter2|wrongpassword|cookie|token/iu);
+  });
+
+  it("keeps a wrong password at the configured address generic", async () => {
+    const { db, shelf } = await testEngine();
+    const app = testApp(db, shelf);
+    const form = new FormData();
+    form.set("email", "nobody@example.com");
+    form.set("password", "wrongpassword12");
+    const response = await app.request("/auth/engine/login", {
+      method: "POST",
+      headers: { origin: BASE_URL },
+      body: form,
+    });
+    expect(response.status).toBe(401);
+    const html = await response.text();
+    expect(html).toContain("Invalid credentials");
+    expect(html).not.toContain("SHELF_PUBLIC_BASE_URL");
   });
 
   it("reports an unusable email address instead of invalid credentials", async () => {
@@ -239,10 +325,11 @@ describe("engine auth routes", () => {
       },
     });
     expect(logout.status).not.toBe(500);
+    expect(logout.headers.get("clear-site-data")).toBe('"cache", "storage"');
 
     const profile = await app.request("/profile", { headers: { cookie } });
     expect(profile.status).toBe(302);
-    expect(profile.headers.get("location")).toBe("/auth/login");
+    expect(profile.headers.get("location")).toBe("/auth/login?return_to=%2Fprofile");
   });
 
   it("marks the logout clear-cookie Secure over HTTPS", async () => {

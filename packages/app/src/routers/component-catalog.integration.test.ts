@@ -1,4 +1,4 @@
-import { catalogueBuild } from "@storyshelf/core/capture";
+import { catalogueBuild } from "@storyshelf/core/catalog";
 import { BuildModel } from "@storyshelf/core/models";
 import {
   createTestBuild,
@@ -139,10 +139,10 @@ describe("component page without testing", () => {
     expect(html).toContain("Published builds");
     expect(html).toContain(`/projects/web/builds/${b2.id}`);
     expect(html).toContain(`/projects/web/builds/${b1.id}`);
-    expect(html).toContain("changed");
+    expect(html).toContain("Changed");
     expect(html).toContain("2 added");
     expect(html).toContain("1 renamed");
-    expect(html).toContain("new here");
+    expect(html).toContain("New here");
   });
 
   it("says where a moved file went and where a deleted one was last seen", async () => {
@@ -309,7 +309,7 @@ describe("component page with testing", () => {
     const html = await page(app, "src/Button.stories.tsx");
     expect(html).toContain("Design/Button");
     expect(html).toContain('id="button--primary"');
-    expect(html).toContain("changed");
+    expect(html).toContain("Changed");
     const stories = await page(app, "src/Button.stories.tsx?tab=stories");
     expect(stories).toContain(">Tertiary<");
     const history = await page(app, "src/Button.stories.tsx?tab=history");

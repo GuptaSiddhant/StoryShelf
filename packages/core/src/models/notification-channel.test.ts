@@ -3,6 +3,7 @@ import { z } from "zod";
 import type { NotifierProvider } from "../adapters/notifier/index.ts";
 import { makeDatabase } from "../test-helpers/fake-adapters.ts";
 import { overrideOutboundResolver } from "../utils/outbound.ts";
+import { GIT_CHANNELS_CLOSED } from "./git-channel.ts";
 import { NotificationChannelModel } from "./notification-channel.ts";
 
 const TEST_SECRET = "test-server-secret-32-chars-long!!";
@@ -43,12 +44,46 @@ describe("NotificationChannelModel", () => {
     expect(NotificationChannelModel.eventsOf(channel)).toEqual([]);
   });
 
+  it("updates config and events, and the secret only when one is given", async () => {
+    const { db } = makeDatabase();
+    const created = await model(db).create({
+      projectId: "p1",
+      provider: "slack-webhook",
+      config: { style: "compact" },
+      secret: "https://hooks.slack.com/old",
+      events: ["build:reviewing"],
+    });
+    await model(db).update(created.id, { config: { style: "verbose" } });
+    const kept = await model(db).get(created.id);
+    expect(NotificationChannelModel.configOf(kept!)).toEqual({ style: "verbose" });
+    expect(NotificationChannelModel.eventsOf(kept!)).toEqual([]);
+    expect(model(db).decryptSecret(kept!)).toBe("https://hooks.slack.com/old");
+    await model(db).update(created.id, {
+      config: { style: "verbose" },
+      events: ["build:approved"],
+      secret: "https://hooks.slack.com/new",
+    });
+    const changed = await model(db).get(created.id);
+    expect(NotificationChannelModel.eventsOf(changed!)).toEqual(["build:approved"]);
+    expect(model(db).decryptSecret(changed!)).toBe("https://hooks.slack.com/new");
+  });
+
   it("lists project channels separately from system channels", async () => {
     const { db } = makeDatabase();
     await model(db).create({ projectId: "p1", provider: "log", config: {} });
     await model(db).create({ projectId: null, provider: "email", config: {} });
     expect(await model(db).list("p1")).toHaveLength(1);
     expect(await model(db).listSystem()).toHaveLength(1);
+  });
+
+  it("lists channels outside the given kinds, across projects and site-wide (#1126)", async () => {
+    const { db } = makeDatabase();
+    await model(db).create({ projectId: "p1", provider: "email", config: {} });
+    await model(db).create({ projectId: "p2", provider: "log", config: {} });
+    await model(db).create({ projectId: null, provider: "gone", config: {} });
+    const rows = await model(db).listOutsideProviders(["log", "slack-webhook"]);
+    expect(new Set(rows.map((row) => row.provider))).toEqual(new Set(["email", "gone"]));
+    expect(await model(db).listOutsideProviders([])).toHaveLength(3);
   });
 
   it("round-trips the secret and removes by id", async () => {
@@ -83,7 +118,7 @@ describe("NotificationChannelModel", () => {
     });
   });
 
-  it("requires a project and a token for state (git) providers", async () => {
+  it("refuses every new state (git) channel, pointing a project to the server's connection", async () => {
     const git = {
       metadata: { kind: "github", delivery: "state", schema: z.object({ owner: z.string() }) },
     } as unknown as NotifierProvider;
@@ -93,19 +128,17 @@ describe("NotificationChannelModel", () => {
         projectId: "p1",
         hasSecret: true,
       }),
-    ).toEqual({ ok: true });
+    ).toEqual({ ok: false, field: "provider", message: GIT_CHANNELS_CLOSED });
     expect(
       await NotificationChannelModel.validateInput([git], "github", config, {
         projectId: null,
         hasSecret: true,
       }),
-    ).toMatchObject({ ok: false, field: "provider" });
-    expect(
-      await NotificationChannelModel.validateInput([git], "github", config, {
-        projectId: "p1",
-        hasSecret: false,
-      }),
-    ).toMatchObject({ ok: false, field: "secret" });
+    ).toMatchObject({ ok: false, field: "provider", message: "Git channels belong to a project" });
+    // An edit passes no scope: an existing channel keeps working until it is moved.
+    expect(await NotificationChannelModel.validateInput([git], "github", config)).toEqual({
+      ok: true,
+    });
     expect(NotificationChannelModel.isStateKind([git], "github")).toBe(true);
     expect(NotificationChannelModel.isStateKind([git], "slack")).toBe(false);
   });
@@ -151,6 +184,26 @@ describe("NotificationChannelModel", () => {
         ),
       ).toEqual({ ok: true });
       expect(await NotificationChannelModel.validateInput(kinds, "gitlab", {})).toEqual({
+        ok: true,
+      });
+    } finally {
+      restore();
+    }
+  });
+
+  it("refuses a private GitHub Enterprise API base and names the operator setting", async () => {
+    const kinds = [
+      { metadata: { kind: "github", schema: z.object({ apiUrl: z.string().optional() }) } },
+    ] as unknown as NotifierProvider[];
+    const restore = overrideOutboundResolver(async () => [{ address: "10.0.0.5", family: 4 }]);
+    try {
+      const result = await NotificationChannelModel.validateInput(kinds, "github", {
+        apiUrl: "https://ghes.internal/api/v3",
+      });
+      expect(result).toMatchObject({ ok: false, field: "config", issues: [{ path: "apiUrl" }] });
+      expect(JSON.stringify(result)).toContain("outbound.allowHosts");
+      expect(JSON.stringify(result)).not.toContain("10.0.0.5");
+      expect(await NotificationChannelModel.validateInput(kinds, "github", {})).toEqual({
         ok: true,
       });
     } finally {

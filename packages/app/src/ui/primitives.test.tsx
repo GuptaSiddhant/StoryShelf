@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import { describe, expect, it } from "vitest";
 import { initials } from "./avatar.tsx";
 import {
+  Absent,
   Alert,
   Avatar,
   AvatarGroup,
@@ -16,6 +17,7 @@ import {
   FilterInput,
   Icon,
   Kbd,
+  LiveStatus,
   Progress,
   RelativeTime,
   Segmented,
@@ -23,6 +25,7 @@ import {
   Table,
   Thumbnail,
   statusTone,
+  valueWithUnit,
 } from "./components.tsx";
 import { Style } from "./css.ts";
 import { iconSpriteHref } from "./icons/sprite.ts";
@@ -125,6 +128,16 @@ describe("Avatar", () => {
     expect(withImg).toContain('src="/a.png"');
     expect(fallback).toContain('aria-label="Ada Lovelace"');
     expect(fallback).toContain(">AL<");
+  });
+
+  it("hides an avatar with no name from assistive tech instead of an empty-labelled image", async () => {
+    const blank = await render(<Avatar name=" " />);
+    const blankImg = await render(<Avatar name="" src="/a.png" />);
+    expect(blank).toContain('aria-hidden="true"');
+    expect(blank).not.toContain("role=");
+    expect(blank).not.toContain("aria-label");
+    expect(blank).toContain(">?<");
+    expect(blankImg).toContain('alt=""');
   });
 });
 
@@ -296,6 +309,80 @@ describe("CompareStage", () => {
   });
 });
 
+/** The two scaled SVGs of a rendered stage (baseline first). */
+function scaledSvgs(html: string): string[] {
+  return [...html.matchAll(/<svg class="stage__img"[^>]*>[\s\S]*?<\/svg>/gu)].map(
+    (match) => match[0],
+  );
+}
+
+/** A 100×100 baseline beside a 120×100 current, both sizes known. */
+const sized = (
+  <CompareStage
+    baselineSrc="/b.png"
+    currentSrc="/c.png"
+    diffSrc={null}
+    subject="Card"
+    baselineSize={{ width: 100, height: 100 }}
+    currentSize={{ width: 120, height: 100 }}
+  />
+);
+
+describe("CompareStage scale", () => {
+  it("draws both images against the wider width, at natural size, with no style values", async () => {
+    const html = await render(sized);
+    const [baseline = "", current = ""] = scaledSvgs(html);
+    // One box for both (120 wide): a shared scale min(1, pane / 120).
+    expect(baseline).toContain('viewBox="0 0 120 100"');
+    expect(current).toContain('viewBox="0 0 120 100"');
+    expect(baseline).toContain('width="120"');
+    // Each image keeps its own natural size inside that box, so the drawn ratio is 100:120.
+    expect(baseline).toMatch(/<image href="\/b\.png" width="100" height="100"/u);
+    expect(current).toMatch(/<image href="\/c\.png" width="120" height="100"/u);
+    expect(html).not.toContain("style=");
+  });
+
+  it("names each scaled image like the plain one", async () => {
+    const svgs = scaledSvgs(await render(sized));
+    expect(svgs).toHaveLength(2);
+    expect(svgs[0]).toContain('role="img" aria-label="Baseline for Card"');
+  });
+
+  it("never upscales in Fit, and shows each size in its pane label", async () => {
+    const html = await render(sized);
+    // Capped at the pane, never stretched past natural width (the old rule was width: 100%).
+    expect(html).toMatch(/\.stage__img\{display:block;max-width:100%;height:auto;/u);
+    expect(html).toContain("<span>100×100</span>");
+    expect(html).toContain("<span>120×100</span>");
+  });
+});
+
+describe("CompareStage layout", () => {
+  it("falls back to plain images when a size is unknown", async () => {
+    const html = await render(
+      <CompareStage
+        baselineSrc="/b.png"
+        currentSrc="/c.png"
+        diffSrc={null}
+        subject="Card"
+        currentSize={{ width: 120, height: 100 }}
+      />,
+    );
+    expect(html).not.toContain('<svg class="stage__img"');
+    expect(html).toContain('alt="Baseline for Card"');
+  });
+
+  it("is two columns, with the diff only in the diff mode", async () => {
+    const html = await render(sized);
+    expect(html).toMatch(
+      /\.stage__grid\{display:grid;grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/u,
+    );
+    expect(html).toMatch(
+      /:not\(\[data-view="diff"\]\) \.stage__pane\[data-pane="diff"\]\{display:none/u,
+    );
+  });
+});
+
 describe("CompareStage panes", () => {
   it("makes a pane with an image a named, keyboard-focusable group, and leaves an empty pane alone", async () => {
     const html = await render(
@@ -330,7 +417,15 @@ describe("RelativeTime", () => {
 
   it("does not throw on invalid input", async () => {
     const html = await render(<RelativeTime value="not a date" />);
-    expect(html).toContain("unknown");
+    expect(html).toContain("none");
+    expect(html).not.toContain("<time");
+  });
+
+  it("takes one tab stop when it is a real time, so the exact time reaches a keyboard", async () => {
+    expect(await render(<RelativeTime value="2020-01-02T03:04:05.000Z" />)).toContain(
+      'tabindex="0"',
+    );
+    expect(await render(<RelativeTime value="not a date" />)).not.toContain("tabindex");
   });
 });
 
@@ -394,6 +489,33 @@ describe("statusTone", () => {
   it("shows a cancelled build neutral: neither a failure nor a success", () => {
     expect(statusTone("cancelled")).toBe("neutral");
     expect(statusTone("failed")).toBe("danger");
-    expect(statusTone("approved")).toBe("success");
+    expect(statusTone("approved")).toBe("quiet");
+  });
+
+  it("shows a skipped build neutral: routine, neither good news nor a problem", () => {
+    expect(statusTone("skipped")).toBe("neutral");
+  });
+});
+
+describe("live status", () => {
+  it("is an empty polite region with its hook, hidden by css until it has text", async () => {
+    const html = await render(<LiveStatus hook="passkey-status" />);
+    expect(html).toMatch(/<p class="[^"]+" aria-live="polite" data-passkey-status="true"><\/p>/u);
+    expect(html).toContain(":empty");
+  });
+});
+
+describe("absent values", () => {
+  it("renders a dash for sight and none for a screen reader", async () => {
+    const html = await render(<Absent />);
+    expect(html).toContain('<span aria-hidden="true">—</span>');
+    expect(html).toContain('<span class="visually-hidden">none</span>');
+  });
+
+  it("attaches a unit to a number and says not set otherwise", () => {
+    expect(valueWithUnit(30, "days")).toBe("30 days");
+    expect(valueWithUnit(0, "days")).toBe("0 days");
+    expect(valueWithUnit(null, "days")).toBe("not set");
+    expect(valueWithUnit(undefined, "bytes")).toBe("not set");
   });
 });

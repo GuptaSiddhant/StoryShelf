@@ -1,5 +1,6 @@
-/** Recompute a build's diffs against the baselines that apply now, without re-rendering. */
 import type { DatabaseAdapter } from "../adapters/database.ts";
+/** Recompute a build's diffs against the baselines that apply now, without re-rendering. */
+import type { ImageEngine } from "../adapters/image-engine.ts";
 import type { StorageAdapter } from "../adapters/storage.ts";
 import type { Logger } from "../logger.ts";
 import { NO_BASELINE } from "../models/baseline-status.ts";
@@ -12,7 +13,7 @@ import type { Snapshot } from "../schema/snapshot.ts";
 import { mapLimit } from "../utils/map-limit.ts";
 import { diffPath } from "../utils/paths.ts";
 import {
-  freezeComparison,
+  freezeComparisonWithImage,
   isComparisonImagePath,
   parseComparisonReference,
   sourceSnapshotId,
@@ -24,6 +25,8 @@ import { diffStatus, PERSIST_CONCURRENCY } from "./pipeline.ts";
 export interface RediffDeps {
   db: DatabaseAdapter;
   storage: StorageAdapter;
+  /** The runner's image engine (`options.testing.runner.images`). */
+  images: ImageEngine;
   logger?: Logger;
 }
 
@@ -129,23 +132,31 @@ async function diffPatch(
   row: Snapshot,
   baseline: Baseline,
 ): Promise<Partial<Snapshot>> {
-  const comparison = await freezeComparison(deps.storage, project.id, build.id, baseline, {
-    defaultBranch: project.gitDefaultBranch,
-    mode: row.mode ?? null,
-    target: row.browser ?? "chromium",
-    width: row.viewportWidth ?? null,
-    height: row.viewportHeight ?? null,
-    captureFingerprint:
-      parseComparisonReference(row.comparisonMetadata)?.captureFingerprint ?? null,
-    sourceSnapshotId: await sourceSnapshotId(deps.db, baseline),
-  });
-  const result = await diffStoredScreenshots(
+  const { image, ...comparison } = await freezeComparisonWithImage(
     deps.storage,
+    project.id,
+    build.id,
+    baseline,
+    {
+      defaultBranch: project.gitDefaultBranch,
+      mode: row.mode ?? null,
+      target: row.browser ?? "chromium",
+      width: row.viewportWidth ?? null,
+      height: row.viewportHeight ?? null,
+      captureFingerprint:
+        parseComparisonReference(row.comparisonMetadata)?.captureFingerprint ?? null,
+      sourceSnapshotId: await sourceSnapshotId(deps.db, baseline),
+    },
+  );
+  const result = await diffStoredScreenshots(
+    deps,
     project,
     baseline.screenshotPath === row.screenshotPath
       ? row.screenshotPath
       : comparison.comparisonImagePath,
     row.screenshotPath,
+    undefined,
+    { baseline: image },
   );
   const target = diffPath(project.id, build.id, row.storyId, row.viewportName, row.browser);
   const overlay = await writeDiffOverlay(deps.storage, target, result, result.passed);

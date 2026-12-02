@@ -1,7 +1,7 @@
-import type { Command } from "commander";
-import { loadStorybookConfig, type StorybookConfig } from "../config.ts";
+import { loadStorybookConfig } from "../config.ts";
+import { monorepoHint } from "../config/workspace.ts";
 import { printError } from "../output.ts";
-import { runUpload } from "./upload.ts";
+import { runUpload, type UploadOptions } from "./upload.ts";
 
 /** Print an error and mark the process as failed. */
 export function handleError(error: unknown): void {
@@ -9,66 +9,33 @@ export function handleError(error: unknown): void {
   process.exitCode = 1;
 }
 
-interface DefaultUploadOptions {
-  url: string;
-  slug: string;
-  token: string;
-  sha: string;
-  branch: string;
-  buildDir: string;
-  buildCommand?: string;
-  buildScriptName?: string;
-  skip?: string;
-}
-
-function defaultUploadOptions(cfg: StorybookConfig | null): DefaultUploadOptions | null {
-  const url = cfg?.url ?? process.env["STORYSHELF_URL"];
-  const slug = cfg?.slug;
-  const token = process.env["STORYSHELF_TOKEN"] ?? process.env["SHELF_TOKEN"];
-  const sha =
-    process.env["GITHUB_SHA"] ??
-    process.env["VERCEL_GIT_COMMIT_SHA"] ??
-    process.env["CI_COMMIT_SHA"];
-  const branch =
-    process.env["GITHUB_REF_NAME"] ??
-    process.env["VERCEL_GIT_COMMIT_REF"] ??
-    process.env["CI_COMMIT_REF_NAME"];
-  if (!url || !slug || !token || !sha || !branch) {
-    return null;
-  }
-  return {
-    url,
-    slug,
-    token,
-    sha,
-    branch,
-    buildDir: cfg?.buildDir ?? "storybook-static",
-    buildCommand: cfg?.buildCommand,
-    buildScriptName: cfg?.buildScriptName,
-    skip: cfg?.skip,
-  };
-}
-
 /**
- * Default behavior for bare `storyshelf` (no subcommand): upload when a
- * client config exists, otherwise point at init.
+ * Default behavior for bare `storyshelf` (no subcommand): `storyshelf upload` with no flags when a
+ * client config exists, otherwise a short pointer at init (or at the workspace package that holds
+ * the Storybook). It resolves nothing itself: the connection, the commit and branch, the token
+ * warning, the shallow-clone warning and the missing-value errors are `runUpload`'s, so the two
+ * commands cannot drift apart. The full help is `storyshelf --help`, not printed here.
+ *
+ * @param options - Test seam: working directory, dry run and the other `upload` options.
  */
-export async function runDefaultCommand(program: Command): Promise<void> {
-  const cfg = await loadStorybookConfig();
-  const options = defaultUploadOptions(cfg);
-  if (!options) {
-    program.outputHelp();
-    if (cfg) {
-      printError(
-        "Missing required upload options — ensure STORYSHELF_URL/SLUG/TOKEN and GITHUB_SHA/BRANCH are set or run `storyshelf upload --help`",
-      );
-    } else {
-      printError(
-        "No .storybook/storyshelf.json found — run `storyshelf init --url <url> --slug <slug>` first",
-      );
+export async function runDefaultCommand(options: UploadOptions = {}): Promise<void> {
+  try {
+    if ((await loadStorybookConfig(options.cwd, options.config)) === null) {
+      printError(await missingConfigMessage(options.cwd ?? process.cwd()));
+      process.exitCode = 1;
+      return;
     }
-    process.exitCode = 1;
-    return;
+    await runUpload(options);
+  } catch (error) {
+    handleError(error);
   }
-  await runUpload(options).catch(handleError);
+}
+
+/** One short line: init, or the workspace package that holds the Storybook when the root has none. */
+async function missingConfigMessage(cwd: string): Promise<string> {
+  const hint = await monorepoHint(cwd);
+  if (hint) {
+    return `No .storybook/storyshelf.json at this root. ${hint}`;
+  }
+  return "No .storybook/storyshelf.json found — run `storyshelf init --url <url> --slug <slug>` first";
 }

@@ -11,6 +11,8 @@ import {
   Meta,
   SectionTitle,
   VStack,
+  statusLabel,
+  RelativeTime,
 } from "../ui/components.tsx";
 /** Badge tone for a health verdict. */
 export function healthTone(verdict: string | null): "success" | "warning" | "danger" | "neutral" {
@@ -59,15 +61,15 @@ function HealthBody(props: {
   return (
     <>
       <span>{latest.summary}</span>
-      <ul>
+      <VStack gap="sm">
         {trendsOf(latest.output).map((trend) => (
-          <li>
-            <strong>{trend.label}</strong> ({trend.direction}): {trend.note}
-          </li>
+          <div key={trend.label}>
+            <strong>{trend.label}</strong> ({statusLabel(trend.direction)}): {trend.note}
+          </div>
         ))}
-      </ul>
+      </VStack>
       <Meta>
-        {latest.profile} · {latest.model} · {latest.createdAt.slice(0, 16).replace("T", " ")}
+        {latest.profile} · {latest.model} · <RelativeTime value={latest.createdAt} />
         {scoreText(latest.output)}
       </Meta>
     </>
@@ -95,11 +97,11 @@ export function HealthPanel(
     <div id="health-panel" {...poll}>
       <Card>
         <HStack>
-          <SectionTitle level={3}>Project health (AI, last {HEALTH_UI_WINDOW})</SectionTitle>
+          <SectionTitle>Project health (AI, last {HEALTH_UI_WINDOW})</SectionTitle>
           {latest?.status === "done" ? (
-            <Badge tone={healthTone(latest.verdict)}>{latest.verdict}</Badge>
+            <Badge tone={healthTone(latest.verdict)}>{statusLabel(latest.verdict ?? "")}</Badge>
           ) : null}
-          {inFlight ? <Badge tone="info">generating…</Badge> : null}
+          {inFlight ? <Badge tone="info">Generating…</Badge> : null}
         </HStack>
         <VStack>
           <HealthBody latest={latest} />

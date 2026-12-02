@@ -1,7 +1,8 @@
 import { createRoute, z } from "@hono/zod-openapi";
-import { ContentCollectingError, recordContentUses } from "@storyshelf/core/capture";
-import { DEFAULT_MAX_UPLOAD_BYTES } from "@storyshelf/core/config";
+import { contentHostSuffix, DEFAULT_MAX_UPLOAD_BYTES } from "@storyshelf/core/config";
 import { BuildModel, PackageUsageModel } from "@storyshelf/core/models";
+import { ContentCollectingError, recordContentUses } from "@storyshelf/core/publish";
+import { createUrlBuilder } from "@storyshelf/core/urls";
 import {
   CONTENT_HASH_PATTERN,
   contentKey,
@@ -19,11 +20,13 @@ import {
   APPROVER_ROLES,
   buildCreateJsonSchema,
   buildListQuery,
+  assertNotSkipped,
   buildForProject,
   createBuildRecord,
   storeUploadStream,
 } from "./builds.handlers.ts";
 import { discardZip, planUpload, publishUpload } from "./publish-upload.ts";
+import { withUploadStorage } from "./upload-storage-errors.ts";
 
 /** SHA-256 of the manifest with its paths sorted, so the same files hash the same in any order. */
 function manifestHash(manifest: Record<string, string>): string {
@@ -50,10 +53,12 @@ async function publishManifest(
   }
   try {
     await recordUses(projectId, buildId, files);
-    await getStore().storage.write(
-      `${projectId}/builds/${buildId}/storybook/manifest.json`,
-      Buffer.from(JSON.stringify(manifest)),
-    );
+    await withUploadStorage("manifest", buildId, async () => {
+      await getStore().storage.write(
+        `${projectId}/builds/${buildId}/storybook/manifest.json`,
+        Buffer.from(JSON.stringify(manifest)),
+      );
+    });
     // The files are stored content-addressed: nothing to extract, so publishing is complete.
     await getStore().publish?.completer.complete(buildId, { ok: true });
   } catch (error) {
@@ -82,6 +87,7 @@ async function recordUses(
   projectId: string,
   buildId: string,
   files: readonly { hash: string }[],
+  sizes?: ReadonlyMap<string, number>,
 ): Promise<void> {
   try {
     await recordContentUses(
@@ -89,6 +95,8 @@ async function recordUses(
       getStore().storage,
       { projectId, buildId },
       files.map((file) => file.hash),
+      undefined,
+      sizes,
     );
   } catch (error) {
     if (!(error instanceof ContentCollectingError)) throw error;
@@ -101,10 +109,16 @@ async function recordUses(
 import { registerBuildCancel } from "./build-cancel.ts";
 import { registerBuildChangeset } from "./build-changeset.ts";
 import { registerBuildReviews } from "./build-reviews.ts";
+import { registerBuildSkip } from "./build-skip.ts";
+import { buildWaitState } from "./build-wait-state.ts";
+import { registerBuildsCancelBulk } from "./builds-cancel-bulk.ts";
+import { registerBuildsCancelForm } from "./builds-cancel-form.ts";
+import { registerBuildsInFlight } from "./builds-in-flight.ts";
 import { registerComments } from "./comments.ts";
 import { flashHx } from "./flash.ts";
 import { resolveAuthorizedProject } from "./helpers.ts";
 import { hxRefresh } from "./htmx.ts";
+import { registerOffline } from "./offline.ts";
 import {
   badRequest,
   buildSchema,
@@ -114,8 +128,14 @@ import {
   unauthorized,
 } from "./schemas.ts";
 import { registerSnapshots } from "./snapshots.ts";
+import { registerStoryStatus } from "./story-status.ts";
 /** Register the build list, upload, fetch, retry, and delete endpoints. */
 export function registerBuilds(app: ShelfRouter): void {
+  // Before `GET …/builds/:buildId`, which would otherwise take `in-flight` or `skip-source` for a build id.
+  registerBuildsInFlight(app);
+  registerBuildsCancelBulk(app);
+  registerBuildsCancelForm(app);
+  registerBuildSkip(app);
   app.openapi(listBuildsRoute, async (c) => {
     const project = await resolveAuthorizedProject(c, c.req.valid("param").slug, ...VIEW_ROLES);
     const { status, branch, labelKey, labelValue } = c.req.valid("query");
@@ -136,8 +156,15 @@ export function registerBuilds(app: ShelfRouter): void {
     );
     const build = await createBuildRecord(project, c.req.valid("json"));
     const uploadUrl = `/api/v1/projects/${project.slug}/builds/${build.id}/zip`;
+    const urls = createUrlBuilder("/", contentHostSuffix(getStore().config));
     return c.json(
-      { build, uploadUrl, baselineSha: build.baselineSha, testing: getStore().testing },
+      {
+        build,
+        uploadUrl,
+        buildUrl: urls.build(project.slug, build.id),
+        baselineSha: build.baselineSha,
+        testing: getStore().testing,
+      },
       202,
     );
   });
@@ -178,12 +205,14 @@ export function registerBuilds(app: ShelfRouter): void {
       });
     }
     const maxBytes = getStore().config.maxUploadBytes ?? DEFAULT_MAX_UPLOAD_BYTES;
-    const zipBytes = await storeUploadStream(
-      getStore().storage,
-      storybookZipPath(project.id, build.id),
-      c.req.raw.body,
-      maxBytes,
-    );
+    const zipBytes = await withUploadStorage("zip", build.id, async () => {
+      return await storeUploadStream(
+        getStore().storage,
+        storybookZipPath(project.id, build.id),
+        c.req.raw.body,
+        maxBytes,
+      );
+    });
     const route = await planOrDiscard(zipBytes, project.id, build.id);
     const reqId = c.get("requestId");
     const published = await publishUpload(route, build, reqId);
@@ -216,15 +245,26 @@ export function registerBuilds(app: ShelfRouter): void {
       const files = await verifiedUploads(await c.req.formData());
       for (const { hash, buffer } of files) {
         // oxlint-disable-next-line no-await-in-loop -- one write at a time keeps the order stable
-        await getStore().storage.write(contentKey(hash), buffer);
+        await withUploadStorage("content", buildId, async () => {
+          await getStore().storage.write(contentKey(hash), buffer);
+        });
       }
+      await recordUses(
+        project.id,
+        buildId,
+        files,
+        new Map(files.map(({ hash, buffer }) => [hash, buffer.length])),
+      );
     } else {
       // Single content upload via PUT with hash header
       const hash = c.req.header("x-content-hash") ?? "";
       refuseInvalidHash(hash);
       const buffer = Buffer.from(await c.req.arrayBuffer());
       refuseMismatch(hash, buffer);
-      await getStore().storage.write(contentKey(hash), buffer);
+      await withUploadStorage("content", buildId, async () => {
+        await getStore().storage.write(contentKey(hash), buffer);
+      });
+      await recordUses(project.id, buildId, [{ hash }], new Map([[hash, buffer.length]]));
     }
     return c.json({ ok: true });
   });
@@ -247,13 +287,14 @@ export function registerBuilds(app: ShelfRouter): void {
     const { slug, buildId } = c.req.valid("param");
     const project = await resolveAuthorizedProject(c, slug, ...VIEW_ROLES);
     const build = await buildForProject(project.id, buildId);
-    return c.json(build);
+    return c.json({ ...build, ...(await buildWaitState(build)) });
   });
 
   app.openapi(retryBuildRoute, async (c) => {
     const { slug, buildId } = c.req.valid("param");
     const project = await resolveAuthorizedProject(c, slug, ...DEVELOPER_ROLES);
     const build = await buildForProject(project.id, buildId);
+    assertNotSkipped(build, "retried");
     const updated = await new BuildModel(getStore().db).resetStatus(build.id, "pending");
     await getStore().enqueueCapture?.(build.id, c.get("requestId"));
     hxRefresh(c);
@@ -270,6 +311,8 @@ export function registerBuilds(app: ShelfRouter): void {
   });
 
   registerSnapshots(app);
+  registerStoryStatus(app);
+  registerOffline(app);
   registerComments(app);
   registerBuildReviews(app);
   registerBuildChangeset(app);
@@ -297,6 +340,10 @@ const buildCreatedSchema = z
   .object({
     build: buildSchema,
     uploadUrl: z.string(),
+    buildUrl: z.string().openapi({
+      description:
+        "Path of the build page, from the server's URL builder. Never absolute: a client joins it to the server URL it already uses.",
+    }),
     baselineSha: z.string().nullable(),
     testing: z.boolean().openapi({
       description:

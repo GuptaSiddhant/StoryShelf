@@ -18,10 +18,23 @@ webhooks (
   id                  text PRIMARY KEY,
   project_id          text NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
   url                 text NOT NULL,
-  secret_encrypted    text NOT NULL,           -- HMAC secret, AES-256-GCM with server SECRET (rotation: ShelfConfig.previousSecret, see guides/deployment/secret-rotation)
+  secret_encrypted    text NOT NULL,           -- HMAC secret, AES-256-GCM with server SHELF_SECRET (rotation: ShelfConfig.previousSecret, see guides/deployment/secret-rotation)
   events              text,                    -- JSON array or NULL for all
   created_at          text NOT NULL,
   updated_at          text NOT NULL
+);
+
+-- Web push devices (ADR 0048): one row per browser endpoint
+push_subscriptions (
+  id                  text PRIMARY KEY,
+  user_id             text NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  endpoint            text NOT NULL UNIQUE,    -- https push-service URL; never logged
+  p256dh              text NOT NULL,           -- device public key, base64url
+  auth                text NOT NULL,           -- device auth secret, base64url
+  label               text,                    -- "Work laptop"
+  created_at          text NOT NULL,
+  last_success_at     text,
+  failure_count       integer NOT NULL DEFAULT 0
 );
 
 -- Users (created by auth engine on login, optional if no auth configured)

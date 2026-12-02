@@ -35,6 +35,9 @@ export interface UrlBuilder {
   project(slug: string): string;
   projectsNew(): string;
   buildsList(slug: string): string;
+  /** The builds page form that cancels older unfinished builds (`POST`, a page route). */
+  buildsCancel(slug: string): string;
+  /** The one build page (overview and review). `GET /projects/:slug/builds/:id` still redirects to it for old links. */
   build(slug: string, buildId: string): string;
   buildDiff(slug: string, buildId: string): string;
   /** Review page of one snapshot: the build's diff page with that snapshot selected. */
@@ -50,13 +53,58 @@ export interface UrlBuilder {
   storybook(slug: string): string;
   storybookLabel(slug: string, key: string, value: string): string;
   storybookBuild(slug: string, buildId: string): string;
+  /** The full Storybook UI of one build: `<storybookBuild>/index.html`, never `iframe.html`. */
+  storybookIndex(slug: string, buildId: string): string;
+  /**
+   * One entry of a build's published Storybook, through `index.html` so it opens the whole UI:
+   * `?path=/story/<id>` for a story, `?path=/docs/<id>` for a docs entry.
+   */
+  storybookStory(slug: string, buildId: string, entryId: string, kind: "story" | "docs"): string;
+  /** The log section of the build page. */
+  buildLog(slug: string, buildId: string): string;
+  /** The retry control of the build page. */
+  buildRetry(slug: string, buildId: string): string;
+  /** Every capture attempt of a build. */
+  attempts(slug: string, buildId: string): string;
+  /** One capture attempt, by its number; `level` (`warn` or `error`) filters its log. */
+  attempt(slug: string, buildId: string, attemptNo: number, level?: "warn" | "error"): string;
+  /** The plain-text log of one capture attempt. */
+  attemptLog(slug: string, buildId: string, attemptNo: number): string;
+  /** The project settings page on its first tab (General). */
   settings(slug: string): string;
+  /** One tab of the project settings: `general`, `capture`, `review`, `access` or `insights`. */
+  settingsTab(slug: string, tab: string): string;
   short(id: string): string;
 }
 
 /** The scheme prefix of a content link: the root's own, or protocol-relative for a relative root. */
 function contentScheme(root: string): string {
   return /^https?:\/\//iu.test(root) ? `${new URL(root).protocol}//` : "//";
+}
+
+/** The links a pull-request comment adds: the Storybook through `index.html`, and the build page's sections. */
+function commentLinks(
+  root: string,
+  storybookBuild: (slug: string, buildId: string) => string,
+): Pick<UrlBuilder, "storybookIndex" | "storybookStory" | "buildLog" | "buildRetry"> {
+  return {
+    storybookIndex: (slug, buildId) => `${storybookBuild(slug, buildId)}/index.html`,
+    storybookStory: (slug, buildId, entryId, kind) =>
+      `${storybookBuild(slug, buildId)}/index.html?path=/${kind}/${encodeURIComponent(entryId)}`,
+    buildLog: (slug, buildId) => `${root}/projects/${slug}/builds/${buildId}/diff#log`,
+    buildRetry: (slug, buildId) => `${root}/projects/${slug}/builds/${buildId}/diff#retry`,
+  };
+}
+
+/** The capture-attempt pages of a build: the list, one attempt and its plain-text log. */
+function attemptLinks(root: string): Pick<UrlBuilder, "attempts" | "attempt" | "attemptLog"> {
+  return {
+    attempts: (slug, buildId) => `${root}/projects/${slug}/builds/${buildId}/attempts`,
+    attempt: (slug, buildId, attemptNo, level) =>
+      `${root}/projects/${slug}/builds/${buildId}/attempts/${attemptNo}${level ? `?level=${level}` : ""}`,
+    attemptLog: (slug, buildId, attemptNo) =>
+      `${root}/projects/${slug}/builds/${buildId}/attempts/${attemptNo}/log.txt`,
+  };
 }
 
 /**
@@ -71,6 +119,10 @@ function contentScheme(root: string): string {
 export function createUrlBuilder(baseUrl: string, contentHosts?: string): UrlBuilder {
   const root = baseUrl.replace(/\/+$/u, "");
   const scheme = contentScheme(root);
+  const storybookBuild = (slug: string, buildId: string): string =>
+    contentHosts
+      ? `${scheme}${contentHostLabel(buildId)}.${contentHosts}`
+      : `${root}/projects/${slug}/storybook/build/${buildId}`;
 
   return {
     projectsList: () => root || "/",
@@ -78,7 +130,9 @@ export function createUrlBuilder(baseUrl: string, contentHosts?: string): UrlBui
     project: (slug) => `${root}/projects/${slug}`,
     projectsNew: () => `${root}/projects/new`,
     buildsList: (slug) => `${root}/projects/${slug}/builds`,
-    build: (slug, buildId) => `${root}/projects/${slug}/builds/${buildId}`,
+    ...attemptLinks(root),
+    buildsCancel: (slug) => `${root}/projects/${slug}/builds/cancel`,
+    build: (slug, buildId) => `${root}/projects/${slug}/builds/${buildId}/diff`,
     buildDiff: (slug, buildId) => `${root}/projects/${slug}/builds/${buildId}/diff`,
     snapshot: (slug, buildId, snapshotId) =>
       `${root}/projects/${slug}/builds/${buildId}/diff?snapshot=${encodeURIComponent(snapshotId)}`,
@@ -105,11 +159,10 @@ export function createUrlBuilder(baseUrl: string, contentHosts?: string): UrlBui
         : `${root}/projects/${slug}/storybook`,
     storybookLabel: (slug, key, value) =>
       `${root}/projects/${slug}/storybook/${encodeURIComponent(key)}/${encodePath(value)}`,
-    storybookBuild: (slug, buildId) =>
-      contentHosts
-        ? `${scheme}${contentHostLabel(buildId)}.${contentHosts}`
-        : `${root}/projects/${slug}/storybook/build/${buildId}`,
-    settings: (slug) => `${root}/projects/${slug}/settings`,
+    storybookBuild,
+    ...commentLinks(root, storybookBuild),
+    settings: (slug) => `${root}/projects/${slug}/settings/general`,
+    settingsTab: (slug, tab) => `${root}/projects/${slug}/settings/${tab}`,
     short: (id) => `${root}/_/${id}/`,
   };
 }

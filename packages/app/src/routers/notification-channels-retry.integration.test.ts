@@ -240,12 +240,12 @@ describe("retry a git channel's current state", () => {
   it("serves the settings form to admins, shows the diagnostics, and refuses a developer", async () => {
     const t = await boot({ origin: true });
     await t.channels.recordOutcome(t.target.id);
-    const page = await t.app.request("/projects/retry/settings/notifications", {
+    const page = await t.app.request("/projects/retry/settings/review", {
       headers: as("admin"),
     });
     const html = await page.text();
     expect(html).toContain("Last delivered");
-    expect(html).toContain("no delivery yet");
+    expect(html).toContain("No delivery yet");
     expect(html).toContain("Never delivered");
     expect(html).toContain('aria-label="Retry current state of o/r"');
     expect(html).toContain('id="channel-');

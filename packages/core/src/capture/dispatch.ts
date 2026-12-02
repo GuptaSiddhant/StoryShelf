@@ -1,4 +1,7 @@
 import type { DatabaseAdapter } from "../adapters/database.ts";
+import type { BuildStatePublisher } from "../build-state/types.ts";
+import type { ShardRepeatedEvent } from "../jobs/consumer/metrics.ts";
+import type { JobLease } from "../jobs/job-lease.ts";
 import type { Logger } from "../logger.ts";
 import { BuildModel, type BuildTables } from "../models/build.ts";
 import {
@@ -15,9 +18,7 @@ import type { CaptureAttempt } from "../schema/capture-attempt.ts";
 import type { Project } from "../schema/project.ts";
 import { JobAbortedError } from "../utils/job-aborted.ts";
 import { redactSecrets } from "../utils/redact.ts";
-import type { BuildStatePublisher } from "./build-state/types.ts";
-import type { ShardRepeatedEvent } from "./consumer/metrics.ts";
-import type { JobLease } from "./job-lease.ts";
+import { isUserFacingError } from "../utils/user-facing-error.ts";
 import { executeCaptureJob, type CaptureJobOptions, type CaptureSummary } from "./orchestrator.ts";
 import { leaseProgress, type CaptureProgress } from "./progress.ts";
 import { executeCaptureShard } from "./shards/execute.ts";
@@ -162,9 +163,15 @@ async function finishAttempt(
   );
 }
 
-/** Full error text for an attempt row (message plus stack when available). */
+/**
+ * Error text for an attempt row: message plus stack when available. A user-facing error was written
+ * for the reader, so its message stands alone, without the class name and frames.
+ */
 function errorText(reason: unknown): string {
   // A runner's error can quote the signed Storybook URL it failed to open.
+  if (isUserFacingError(reason) && reason instanceof Error) {
+    return redactSecrets(reason.message);
+  }
   return redactSecrets(reason instanceof Error ? (reason.stack ?? reason.message) : String(reason));
 }
 

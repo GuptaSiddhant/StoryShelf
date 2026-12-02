@@ -89,7 +89,7 @@ async function boot(options: BootOptions = {}) {
     config: {
       secret: SECRET,
       ...(options.mode ? { storybookHosting: { mode: options.mode } } : {}),
-      ...(options.compression ? { publishedCompression: true } : {}),
+      publishedCompression: options.compression === true,
       ...(options.cacheMaxAgeSeconds
         ? { captureAssets: { cacheMaxAgeSeconds: options.cacheMaxAgeSeconds } }
         : {}),

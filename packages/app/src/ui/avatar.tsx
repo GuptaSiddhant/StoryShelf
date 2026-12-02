@@ -1,6 +1,6 @@
 import type { FC } from "hono/jsx";
 import { css } from "./css.ts";
-type AvatarSize = "sm" | "md" | "lg";
+type AvatarSize = "sm" | "md" | "lg" | "xl";
 
 const avatarBase = css`
   /* avatar */
@@ -14,7 +14,7 @@ const avatarBase = css`
   color: var(--accent-fg);
   border: 1px solid var(--accent-border);
   font-size: var(--text-xs);
-  font-weight: 650;
+  font-weight: var(--weight-semibold);
   line-height: 1;
   overflow: hidden;
   object-fit: cover;
@@ -26,7 +26,7 @@ const avatarSm = css`
   ${avatarBase}
   width: 1.375rem;
   height: 1.375rem;
-  font-size: 0.65rem;
+  font-size: var(--text-xs);
 `;
 
 const avatarLg = css`
@@ -37,7 +37,20 @@ const avatarLg = css`
   font-size: var(--text-base);
 `;
 
+const avatarXl = css`
+  /* avatar-xl */
+  ${avatarBase}
+  width: 4rem;
+  height: 4rem;
+  background: var(--accent);
+  color: var(--accent-contrast);
+  border-color: var(--accent);
+  font-size: var(--text-2xl);
+  font-weight: var(--weight-bold);
+`;
+
 const avatarSizes: Record<AvatarSize, Promise<string>> = {
+  xl: avatarXl,
   sm: avatarSm,
   md: avatarBase,
   lg: avatarLg,
@@ -47,7 +60,7 @@ const avatarGroup = css`
   /* avatar-group */
   display: inline-flex;
   & > * + * {
-    margin-left: -0.4rem;
+    margin-left: calc(-1 * var(--space-2));
     box-shadow: 0 0 0 2px var(--surface-card);
   }
 `;
@@ -67,14 +80,26 @@ export function initials(name: string): string {
   return letters.toUpperCase();
 }
 
-/** Round user image, falling back to tinted initials (the brand accent shows subtly). */
+/**
+ * Round user image, falling back to tinted initials (the brand accent shows subtly). With a name it
+ * is an image named for the person; with none it is decoration (a "?"), hidden from assistive tech,
+ * because every call site prints the person's name beside it.
+ */
 export const Avatar: FC<{ name: string; src?: string | null; size?: AvatarSize }> = ({
   name,
   src,
   size = "md",
 }) => {
+  const named = name.trim().length > 0;
   if (src) {
-    return <img class={avatarSizes[size]} src={src} alt={name} loading="lazy" />;
+    return <img class={avatarSizes[size]} src={src} alt={named ? name : ""} loading="lazy" />;
+  }
+  if (!named) {
+    return (
+      <span class={avatarSizes[size]} aria-hidden="true">
+        ?
+      </span>
+    );
   }
   return (
     <span class={avatarSizes[size]} role="img" aria-label={name}>

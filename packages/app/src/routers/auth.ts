@@ -2,19 +2,22 @@ import type { Auth, EngineLoginMethod } from "@storyshelf/core/auth";
 import { MIN_PASSWORD_LENGTH } from "@storyshelf/core/auth";
 import { UserModel } from "@storyshelf/core/models";
 import { HOST_SESSION_COOKIE, SESSION_COOKIE } from "@storyshelf/core/types";
-import { UserFacingError } from "@storyshelf/core/utils";
+import { redactUrlForLog, UserFacingError } from "@storyshelf/core/utils";
 import type { Context } from "hono";
 import { HTTPException } from "hono/http-exception";
 import type { ShelfRouter } from "../app-types.ts";
 import { notifySystem } from "../notify.ts";
 import { renderInviteInvalidPage, renderInvitePage } from "../pages/invite.tsx";
 import { renderLoginPage } from "../pages/login.tsx";
+import { PUSH_ENDPOINT_HEADER } from "../shell/service-worker-push.ts";
 import { getStore } from "../store.ts";
-import { loginFailureOf } from "./auth-login-failure.ts";
+import { engineErrorCode, loginFailureOf, type LoginFailure } from "./auth-login-failure.ts";
 import { syncLoginMemberships } from "./auth-sync.ts";
+import { requestForEngine, setEngineClient } from "./engine-client.ts";
 import { publicMessage } from "./helpers.ts";
 import { hxRedirect } from "./htmx.ts";
 import { safeReturnPath } from "./oauth-state.ts";
+import { forgetPushDevice } from "./push.ts";
 
 /** Provider ids are URL path segments: strict charset, bounded length. */
 function validProviderId(value: string): boolean {
@@ -59,6 +62,7 @@ async function forwardEngineRequest(
       headers.set(name, value);
     }
   }
+  setEngineClient(c, headers);
   if (method === "POST") {
     headers.set("content-type", "application/json");
   }
@@ -112,9 +116,11 @@ function loginLinks(
 interface LoginView {
   error?: string;
   email?: string;
-  status?: 200 | 400 | 401 | 429 | 500 | 502;
+  status?: 200 | 400 | 401 | 403 | 429 | 500 | 502;
   /** The page to land on after signing in (a same-site path). */
   returnTo: string;
+  /** Set when the engine refused the page's address: the origin it is configured for, if known. */
+  wrongAddress?: { configuredOrigin: string | undefined };
 }
 
 async function renderEngineLogin(c: Context, engine: Auth, view: LoginView): Promise<Response> {
@@ -123,6 +129,7 @@ async function renderEngineLogin(c: Context, engine: Auth, view: LoginView): Pro
       error: view.error,
       email: view.email,
       returnTo: view.returnTo,
+      ...(view.wrongAddress ? { wrongAddress: view.wrongAddress } : {}),
       engineMethods: loginLinks(engine.loginMethods(), view.returnTo),
     }),
     view.status ?? 200,
@@ -165,25 +172,54 @@ async function readCredentials(c: Context): Promise<Credentials> {
   };
 }
 
+/**
+ * The engine refused the address the page was opened at (#1431). The origin check is the engine's and
+ * stays as strict as it is: this only says which origin it wants. One structured line, with the
+ * request's origin reduced to scheme and host, never a cookie or token.
+ */
+function wrongAddressOf(c: Context, engine: Auth): { configuredOrigin: string | undefined } {
+  const configuredOrigin = engine.configuredOrigin?.();
+  const seen = c.req.header("origin") ?? c.req.header("referer");
+  getStore().logger.warn(
+    {
+      requestOrigin: seen === undefined ? undefined : redactUrlForLog(seen),
+      configuredOrigin,
+    },
+    "sign-in refused: the page was opened at another address than the configured origin (SHELF_PUBLIC_BASE_URL)",
+  );
+  return { configuredOrigin };
+}
+
+async function answerLoginFailure(
+  c: Context,
+  engine: Auth,
+  failure: LoginFailure,
+  { email, returnTo }: Credentials,
+): Promise<Response> {
+  if (failure.notify) {
+    // Admins opted into sys:* see a login-attempt signal. Spray attempts can fan out
+    // here; the /auth/* rate-limit bucket bounds it.
+    await notifySystem("sys:auth-failed", { email });
+  }
+  return renderEngineLogin(c, engine, {
+    error: failure.message,
+    email,
+    status: failure.status,
+    returnTo,
+    ...(failure.wrongAddress ? { wrongAddress: wrongAddressOf(c, engine) } : {}),
+  });
+}
+
 async function finishCredentialLogin(
   c: Context,
   engine: Auth,
-  { email, password, returnTo }: Credentials,
+  credentials: Credentials,
 ): Promise<Response> {
+  const { email, password, returnTo } = credentials;
   const res = await forwardToEngine(c, engine, "/api/auth/sign-in/email", { email, password });
   if (res.status !== 200) {
-    const failure = loginFailureOf(res.status);
-    if (failure.notify) {
-      // Admins opted into sys:* see a login-attempt signal. Spray attempts can fan out
-      // here; the /auth/* rate-limit bucket bounds it.
-      await notifySystem("sys:auth-failed", { email });
-    }
-    return renderEngineLogin(c, engine, {
-      error: failure.message,
-      email,
-      status: failure.status,
-      returnTo,
-    });
+    const failure = loginFailureOf(res.status, await engineErrorCode(res));
+    return await answerLoginFailure(c, engine, failure, credentials);
   }
   copySetCookies(c, res);
   const body = (await res.json()) as { user: { id: string; email: string; name: string } };
@@ -348,7 +384,7 @@ async function handleInviteAccept(c: Context, engine: Auth): Promise<Response> {
 
 /** Register the engine mount and descriptor-driven login routes. */
 export function registerEngineAuth(app: ShelfRouter, engine: Auth): void {
-  app.all("/api/auth/*", async (c) => await engine.handler(c.req.raw));
+  app.all("/api/auth/*", async (c) => await engine.handler(requestForEngine(c)));
 
   app.get("/auth/login", async (c) => {
     const returnTo = returnToOf(c.req.query(RETURN_FIELD));
@@ -372,6 +408,8 @@ export function registerEngineAuth(app: ShelfRouter, engine: Auth): void {
   app.post("/auth/invites/:inviteId", async (c) => await handleInviteAccept(c, engine));
 
   app.post("/auth/logout", async (c) => {
+    // The worker already unsubscribed this device and names its endpoint; forget it while the session still says whose it is.
+    await forgetPushDevice(c.req.header(PUSH_ENDPOINT_HEADER));
     const res = await forwardToEngine(c, engine, "/api/auth/sign-out", {});
     copySetCookies(c, res);
     // Mirror the Secure attribute or the clear-cookie misses Secure session
@@ -393,6 +431,8 @@ export function registerEngineAuth(app: ShelfRouter, engine: Auth): void {
         },
       );
     }
+    // Drop this device's caches, storage and worker (offline Storybooks, ADR 0048).
+    c.header("clear-site-data", '"cache", "storage"');
     return hxRedirect(c, "/auth/login");
   });
 }

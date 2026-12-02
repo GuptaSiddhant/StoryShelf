@@ -39,8 +39,30 @@ A mode value is:
 | anything else   | A Storybook global, passed on the iframe URL as `globals=…`. Nested objects flatten (`backgrounds: { value: "#fff" }` → `backgrounds.value:!hex(fff)`).                     |
 
 :::note
-Storybook only applies globals declared in your `globalTypes` / `initialGlobals`; undeclared ones are ignored. StoryShelf encodes colors, booleans and nested objects for the URL for you (verified on Storybook 8, 9 and 10). Keep other string values to letters, digits, spaces, `_` and `-` for portability.
+Storybook only applies globals declared in your `globalTypes` / `initialGlobals`; undeclared ones are ignored. StoryShelf encodes colors, booleans and nested objects for the URL for you (verified on Storybook 8.6, 10 and 11). Keep other string values to letters, digits, spaces, `_` and `-` for portability.
 :::
+
+## A story's own viewport
+
+Without a mode, a story is captured at the project's viewports plus the viewport Storybook gives it. StoryShelf reads that viewport from the first of these that is set:
+
+1. the story's `globals.viewport.value`;
+2. the project's `initialGlobals.viewport.value` in `.storybook/preview`;
+3. `parameters.viewport.defaultViewport` (Storybook 8.6 to 10; Storybook 11 removed it).
+
+```ts
+// .storybook/preview.ts — every story, Storybook 9 and later
+export default {
+  initialGlobals: { viewport: { value: "desktop", isRotated: false } },
+};
+
+// Button.stories.ts — this story is captured at mobile1 (320 px wide)
+export const Narrow = {
+  globals: { viewport: { value: "mobile1", isRotated: false } },
+};
+```
+
+The name is looked up in `parameters.viewport.viewports` first, then in Storybook's built-in set (`mobile1`, `mobile2`, `tablet`, `desktop`). A name that matches neither adds no capture.
 
 ## Identity
 
@@ -50,7 +72,7 @@ A mode's baseline is keyed by the **slug of its name** (`Dark Desktop` → `dark
 
 - At most **8** captures per story (project viewports + default viewport + modes). A story over the cap fails the build before anything renders.
 - `modesAllowlist` on the project (a JSON list of mode names) restricts which declared modes run. Unset runs all of them.
-- The Playwright runner reads modes from the running preview, so project-level and component-level modes are picked up without any index parameters. The Puppeteer runner only sees parameters present in `index.json`.
+- The Playwright runner reads modes from the running preview, so project-level and component-level modes are picked up without any index parameters.
 
 ## Multiple browsers
 

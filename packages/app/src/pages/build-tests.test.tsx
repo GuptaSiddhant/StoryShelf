@@ -1,5 +1,5 @@
-import type { TestResult } from "@storyshelf/core/capture";
 import { createShelfLogger } from "@storyshelf/core/logger";
+import type { TestResult } from "@storyshelf/core/models";
 import { BuildModel, ProjectModel } from "@storyshelf/core/models";
 import { makeDatabase, makeStorage } from "@storyshelf/core/test-helpers";
 import { describe, expect, it } from "vitest";
@@ -38,7 +38,7 @@ async function buildPage(results: TestResult[] | null): Promise<string> {
     storage,
     logger: createShelfLogger({ level: "silent" }),
   });
-  return await (await app.request(`/projects/${project.slug}/builds/${build.id}`)).text();
+  return await (await app.request(`/projects/${project.slug}/builds/${build.id}/diff`)).text();
 }
 
 describe("build page: Storybook tests", () => {

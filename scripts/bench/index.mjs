@@ -1,14 +1,14 @@
 // oxlint-disable-next-line unicorn/no-abusive-eslint-disable
 /* oxlint-disable */
 /**
- * Performance benchmark on `fixtures/storybook-9` (issue #853). Run: `nub run bench`.
+ * Performance benchmark on `fixtures/storybook-10` (issue #853). Run: `nub run bench`.
  *
  * Starts the real app (SQLite, local storage, Playwright at 2 pages, jobs at concurrency 1), uploads
  * the fixture with the built CLI three times (first, unchanged, one file changed; every upload is `--full`, so "unchanged" is a full capture of an unchanged build, the row ADR 0052's gate measures) and reports
  * storage, capture, published serving, database work and app pages. One warm-up run is dropped,
  * then the median of `--runs` (default 3) runs is printed as a table and as one JSON line.
- * Needs the built `dist/` of the app, cli, core, db-sqlite, storage-local and runner-playwright
- * (`nubx turbo build`), a built `fixtures/storybook-9` and Chromium; it is not part of `turbo verify`.
+ * Needs the built `dist/` of the app, cli, core, @storyshelf/db/sqlite and runner
+ * (`nubx turbo build`), a built `fixtures/storybook-10` and Chromium; it is not part of `turbo verify`.
  *
  *   nub run bench [-- --runs 3] [--out results.json]
  */
@@ -28,7 +28,7 @@ const switchStories = args.includes("--switch-stories");
 
 if (!existsSync(join(FIXTURE, "index.json"))) {
   console.error(
-    "fixtures/storybook-9 is not built: (cd fixtures/storybook-9 && pnpm install && pnpm run build-storybook)",
+    "fixtures/storybook-10 is not built: (cd fixtures/storybook-10 && pnpm install && pnpm run build-storybook)",
   );
   process.exit(2);
 }
@@ -45,7 +45,7 @@ for (let at = 0; at <= runs; at += 1) {
 rmSync(scratch, { recursive: true, force: true });
 
 const summary = {
-  fixture: "fixtures/storybook-9",
+  fixture: "fixtures/storybook-10",
   runs,
   concurrency: { pages: 2, jobs: 1 },
   switchStories,

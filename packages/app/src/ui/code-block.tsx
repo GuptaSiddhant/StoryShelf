@@ -15,18 +15,37 @@ const codeWrap = css`
     flex: 1;
     min-width: 0;
     margin: 0;
-    padding: 0.3rem 0;
+    padding: var(--space-1) 0;
     overflow-x: auto;
     font-family: var(--font-mono);
     font-size: var(--text-sm);
     line-height: var(--leading-normal);
     white-space: pre;
   }
-  & pre:focus-visible {
-    outline: 2px solid var(--ring);
-    outline-offset: 2px;
-  }
 `;
+
+const commandToken = css`
+  /* command-token */
+  white-space: nowrap;
+`;
+
+/**
+ * An inline command or file name in running text. It breaks only between words: each token (a
+ * flag such as `--name`, a value, a path) stays whole, so `--name` never splits into `-` and `-name`.
+ */
+export const Command: FC<{ children: string }> = ({ children }) => {
+  const tokens = children.split(/\s+/u).filter((token) => token.length > 0);
+  return (
+    <code>
+      {tokens.map((token, index) => (
+        <>
+          {index > 0 ? " " : null}
+          <span class={commandToken}>{token}</span>
+        </>
+      ))}
+    </code>
+  );
+};
 
 /**
  * Monospace command/snippet with a copy button (wired by the shell script). The snippet scrolls

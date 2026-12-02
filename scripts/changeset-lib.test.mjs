@@ -5,6 +5,10 @@ import {
   bumpVersion,
   changesetName,
   checkChangeset,
+  checkSchemaBreak,
+  checkSchemaLine,
+  databaseBlock,
+  isSchemaFile,
   highestBump,
   malformedChangesets,
   manifestPublished,
@@ -74,8 +78,15 @@ describe("renderEntries", () => {
         make("d.md", "minor", ""),
         make("e.md", "minor", "Added: E"),
       ]),
-      ["### Added\n\n- E", "### Fixed\n\n- C\n- A\n- B"],
+      ["### Added\n\n- E", "### Fixed\n\n- C\n- A\n- B", "### Database\n\nNo schema changes."],
     );
+  });
+
+  it("ends with a Database block built from the Schema: lines", () => {
+    const blocks = renderEntries([
+      make("a.md", "minor", "Added: A\n\nSchema: new table `x` (expand)"),
+    ]);
+    assert.equal(blocks.at(-1), "### Database\n\n- new table `x` (expand) (p)");
   });
 });
 
@@ -141,7 +152,7 @@ describe("checkChangeset", () => {
       check([
         "packages/core/src/a.test.ts",
         "packages/core/src/a.integration.test.ts",
-        "packages/db-sqlite/src/test-helpers/x.ts",
+        "packages/db/src/sqlite/test-helpers/x.ts",
       ]).ok,
       true,
     );
@@ -155,7 +166,7 @@ describe("checkChangeset", () => {
 
   it("treats core's published test-helpers as shipped, and other packages' as not", () => {
     assert.equal(check(["packages/core/src/test-helpers/queue-contract.ts"]).ok, false);
-    assert.equal(check(["packages/db-sqlite/src/test-helpers/x.ts"]).ok, true);
+    assert.equal(check(["packages/db/src/sqlite/test-helpers/x.ts"]).ok, true);
     assert.equal(check(["packages/core/src/test-helpers/queue-contract.test.ts"]).ok, true);
   });
 
@@ -387,6 +398,7 @@ describe("releaseProblems, a valid release", () => {
         { status: "M", path: "packages/core/package.json" },
         { status: "M", path: "packages/app/package.json" },
         { status: "M", path: "CHANGELOG.md" },
+        { status: "M", path: "config/version-manifest.json" },
         { status: "D", path: ".changeset/brave-apples-dance.md" },
         { status: "D", path: ".changeset/calm-bears-glow.md" },
       ]),
@@ -398,6 +410,9 @@ describe("releaseProblems, a valid release", () => {
     assert.deepEqual(runRelease([{ status: "M", path: "CHANGELOG.md" }]), []);
     assert.deepEqual(runRelease([{ status: "M", path: ".changeset/README.md" }]), [
       ".changeset/README.md is not part of a release",
+    ]);
+    assert.deepEqual(runRelease([{ status: "D", path: "config/version-manifest.json" }]), [
+      "config/version-manifest.json is not part of a release",
     ]);
   });
 });
@@ -488,5 +503,127 @@ describe("malformedChangesets, unknown packages", () => {
       [],
     );
     assert.deepEqual(malformedChangesets([file], read("@storyshelf/nope")), []);
+  });
+});
+
+const file = (kind, schema) =>
+  `---\n"@storyshelf/core": minor\n---\n\n${kind}: drops a column\n\nDetails.\n${schema}\n`;
+
+describe("checkSchemaBreak", () => {
+  const added = [".changeset/drop-column.md"];
+  const run = (text, extra = {}) =>
+    checkSchemaBreak({ labels: ["schema-break"], added, read: () => text, ...extra });
+
+  it("passes any pull request without the label", () => {
+    assert.equal(checkSchemaBreak({ labels: [], added: [], read: () => "" }).ok, true);
+  });
+
+  it("passes a Breaking changeset whose Schema line names the step", () => {
+    assert.equal(
+      run(file("Breaking", "Schema: drops builds.legacy_flag (contract step)")).ok,
+      true,
+    );
+  });
+
+  it("fails without a changeset, or with a non-Breaking kind", () => {
+    assert.equal(run("", { added: [] }).ok, false);
+    assert.equal(run(file("Changed", "Schema: drops builds.legacy_flag")).ok, false);
+    assert.match(run(file("Changed", "Schema: x")).reason, /Breaking:/u);
+  });
+
+  it("fails without a Schema line, or with Schema: none", () => {
+    assert.equal(run(file("Breaking", "")).ok, false);
+    assert.equal(run(file("Breaking", "Schema: none")).ok, false);
+    assert.equal(run(file("Breaking", "Schema: none.")).ok, false);
+    assert.equal(run(file("Breaking", "Schema:")).ok, false);
+  });
+
+  it("ignores the changesets README and an unreadable changeset", () => {
+    assert.equal(run("x", { added: [".changeset/README.md"] }).ok, false);
+    assert.equal(run("no front matter").ok, false);
+  });
+});
+
+const verdictOf = (changed, files) =>
+  checkSchemaLine({ changed, added: Object.keys(files), read: (path) => files[path] });
+const changeset = (body) => `---\n"@storyshelf/db": minor\n---\n\n${body}\n`;
+const withBody = (body, name = "@storyshelf/db") => ({
+  file: "a.md",
+  releases: [{ name, bump: "minor" }],
+  body,
+});
+
+describe("isSchemaFile and checkSchemaLine", () => {
+  const REAL = [
+    "packages/db/src/postgres/ddl.ts",
+    "packages/db/src/sqlite/migrate.ts",
+    "packages/db/src/mysql/schema/build.ts",
+    "packages/db/src/postgres/migration-session.ts",
+    "packages/core/src/db/tables/build.ts",
+    "packages/auth/src/auth-tables.ts",
+  ];
+  const NOT = [
+    "packages/db/src/postgres/migrate.test.ts",
+    "packages/db/src/sqlite/index.ts",
+    "packages/core/src/db/tables/tables.test.ts",
+    "packages/app/src/middleware/csrf.ts",
+    "docs/testing.md",
+  ];
+  it("matches real schema paths and not tests or other code", () => {
+    for (const path of REAL) {
+      assert.equal(isSchemaFile(path), true, path);
+    }
+    for (const path of NOT) {
+      assert.equal(isSchemaFile(path), false, path);
+    }
+  });
+
+  it("passes a pull request that touches no schema file", () => {
+    assert.equal(verdictOf(["packages/app/src/x.ts"], {}).ok, true);
+  });
+  it("fails a schema change without a changeset", () => {
+    const verdict = verdictOf([REAL[0]], {});
+    assert.equal(verdict.ok, false);
+    assert.match(verdict.reason, /packages\/db\/src\/postgres\/ddl\.ts/u);
+  });
+  it("fails a changeset without a Schema: line, and one that says Schema: none", () => {
+    const plain = { ".changeset/a.md": changeset("Added: a column") };
+    assert.equal(verdictOf([REAL[0]], plain).ok, false);
+    const none = { ".changeset/a.md": changeset("Added: a column\n\nSchema: none") };
+    assert.equal(verdictOf([REAL[0]], none).ok, false);
+  });
+  it("passes a changeset with a real Schema: line", () => {
+    const files = {
+      ".changeset/a.md": changeset("Added: a column\n\nSchema: expand, nullable `x`"),
+    };
+    assert.equal(verdictOf([REAL[0]], files).ok, true);
+  });
+});
+
+describe("databaseBlock", () => {
+  it("says no schema changes when there is no real line", () => {
+    assert.equal(
+      databaseBlock([withBody("Added: a\n\nSchema: none")]),
+      "### Database\n\nNo schema changes.",
+    );
+    assert.equal(databaseBlock([]), "### Database\n\nNo schema changes.");
+  });
+  it("lists one bullet per line with the package", () => {
+    const text = databaseBlock([
+      withBody("Added: a\n\nSchema: expand `a`\nSchema: backfill `b` (batched job)"),
+      withBody("Fixed: c\n\nSchema: none", "@storyshelf/core"),
+    ]);
+    assert.equal(
+      text,
+      "### Database\n\n- expand `a` (@storyshelf/db)\n- backfill `b` (batched job) (@storyshelf/db)",
+    );
+  });
+  it("adds the stop-the-world line for a Breaking changeset with a step", () => {
+    const text = databaseBlock([withBody("Breaking: drop x\n\nSchema: contract, drop `x`")]);
+    assert.match(text, /stop-the-world: stop every copy before migrating/u);
+    assert.doesNotMatch(
+      databaseBlock([withBody("Added: a\n\nSchema: expand `a`")]),
+      /stop-the-world/u,
+    );
   });
 });

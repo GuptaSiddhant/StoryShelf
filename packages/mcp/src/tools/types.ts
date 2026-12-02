@@ -14,6 +14,8 @@ export interface ToolDef<Shape extends ZodRawShape = ZodRawShape> {
    * advertised only by an instance that has the `testing` option; unset means `hosting`.
    */
   routeClass?: "hosting" | "testing" | "review";
+  /** True for a tool that only an instance with AI configured can answer; hidden otherwise. */
+  requiresAi?: boolean;
   input: Shape;
   run(client: ApiClient, args: Record<string, unknown>): Promise<unknown>;
 }
@@ -22,7 +24,7 @@ export interface ToolDef<Shape extends ZodRawShape = ZodRawShape> {
 export function projectSlug(client: ApiClient, project: unknown): string {
   const slug = typeof project === "string" && project ? project : client.defaultSlug;
   if (!slug) {
-    throw new ToolError("No project given: pass `project` or set STORYSHELF_SLUG");
+    throw new ToolError("No project given: pass `project` or set SHELF_SLUG");
   }
   return encodeURIComponent(slug);
 }

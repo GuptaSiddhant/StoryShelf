@@ -1,6 +1,7 @@
 import { PNG } from "pngjs";
 import { describe, expect, it, vi } from "vitest";
 import type { CaptureTarget, RenderedSnapshot } from "../adapters/capture-runner.ts";
+import type { StoryEntry, Viewport } from "../adapters/story-source.ts";
 import { BaselineModel } from "../models/baseline.ts";
 import { BuildModel } from "../models/build.ts";
 import { SnapshotModel } from "../models/snapshot.ts";
@@ -8,8 +9,8 @@ import type { Baseline } from "../schema/baseline.ts";
 import type { Build } from "../schema/build.ts";
 import type { Project } from "../schema/project.ts";
 import { makeDatabase, makeStorage } from "../test-helpers/fake-adapters.ts";
+import { pngImageEngine } from "../test-helpers/png-image-engine.ts";
 import { diffPath } from "../utils/paths.ts";
-import type { StoryEntry, Viewport } from "./adapter.ts";
 import { parseComparisonReference } from "./comparison-reference.ts";
 import { finalizeBuild, persistCapture, persistRendered, type CaptureContext } from "./pipeline.ts";
 
@@ -102,6 +103,7 @@ async function makeContext(options: {
       baselines: db.tables.baselines,
     },
     storage,
+    images: pngImageEngine(),
     project: mockProject,
     build,
     viewports: [DEFAULT_VIEWPORT],
@@ -358,7 +360,27 @@ describe("persistCapture", () => {
       ],
     });
 
-    await persistCapture(ctx, new Set(), new Set(), new Set(["a"]));
+    const logger = { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() };
+    const lines: [string, string][] = [];
+    const logged = {
+      ...ctx,
+      logger: logger as unknown as CaptureContext["logger"],
+      recordLog: async (level: string, message: string): Promise<void> => {
+        lines.push([level, message]);
+        await Promise.resolve();
+      },
+    } as CaptureContext;
+
+    await persistCapture(logged, new Set(), new Set(), new Set(["a"]));
+
+    // Informational (AGENTS.md): the server logger gets `info`, never `warn`; the attempt log keeps
+    // `warn` because the triage insight reads warn/error lines as evidence.
+    expect(logger.info).toHaveBeenCalledWith(
+      { storyId: "a" },
+      "a11y violations found (non-blocking)",
+    );
+    expect(logger.warn).not.toHaveBeenCalled();
+    expect(lines).toContainEqual(["warn", "a11y violations found (non-blocking)"]);
 
     const rows = await ctx.db.list(ctx.db.tables.snapshots);
     expect(rows.find((row) => row.storyName === "a")?.a11yViolations).toBe(

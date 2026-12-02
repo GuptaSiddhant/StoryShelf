@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { StoryEntry, Viewport } from "./adapter.ts";
+import type { StoryEntry, Viewport } from "../adapters/story-source.ts";
 import { MAX_SESSION_STORIES, planSwitchSessions, type SessionJob } from "./switch-sessions.ts";
 
 const desktop: Viewport = { name: "desktop", width: 1280, height: 720 };

@@ -31,6 +31,23 @@ const snap = (
 const project = { slug: "demo" } as Project;
 const build = { id: "b1" } as Build;
 
+const titled = (id: string, storyTitle: string): Snapshot =>
+  ({ ...snap(id, "changed"), storyTitle }) as Snapshot;
+
+describe("groupSnapshots order", () => {
+  it("sorts groups by component title and keeps first-appearance order within one", () => {
+    const order = groupSnapshots([titled("1", "Zeta"), titled("2", "Alpha"), titled("3", "Zeta")]);
+    expect(order.map((group) => group.primary.id)).toEqual(["2", "1", "3"]);
+  });
+
+  it("groups one list once, and a new list afresh", () => {
+    const list = [titled("1", "Zeta"), titled("2", "Alpha")];
+    expect(groupSnapshots(list)).toBe(groupSnapshots(list));
+    const next = [...list, titled("3", "Beta")];
+    expect(groupSnapshots(next).map((group) => group.primary.id)).toEqual(["2", "3", "1"]);
+  });
+});
+
 describe("reviewProgress", () => {
   it("excludes unchanged snapshots and counts decided ones as done", () => {
     const progress = reviewProgress([

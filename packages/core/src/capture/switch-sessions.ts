@@ -1,6 +1,6 @@
 /** Grouping a render's captures into story-switching sessions (ADR 0052, decisions 1 and 4). */
 import type { SwitchStoriesRequest } from "../adapters/capture-runner.ts";
-import type { StoryEntry, Viewport } from "./adapter.ts";
+import type { StoryEntry, Viewport } from "../adapters/story-source.ts";
 
 /** Most stories one loaded page renders before it is reloaded (ADR 0052, decision 4). */
 export const MAX_SESSION_STORIES = 25;

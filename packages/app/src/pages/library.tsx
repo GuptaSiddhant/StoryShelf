@@ -1,5 +1,5 @@
 // oxlint-disable typescript/promise-function-async -- Hono JSX may return Promise<HtmlEscapedString>
-import { contentHostSuffix } from "@storyshelf/core/config";
+import { contentHostSuffix, hostingModeOf } from "@storyshelf/core/config";
 import { BuildModel, ProjectModel, SnapshotModel } from "@storyshelf/core/models";
 import type { Build, Project } from "@storyshelf/core/schema";
 import { createUrlBuilder } from "@storyshelf/core/urls";
@@ -15,14 +15,19 @@ import {
   Meta,
   PageHeader,
   SelectField,
+  statusLabel,
   statusTone,
   Badge,
+  RelativeTime,
+  Form,
 } from "../ui/components.tsx";
 import { ProjectDesignLinks } from "./design-links.tsx";
+import { GetStarted } from "./get-started.tsx";
 import { HealthSlot } from "./health-panel.tsx";
 import { LibraryGrid } from "./library-grid.tsx";
 import { entriesFromSnapshots, groupLibrary, type LibraryGroup } from "./library-model.ts";
 import { loadSnapshotLayer, type SnapshotLayer } from "./library-snapshots.tsx";
+import { offlineDeviceScript } from "./offline-device-script.ts";
 
 type Rendered = HtmlEscapedString | Promise<HtmlEscapedString>;
 
@@ -38,7 +43,7 @@ export async function renderLibraryPage(
   const project = await new ProjectModel(getStore().db).getBySlug(slug);
   if (!project) return null;
   const build = await getLibraryBuild(project, branch);
-  if (!build) return renderEmptyLibrary(project);
+  if (!build) return await renderEmptyLibrary(project);
   const data = await loadLibraryData(project, build);
   if (data.groups.length === 0) return renderNoStories(project, build);
   return (
@@ -73,11 +78,16 @@ interface LibraryData {
   health: HealthPanelData | null;
 }
 
+/** Snapshot JSON the library never reads: the frozen-comparison and mode columns. */
+const LIBRARY_OMITTED = ["comparisonMetadata", "mode"] as const;
+
 async function loadLibraryData(project: Project, build: Build): Promise<LibraryData> {
   const testing = testingEnabled();
   const [catalog, snapshots, branches] = await Promise.all([
     catalogOf().load(project.id, build.id),
-    testing ? new SnapshotModel(getStore().db).listByBuild(build.id) : Promise.resolve([]),
+    testing
+      ? new SnapshotModel(getStore().db).listByBuildOmitting(build.id, ...LIBRARY_OMITTED)
+      : Promise.resolve([]),
     distinctBranches(project.id),
   ]);
   const entries = catalog?.entries ?? entriesFromSnapshots(snapshots);
@@ -111,7 +121,8 @@ async function distinctBranches(projectId: string): Promise<string[]> {
   return [...new Set(buildsList.map((b) => b.gitBranch))].toSorted((a, b) => a.localeCompare(b));
 }
 
-function renderEmptyLibrary(project: Project): RenderedContent {
+async function renderEmptyLibrary(project: Project): Promise<RenderedContent> {
+  const origin = await getStore().publicOrigin?.url();
   return (
     <DocumentLayout
       title="Library"
@@ -123,7 +134,7 @@ function renderEmptyLibrary(project: Project): RenderedContent {
           <>All stories/components from the latest build on {project.gitDefaultBranch}.</>
         }
       />
-      <EmptyState title="No builds yet" description="Upload a build to populate the library." />
+      <GetStarted project={project} origin={origin} />
     </DocumentLayout>
   );
 }
@@ -174,25 +185,26 @@ function LibraryHeader(props: {
   return (
     <PageHeader
       title="Library"
-      description={
+      meta={
         <>
           {props.components} {props.components === 1 ? "component" : "components"} · {props.stories}{" "}
           {props.stories === 1 ? "story" : "stories"} · Latest build{" "}
           <a href={urls.build(project.slug, build.id)}>
             {build.gitBranch} · {build.gitSha.slice(0, 7)}
           </a>{" "}
-          · {new Date(build.createdAt).toLocaleString()}{" "}
-          <Badge tone={statusTone(build.status)}>{build.status}</Badge>
+          · <RelativeTime value={build.createdAt} />{" "}
+          <Badge tone={statusTone(build.status)}>{statusLabel(build.status)}</Badge>
         </>
       }
       actions={
         <HStack>
           <FilterInput label="Filter stories" placeholder="Filter stories…" />
-          <Button variant="ghost" size="sm" icon="external-link" href={urls.short(build.id)}>
+          <Button variant="ghost" icon="external-link" href={urls.short(build.id)}>
             View Storybook
           </Button>
+          <KeepOfflineButton slug={project.slug} />
           {getStore().design.length > 0 ? (
-            <Button variant="ghost" size="sm" href={urls.designCoverage(project.slug)}>
+            <Button variant="ghost" href={urls.designCoverage(project.slug)}>
               Design coverage
             </Button>
           ) : null}
@@ -203,9 +215,31 @@ function LibraryHeader(props: {
   );
 }
 
+/** One click from the Storybook link: keep this project on the device (trusted hosting only). */
+function KeepOfflineButton(props: { slug: string }): Rendered | null {
+  if (hostingModeOf(getStore().config) !== "trusted") return null;
+  return (
+    <>
+      <Button
+        variant="ghost"
+        size="sm"
+        icon="download"
+        type="button"
+        data-offline-keep={props.slug}
+        data-offline-state="idle"
+        data-idle-label="Keep offline"
+        data-kept-label="Kept offline"
+      >
+        Keep offline
+      </Button>
+      <script dangerouslySetInnerHTML={{ __html: offlineDeviceScript() }} />
+    </>
+  );
+}
+
 function BranchPicker(props: { project: Project; build: Build; branches: string[] }): Rendered {
   return (
-    <form method="get" action={`/projects/${props.project.slug}/library`}>
+    <Form method="get" action={`/projects/${props.project.slug}/library`}>
       <HStack>
         <SelectField
           label="Branch"
@@ -218,6 +252,6 @@ function BranchPicker(props: { project: Project; build: Build; branches: string[
           View
         </Button>
       </HStack>
-    </form>
+    </Form>
   );
 }

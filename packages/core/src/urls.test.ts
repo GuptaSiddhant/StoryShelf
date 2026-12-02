@@ -207,4 +207,72 @@ describe("dot segments", () => {
     expect(hasDotSegment("a/b.")).toBe(false);
     expect(hasDotSegment("...")).toBe(false);
   });
+
+  it("builds the settings entry and one tab", () => {
+    const local = createUrlBuilder("/");
+    expect(local.settings("app")).toBe("/projects/app/settings/general");
+    expect(local.settingsTab("app", "access")).toBe("/projects/app/settings/access");
+  });
+});
+
+describe("build url", () => {
+  const urls = createUrlBuilder("https://shelf.example.com/");
+
+  it("points at the one build page, not the redirecting legacy path", () => {
+    expect(urls.build("app", "B1")).toBe("https://shelf.example.com/projects/app/builds/B1/diff");
+    expect(urls.build("app", "B1")).toBe(urls.buildDiff("app", "B1"));
+  });
+});
+
+describe("storybook entry links", () => {
+  const urls = createUrlBuilder("https://shelf.example.com");
+  it("always goes through index.html, never iframe.html", () => {
+    expect(urls.storybookIndex("web", "b1")).toBe(
+      "https://shelf.example.com/projects/web/storybook/build/b1/index.html",
+    );
+    expect(urls.storybookStory("web", "b1", "button--primary", "story")).toBe(
+      "https://shelf.example.com/projects/web/storybook/build/b1/index.html?path=/story/button--primary",
+    );
+    expect(urls.storybookStory("web", "b1", "intro--docs", "docs")).toBe(
+      "https://shelf.example.com/projects/web/storybook/build/b1/index.html?path=/docs/intro--docs",
+    );
+    expect(urls.storybookStory("web", "b1", "a", "story")).not.toContain("iframe.html");
+  });
+
+  it("uses the build's content host in subdomain mode", () => {
+    const hosted = createUrlBuilder("https://shelf.example.com", "shelf.example.com");
+    expect(hosted.storybookStory("web", "b1", "a--b", "story")).toMatch(
+      /^https:\/\/[^/]+\.shelf\.example\.com\/index\.html\?path=\/story\/a--b$/u,
+    );
+  });
+
+  it("links the log and retry sections of the build page", () => {
+    expect(urls.buildLog("web", "b1")).toBe(
+      "https://shelf.example.com/projects/web/builds/b1/diff#log",
+    );
+    expect(urls.buildRetry("web", "b1")).toBe(
+      "https://shelf.example.com/projects/web/builds/b1/diff#retry",
+    );
+  });
+});
+
+describe("attempt pages", () => {
+  const urls = createUrlBuilder("https://shelf.example.com");
+
+  it("addresses attempts by number, with an optional level filter and a plain-text log", () => {
+    const base = "https://shelf.example.com/projects/web/builds/b1/attempts";
+    expect(urls.attempts("web", "b1")).toBe(base);
+    expect(urls.attempt("web", "b1", 2)).toBe(`${base}/2`);
+    expect(urls.attempt("web", "b1", 2, "warn")).toBe(`${base}/2?level=warn`);
+    expect(urls.attemptLog("web", "b1", 2)).toBe(`${base}/2/log.txt`);
+  });
+});
+
+describe("buildsCancel", () => {
+  it("is the page route under the builds list, behind the content-host root", () => {
+    expect(createUrlBuilder("").buildsCancel("web")).toBe("/projects/web/builds/cancel");
+    expect(createUrlBuilder("https://shelf.example.com").buildsCancel("web")).toBe(
+      "https://shelf.example.com/projects/web/builds/cancel",
+    );
+  });
 });

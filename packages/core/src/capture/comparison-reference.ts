@@ -35,13 +35,40 @@ export interface ComparisonSettings {
   sourceSnapshotId: string | null;
 }
 
+/** The stored comparison fields of a snapshot, as `freezeComparison` returns them. */
+export interface FrozenComparison {
+  comparisonImagePath: string;
+  comparisonMetadata: string;
+}
+
 export async function freezeComparison(
   storage: StorageAdapter,
   projectId: string,
   buildId: string,
   baseline: Baseline,
   settings: ComparisonSettings,
-): Promise<{ comparisonImagePath: string; comparisonMetadata: string }> {
+): Promise<FrozenComparison> {
+  const { image: _image, ...frozen } = await freezeComparisonWithImage(
+    storage,
+    projectId,
+    buildId,
+    baseline,
+    settings,
+  );
+  return frozen;
+}
+
+/**
+ * Like `freezeComparison`, and also returns the exact baseline bytes that were hashed and written,
+ * so a caller that diffs next compares those bytes without reading them back from storage.
+ */
+export async function freezeComparisonWithImage(
+  storage: StorageAdapter,
+  projectId: string,
+  buildId: string,
+  baseline: Baseline,
+  settings: ComparisonSettings,
+): Promise<FrozenComparison & { image: Buffer }> {
   const image = await storage.read(baseline.screenshotPath);
   const comparisonImagePath = `${projectId}/builds/${buildId}/comparisons/${ulid()}.png`;
   const reference: ComparisonReference = {
@@ -61,7 +88,7 @@ export async function freezeComparison(
     height: settings.height,
   };
   await storage.write(comparisonImagePath, image);
-  return { comparisonImagePath, comparisonMetadata: JSON.stringify(reference) };
+  return { comparisonImagePath, comparisonMetadata: JSON.stringify(reference), image };
 }
 
 export function parseComparisonReference(

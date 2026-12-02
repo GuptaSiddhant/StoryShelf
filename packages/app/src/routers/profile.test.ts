@@ -91,7 +91,7 @@ describe("profile page", () => {
   it("redirects anonymous users to login", async () => {
     const response = await testApp(await seed()).request("/profile");
     expect(response.status).toBe(302);
-    expect(response.headers.get("location")).toBe("/auth/login");
+    expect(response.headers.get("location")).toBe("/auth/login?return_to=%2Fprofile");
   });
 
   it("renders the user, provider, and memberships", async () => {
@@ -99,7 +99,7 @@ describe("profile page", () => {
     expect(response.status).toBe(200);
     const html = await response.text();
     expect(html).toContain("Ada");
-    expect(html).toContain("via local");
+    expect(html).toContain("Via local");
     expect(html).toContain("Demo");
   });
 
@@ -120,7 +120,7 @@ describe("profile page", () => {
     });
     const html = await (await app.request("/profile", { headers: session })).text();
     expect(html).not.toContain("javascript:");
-    expect(html).toContain("A</span>");
+    expect(html).toContain("AD</span>");
   });
 
   it("updates the display name override", async () => {

@@ -11,6 +11,8 @@ import {
   Meta,
   SectionTitle,
   VStack,
+  statusLabel,
+  RelativeTime,
 } from "../ui/components.tsx";
 interface TriageItem {
   snapshotKey: string;
@@ -53,15 +55,15 @@ function InsightBody(props: {
   return (
     <>
       <span>{latest.summary}</span>
-      <ul>
+      <VStack gap="sm">
         {itemsOf(latest.output).map((item) => (
-          <li>
-            <strong>{item.snapshotKey}</strong> ({item.severity}): {item.note}
-          </li>
+          <div key={item.snapshotKey}>
+            <strong>{item.snapshotKey}</strong> ({statusLabel(item.severity)}): {item.note}
+          </div>
         ))}
-      </ul>
+      </VStack>
       <Meta>
-        {latest.profile} · {latest.model} · {latest.createdAt.slice(0, 16).replace("T", " ")}
+        {latest.profile} · {latest.model} · <RelativeTime value={latest.createdAt} />
       </Meta>
     </>
   );
@@ -89,11 +91,11 @@ export function InsightPanel(
     <div id="insight-panel" {...poll}>
       <Card>
         <HStack>
-          <SectionTitle level={3}>AI triage (advisory)</SectionTitle>
+          <SectionTitle>AI triage (advisory)</SectionTitle>
           {latest?.status === "done" ? (
-            <Badge tone={verdictTone(latest.verdict)}>{latest.verdict}</Badge>
+            <Badge tone={verdictTone(latest.verdict)}>{statusLabel(latest.verdict ?? "")}</Badge>
           ) : null}
-          {inFlight ? <Badge tone="info">generating…</Badge> : null}
+          {inFlight ? <Badge tone="info">Generating…</Badge> : null}
         </HStack>
         <VStack>
           <InsightBody latest={latest} />

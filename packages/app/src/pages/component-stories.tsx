@@ -1,5 +1,5 @@
 /** The catalog's tabs of the component page: its stories with a click-to-load preview, and its builds. */
-import type { CatalogEntry } from "@storyshelf/core/capture";
+import type { CatalogEntry } from "@storyshelf/core/catalog";
 import { createUrlBuilder, hasDotSegment } from "@storyshelf/core/urls";
 import type { HtmlEscapedString } from "hono/utils/html";
 import type { CatalogHistoryRow } from "../routers/component-catalog.handlers.ts";
@@ -225,7 +225,7 @@ function PublishedBuildRow(props: { data: ComponentPageData; row: CatalogHistory
 function ChangeCell(props: { row: CatalogHistoryRow }): Rendered {
   const { row } = props;
   if (row.change === "new") {
-    return <Badge tone="info">new here</Badge>;
+    return <Badge tone="info">New here</Badge>;
   }
   if (row.change === "unchanged") {
     return <Meta as="span">unchanged</Meta>;
@@ -233,7 +233,7 @@ function ChangeCell(props: { row: CatalogHistoryRow }): Rendered {
   const parts = changeParts(row);
   return (
     <HStack>
-      <Badge tone="warning">changed</Badge>
+      <Badge tone="warning">Changed</Badge>
       {parts ? <Meta as="span">{parts}</Meta> : null}
     </HStack>
   );

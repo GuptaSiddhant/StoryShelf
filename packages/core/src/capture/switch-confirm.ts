@@ -1,7 +1,7 @@
 /** Decision 5 of ADR 0052: only an unchanged result is taken from a switched capture. */
 import type { RenderedSnapshot, SwitchStoriesRequest } from "../adapters/capture-runner.ts";
+import type { StoryEntry, Viewport } from "../adapters/story-source.ts";
 import type { BaselineMap } from "../models/baseline-map.ts";
-import type { StoryEntry, Viewport } from "./adapter.ts";
 import { resolveStoryViewports } from "./storybook.ts";
 
 /**

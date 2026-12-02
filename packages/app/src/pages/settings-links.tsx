@@ -12,6 +12,7 @@ import {
   SectionTitle,
   SelectField,
   Table,
+  Form,
 } from "../ui/components.tsx";
 /** A package linked to the upstream project that publishes it. */
 export interface SettingsLink {
@@ -47,7 +48,12 @@ const linkRow = (
         >
           {csrfField()}
           <input type="hidden" name="package" value={link.packageName} />
-          <Button variant="ghost" type="submit" aria-label={`Remove ${link.packageName}`}>
+          <Button
+            variant="danger-secondary"
+            size="sm"
+            type="submit"
+            aria-label={`Remove ${link.packageName}`}
+          >
             Remove
           </Button>
         </form>
@@ -66,7 +72,7 @@ export function renderSettingsLinks(
 ): unknown {
   const base = `/projects/${project.slug}/settings/links`;
   return (
-    <div class="grid max-w-form">
+    <div class="grid">
       {formState?.globalError ? <Alert tone="danger">{formState.globalError}</Alert> : null}
       <Card>
         <SectionTitle>Linked packages</SectionTitle>
@@ -104,8 +110,8 @@ function AddLinkCard(props: {
   const { base, candidates } = props;
   return (
     <Card>
-      <SectionTitle level={3}>Link a package</SectionTitle>
-      <form method="post" action={base} hx-post={base} hx-target="body">
+      <SectionTitle>Link a package</SectionTitle>
+      <Form method="post" action={base} hx-post={base} hx-target="body">
         {csrfField()}
         <div class="grid grid--2">
           <Field label="Package" name="package" required placeholder="@acme/design-system" />
@@ -120,11 +126,11 @@ function AddLinkCard(props: {
           />
         </div>
         <FormActions>
-          <Button variant="primary" type="submit" icon="plus">
+          <Button variant="primary" type="submit">
             Link package
           </Button>
         </FormActions>
-      </form>
+      </Form>
     </Card>
   );
 }

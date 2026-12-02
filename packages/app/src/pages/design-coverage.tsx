@@ -18,6 +18,7 @@ import {
   RelativeTime,
   SectionTitle,
   Stat,
+  StatGroup,
   Table,
   VStack,
 } from "../ui/components.tsx";
@@ -69,7 +70,7 @@ export interface DesignCoverageData {
 /* Secondary columns drop out on phones; the date moves under the reason (see the spec on #458). */
 const wideOnly = css`
   /* coverage-wide-only */
-  @media (max-width: 640px) {
+  @media (max-width: 880px) {
     & {
       display: none;
     }
@@ -79,7 +80,7 @@ const wideOnly = css`
 const narrowOnly = css`
   /* coverage-narrow-only */
   display: none;
-  @media (max-width: 640px) {
+  @media (max-width: 880px) {
     & {
       display: block;
     }
@@ -114,10 +115,7 @@ export function renderDesignCoveragePage(data: DesignCoverageData): RenderedCont
         active: "library",
         projectSlug: project.slug,
         projectName: project.name,
-        trail: [
-          { label: "Library", href: urls.library(project.slug) },
-          { label: "Design coverage" },
-        ],
+        trail: [{ label: "Design coverage" }],
       }}
     >
       <PageHeader
@@ -159,10 +157,10 @@ function CoverageBody(props: { data: DesignCoverageData }): Rendered {
       {data.storyLinksRead ? null : (
         <Alert tone="info" title="Only mapped design links are counted">
           Links declared in stories are read from captured builds, so they are not counted without
-          testing. Components linked under Settings → Design are.
+          testing. Components linked under Settings › Design are.
         </Alert>
       )}
-      <div class="grid grid--3">
+      <StatGroup>
         <a href="#no-link" class={statLink}>
           <Stat
             label="No design link"
@@ -173,7 +171,7 @@ function CoverageBody(props: { data: DesignCoverageData }): Rendered {
         <a href="#drift" class={statLink}>
           <Stat
             label={unavailable ? "Needs attention · Unavailable" : "Needs attention"}
-            value={unavailable ? "–" : data.drifted.length}
+            value={unavailable ? null : data.drifted.length}
             tone={unavailable ? "neutral" : data.drifted.length > 0 ? "warning" : "success"}
           />
         </a>
@@ -184,7 +182,7 @@ function CoverageBody(props: { data: DesignCoverageData }): Rendered {
             tone={data.current > 0 ? "success" : "neutral"}
           />
         </a>
-      </div>
+      </StatGroup>
       <UnlinkedSection data={data} />
       <DriftSection data={data} />
       <CurrentSection data={data} />
@@ -197,7 +195,7 @@ function linkTarget(data: DesignCoverageData, component: CoverageComponent): str
   const urls = createUrlBuilder("/", contentHostSuffix(getStore().config));
   return data.storyLinksRead
     ? urls.component(data.project.slug, component.importPath, { tab: "design" })
-    : `${urls.settings(data.project.slug)}/design`;
+    : `${urls.settingsTab(data.project.slug, "capture")}#design`;
 }
 
 function ComponentLink(props: {
@@ -348,9 +346,13 @@ function DriftAlert(props: { data: DesignCoverageData }): Rendered {
   return (
     <Alert tone="info" title="Drift can't be checked">
       {withoutToken.join(", ")} has no access token for this project, so StoryShelf cannot see which
-      designs changed. Add one in Settings → Design.
-      <div class="mt-1">
-        <Button variant="secondary" size="sm" href={`${urls.settings(project.slug)}/design`}>
+      designs changed. Add one in Settings › Capture & tests.
+      <div>
+        <Button
+          variant="secondary"
+          size="sm"
+          href={`${urls.settingsTab(project.slug, "capture")}#design`}
+        >
           Open design settings
         </Button>
       </div>

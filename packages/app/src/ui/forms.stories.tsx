@@ -6,6 +6,7 @@ import {
   Card,
   CheckField,
   Field,
+  Form,
   FormActions,
   SelectField,
   TextareaField,
@@ -14,6 +15,19 @@ import {
 
 const meta: Meta = { title: "UI/Forms" };
 export default meta;
+
+export const NarrowForm = jsxStory(() => (
+  <Card>
+    <Form narrow>
+      <Field label="Display name" name="displayName" value="Siddhant" />
+      <FormActions>
+        <Button variant="primary" type="submit">
+          Save name
+        </Button>
+      </FormActions>
+    </Form>
+  </Card>
+));
 
 export const FieldStates = jsxStory(() => (
   <VStack>
@@ -148,5 +162,43 @@ export const FormActionAlignment = jsxStory(() => (
         </FormActions>
       </Card>
     ))}
+  </VStack>
+));
+
+/** A form in a card: the fields and the buttons sit one step apart and the card ends under the buttons. */
+export const FormInCard = jsxStory(() => (
+  <Card>
+    <Form method="post" action="/">
+      <Field label="Project name" name="name" placeholder="Design system" required />
+      <Field
+        label="Default branch"
+        name="branch"
+        value="main"
+        hint="Baselines are kept per branch."
+      />
+      <CheckField label="Run accessibility checks" name="a11y" checked />
+      <FormActions>
+        <Button>Save</Button>
+        <Button variant="ghost">Cancel</Button>
+      </FormActions>
+    </Form>
+  </Card>
+));
+
+/** Native controls take the app theme's `color-scheme`; switch the theme toolbar to Dark to check. */
+export const NativeControls = jsxStory(() => (
+  <VStack>
+    <CheckField label="Show skipped" name="skipped" checked />
+    <CheckField label="Run Storybook tests" name="tests" />
+    <SelectField
+      label="Role"
+      name="role"
+      value="viewer"
+      options={[
+        { value: "viewer", label: "Viewer" },
+        { value: "admin", label: "Admin" },
+      ]}
+    />
+    <input type="range" min="0" max="100" value="40" aria-label="Opacity" />
   </VStack>
 ));

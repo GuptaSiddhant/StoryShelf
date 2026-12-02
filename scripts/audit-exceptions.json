@@ -1,0 +1,54 @@
+{
+  "_comment": "Tracked exceptions for scripts/audit-check.mjs (weekly audit, #47). Each is one advisory on one target, with a review date. Past that date the audit fails again until the owner re-reviews it. The reasons live in SECURITY.md, 'Known advisories'; every advisory here must appear there. Only the owner extends a date or adds an entry.",
+  "exceptions": [
+    {
+      "advisory": "GHSA-w5hq-g745-h8pq",
+      "target": "workspace",
+      "package": "uuid",
+      "reviewBy": "2027-02-18",
+      "issue": 335
+    },
+    {
+      "advisory": "GHSA-w5hq-g745-h8pq",
+      "target": "storybook-8",
+      "package": "uuid",
+      "reviewBy": "2027-02-18",
+      "issue": 335
+    },
+    {
+      "advisory": "GHSA-3g3m-2fjr-6pw4",
+      "target": "storybook-10",
+      "package": "glob",
+      "reviewBy": "2027-02-18",
+      "issue": 335
+    },
+    {
+      "advisory": "GHSA-g3hv-75wg-m249",
+      "target": "storybook-10",
+      "package": "minimatch",
+      "reviewBy": "2027-02-18",
+      "issue": 335
+    },
+    {
+      "advisory": "GHSA-3g3m-2fjr-6pw4",
+      "target": "storybook-8",
+      "package": "glob",
+      "reviewBy": "2027-02-18",
+      "issue": 335
+    },
+    {
+      "advisory": "GHSA-g3hv-75wg-m249",
+      "target": "storybook-8",
+      "package": "minimatch",
+      "reviewBy": "2027-02-18",
+      "issue": 335
+    },
+    {
+      "advisory": "GHSA-g3hv-75wg-m249",
+      "target": "workspace",
+      "package": "minimatch",
+      "reviewBy": "2027-02-18",
+      "issue": 335
+    }
+  ]
+}

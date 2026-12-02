@@ -1,8 +1,9 @@
 import { contentHostSuffix } from "@storyshelf/core/config";
-import { BuildModel, ProjectModel, SnapshotModel } from "@storyshelf/core/models";
+import { BuildModel, SnapshotModel } from "@storyshelf/core/models";
 import type { Project } from "@storyshelf/core/schema";
 import { createUrlBuilder } from "@storyshelf/core/urls";
 import { loadHealthBadge } from "../insights/health-panel.ts";
+import { visibleProjects } from "../project-visibility.ts";
 import { DocumentLayout, type RenderedContent } from "../shell/document.tsx";
 import { getStore } from "../store.ts";
 import {
@@ -15,8 +16,10 @@ import {
   Meta,
   PageHeader,
   VStack,
+  Disclosure,
 } from "../ui/components.tsx";
 import { css } from "../ui/css.ts";
+import { cliCreateAvailable } from "./cli-create.ts";
 import { ProjectCard, type ProjectSummary } from "./projects-card.tsx";
 const projectGrid = css`
   /* project-grid */
@@ -25,13 +28,8 @@ const projectGrid = css`
   gap: var(--space-4);
 `;
 
-const setupSummary = css`
-  /* setup-summary */
-  cursor: pointer;
-  font-weight: 650;
-  font-size: var(--text-lg);
-  letter-spacing: -0.01em;
-`;
+/** The only snapshot fields the overview reads: the status to count and the names on a preview. */
+const PREVIEW_COLUMNS = ["status", "storyTitle", "storyName"] as const;
 
 /** Latest build, a few previews, and the review backlog for one project. */
 async function summarize(project: Project): Promise<ProjectSummary> {
@@ -41,29 +39,33 @@ async function summarize(project: Project): Promise<ProjectSummary> {
   if (!latest) {
     return { project, latest: null, previews: [], pending: 0, health };
   }
-  const snapshots = await new SnapshotModel(db).listByBuild(latest.id);
+  const snapshots = await new SnapshotModel(db).listByBuildPick(latest.id, PREVIEW_COLUMNS);
   const pending = snapshots.filter((snap) => snap.status === "new" || snap.status === "changed");
   const preferred = pending.length > 0 ? pending : snapshots;
   return { project, latest, previews: preferred.slice(0, 3), pending: pending.length, health };
 }
 
-/** Copy-ready steps to get a first build uploaded. */
+/** Copy-ready steps to get a first build uploaded; `create` is suggested only while no project exists. */
 function SetupGuide({ open }: { open: boolean }): ReturnType<typeof Card> {
+  const withCli = cliCreateAvailable();
   return (
     <Card>
-      <details open={open}>
-        <summary class={setupSummary}>Set up your first upload</summary>
+      <Disclosure variant="inline" title="Set up your first upload" open={open}>
         <VStack>
-          <Meta>1. Create a project (writes .storybook/storyshelf.json for later runs).</Meta>
-          <CodeBlock code='npx storyshelf create --url http://localhost:3000 --name "My Storybook" --token $STORYSHELF_ADMIN_TOKEN' />
+          {open && withCli ? (
+            <>
+              <Meta>1. Create a project (writes .storybook/storyshelf.json for later runs).</Meta>
+              <CodeBlock code='npx storyshelf create --url http://localhost:3000 --name "My Storybook" --token $SHELF_ADMIN_TOKEN' />
+            </>
+          ) : null}
+          {open && !withCli ? <Meta>1. Choose New project, above.</Meta> : null}
           <Meta>
-            2. Generate a token in <strong>Settings → Tokens</strong> and set it in CI.
+            {open ? "2" : "1"}. Open your project: its Library shows a token and the upload command.
           </Meta>
-          <CodeBlock code="export STORYSHELF_TOKEN=<your token>" />
-          <Meta>3. Upload your built Storybook.</Meta>
-          <CodeBlock code="npx storyshelf upload" />
+          <Meta>{open ? "3" : "2"}. Upload your built Storybook.</Meta>
+          <CodeBlock code="npx storyshelf" />
         </VStack>
-      </details>
+      </Disclosure>
     </Card>
   );
 }
@@ -84,8 +86,6 @@ function ProjectGrid({
           summary={summary}
           urls={{
             library: urls.library(summary.project.slug),
-            settings: urls.settings(summary.project.slug),
-            storybook: urls.short(summary.project.slug),
             review: summary.latest
               ? urls.buildDiff(summary.project.slug, summary.latest.id)
               : urls.library(summary.project.slug),
@@ -103,7 +103,7 @@ function ProjectGrid({
 export async function renderProjectsPage(): Promise<RenderedContent> {
   const { db, user, config } = getStore();
   const urls = createUrlBuilder("/", contentHostSuffix(config));
-  const projects = await new ProjectModel(db).list();
+  const projects = await visibleProjects(db);
   const summaries = await Promise.all(projects.map((project) => summarize(project)));
   const canCreate = !user || user.role === "admin" || user.role === "member";
   const newProject = canCreate ? (
@@ -111,6 +111,8 @@ export async function renderProjectsPage(): Promise<RenderedContent> {
       New project
     </Button>
   ) : null;
+  // A signed-in non-admin with no project has nothing to set up here: the steps are an admin's.
+  const notAddedYet = user !== null && user.role !== "admin" && projects.length === 0;
 
   return (
     <DocumentLayout title="Projects" nav={{ active: "projects" }}>
@@ -125,16 +127,21 @@ export async function renderProjectsPage(): Promise<RenderedContent> {
             <FilterInput label="Filter projects" placeholder="Filter projects…" />
           </HStack>
         ) : null}
-        {projects.length === 0 ? (
+        {projects.length === 0 && notAddedYet ? (
           <EmptyState
             title="No projects yet"
-            description="Create your first project to start visual testing. Projects are free and unlimited."
+            description="You have not been added to a project yet. Ask an admin."
+          />
+        ) : null}
+        {projects.length === 0 && !notAddedYet ? (
+          <EmptyState
+            title="No projects yet"
+            description="Create your first project to start visual testing."
             action={newProject}
           />
-        ) : (
-          <ProjectGrid summaries={summaries} urls={urls} />
-        )}
-        <SetupGuide open={projects.length === 0} />
+        ) : null}
+        {projects.length > 0 ? <ProjectGrid summaries={summaries} urls={urls} /> : null}
+        {notAddedYet ? null : <SetupGuide open={projects.length === 0} />}
       </VStack>
     </DocumentLayout>
   );

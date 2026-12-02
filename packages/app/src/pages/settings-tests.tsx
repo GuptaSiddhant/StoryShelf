@@ -9,6 +9,7 @@ import {
   FormActions,
   Meta,
   SectionTitle,
+  Form,
 } from "../ui/components.tsx";
 
 /** Tests settings tab: play execution, Storybook 10 test runs, accessibility checks, play timeout. */
@@ -18,14 +19,14 @@ export function renderSettingsTests(
   formState?: { globalError?: string },
 ): unknown {
   return (
-    <div class="grid max-w-form">
+    <div class="grid">
       {formState?.globalError ? <Alert tone="danger">{formState.globalError}</Alert> : null}
       <Card>
         <SectionTitle>Interaction and accessibility tests</SectionTitle>
         <Meta>
           When enabled, Storybook <code>play</code> functions run before each screenshot. Failures
-          block the build unless the story is marked
-          <code>flaky-test</code> via <code>tags: ['flaky-test']</code> or
+          block the build unless the story is marked <code>flaky-test</code> via{" "}
+          <code>tags: ['flaky-test']</code> or{" "}
           <code>parameters: &#123; flakyTest: true &#125;</code> (supports both{" "}
           <code>chromatic</code> and <code>storyshelf</code> keys, story-level, case-insensitive).
           Use <code>disableSnapshot</code> to skip a story entirely.
@@ -41,7 +42,7 @@ export function renderSettingsTests(
           and is reported as passed or failed on the build. A failing test fails the build like a
           failing <code>play</code> function. Storybook 8 and 9 builds have none.
         </Meta>
-        <form
+        <Form
           method="post"
           action={`/projects/${project.slug}/settings/tests`}
           hx-post={`/projects/${project.slug}/settings/tests`}
@@ -81,6 +82,14 @@ export function renderSettingsTests(
             disabled={!isAdmin}
             hint="On by default. A snapshot that differs from its baseline is rendered once more; if the two renders differ, it is flagged as a likely flaky story. It stays a change to review and never changes the build status. Costs one extra render per changed snapshot."
           />
+          <CheckField
+            label="Verify default-branch builds with the git host"
+            name="requireVerifiedDefault"
+            value="true"
+            checked={project.requireVerifiedDefault === false ? undefined : true}
+            disabled={!isAdmin}
+            hint={`On by default. A build that names ${project.gitDefaultBranch} auto-approves and moves the default-branch baselines only after a git channel confirms the commit is on ${project.gitDefaultBranch}. Turn it off only for a project with no git host: its default-branch builds then count unverified, and anyone with an upload token can move the baselines.`}
+          />
           <Field
             label="Play timeout (ms)"
             name="playTimeoutMs"
@@ -94,17 +103,17 @@ export function renderSettingsTests(
           />
           {isAdmin ? (
             <FormActions>
-              <Button variant="primary" type="submit" icon="check">
+              <Button variant="primary" type="submit">
                 Save changes
               </Button>
             </FormActions>
           ) : (
             <Meta>You need admin access to edit settings.</Meta>
           )}
-        </form>
+        </Form>
       </Card>
       <Card>
-        <SectionTitle level={3}>How to mark stories</SectionTitle>
+        <SectionTitle>How to mark stories</SectionTitle>
         <Meta as="pre">
           {`// Disable snapshot entirely (skip capture + play)
 export const Hidden: Story = {
@@ -122,8 +131,7 @@ export const Flaky2: Story = {
         </Meta>
         <Meta>
           Tags are story-level and case-insensitive (<code>flaky-test</code>). Whole story is
-          non-blocking when flaky. GitHub status stays
-          <code>success</code> with a warning comment.
+          non-blocking when flaky. GitHub status stays <code>success</code> with a warning comment.
         </Meta>
       </Card>
     </div>

@@ -32,6 +32,10 @@ export interface FormattedNotification {
   text: string;
   markdown: string;
   html: string;
+  /** One line a short surface (a push) shows: the headline and, for an assignment, its reason. */
+  summary?: string;
+  /** Absolute link to the page the message is about; present only under a confirmed public origin. */
+  url?: string;
 }
 
 /** A configured project-level channel row (storage-agnostic view). */
@@ -85,10 +89,16 @@ export type NotifierStateTarget =
       annotations?: StateAnnotation[];
       /** Changed snapshots beyond `annotations` (cut at the cap); the host says "and N more". */
       omitted?: number;
+      /** Markdown a host with a rich summary (a check run) shows in place of the description. */
+      summary?: string;
     }
   | {
       kind: "comment";
       sha: string;
+      /** Project slug: one comment per pull request and project. */
+      project: string;
+      /** The build shown; a comment written for a newer build is left alone. */
+      buildId: string;
       /** Comment body below the idempotency marker. */
       markdown: string;
     };
@@ -115,4 +125,6 @@ export type SystemEventName =
   | "sys:capture-failed"
   | "sys:purge-completed"
   | "sys:notify-failed"
-  | "sys:ai-budget";
+  | "sys:ai-budget"
+  | "sys:target-unreachable"
+  | "sys:target-recovered";

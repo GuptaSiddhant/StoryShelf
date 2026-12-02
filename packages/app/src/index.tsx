@@ -10,34 +10,40 @@ import {
   resolveShelfOptions,
   sequentialTransactionsWarning,
 } from "@storyshelf/core/config";
-import type { ShelfConfig, ShelfOptions } from "@storyshelf/core/config";
-import { configureImages } from "@storyshelf/core/diff";
+import type { ResolvedShelfOptions, ShelfConfig, ShelfOptions } from "@storyshelf/core/config";
 import type { Logger } from "@storyshelf/core/logger";
+/**
+ * StoryShelf app: compose database, storage, capture, auth, and notifier
+ * adapters into a complete self-hosted visual-testing Hono app.
+ */
+import { createInstrumentedDatabase, createInstrumentedStorage } from "@storyshelf/core/telemetry";
 import {
   configureOutbound,
   STORYBOOK_EXCHANGE_PREFIX,
   STORYBOOK_READ_PREFIX,
   STORYBOOK_TOKEN_PREFIX,
 } from "@storyshelf/core/utils";
-/**
- * StoryShelf app: compose database, storage, capture, auth, and notifier
- * adapters into a complete self-hosted visual-testing Hono app.
- */
-import {
-  createHttpMiddleware,
-  createInstrumentedDatabase,
-  createInstrumentedStorage,
-} from "@storyshelf/observability";
+import type { Context } from "hono";
 import { requestId } from "hono/request-id";
-import type { ShelfApp, ShelfContext, ShelfRouter } from "./app-types.ts";
+import { noteAppConstructed } from "./app-count.ts";
+import type {
+  ShelfApp,
+  ShelfAppMode,
+  ShelfAppOptions,
+  ShelfContext,
+  ShelfRouter,
+} from "./app-types.ts";
 import { runBootTasks } from "./boot-tasks.ts";
+import { gitConnectionsOf } from "./git-connections.ts";
 import { setupJobs, type JobsWiring } from "./jobs-setup.ts";
 import { attachLifecycle, type LifecycleCell } from "./lifecycle.ts";
 import { mountErrorHandlers, rejectInvalidRequest } from "./middleware/api-errors.ts";
 import { createClientIpResolver } from "./middleware/client-ip.ts";
 import { compression } from "./middleware/compression.ts";
+import { createHttpMiddleware } from "./middleware/http-telemetry.ts";
 import {
   authGate,
+  forbiddenPage,
   notFoundPage,
   createRateLimiter,
   hostDispatch,
@@ -45,18 +51,24 @@ import {
   requireReview,
   requireTesting,
   rateLimitKey,
+  readOnlyWrites,
   requestLogging,
   resolveRequestUser,
   sameSiteWrites,
   storeScope,
 } from "./middleware/index.ts";
+import { linkHeader } from "./middleware/link-header.ts";
+import { isHealthRead, signedInImageRead } from "./middleware/rate-limit.ts";
 import { serverTiming } from "./middleware/server-timing.ts";
 import { setupGate, type MiddlewareWiring } from "./middleware/setup-gate.ts";
 import { packageVersion } from "./package-version.ts";
+import { registerAdminGit } from "./routers/admin-git.ts";
+import { registerAdminInvites } from "./routers/admin-invites.tsx";
 import { registerAdminPages } from "./routers/admin-pages.ts";
-import { registerPublicOriginRoutes } from "./routers/admin-public-origin.ts";
+import { registerPublicOriginRoutes } from "./routers/admin-public-origin.tsx";
 import { registerAdmin } from "./routers/admin.ts";
 import { registerAssets } from "./routers/assets.ts";
+import { registerAttemptPages } from "./routers/attempt-pages.tsx";
 import { registerEngineAuth } from "./routers/auth.ts";
 import { registerBaselines } from "./routers/baselines.ts";
 import { registerBuilds } from "./routers/builds.ts";
@@ -76,9 +88,11 @@ import { registerNotificationSubscriptions } from "./routers/notification-subscr
 import { registerPreviewToken } from "./routers/preview-token.ts";
 import { registerProfile } from "./routers/profile.ts";
 import { registerProjects } from "./routers/projects.ts";
+import { registerPush } from "./routers/push.ts";
 import { registerReadGrants } from "./routers/read-grants.ts";
 import { registerReviewForms } from "./routers/review-forms.ts";
 import { registerSignedStorybook } from "./routers/signed-storybook.ts";
+import { STORY_STATUS_PATH, storyStatusNoStore } from "./routers/story-status.ts";
 import { registerStorybook } from "./routers/storybook.ts";
 import { registerTokens } from "./routers/tokens.ts";
 import { registerUiPages } from "./routers/ui.ts";
@@ -92,7 +106,7 @@ import { resolveRuntime, type ServerRuntime } from "./runtime.ts";
  * Fail fast on third-party adapters that cannot satisfy their slot.
  * Throws before any route or lifecycle hook runs.
  */
-function throwOnInvalidAdapters(options: ShelfOptions): void {
+function throwOnInvalidAdapters(options: ResolvedShelfOptions): void {
   const invalid = validateBootAssembly(adapterSourcesOf(options));
   if (invalid.length > 0) {
     throw new AdapterLifecycleError("setup", invalid, true);
@@ -100,7 +114,7 @@ function throwOnInvalidAdapters(options: ShelfOptions): void {
 }
 
 /** Request/capture-path adapters with OTEL wrappers (lifecycle keeps raw ones). */
-function instrumentedOptions(options: ShelfOptions): ShelfOptions {
+function instrumentedOptions(options: ResolvedShelfOptions): ResolvedShelfOptions {
   return {
     ...options,
     database: createInstrumentedDatabase(options.database),
@@ -109,10 +123,17 @@ function instrumentedOptions(options: ShelfOptions): ShelfOptions {
 }
 
 /** Wire the job queue, its handlers and its consumer, and run the boot tasks that need them. */
-function wireQueues(scoped: ShelfOptions, runtime: ServerRuntime, cell: LifecycleCell): JobsWiring {
+function wireQueues(
+  scoped: ResolvedShelfOptions,
+  runtime: ServerRuntime,
+  cell: LifecycleCell,
+): JobsWiring {
   const jobs = setupJobs(scoped, runtime);
-  cell.consumer = jobs.consumer;
-  runBootTasks(cell, scoped, runtime, jobs.buildState);
+  if (cell.mode === "serve") {
+    // Only a serving app polls the queue and runs boot tasks (git-link sync, replay, backfills).
+    cell.consumer = jobs.consumer;
+    runBootTasks(cell, scoped, runtime, jobs.buildState);
+  }
   return jobs;
 }
 
@@ -120,7 +141,7 @@ function wireQueues(scoped: ShelfOptions, runtime: ServerRuntime, cell: Lifecycl
  * Serverless check (ADR 0006, decision 3): throws on AWS Lambda, warns on Vercel and Netlify. Only
  * an instance with `testing` needs a process that outlives the request.
  */
-function warnOnServerless(options: ShelfOptions, logger: Logger): void {
+function warnOnServerless(options: ResolvedShelfOptions, logger: Logger): void {
   const warning = assertServerless(options.testing?.runner !== undefined);
   if (warning) {
     logger.warn(warning);
@@ -137,10 +158,19 @@ function warnOnServerless(options: ShelfOptions, logger: Logger): void {
 }
 
 /** Attach lifecycle, queue, middleware, routes, and docs to the app. */
-function assembleApp(app: ShelfApp, options: ShelfOptions, scoped: ShelfOptions): void {
+function assembleApp(
+  app: ShelfApp,
+  options: ResolvedShelfOptions,
+  scoped: ResolvedShelfOptions,
+  mode: ShelfAppMode,
+): void {
   const runtime = resolveRuntime(options);
   warnOnServerless(options, runtime.logger);
-  const cell: LifecycleCell = { ready: Promise.resolve({ ok: true, failures: [] }), settled: null };
+  const cell: LifecycleCell = {
+    mode,
+    ready: Promise.resolve({ ok: true, failures: [] }),
+    settled: null,
+  };
   attachLifecycle(app, options, runtime, cell);
   const queues = wireQueues(scoped, runtime, cell);
   wireMiddleware(app, {
@@ -168,20 +198,26 @@ function assembleApp(app: ShelfApp, options: ShelfOptions, scoped: ShelfOptions)
  *
  * Adapter `init` hooks kick off eagerly in the background (the constructor
  * stays synchronous). Await `app.lifecycle.setup()` before serving for
- * fail-fast startup, or let the first request gate on settlement.
+ * fail-fast startup, or let the first request gate on settlement. `mode` (default `serve`) is what
+ * `storyshelf-server` passes: `migrate` sets only the database up, `tool` runs nothing by itself.
  */
-export function createShelfApp(rawOptions: ShelfOptions): ShelfApp {
+export function createShelfApp(
+  rawOptions: ShelfOptions,
+  appOptions: ShelfAppOptions = {},
+): ShelfApp {
+  noteAppConstructed();
   const options = resolveShelfOptions(rawOptions);
-  configureImages({
-    engine: options.testing?.images?.engine,
-    threads: options.testing?.compare?.threads,
+  // The runner's image engine; with no `testing` nothing image-related loads (#1365).
+  options.testing?.runner.images.configure({
+    engine: options.testing.images?.engine,
+    threads: options.testing.compare?.threads,
   });
   configureOutbound(options.config?.outbound);
   throwOnInvalidAdapters(options);
   const app = new OpenAPIHono<{ Variables: ShelfContext }>({
     defaultHook: rejectInvalidRequest,
   }) as ShelfApp;
-  assembleApp(app, options, instrumentedOptions(options));
+  assembleApp(app, options, instrumentedOptions(options), appOptions.mode ?? "serve");
 
   return app;
 }
@@ -202,12 +238,20 @@ function wireMiddleware(app: ShelfRouter, wiring: MiddlewareWiring): void {
   // With Hono's Web `Request`/`Response` model.
   app.use("*", requestLogging(logger));
   app.use("*", setupGate(getReady));
-  // Routes classified `testing` answer 404 without `options.testing` (ADR 0006, decision 8).
-  app.use("*", requireTesting(wiring.options.testing !== undefined));
+  mountTestingGate(app, wiring.options.testing !== undefined);
   mountGuards(app, config, wiring.options);
   mountStoreScope(app, wiring);
   mountPortalBoundary(app, config);
-  mountAccessGates(app);
+  mountAccessGates(app, wiring.options);
+}
+
+/**
+ * Routes classified `testing` answer 404 without `options.testing` (ADR 0006, decision 8). The
+ * story-status route keeps `private, no-store` on that 404 too, so its no-store layer comes first.
+ */
+function mountTestingGate(app: ShelfRouter, testing: boolean): void {
+  app.use(STORY_STATUS_PATH, storyStatusNoStore);
+  app.use("*", requireTesting(testing));
 }
 
 /**
@@ -217,6 +261,8 @@ function wireMiddleware(app: ShelfRouter, wiring: MiddlewareWiring): void {
  */
 function mountPortalBoundary(app: ShelfRouter, config: ShelfConfig): void {
   app.use("*", hostDispatch());
+  // Advertise the API on HTML pages (#1506); outside compression, so it lands on the final answer.
+  app.use("*", linkHeader());
   // Gzip portal HTML pages and JSON (#868). After hostDispatch, so content and alias hosts, which
   // serve published files with their own handling, never reach it.
   // Server-Timing (#872), opt-in, outside compression so the header lands on the final answer.
@@ -228,11 +274,14 @@ function mountPortalBoundary(app: ShelfRouter, config: ShelfConfig): void {
 }
 
 /**
- * What the request is allowed to see, inside the request store: the not-found page (it needs to
- * know who is asking) wraps the sign-in gate and the project gates, whose 404s it dresses.
+ * What the request is allowed to see, inside the request store: a read-only shared account's writes
+ * are refused first (#1274); the not-found and forbidden pages (they need to know who is asking)
+ * wrap the sign-in gate and the project gates, whose 404s and 403s they dress.
  */
-function mountAccessGates(app: ShelfRouter): void {
+function mountAccessGates(app: ShelfRouter, options: Pick<ResolvedShelfOptions, "auth">): void {
+  app.use("*", readOnlyWrites(options.auth));
   app.use("*", notFoundPage());
+  app.use("*", forbiddenPage());
   app.use("*", authGate());
   mountProjectGates(app);
 }
@@ -249,9 +298,15 @@ function mountProjectGates(app: ShelfRouter): void {
 
 const MINUTE = 60_000;
 
+interface RateLimitRow {
+  paths: string[];
+  max: number;
+  bucket?: string;
+  skip?: (c: Context) => boolean | Promise<boolean>;
+}
+
 /** Per-path limits; `bucket` gives a route family its own counter (default: shared `api:`). */
-const RATE_LIMITS: readonly { paths: string[]; max: number; bucket?: string }[] = [
-  { paths: ["/api/v1/*"], max: 100 },
+const RATE_LIMITS: readonly RateLimitRow[] = [
   { paths: ["/api/v1/tokens/*"], max: 10 },
   { paths: ["/api/v1/webhooks/*"], max: 20 },
   // Auth endpoints ride their own buckets (the store keys by IP, so a prefix
@@ -281,17 +336,44 @@ const RATE_LIMITS: readonly { paths: string[]; max: number; bucket?: string }[] 
   },
 ];
 
+/**
+ * Requests per minute per client IP for signed-in snapshot-image reads: a review page loads one
+ * image per snapshot (hundreds), and reviewers behind one address share the count.
+ */
+const SNAPSHOT_IMAGE_RATE_LIMIT = 3000;
+
 /** Requests per minute per client IP on the signed Storybook URL route (`storybookUrlRateLimit`, alias `testing.storybookUrlRateLimit`). */
 const DEFAULT_STORYBOOK_URL_RATE_LIMIT = 6000;
 
+/**
+ * The shared `/api/v1/*` floor, and the bucket of signed-in snapshot-image reads. Health and a
+ * signed-in image read are left out of the shared count; an anonymous or token image read stays in it.
+ */
+function apiLimits(options: Pick<ResolvedShelfOptions, "auth">): RateLimitRow[] {
+  const signedInImage = signedInImageRead(options.auth);
+  return [
+    {
+      paths: ["/api/v1/*"],
+      max: 100,
+      skip: async (c) => isHealthRead(c) || (await signedInImage(c)),
+    },
+    {
+      paths: ["/api/v1/projects/:slug/builds/:buildId/snapshots/:snapshotId/image"],
+      max: SNAPSHOT_IMAGE_RATE_LIMIT,
+      bucket: "snapshot-images",
+      skip: async (c) => !(await signedInImage(c)),
+    },
+  ];
+}
+
 /** Mount rate limits and CSRF guards (abuse floors, not strict protection). */
-function mountGuards(app: ShelfRouter, config: ShelfConfig, options: ShelfOptions): void {
+function mountGuards(app: ShelfRouter, config: ShelfConfig, options: ResolvedShelfOptions): void {
   // One resolver for every bucket: a forwarded header counts only from a trusted proxy (#911).
   const clientIp = createClientIpResolver(config.trustProxy);
   const rateLimit = createRateLimiter(clientIp);
   // A render fetches thousands of assets from one farm IP, so this floor is generous; it counts
   // before the token is looked at and answers 429 alike for any token.
-  const signedUrls = {
+  const signedUrls: RateLimitRow = {
     paths: [
       `${STORYBOOK_TOKEN_PREFIX}*`,
       `${STORYBOOK_READ_PREFIX}*`,
@@ -303,10 +385,10 @@ function mountGuards(app: ShelfRouter, config: ShelfConfig, options: ShelfOption
       DEFAULT_STORYBOOK_URL_RATE_LIMIT,
     bucket: "signed-storybook",
   };
-  for (const { paths, max, bucket } of [...RATE_LIMITS, signedUrls]) {
+  for (const { paths, max, bucket, skip } of [...apiLimits(options), ...RATE_LIMITS, signedUrls]) {
     const keyGenerator = bucket ? rateLimitKey(bucket, clientIp) : undefined;
     for (const path of paths) {
-      app.use(path, rateLimit({ windowMs: MINUTE, max, keyGenerator }));
+      app.use(path, rateLimit({ windowMs: MINUTE, max, keyGenerator, skip }));
     }
   }
   // CSRF tokens on page writes; the same-origin rule (`sameSiteWrites`) covers every write (#786).
@@ -330,6 +412,7 @@ function mountStoreScope(app: ShelfRouter, wiring: MiddlewareWiring): void {
     design,
     notifiers,
     publicOrigin,
+    push,
   } = wiring;
   app.use(
     "*",
@@ -341,6 +424,7 @@ function mountStoreScope(app: ShelfRouter, wiring: MiddlewareWiring): void {
       logger,
       authEnabled,
       testing: options.testing !== undefined,
+      skippedBuilds: options.skippedBuilds === true,
       enqueueCapture,
       captureQueue,
       capturesHere,
@@ -352,8 +436,12 @@ function mountStoreScope(app: ShelfRouter, wiring: MiddlewareWiring): void {
       publicOrigin,
       design,
       notifiers,
+      push,
+      integrations: options.integrations,
+      gitConfiguredLinks: options.git?.links,
       notificationsConfig: options.notifications?.config,
       ai: options.ai,
+      gitConnections: gitConnectionsOf(options, config),
       resolveUser: async (c) => await resolveRequestUser(c, options.auth),
     }),
   );
@@ -386,10 +474,11 @@ function registerNotificationRoutes(app: ShelfRouter): void {
   registerNotificationChannels(app);
   registerNotificationSubscriptions(app);
   registerSystemChannels(app);
+  registerPush(app);
 }
 
 /** Register the auth flow: engine mount, relying-party documents, profile. */
-function registerAuthFlow(app: ShelfRouter, options: ShelfOptions): void {
+function registerAuthFlow(app: ShelfRouter, options: ResolvedShelfOptions): void {
   // Auth-gated pages mount only with auth: authEnabled=false mounts zero
   // auth routes. Static imports stay — true lazy loading would need an async
   // createShelfApp, which the sync Hono assembly cannot do.
@@ -409,23 +498,39 @@ function registerTokenStorybook(app: ShelfRouter): void {
 }
 
 /** Register HTML pages, assets, and the optional auth flow. */
-function registerPageRoutes(app: ShelfRouter, options: ShelfOptions, health: HealthDeps): void {
+function registerPageRoutes(
+  app: ShelfRouter,
+  options: ResolvedShelfOptions,
+  health: HealthDeps,
+): void {
   registerAuthFlow(app, options);
   registerAssets(app);
   registerStorybook(app);
   registerTokenStorybook(app);
   registerPreviewToken(app);
-  registerAdminPages(app, health, options.auth);
-  registerPublicOriginRoutes(app);
+  registerSystemPages(app, options, health);
   registerUiPages(app);
   registerReviewForms(app);
   registerInsightFragments(app);
+  registerAttemptPages(app);
+}
+
+/** The site-admin System page, its public-origin routes and System → Git. */
+function registerSystemPages(
+  app: ShelfRouter,
+  options: ResolvedShelfOptions,
+  health: HealthDeps,
+): void {
+  registerAdminPages(app, health, options.auth);
+  registerAdminInvites(app, options.auth);
+  registerPublicOriginRoutes(app);
+  registerAdminGit(app);
 }
 
 /** Register every API router and page set, then the error answers that cover them. */
 function registerAllRoutes(
   app: ShelfRouter,
-  options: ShelfOptions,
+  options: ResolvedShelfOptions,
   health: HealthDeps,
   logger: Logger,
 ): void {
@@ -441,7 +546,8 @@ const OPENAPI_CONFIG = {
     title: "StoryShelf API",
     description:
       "REST API for the StoryShelf visual testing platform. JSON endpoints live under /api/v1; HTML pages are served at /.",
-    version: "1.0.0",
+    // The release this server is: the bundler's `__PKG_VERSION__`, "0.0.0" from source.
+    version: packageVersion(),
   },
   tags: [
     {
@@ -501,13 +607,14 @@ function registerDocs(app: ShelfRouter): void {
  *
  * `createShelfApp` plus the option/config types needed to call it. Adapter
  * interfaces live under `core/adapter/*`; runtime helpers under `core/logger`,
- * `core/capture`, `core/paths`, `core/urls`, `core/diff`; tables and row types
+ * `core/capture`, `core/paths`, `core/urls`; tables and row types
  * under `core/schema`. Importing the barrel must never pull Node-only modules
  * into edge bundles beyond what Hono itself needs.
  */
 export { createAuthSystemHook } from "./notify.ts";
 export type {
   ShelfOptions,
+  ResolvedShelfOptions,
   ShelfTestingOptions,
   ShelfCompareOptions,
   ShelfNotificationsOptions,
@@ -522,4 +629,21 @@ export {
   type LoggerOptions,
   type PinoTransport,
 } from "@storyshelf/core/logger";
-export type { ShelfApp, ShelfContext, ShelfLifecycle, ShelfRouter } from "./app-types.ts";
+export type {
+  ShelfApp,
+  ShelfAppMode,
+  ShelfAppOptions,
+  ShelfContext,
+  ShelfLifecycle,
+  ShelfRouter,
+} from "./app-types.ts";
+export { appsConstructed } from "./app-count.ts";
+export {
+  defineShelfInstance,
+  isShelfInstance,
+  type InstanceEnv,
+  type ShelfInstance,
+  type ShelfInstanceContext,
+  type ShelfInstanceFactory,
+  type ShelfInstanceHooks,
+} from "./instance-definition.ts";
