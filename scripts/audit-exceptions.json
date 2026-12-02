@@ -49,6 +49,34 @@
       "package": "minimatch",
       "reviewBy": "2027-02-18",
       "issue": 335
+    },
+    {
+      "advisory": "GHSA-c859-jr93-m5j4",
+      "target": "workspace",
+      "package": "minimatch",
+      "reviewBy": "2027-02-18",
+      "issue": 335
+    },
+    {
+      "advisory": "GHSA-c859-jr93-m5j4",
+      "target": "storybook-8",
+      "package": "minimatch",
+      "reviewBy": "2027-02-18",
+      "issue": 335
+    },
+    {
+      "advisory": "GHSA-c859-jr93-m5j4",
+      "target": "storybook-10",
+      "package": "minimatch",
+      "reviewBy": "2027-02-18",
+      "issue": 335
+    },
+    {
+      "advisory": "GHSA-qxr8-q827-836c",
+      "target": "storybook-10",
+      "package": "glob",
+      "reviewBy": "2027-02-18",
+      "issue": 335
     }
   ]
 }
