@@ -1,4 +1,4 @@
-import type { Meta, StoryObj } from "@storybook/react";
+import preview from "../.storybook/preview";
 
 // Accessibility fixtures for the axe-core checks (ADR 0004 §6). Inline data-URI image: no network.
 const PIXEL =
@@ -13,59 +13,55 @@ function MissingAltMarkup() {
   );
 }
 
-const meta: Meta<typeof MissingAltMarkup> = {
+const meta = preview.meta({
   title: "Components/Accessibility",
   component: MissingAltMarkup,
-};
-
-export default meta;
-
-type Story = StoryObj<typeof MissingAltMarkup>;
+});
 
 // Known violations: image-alt (critical) and button-name (critical)
-export const MissingAlt: Story = {
+export const MissingAlt = meta.story({
   render: () => <MissingAltMarkup />,
-};
+});
 
 // Known violation: color-contrast (light grey on white)
-export const LowContrast: Story = {
+export const LowContrast = meta.story({
   render: () => (
     <p style={{ color: "#bbbbbb", background: "#ffffff", fontFamily: "system-ui" }}>
       Low contrast text
     </p>
   ),
-};
+});
 
 // No violations
-export const Clean: Story = {
+export const Clean = meta.story({
   render: () => (
     <div>
       <img src={PIXEL} width={24} height={24} alt="Blue square" />
       <button type="button">Save</button>
     </div>
   ),
-};
+});
 
 // Same markup as MissingAlt, but the story opts out of axe
-export const DisabledA11y: Story = {
+export const DisabledA11y = meta.story({
   parameters: { a11y: { disable: true } },
   render: () => <MissingAltMarkup />,
-};
+});
 
 // image-alt switched off through `parameters.a11y.config.rules`; button-name still reported
-export const RuleOverride: Story = {
+export const RuleOverride = meta.story({
   parameters: { a11y: { config: { rules: [{ id: "image-alt", enabled: false }] } } },
   render: () => <MissingAltMarkup />,
-};
+});
 
 // Known best-practice violation: heading-order (h1 followed by h4). The default run set includes
 // axe's `best-practice` rules; the page-level ones (region, landmark-one-main) stay silent for an
 // isolated story because only the story root is scanned.
-export const BestPractice: Story = {
+export const BestPractice = meta.story({
   render: () => (
     <div>
       <h1>Title</h1>
       <h4>Skipped heading levels</h4>
     </div>
   ),
-};
+});

@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { root, startApp, storageReport, upload, waitForBuild } from "./harness.mjs";
 import { captureReport, pagesReport, servingReport } from "./measure.mjs";
 
-export const FIXTURE = join(root, "fixtures/storybook-9/storybook-static");
+export const FIXTURE = join(root, "fixtures/storybook-10/storybook-static");
 
 /** A copy of the built Storybook with one asset changed by one byte (a one-file change). */
 function changedCopy(into) {

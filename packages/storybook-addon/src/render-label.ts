@@ -14,10 +14,21 @@ export interface LabelItem {
   id: string;
   type: string;
   name: string;
+  /** A story's component title (`Components/Button`); the sidebar passes it on stories. */
+  title?: string;
 }
 
-/** What Storybook's `sidebar.renderLabel` option takes. */
-export type LabelRenderer = (item: LabelItem) => ReactNode;
+/** Storybook 11 passes a third argument saying where the label shows; the addon needs none of it. */
+export interface LabelContext {
+  isMobile: boolean;
+  location: "sidebar" | "bottom-bar";
+}
+
+/** What Storybook's `sidebar.renderLabel` option takes (11 adds `api` and `context`, both ignored). */
+export type LabelRenderer = (item: LabelItem, api?: unknown, context?: LabelContext) => ReactNode;
+
+/** What Storybook 11's `sidebar.renderAriaLabel` option takes: the accessible name, as a string. */
+export type AriaLabelRenderer = (item: LabelItem, api?: unknown, context?: LabelContext) => string;
 
 const COLORS: Readonly<Record<Tone, { background: string; color: string }>> = {
   neutral: { background: "rgba(128,128,128,0.18)", color: "inherit" },
@@ -90,4 +101,26 @@ function StoryLabel({ item, store, open }: StoryLabelProps): ReactNode {
 export function createLabelRenderer(store: BadgeStore, open: (url: string) => void): LabelRenderer {
   return (item) =>
     item.type === "story" ? createElement(StoryLabel, { item, store, open }) : item.name;
+}
+
+/** The last segment of a component title: `Components/Button` is `Button`. */
+function componentName(title: string | undefined): string | undefined {
+  const last = title?.split("/").at(-1)?.trim();
+  return last === undefined || last === "" ? undefined : last;
+}
+
+/**
+ * The accessible name Storybook 11 reads in place of the entry name: `Button / Primary, changed`,
+ * so a screen reader hears the badges the label draws. A story with no badge keeps its plain name
+ * (below Storybook 11 the option is ignored).
+ */
+export function createAriaLabelRenderer(store: BadgeStore): AriaLabelRenderer {
+  return (item) => {
+    const entry = item.type === "story" ? store.get()?.status.stories[item.id] : undefined;
+    if (!entry) return item.name;
+    const component = componentName(item.title);
+    const name = component ? `${component} / ${item.name}` : item.name;
+    const states = badgesOf(entry).map((badge) => badge.label.toLowerCase());
+    return `${name}, ${states.join(", ")}`;
+  };
 }

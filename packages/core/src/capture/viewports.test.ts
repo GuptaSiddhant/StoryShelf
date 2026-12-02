@@ -1,7 +1,11 @@
 import { describe, expect, it } from "vitest";
 import type { StoryEntry, Viewport } from "../adapters/story-source.ts";
 import { DEFAULT_VIEWPORTS } from "../adapters/story-source.ts";
-import { STORYBOOK_BUILTIN_VIEWPORTS, resolveStoryViewports } from "./storybook.ts";
+import {
+  STORYBOOK_BUILTIN_VIEWPORTS,
+  mergeParameters,
+  resolveStoryViewports,
+} from "./storybook.ts";
 
 const GLOBAL: Viewport[] = [{ name: "desktop", width: 1280, height: 720 }];
 
@@ -105,5 +109,81 @@ describe("resolveStoryViewports", () => {
       ...GLOBAL,
       { name: "Phone", width: 320, height: 568 },
     ]);
+  });
+
+  describe("viewport from globals", () => {
+    const MOBILE1 = { name: "mobile1", width: 320, height: 568 };
+    const TABLET = { name: "tablet", width: 834, height: 1112 };
+    const MOBILE2 = { name: "mobile2", width: 414, height: 896 };
+
+    it("prefers the story's globals over the project's and the legacy default", () => {
+      const story = storyOf({
+        viewport: {
+          storyGlobalViewport: "mobile1",
+          globalViewport: "tablet",
+          defaultViewport: "mobile2",
+        },
+      });
+      expect(resolveStoryViewports(story, GLOBAL)).toEqual([...GLOBAL, MOBILE1]);
+    });
+
+    it("falls back to the project's initialGlobals when the story sets none", () => {
+      const story = storyOf({
+        viewport: { globalViewport: "tablet", defaultViewport: "mobile2" },
+      });
+      expect(resolveStoryViewports(story, GLOBAL)).toEqual([...GLOBAL, TABLET]);
+    });
+
+    it("falls back to parameters.viewport.defaultViewport (Storybook 8.6 to 10)", () => {
+      const story = storyOf({ viewport: { defaultViewport: "mobile2" } });
+      expect(resolveStoryViewports(story, GLOBAL)).toEqual([...GLOBAL, MOBILE2]);
+    });
+
+    it("resolves a globals name through the inline viewports before the builtins", () => {
+      const story = storyOf({
+        viewport: {
+          storyGlobalViewport: "mobile1",
+          viewports: { mobile1: { name: "mobile1", styles: { width: "300px", height: "500px" } } },
+        },
+      });
+      expect(resolveStoryViewports(story, GLOBAL)).toEqual([
+        ...GLOBAL,
+        { name: "mobile1", width: 300, height: 500 },
+      ]);
+    });
+
+    it("ignores a globals name it cannot resolve", () => {
+      const story = storyOf({ viewport: { storyGlobalViewport: "galaxy" } });
+      expect(resolveStoryViewports(story, GLOBAL)).toEqual(GLOBAL);
+    });
+  });
+});
+
+describe("mergeParameters viewport from globals", () => {
+  it("carries the story's and the resolved globals viewport next to the parameters", () => {
+    expect(
+      mergeParameters({
+        parameters: { viewport: { defaultViewport: "mobile2" } },
+        globals: { viewport: { value: "mobile1" } },
+        storyGlobals: { viewport: { value: "mobile1" } },
+      })?.viewport,
+    ).toEqual({
+      defaultViewport: "mobile2",
+      storyGlobalViewport: "mobile1",
+      globalViewport: "mobile1",
+    });
+  });
+
+  it("keeps only the resolved viewport when the story sets none", () => {
+    expect(
+      mergeParameters({ globals: { viewport: { value: "desktop" } }, storyGlobals: {} })?.viewport,
+    ).toEqual({ globalViewport: "desktop" });
+  });
+
+  it("ignores an unset or non-string globals value", () => {
+    expect(
+      mergeParameters({ globals: { viewport: { value: undefined } }, storyGlobals: {} }),
+    ).toBeUndefined();
+    expect(mergeParameters({ globals: { viewport: { value: 5 } } })).toBeUndefined();
   });
 });

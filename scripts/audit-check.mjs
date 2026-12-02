@@ -36,7 +36,7 @@ import { pathToFileURL } from "node:url";
 
 const GHSA = /^GHSA(?:-[2-9cfghjmpqrvwx]{4}){3}$/u;
 const DATE = /^\d{4}-\d{2}-\d{2}$/u;
-const FIXTURE_TARGETS = ["storybook-8", "storybook-9", "storybook-10"];
+const FIXTURE_TARGETS = ["storybook-8", "storybook-10", "storybook-11"];
 /** Every target the audit covers: the workspace lockfile and each Storybook fixture. */
 export const TARGETS = ["workspace", ...FIXTURE_TARGETS];
 

@@ -1,12 +1,19 @@
 /** Turns the addon on for a page it supports, and only then changes anything or makes a request. */
 import { fetchStoryStatus, type Fetcher } from "./client.ts";
 import { buildLocationOf, isOpaqueOrigin, reviewUrlOf } from "./location.ts";
-import { createLabelRenderer, type LabelRenderer } from "./render-label.ts";
+import {
+  createAriaLabelRenderer,
+  createLabelRenderer,
+  type AriaLabelRenderer,
+  type LabelRenderer,
+} from "./render-label.ts";
 import { createBadgeStore } from "./store.ts";
 
 /** The part of Storybook's `addons` manager the addon calls. */
 export interface ConfigHost {
-  setConfig(config: { sidebar: { renderLabel: LabelRenderer } }): void;
+  setConfig(config: {
+    sidebar: { renderLabel: LabelRenderer; renderAriaLabel: AriaLabelRenderer };
+  }): void;
 }
 
 /** What the page tells the addon. */
@@ -30,7 +37,12 @@ export async function activate(host: ConfigHost, env: PageEnv): Promise<boolean>
   const location = buildLocationOf(env.pathname);
   if (isOpaqueOrigin(env.origin) || !location) return false;
   const store = createBadgeStore();
-  host.setConfig({ sidebar: { renderLabel: createLabelRenderer(store, env.open) } });
+  host.setConfig({
+    sidebar: {
+      renderLabel: createLabelRenderer(store, env.open),
+      renderAriaLabel: createAriaLabelRenderer(store),
+    },
+  });
   const status = await fetchStoryStatus(env.fetcher, location);
   const reviewUrl = status ? reviewUrlOf(status.build.reviewPath, env.origin) : null;
   if (!status || !reviewUrl) return false;

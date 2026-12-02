@@ -4,7 +4,7 @@ name: CI
 # Storybook in the dev server (the production build tree-shakes what the dev server still runs);
 # `postgres-lifecycle` runs the build-reference contract against a real Postgres server (PGlite cannot
 # prove row locking); `mysql-lifecycle` does the same against a real MySQL 8 server; `website` builds the docs site and runs its link and accessibility checks; `capture` (capture.yml) runs the
-# real-browser capture tests on storybook-9; `fly` (fly-dry-run.yml) is the deploy dry run.
+# real-browser capture tests on storybook-10; `fly` (fly-dry-run.yml) is the deploy dry run.
 # Every Storybook fixture and the Fly dry run also run nightly (nightly.yml).
 #
 # Node: the whole job runs on the version `setup-nub` resolves from
@@ -69,7 +69,7 @@ jobs:
           HEAD_REF: ${{ github.head_ref }}
           # Paths that cannot change the Fly image or the capture tests: the docs site, docs,
           # markdown, and the fixtures the PR run does not use.
-          IGNORABLE: '^(apps/website/|docs/|fixtures/storybook-(8|10)/|\.github/ISSUE_TEMPLATE/)|\.md$'
+          IGNORABLE: '^(apps/website/|docs/|fixtures/storybook-(8|11)/|\.github/ISSUE_TEMPLATE/)|\.md$'
           # A change here can alter every package's build/test inputs, or the test selection
           # itself, so the PR gate runs the full suite rather than trusting `--affected`.
           FULL: '^(package\.json|nub\.lock|turbo\.json|nub\.jsonc|tsconfig\.json|config/|\.github/workflows/|\.github/actions/|scripts/|packages/[^/]+/(package\.json|turbo\.json|tsconfig\.json|tsdown\.config\.|vitest\.config\.))'
@@ -464,7 +464,7 @@ jobs:
     uses: ./.github/workflows/capture.yml
     with:
       # The fixture the Fly demo runs on; nightly.yml covers every supported version.
-      fixtures: '["storybook-9"]'
+      fixtures: '["storybook-10"]'
 
   fly:
     name: fly
@@ -640,7 +640,7 @@ jobs:
 
   # What a user gets (#393 launch slice, #1134 B5): every public package packed with `npm pack`,
   # installed from the tarballs (no workspace links, outside this checkout), then the default
-  # `create-storyshelf` scaffold, `npm start`, `create`, `upload` of fixtures/storybook-9 and
+  # `create-storyshelf` scaffold, `npm start`, `create`, `upload` of fixtures/storybook-10 and
   # one finished build. A dependency missing from a manifest or from the scaffold (#1137) fails here.
   packed-install:
     name: packed-install
@@ -676,10 +676,10 @@ jobs:
       - name: Build fixture Storybook
         uses: ./.github/actions/build-fixture
         with:
-          fixture: storybook-9
+          fixture: storybook-10
 
       - name: Install the packed tarballs, scaffold, start, upload, one build
-        run: node scripts/packed-install-smoke.mjs --storybook fixtures/storybook-9
+        run: node scripts/packed-install-smoke.mjs --storybook fixtures/storybook-10
 
   # The one check to require in branch protection (with `changeset` from changeset.yml): `capture`
 

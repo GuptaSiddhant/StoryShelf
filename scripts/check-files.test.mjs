@@ -9,8 +9,8 @@ describe("selectFiles", () => {
     "packages/app/src/ui/button.tsx",
     "package.json",
     "docs/architecture.md",
-    "fixtures/storybook-9/src/Button.tsx",
-    "fixtures/storybook-9/package.json",
+    "fixtures/storybook-10/src/Button.tsx",
+    "fixtures/storybook-10/package.json",
     "apps/website/src/styles.css",
   ];
 

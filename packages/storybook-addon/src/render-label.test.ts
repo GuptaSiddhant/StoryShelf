@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import type { Badge } from "./badge.ts";
 import { resolve, textOf, type FakeElement } from "./react-fake.ts";
-import { badgeElement, createLabelRenderer } from "./render-label.ts";
+import { badgeElement, createAriaLabelRenderer, createLabelRenderer } from "./render-label.ts";
 import { createBadgeStore } from "./store.ts";
 
 vi.mock("react", async () => await import("./react-fake.ts"));
@@ -32,11 +32,53 @@ describe("createLabelRenderer", () => {
     expect(badges.map((badge) => badge.props["role"])).toEqual(["link", "link"]);
   });
 
+  it("accepts Storybook 11's api and context arguments", () => {
+    const render = createLabelRenderer(createBadgeStore(), vi.fn());
+    expect(
+      render({ id: "a", type: "docs", name: "Docs" }, {}, { isMobile: false, location: "sidebar" }),
+    ).toBe("Docs");
+  });
+
   it("keeps the plain name for a story the answer does not list", () => {
     const store = createBadgeStore();
     store.set(state);
     const render = createLabelRenderer(store, vi.fn());
     expect(textOf(render({ id: "a--none", type: "story", name: "None" }))).toBe("None");
+  });
+});
+
+describe("createAriaLabelRenderer", () => {
+  const item = { id: "a--one", type: "story", name: "Primary", title: "Components/Button" };
+
+  it("names the component, the story and the badges once the status is known", () => {
+    const store = createBadgeStore();
+    const aria = createAriaLabelRenderer(store);
+    expect(aria(item)).toBe("Primary");
+    store.set({
+      ...state,
+      status: { ...state.status, stories: { "a--one": { status: "changed" } } },
+    });
+    expect(aria(item)).toBe("Button / Primary, changed");
+    store.set(state);
+    expect(aria(item)).toBe("Button / Primary, changed, design stale");
+  });
+
+  it("takes Storybook 11's api and context arguments, and falls back to the name without a title", () => {
+    const store = createBadgeStore();
+    store.set(state);
+    const aria = createAriaLabelRenderer(store);
+    expect(
+      aria({ ...item, title: undefined }, {}, { isMobile: true, location: "bottom-bar" }),
+    ).toBe("Primary, changed, design stale");
+    expect(aria({ ...item, title: "" })).toBe("Primary, changed, design stale");
+  });
+
+  it("keeps the plain name for an entry that is not a story or that the answer does not list", () => {
+    const store = createBadgeStore();
+    store.set(state);
+    const aria = createAriaLabelRenderer(store);
+    expect(aria({ id: "a--one", type: "docs", name: "Docs" })).toBe("Docs");
+    expect(aria({ ...item, id: "a--none" })).toBe("Primary");
   });
 });
 
