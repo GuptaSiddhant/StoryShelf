@@ -1,0 +1,96 @@
+#!/usr/bin/env bash
+# Spike #1143: Azure module on an emulator. Usage: azure.sh floci|localstack
+set -uo pipefail
+EMU=$1
+SPIKE_LABEL="Azure on ${EMU}"
+HERE="$(cd "$(dirname "$0")" && pwd)"
+# shellcheck source=lib.sh
+. "$HERE/lib.sh"
+EX="$GITHUB_WORKSPACE/deploy/terraform/azure/examples/minimal"
+MOD="$GITHUB_WORKSPACE/deploy/terraform/azure"
+export TF_VAR_name=shelf-spike TF_IN_AUTOMATION=1
+
+start_floci() {
+  mkdir -p "$RUNNER_TEMP/floci-az"
+  docker run -d --name floci-az -p 4577:4577 -p 443:4577 -p 80:4577 \
+    -v /var/run/docker.sock:/var/run/docker.sock -v "$RUNNER_TEMP/floci-az:/app/data" \
+    -e FLOCI_AZ_TLS_ENABLED=true "floci/floci-az:${FLOCI_AZ_TAG:-latest}" || return 1
+  for _ in $(seq 1 60); do
+    curl -fsS http://localhost:4577/_floci/tls-cert -o "$RUNNER_TEMP/floci-az.crt" 2>/dev/null && break
+    sleep 2
+  done
+  [ -s "$RUNNER_TEMP/floci-az.crt" ] || return 1
+  sudo cp "$RUNNER_TEMP/floci-az.crt" /usr/local/share/ca-certificates/floci-az.crt
+  sudo update-ca-certificates >/dev/null
+  export NODE_EXTRA_CA_CERTS="$RUNNER_TEMP/floci-az.crt"
+  curl -fsS https://localhost:4577/metadata/endpoints?api-version=2022-09-01 | jq -c . | head -c 2000
+  echo
+}
+
+start_localstack() {
+  npm install -g @localstack/lstk >/dev/null 2>&1 || return 1
+  lstk --version
+  lstk --non-interactive --type azure start || lstk --non-interactive --type azure || return 1
+  curl -fsS http://localhost:4566/_localstack/info | jq '{version, edition, is_license_activated}'
+  lstk setup azure || true
+  lstk az start-interception || return 1
+  az account show --query '{name:name, id:id}' -o json
+}
+
+# The data-plane names (Key Vault, storage account) hold a random suffix; make it first, then point
+# their real Azure hostnames at the emulator (floci-az documents this; LocalStack needs none).
+hosts_for_floci() {
+  terraform apply -input=false -auto-approve -no-color -target=module.storyshelf.random_string.suffix || return 1
+  local suffix alnum kv sa
+  suffix=$(terraform show -json | jq -r '.values.root_module.child_modules[].resources[] | select(.address=="module.storyshelf.random_string.suffix") | .values.result')
+  alnum=${TF_VAR_name//-/}
+  kv="${alnum:0:12}-kv-${suffix}"
+  sa="${alnum:0:14}${suffix}"
+  for h in "${kv}.vault.azure.net" "${sa}.blob.core.windows.net" "${sa}.queue.core.windows.net" \
+    "${sa}.table.core.windows.net" "${sa}.file.core.windows.net" "${sa}.dfs.core.windows.net"; do
+    echo "127.0.0.1 ${h}" | sudo tee -a /etc/hosts
+  done
+}
+
+apply() {
+  cd "$EX" || return 1
+  cp "$HERE/azure/${EMU}_provider_override.tf" "$EX/"
+  for f in "$HERE"/azure/module-*_override.tf; do [ -e "$f" ] && cp "$f" "$MOD/"; done
+  terraform init -input=false -no-color || return 1
+  if [ "$EMU" = floci ]; then hosts_for_floci || return 1; fi
+  terraform apply -input=false -auto-approve -no-color
+}
+
+health() {
+  local url port
+  url=$(cd "$EX" && terraform output -raw url)
+  port=$([ "$EMU" = floci ] && echo 4577 || echo 4566)
+  echo "url output: ${url}"
+  health_candidates "$url" "${url}:${port}" "http://${url#https://}:${port}"
+}
+
+upload() {
+  admin_token_from_state "$EX" admin_token || return 1
+  upload_fixture "$(cat "$RUNNER_TEMP/base")" "$(cat "$RUNNER_TEMP/token")" "$TF_VAR_image_version"
+}
+
+destroy() {
+  cd "$EX" && terraform destroy -input=false -auto-approve -no-color
+}
+
+rc=0
+case "$EMU" in
+  floci) step "start floci-az" start_floci || rc=1 ;;
+  localstack) step "start LocalStack for Azure (lstk)" start_localstack || rc=1 ;;
+esac
+if [ "$rc" -eq 0 ]; then
+  step "1. terraform apply" apply || rc=1
+  if [ "$rc" -eq 0 ]; then
+    step "2. boot + GET /api/v1/health" health || rc=1
+    [ "$rc" -eq 0 ] && { step "3. upload storybook-10 to a passing build" upload || rc=1; }
+  fi
+  dump_docker
+  step "4. terraform destroy" destroy || rc=1
+fi
+summary
+exit "$rc"

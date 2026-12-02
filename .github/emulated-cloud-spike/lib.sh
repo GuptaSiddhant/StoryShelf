@@ -73,3 +73,40 @@ dump_docker() {
   done
   echo "::endgroup::"
 }
+
+# health_candidates <url...>: for up to 15 minutes, try each URL the cloud should answer on, then
+# fall back to the app container's own address (recorded as a routing gap). Writes the winner to
+# $RUNNER_TEMP/base.
+health_candidates() {
+  local deadline=$(($(date +%s) + 900)) candidate id ip
+  while [ "$(date +%s)" -lt "$deadline" ]; do
+    for candidate in "$@"; do
+      if wait_health "$candidate" 20 -k; then
+        echo "$candidate" >"$RUNNER_TEMP/base"
+        return 0
+      fi
+    done
+    for id in $(docker ps -q --filter "ancestor=ghcr.io/guptasiddhant/storyshelf:${TF_VAR_image_version}"); do
+      for ip in $(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}} {{end}}' "$id"); do
+        if wait_health "http://${ip}:3000" 5; then
+          echo "::warning::the cloud's own URL did not answer; reached the app container at ${ip}:3000"
+          echo "http://${ip}:3000" >"$RUNNER_TEMP/base"
+          return 0
+        fi
+      done
+    done
+    docker ps -a --format '{{.Image}} {{.Status}} {{.Names}}'
+  done
+  return 1
+}
+
+# admin_token_from_state <dir> <random_password name>: masks the generated admin token and writes it
+# to $RUNNER_TEMP/token (never to stdout).
+admin_token_from_state() {
+  local token
+  token=$(cd "$1" && terraform show -json | jq -r --arg a "module.storyshelf.random_password.$2" \
+    '.values.root_module.child_modules[].resources[] | select(.address==$a) | .values.result') || return 1
+  [ -n "$token" ] && [ "$token" != null ] || return 1
+  echo "::add-mask::${token}"
+  printf '%s' "$token" >"$RUNNER_TEMP/token"
+}

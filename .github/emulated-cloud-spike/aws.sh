@@ -27,13 +27,13 @@ start_floci() {
 start_localstack() {
   npm install -g @localstack/lstk >/dev/null 2>&1 || return 1
   lstk --version
-  lstk start || return 1
+  env -u AWS_ENDPOINT_URL lstk start || return 1
   curl -fsS http://localhost:4566/_localstack/info | jq '{version, edition, is_license_activated}'
 }
 
 tf() {
   if [ "$EMU" = localstack ]; then
-    lstk terraform "$@"
+    env -u AWS_ENDPOINT_URL lstk terraform "$@"
   else
     terraform "$@"
   fi
@@ -47,41 +47,17 @@ apply() {
   tf init -input=false -no-color && tf apply -input=false -auto-approve -no-color
 }
 
-# The ALB's own name first; then the emulator's edge with :4566; then the task container directly.
-find_base() {
-  local dns url
-  dns=$(cd "$EX" && terraform output -raw alb_dns_name 2>/dev/null)
-  url=$(cd "$EX" && terraform output -raw url 2>/dev/null)
-  echo "url output: ${url}; alb dns: ${dns}"
-  for candidate in "$url" "http://${dns}:4566"; do
-    if wait_health "$candidate" 60; then echo "$candidate" >"$RUNNER_TEMP/base"; return 0; fi
-  done
-  return 1
-}
-
 health() {
-  local deadline=$(($(date +%s) + 900))
-  while [ "$(date +%s)" -lt "$deadline" ]; do
-    find_base && return 0
-    for id in $(docker ps -q --filter "ancestor=ghcr.io/guptasiddhant/storyshelf:${TF_VAR_image_version}"); do
-      ip=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}} {{end}}' "$id" | awk '{print $1}')
-      if [ -n "$ip" ] && wait_health "http://${ip}:3000" 10; then
-        echo "ALB route did not answer; reached the task container directly"
-        echo "http://${ip}:3000" >"$RUNNER_TEMP/base"
-        return 0
-      fi
-    done
-    docker ps --format '{{.Image}} {{.Status}} {{.Names}}'
-  done
-  return 1
+  local dns url
+  dns=$(cd "$EX" && terraform output -raw alb_dns_name)
+  url=$(cd "$EX" && terraform output -raw url)
+  echo "url output: ${url}; alb dns: ${dns}"
+  health_candidates "$url" "http://${dns}:4566"
 }
 
 upload() {
-  local arn token
-  arn=$(cd "$EX" && terraform output -raw admin_token_secret_arn) || return 1
-  token=$(aws secretsmanager get-secret-value --secret-id "$arn" --query SecretString --output text) || return 1
-  echo "::add-mask::${token}"
-  upload_fixture "$(cat "$RUNNER_TEMP/base")" "$token" "$TF_VAR_image_version"
+  admin_token_from_state "$EX" admin_token || return 1
+  upload_fixture "$(cat "$RUNNER_TEMP/base")" "$(cat "$RUNNER_TEMP/token")" "$TF_VAR_image_version"
 }
 
 destroy() {

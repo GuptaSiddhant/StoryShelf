@@ -10,19 +10,26 @@ on:
 permissions:
   contents: read
 
+# One group per commit: a new push never cancels a run that holds emulated stacks mid-apply.
 concurrency:
-  group: emulated-cloud-spike
-  cancel-in-progress: true
+  group: emulated-cloud-spike-${{ github.sha }}
+  cancel-in-progress: false
 
 jobs:
-  aws:
-    name: aws (${{ matrix.emulator }})
+  spike:
+    name: ${{ matrix.cloud }} (${{ matrix.emulator }})
     runs-on: ubuntu-latest
     timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
-        emulator: [floci, localstack]
+        include:
+          - { cloud: aws, emulator: floci, arg: floci }
+          - { cloud: aws, emulator: localstack, arg: localstack }
+          - { cloud: azure, emulator: floci, arg: floci }
+          - { cloud: azure, emulator: localstack, arg: localstack }
+          - { cloud: gcp, emulator: floci, arg: module }
+          - { cloud: gcp, emulator: floci-storage, arg: storage }
     steps:
       - uses: actions/checkout@v7
         with:
@@ -34,10 +41,16 @@ jobs:
           terraform_wrapper: false
 
       - uses: pnpm/action-setup@v4
+        if: ${{ matrix.arg != 'storage' }}
         with:
           version: 10
 
+      - name: Setup workspace (adapter suite)
+        if: ${{ matrix.arg == 'storage' }}
+        uses: ./.github/actions/setup-workspace
+
       - name: Build fixtures/storybook-10
+        if: ${{ matrix.arg != 'storage' }}
         run: |
           pnpm --dir fixtures/storybook-10 install --frozen-lockfile
           pnpm --dir fixtures/storybook-10 run build-storybook
@@ -60,4 +73,4 @@ jobs:
       - name: Spike
         env:
           LOCALSTACK_AUTH_TOKEN: ${{ matrix.emulator == 'localstack' && secrets.LOCALSTACK_AUTH_TOKEN || '' }}
-        run: bash .github/emulated-cloud-spike/aws.sh "${{ matrix.emulator }}"
+        run: bash ".github/emulated-cloud-spike/${{ matrix.cloud }}.sh" "${{ matrix.arg }}"
