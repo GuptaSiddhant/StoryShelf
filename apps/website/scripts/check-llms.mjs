@@ -3,7 +3,8 @@
 //   1. every page in the sitemap has an index.md;
 //   2. every link in llms.txt resolves to a file in dist/;
 //   3. each bundle (and llms-full.txt) stays under its size budget;
-//   4. no MDX or JSX is left in any .md (a component tag, an import, a `:::` directive).
+//   4. every page that has an index.md is in at least one bundle (the changelog is left out);
+//   5. no MDX or JSX is left in any .md (a component tag, an import, a `:::` directive).
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { BUNDLES, CHARS_PER_TOKEN, FULL } from "./llms-config.mjs";
@@ -87,6 +88,23 @@ function checkBudgets() {
   for (const bundle of [...BUNDLES, FULL]) checkBundle(bundle);
 }
 
+/** Every page with a Markdown copy must be in some bundle, or an agent can only reach it page by page. */
+function checkCoverage(paths) {
+  const bundles = BUNDLES.map(({ file }) => readFileSync(join(DIST, file), "utf8"));
+  const orphans = [];
+  for (const path of paths) {
+    const file = join(DIST, path.slice(BASE.length), "index.md");
+    if (path.endsWith("/changelog/") || !existsSync(file)) continue;
+    const markdown = readFileSync(file, "utf8").trim();
+    if (!bundles.some((bundle) => bundle.includes(markdown))) orphans.push(path);
+  }
+  if (orphans.length > 0) {
+    fail(
+      `bundles: ${orphans.length} page(s) in no bundle (add them to scripts/llms-config.mjs): ${orphans.join(", ")}`,
+    );
+  }
+}
+
 /** The Markdown outside fenced code blocks. */
 function outsideFences(text) {
   const kept = [];
@@ -130,6 +148,7 @@ console.log("llms check:");
 const pageCount = checkSitemap();
 const linkCount = checkLlmsLinks();
 checkBudgets();
+checkCoverage(sitemapPaths());
 const mdCount = checkLeftovers();
 console.log(`  ${pageCount} sitemap pages, ${linkCount} llms.txt links, ${mdCount} .md files`);
 
