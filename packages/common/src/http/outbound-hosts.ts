@@ -24,8 +24,9 @@ const METADATA_NAMES = new Set(["metadata.google.internal", "metadata.goog", "me
 /** Addresses of cloud metadata services: link-local IPv4 (AWS, GCP, Azure, ECS), AWS IPv6, Alibaba. */
 const METADATA = new BlockList();
 METADATA.addSubnet("169.254.0.0", 16, "ipv4");
-METADATA.addAddress("100.100.100.200", "ipv4");
-METADATA.addAddress("fd00:ec2::254", "ipv6");
+// Single addresses as full-length subnets (the app's Storybook shim of `node:net` has only `addSubnet`).
+METADATA.addSubnet("100.100.100.200", 32, "ipv4");
+METADATA.addSubnet("fd00:ec2::254", 128, "ipv6");
 
 /** Whether `host` (a name or a literal address, brackets allowed) is a cloud metadata service. */
 export function isMetadataHost(host: string): boolean {
