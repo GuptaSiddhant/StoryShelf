@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { root, SLUG } from "./harness.mjs";
 import { countByName, round, slowest } from "./instrument.mjs";
+import { switchingOf } from "./switching.mjs";
 
 /** 2. One capture pass: the orchestrator's timing spans and the 4. database work inside it. */
 export async function captureReport(system, buildId, waited, startedAt) {
@@ -15,7 +16,13 @@ export async function captureReport(system, buildId, waited, startedAt) {
   const window = done ? system.dbCalls.filter((c) => c.at >= from && c.at <= done.at) : [];
   const snapshots = await snapshotCount(system, buildId);
   const render = timings["capture.render"] ?? 0;
+  const switching = switchingOf(
+    system.logs
+      .filter((entry) => entry.at >= startedAt && entry.at <= (done?.at ?? Infinity))
+      .map((entry) => entry.line),
+  );
   return {
+    switching,
     status: waited.build.status,
     snapshots,
     wallMs: round((done?.at ?? performance.now()) - startedAt),

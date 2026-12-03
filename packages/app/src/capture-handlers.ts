@@ -6,6 +6,7 @@
 import {
   createCaptureHandler,
   failCrashedCapture,
+  switchStoriesVetoed,
   type captureDispatchDeps,
   type CaptureHandlerOptions,
 } from "@storyshelf/core/capture";
@@ -77,6 +78,7 @@ function forkedHandler(
     shardSize: testing?.shardSize,
     imageEngine: testing?.images?.engine,
     diffThreads: testing?.compare?.threads,
+    switchStoriesVetoed: switchStoriesVetoed(testing),
     ...parts,
   });
 }

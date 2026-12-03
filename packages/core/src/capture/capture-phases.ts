@@ -27,6 +27,7 @@ import { resolveViewports } from "./sizing.ts";
 import { detectUnstableRenders } from "./stability.ts";
 import { storybookUrlSource } from "./storybook-urls.ts";
 import { StorybookAdapter } from "./storybook.ts";
+import { switchStoriesFor } from "./switch-stories.ts";
 import { offeredTargets } from "./targets.ts";
 import { runProjectTests } from "./tests.ts";
 
@@ -313,6 +314,13 @@ function matrixInputOf(env: PhaseEnv, prepared: Prepared): MatrixInput {
     renderTimeoutMs: options.renderTimeoutMs,
     storybookUrl: prepared.storybookUrl,
     logger: env.logger,
+    switchStories: switchStoriesFor(env.project, {
+      vetoed: options.switchStoriesVetoed === true,
+      runner: options.runner,
+      log: (message, fields) => {
+        env.logger?.info(fields, message);
+      },
+    }),
   };
 }
 
