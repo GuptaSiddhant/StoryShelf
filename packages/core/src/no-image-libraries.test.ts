@@ -9,8 +9,14 @@ import { describe, expect, it } from "vitest";
  */
 const SRC = import.meta.dirname;
 const IMAGE_LIBRARY = /(?:from|import\()\s*["'](?:pngjs|pixelmatch|sharp)(?:\/[^"']*)?["']/u;
-/** Core's own tests compare real PNGs through this double; nothing shipped imports it. */
-const TEST_DOUBLE = "test-helpers/png-image-engine.ts";
+/**
+ * Core's own tests compare real PNGs through this double, and build their PNGs and capture
+ * contexts with the support module beside it; nothing shipped imports either.
+ */
+const TEST_DOUBLES = new Set([
+  "test-helpers/png-image-engine.ts",
+  "test-helpers/capture-context.ts",
+]);
 
 const rel = (path: string): string => relative(SRC, path).split(sep).join("/");
 
@@ -23,7 +29,7 @@ function sourceFiles(dir: string): string[] {
 }
 
 describe("core holds no image library", () => {
-  const shipped = sourceFiles(SRC).filter((file) => rel(file) !== TEST_DOUBLE);
+  const shipped = sourceFiles(SRC).filter((file) => !TEST_DOUBLES.has(rel(file)));
 
   it("imports no pngjs, pixelmatch or sharp outside tests", () => {
     const offenders = shipped.filter((file) => IMAGE_LIBRARY.test(readFileSync(file, "utf8")));
