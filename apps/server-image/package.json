@@ -6,7 +6,7 @@
   "scripts": {
     "build": "rolldown -c rolldown.config.ts",
     "start": "node dist/bin.mjs serve",
-    "lint": "oxlint --type-aware --type-check instance.ts env.ts env.test.ts",
+    "lint": "oxlint --type-aware --type-check instance.ts env.ts env.test.ts settings.ts settings.test.ts",
     "test": "vitest run"
   },
   "dependencies": {
