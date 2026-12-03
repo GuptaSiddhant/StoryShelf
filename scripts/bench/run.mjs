@@ -8,11 +8,11 @@ import { captureReport, pagesReport, servingReport } from "./measure.mjs";
 import { assertSwitched } from "./switching.mjs";
 
 /** `BENCH_FIXTURE` points the bench at another built Storybook (a large generated one, #1050). */
-export const FIXTURE =
+export const DEFAULT_FIXTURE =
   process.env.BENCH_FIXTURE ?? join(root, "fixtures/storybook-10/storybook-static");
 
 /** A copy of the built Storybook with one asset changed by one byte (a one-file change). */
-function changedCopy(into) {
+function changedCopy(into, FIXTURE) {
   rmSync(into, { recursive: true, force: true });
   cpSync(FIXTURE, into, { recursive: true });
   const assets = join(into, "assets");
@@ -21,7 +21,7 @@ function changedCopy(into) {
   return { dir: into, file: `assets/${target}` };
 }
 
-function firstStory() {
+function firstStory(FIXTURE) {
   const index = JSON.parse(readFileSync(join(FIXTURE, "index.json"), "utf8"));
   const entry = Object.values(index.entries).find((one) => one.type === "story");
   return { id: entry.id, importPath: entry.importPath };
@@ -37,10 +37,12 @@ async function step(system, buildDir, sha) {
   return { buildId, capture, storage: storageReport(system.dir) };
 }
 
+/** `options.fixture` is the built Storybook to upload (default: `FIXTURE`); `--large` passes the generated one. */
 export async function runOnce(dir, scratch, options = {}) {
+  const FIXTURE = options.fixture ?? DEFAULT_FIXTURE;
   const system = await startApp(dir, options);
   try {
-    const story = firstStory();
+    const story = firstStory(FIXTURE);
     const first = await step(system, FIXTURE, "1111111");
     // Only a baselined story may switch, and nothing is a baseline until it is approved (#1050).
     const approved = await fetch(
@@ -57,7 +59,7 @@ export async function runOnce(dir, scratch, options = {}) {
         `unchanged build captured ${unchanged.capture.snapshots} of ${first.capture.snapshots} snapshots: not a full capture`,
       );
     }
-    const changed = changedCopy(join(scratch, "changed"));
+    const changed = changedCopy(join(scratch, "changed"), FIXTURE);
     const oneFile = await step(system, changed.dir, "3333333");
     return {
       storage: {
