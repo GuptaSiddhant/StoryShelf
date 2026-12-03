@@ -3,7 +3,7 @@ import { createServer, type Server } from "node:http";
 import { connect, Socket, type AddressInfo } from "node:net";
 import { afterEach, describe, expect, it } from "vitest";
 // @ts-expect-error -- plain ES module run by the Sprite itself, with no type declarations
-import { createProxy, MIN_SECRET_LENGTH, secretMatches } from "./proxy.mjs";
+import { createProxy, MIN_SECRET_LENGTH, requestAuthorized, secretMatches } from "./proxy.mjs";
 
 const SECRET = "correct-horse-battery-staple";
 const open: { close(): unknown }[] = [];
@@ -159,6 +159,30 @@ describe("the browser proxy", () => {
     expect(seen).not.toContain(SECRET);
   });
 
+  it("accepts the secret as a Bearer token and does not pass it on", async () => {
+    let seen = "";
+    const server = createServer();
+    server.on("upgrade", (request, socket) => {
+      seen = request.rawHeaders.join("|").toLowerCase();
+      socket.end(
+        "HTTP/1.1 101 Switching Protocols\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\n",
+      );
+    });
+    server.listen(0, "127.0.0.1");
+    await once(server, "listening");
+    open.push({ close: () => server.close() });
+    const port = await proxyTo((server.address() as AddressInfo).port);
+    expect(await upgrade(port, { authorization: `Bearer ${SECRET}` })).toContain("101");
+    expect(seen).toContain("upgrade");
+    expect(seen).not.toContain("authorization");
+    expect(seen).not.toContain(SECRET);
+    expect(await get(port, "/healthz", { authorization: `Bearer ${SECRET}` })).toMatchObject({
+      status: expect.any(Number),
+    });
+    expect((await get(port, "/healthz", { authorization: `Bearer ${SECRET}x` })).status).toBe(401);
+    expect((await get(port, "/healthz", { authorization: SECRET })).status).toBe(401);
+  });
+
   it("presents the upstream's own address as Host, not the client's public name", async () => {
     let host = "";
     const server = createServer();
@@ -253,5 +277,21 @@ describe("secretMatches", () => {
     [SECRET.toUpperCase(), false],
   ])("%j -> %s", (given, expected) => {
     expect(secretMatches(SECRET, given)).toBe(expected);
+  });
+});
+
+describe("requestAuthorized", () => {
+  it.each([
+    [{ authorization: `Bearer ${SECRET}` }, true],
+    [{ authorization: `bearer  ${SECRET}` }, true],
+    [{ "x-storyshelf-secret": SECRET }, true],
+    [{ authorization: "Bearer wrong", "x-storyshelf-secret": SECRET }, true],
+    [{ authorization: `Bearer ${SECRET}`, "x-storyshelf-secret": "wrong" }, true],
+    [{ authorization: `Basic ${SECRET}` }, false],
+    [{ authorization: `Bearer ${SECRET}x` }, false],
+    [{ authorization: "Bearer " }, false],
+    [{}, false],
+  ])("%j -> %s", (headers, expected) => {
+    expect(requestAuthorized(SECRET, headers)).toBe(expected);
   });
 });
