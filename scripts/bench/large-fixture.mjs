@@ -21,10 +21,11 @@ import {
   mkdirSync,
   readdirSync,
   readFileSync,
+  realpathSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { isAbsolute, join, relative, resolve } from "node:path";
+import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
 export const root = join(import.meta.dirname, "../..");
@@ -292,9 +293,20 @@ function sh(command, args, cwd) {
   if (done.status !== 0) throw new Error(`${command} ${args.join(" ")} failed (${done.status})`);
 }
 
-/** `out` is emptied before generating, so it must be a directory of its own inside `.tmp/`. */
+/** The real path of `path`, or of its nearest existing ancestor (symlinks resolved) plus the rest. */
+function realPathOf(path) {
+  const full = resolve(path);
+  if (existsSync(full)) return realpathSync(full);
+  const parent = dirname(full);
+  return parent === full ? full : join(realPathOf(parent), basename(full));
+}
+
+/**
+ * `out` is emptied before generating, so it must be a directory of its own inside `.tmp/`, by its
+ * real path: a symlink under `.tmp/` that points at tracked files is refused too.
+ */
 export function assertSafeOut(out) {
-  const inside = relative(join(root, ".tmp"), resolve(out));
+  const inside = relative(realPathOf(join(root, ".tmp")), realPathOf(out));
   if (inside === "" || inside.startsWith("..") || isAbsolute(inside)) {
     throw new Error(
       `bench-large: --out must be a directory inside .tmp/ (it is emptied before generating), got ${out}`,

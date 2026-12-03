@@ -1,5 +1,13 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  symlinkSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, describe, it } from "node:test";
@@ -113,5 +121,15 @@ describe("assertSafeOut", () => {
   it("refuses the repository root, the base fixture, .tmp itself and outside paths", () => {
     for (const out of [root, BASE, join(root, ".tmp"), join(root, ".tmp/.."), tmpdir()])
       assert.throws(() => assertSafeOut(out), /inside \.tmp/u);
+  });
+
+  it("refuses a symlink under .tmp/ that points outside it", () => {
+    mkdirSync(join(root, ".tmp"), { recursive: true });
+    const holder = mkdtempSync(join(root, ".tmp/safe-out-"));
+    dirs.push(holder);
+    symlinkSync(BASE, join(holder, "link"));
+    assert.throws(() => assertSafeOut(join(holder, "link")), /inside \.tmp/u);
+    assert.throws(() => assertSafeOut(join(holder, "link/not-yet")), /inside \.tmp/u);
+    assert.doesNotThrow(() => assertSafeOut(join(holder, "fresh")));
   });
 });
