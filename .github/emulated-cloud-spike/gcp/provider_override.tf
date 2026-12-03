@@ -11,7 +11,7 @@ provider "google" {
   cloud_run_v2_custom_endpoint       = "http://localhost:4588/v2/"
   compute_custom_endpoint            = "http://localhost:4588/compute/v1/"
   iam_custom_endpoint                = "http://localhost:4588/"
-  resource_manager_custom_endpoint   = "http://localhost:4588/v1/"
+  resource_manager_custom_endpoint   = "http://localhost:4588/"
   secret_manager_custom_endpoint     = "http://localhost:4588/v1/"
   service_networking_custom_endpoint = "http://localhost:4588/v1/"
   service_usage_custom_endpoint      = "http://localhost:4588/v1/"
@@ -25,7 +25,7 @@ provider "google-beta" {
   user_project_override = false
 
   cloud_run_v2_custom_endpoint     = "http://localhost:4588/v2/"
-  resource_manager_custom_endpoint = "http://localhost:4588/v1/"
+  resource_manager_custom_endpoint = "http://localhost:4588/"
   service_usage_custom_endpoint    = "http://localhost:4588/v1/"
 }
 

@@ -82,6 +82,8 @@ destroy() {
 }
 
 rc=0
+start_log_tap
+step "pre-pull the app and db-init images" prepull "ghcr.io/guptasiddhant/storyshelf:${TF_VAR_image_version}" "public.ecr.aws/docker/library/postgres@sha256:1d5b02d3a9941fbd52437db4107f8c52d6297dac553ca1e5c299ebb3756b4857" || rc=1
 case "$EMU" in
   floci) step "start floci-az" start_floci || rc=1 ;;
   localstack) step "start LocalStack for Azure (lstk)" start_localstack || rc=1 ;;
@@ -93,6 +95,7 @@ if [ "$rc" -eq 0 ]; then
     [ "$rc" -eq 0 ] && { step "3. upload storybook-10 to a passing build" upload || rc=1; }
   fi
   dump_docker
+  dump_log_tap
   if [ "$EMU" = localstack ]; then
     echo "::group::Container App logs (db-init, app)"
     # LocalStack runs Container Apps on a k3d cluster: read the pods' own logs there.

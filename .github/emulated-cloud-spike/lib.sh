@@ -124,3 +124,32 @@ spike_selected() {
   [ -s "$only" ] || return 0
   grep -qx "$1 $2" "$only"
 }
+
+# start_log_tap: in the background, follow every container that starts (the emulators remove
+# failed replicas, taking their logs with them) into $RUNNER_TEMP/clogs/<name>.log.
+start_log_tap() {
+  mkdir -p "$RUNNER_TEMP/clogs"
+  (
+    docker events --filter type=container --filter event=start --format '{{.ID}} {{.Actor.Attributes.name}}' |
+      while read -r id name; do
+        docker logs -f "$id" >"$RUNNER_TEMP/clogs/${name}.log" 2>&1 &
+      done
+  ) &
+}
+
+# dump_log_tap: the tail of every tapped container log, secrets redacted.
+dump_log_tap() {
+  echo "::group::tapped container logs"
+  for f in "$RUNNER_TEMP"/clogs/*.log; do
+    [ -e "$f" ] || continue
+    echo "----- $(basename "$f")"
+    tail -60 "$f" | sed -E 's/(token|secret|password)([^ ]*)[=:] *[^ ]+/\1\2=<redacted>/Ig'
+  done
+  echo "::endgroup::"
+}
+
+# prepull <images...>: warm the Docker cache so an emulator's start timeout measures the app, not
+# the registry (the image is about 1 GB).
+prepull() {
+  for image in "$@"; do docker pull -q "$image" || return 1; done
+}

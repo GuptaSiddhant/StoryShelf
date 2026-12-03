@@ -70,16 +70,20 @@ storage_suite() {
 }
 
 rc=0
+start_log_tap
+step "pre-pull the app and db-init images" prepull "ghcr.io/guptasiddhant/storyshelf:${TF_VAR_image_version}" "docker.io/library/postgres@sha256:1d5b02d3a9941fbd52437db4107f8c52d6297dac553ca1e5c299ebb3756b4857" || rc=1
 step "start floci-gcp" start_floci || rc=1
 if [ "$rc" -eq 0 ] && [ "$MODE" = storage ]; then
   step "storage-gcs suite (hermetic + live file)" storage_suite || rc=1
-elif [ "$rc" -eq 0 ]; then
+el[ "$rc" -eq 0 ] && case 1 in 1) ;; esac
+if [ "$rc" -eq 0 ]; then
   step "1. terraform apply" apply || rc=1
   if [ "$rc" -eq 0 ]; then
     step "2. boot + GET /api/v1/health" health || rc=1
     [ "$rc" -eq 0 ] && { step "3. upload storybook-10 to a passing build" upload || rc=1; }
   fi
   dump_docker
+  dump_log_tap
   step "4. terraform destroy" destroy || rc=1
 fi
 summary
