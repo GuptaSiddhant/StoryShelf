@@ -87,6 +87,24 @@ export const LateFont: Story = {
   },
 };
 
+/**
+ * A request that starts 250 ms after the render, for a file Storybook serves, and edits the document
+ * when it answers: the case a short network-quiet window could miss (ADR 0052, decision 3, #1050).
+ */
+export const LateFetch: Story = {
+  render: (args) => {
+    useEffect(() => {
+      window.setTimeout(() => {
+        void fetch("./favicon.svg?leak-late-fetch")
+          .then(async (response) => await response.text())
+          .then(() => addBadge("leak-late-fetch", "late fetch", 68))
+          .catch(() => undefined);
+      }, 250);
+    }, []);
+    return <Button {...args} label="Late fetch" />;
+  },
+};
+
 /** Writes to web storage; `StorageRead` shows whether it finds the value. */
 export const StorageWrite: Story = {
   render: (args) => {

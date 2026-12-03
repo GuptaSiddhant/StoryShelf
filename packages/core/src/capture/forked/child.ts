@@ -20,7 +20,11 @@ import { createDatabaseCaptureQueue, DEFAULT_RETRIES } from "../../jobs/db-queue
 import { createShelfLogger, type Logger } from "../../logger.ts";
 import { createCaptureHandler, originOf, type CaptureHandlerOptions } from "../capture-handler.ts";
 import { applyImageSettings, ensureImageEngine } from "../image-engine.ts";
-import { CAPTURE_RETRIES_ENV, CAPTURE_SHARD_SIZE_ENV } from "./fork.ts";
+import {
+  CAPTURE_RETRIES_ENV,
+  CAPTURE_SHARD_SIZE_ENV,
+  CAPTURE_SWITCH_STORIES_VETO_ENV,
+} from "./fork.ts";
 import { isParentMessage, type ChildMessage } from "./protocol.ts";
 
 /** Handler options minus the shard hand-out, which the child wires to the database queue. */
@@ -125,6 +129,8 @@ function buildHandler(
     secret: options.secret,
     viewports: options.viewports,
     shardSize: options.shardSize ?? positiveInt(env[CAPTURE_SHARD_SIZE_ENV]),
+    switchStoriesVetoed:
+      options.switchStoriesVetoed ?? env[CAPTURE_SWITCH_STORIES_VETO_ENV] === "1",
     maxRetries,
     enqueue: async (job) => {
       await queue.enqueue(job);
