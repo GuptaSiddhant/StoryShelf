@@ -193,7 +193,7 @@ describe("ui-building-blocks contract", () => {
 
   it("recognises page imports that break the facade or reach other shell modules", () => {
     const sources = [
-      'import { Sidebar } from "../shell/sidebar.tsx";',
+      'import { TopBar } from "../shell/topbar.tsx";',
       'export { navItems } from "../shell/nav.ts";',
       'import "../shell/client-script.ts";',
       'const nav = await import("../shell/nav.ts");',

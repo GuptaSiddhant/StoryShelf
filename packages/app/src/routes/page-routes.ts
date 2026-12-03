@@ -61,6 +61,8 @@ export const PAGE_ROUTE_CLASSES: Readonly<Record<string, RouteClass>> = {
   "POST /projects/:slug/settings/members/groups": "hosting",
   "POST /projects/:slug/settings/members/groups/:mappingId/remove": "hosting",
   "GET /admin": "hosting",
+  "GET /admin/server": "hosting",
+  "GET /admin/capture": "testing",
   "POST /admin/credentials/reencrypt": "hosting",
   "GET /admin/public-origin/edit": "hosting",
   "GET /admin/invites/new": "hosting",

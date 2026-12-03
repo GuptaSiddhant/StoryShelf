@@ -40,7 +40,7 @@ Two auth mechanisms are supported:
 | Bearer token   | CI (`storyshelf`), scripts | `Authorization: Bearer <token>` header                     |
 | Session cookie | The web UI                 | `Cookie: storyshelf_session=...` (set by the auth adapter) |
 
-Create a token from the project settings page (**Tokens** tab) or with the CLI (requires site-admin token):
+Create a token from the project settings page (**Settings → Access**) or with the CLI (requires site-admin token):
 
 ```sh
 npx storyshelf create --url $SHELF_URL --name MyProject --token $SHELF_ADMIN_TOKEN
