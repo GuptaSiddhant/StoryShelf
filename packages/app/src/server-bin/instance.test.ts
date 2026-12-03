@@ -215,6 +215,19 @@ describe("operator settings (#1529)", () => {
     expect(warn).not.toHaveBeenCalled();
   });
 
+  it("SHELF_SERVER_TIMING turns Server-Timing on, off by default, and code options win (#1548)", () => {
+    const { options } = logged();
+    expect(withEnvSettings(options, {}, "tool").config?.serverTiming).toBeUndefined();
+    expect(
+      withEnvSettings(options, { SHELF_SERVER_TIMING: "true" }, "tool").config?.serverTiming,
+    ).toBe(true);
+    const own = { ...options, config: { serverTiming: true } };
+    expect(withEnvSettings(own, { SHELF_SERVER_TIMING: "false" }, "tool")).toBe(own);
+    expect(() => withEnvSettings(options, { SHELF_SERVER_TIMING: "on" }, "tool")).toThrow(
+      "SHELF_SERVER_TIMING",
+    );
+  });
+
   it("keeps explicit options and warns which variables are ignored", () => {
     const { options, warn } = logged();
     const own = { ...options, config: { maxUploadBytes: 1, branchTtlDays: 3 } };

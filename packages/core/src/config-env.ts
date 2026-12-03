@@ -15,13 +15,19 @@ export type OperatorSettingKind =
   | "count"
   | "seconds"
   | "boolean"
-  | "viewports";
+  | "viewports"
+  | "model-id";
+
+/** Which options bag a setting fills: `ShelfConfig` (the default) or the AI settings (#1548). */
+export type OperatorSection = "config" | "ai";
 
 /** One operator setting: its name, the option it feeds and the text the docs show. */
 export interface OperatorSetting {
   readonly name: SettingName;
-  /** The `ShelfConfig` option, as a path (`captureAssets.cacheMaxAgeSeconds`). */
+  /** The option, as a path (`captureAssets.cacheMaxAgeSeconds`), in the `section`'s options. */
   readonly option: string;
+  /** Default `config`: the `ShelfConfig`. `ai` fills {@link AiSettings}, which the image builds its `Ai` from. */
+  readonly section?: OperatorSection;
   readonly kind: OperatorSettingKind;
   readonly description: string;
   readonly example: string;
@@ -112,6 +118,39 @@ export const OPERATOR_SETTINGS: readonly OperatorSetting[] = [
     description: "Default viewports as `name:WIDTHxHEIGHT`, comma-separated.",
     example: "desktop:1280x800,mobile:375x667",
   },
+  {
+    name: "SHELF_SERVER_TIMING",
+    option: "serverTiming",
+    kind: "boolean",
+    description:
+      "`true` sends a `Server-Timing` header (total, database and storage time) on every response (default `false`).",
+    example: "true",
+  },
+  {
+    name: "SHELF_AI_MODEL",
+    option: "model",
+    section: "ai",
+    kind: "model-id",
+    description:
+      "The Anthropic model for AI insights (default `claude-haiku-5-5`). AI is on only when `ANTHROPIC_API_KEY` is set; the key itself is never read here.",
+    example: "claude-haiku-5-5",
+  },
+  {
+    name: "SHELF_AI_DAILY_TOKENS",
+    option: "dailyTokens",
+    section: "ai",
+    kind: "count",
+    description: "Tokens AI insights may spend a day, across all projects (default 100000).",
+    example: "100000",
+  },
+  {
+    name: "SHELF_AI_CALLS_PER_PROJECT_PER_HOUR",
+    option: "callsPerProjectPerHour",
+    section: "ai",
+    kind: "count",
+    description: "AI calls one project may make in an hour (default 5).",
+    example: "5",
+  },
 ];
 
 /** Binary units are exact powers of 1024, decimal ones powers of 1000. */
@@ -130,6 +169,7 @@ const BYTE_UNITS: Readonly<Record<string, number>> = {
 const BYTES_PATTERN = /^(?<amount>\d+(?:\.\d+)?)\s*(?<unit>[a-z]*)$/iu;
 const WHOLE_NUMBER = /^[1-9]\d*$/u;
 const NON_NEGATIVE = /^(?:0|[1-9]\d*)$/u;
+const MODEL_ID = /^[\w.:/-]{1,100}$/u;
 const VIEWPORT_PATTERN = /^(?<name>[^:,\s][^:,]*):(?<width>[1-9]\d*)x(?<height>[1-9]\d*)$/u;
 
 /** A setting's value is refused. The message names the setting and says what is accepted, never the value. */
@@ -191,6 +231,8 @@ const PARSERS: Readonly<Record<OperatorSettingKind, (name: string, raw: string) 
   boolean: (name, raw) =>
     raw === "true" || raw === "false" ? raw === "true" : refuse(name, "true or false"),
   viewports: parseViewports,
+  "model-id": (name, raw) =>
+    MODEL_ID.test(raw) ? raw : refuse(name, "a model id such as claude-haiku-5-5"),
 };
 
 /** The value of `setting` from its text (trimmed, non-empty). Throws a {@link TypeError} naming the setting. */
@@ -228,10 +270,16 @@ export function optionAt(source: object | undefined, path: string): unknown {
   return value;
 }
 
-/** The operator settings in `env`, as options keyed by setting name. An unset or empty variable is absent. */
-export function parsedOperatorSettings(env: SettingsEnv): Map<OperatorSetting, unknown> {
+/** The operator settings of `section` in `env`, parsed. An unset or empty variable is absent. */
+export function parsedOperatorSettings(
+  env: SettingsEnv,
+  section: OperatorSection = "config",
+): Map<OperatorSetting, unknown> {
   const parsed = new Map<OperatorSetting, unknown>();
   for (const setting of OPERATOR_SETTINGS) {
+    if ((setting.section ?? "config") !== section) {
+      continue;
+    }
     const raw = readSetting(env, setting.name)?.trim() ?? "";
     if (raw !== "") {
       parsed.set(setting, parseOperatorSetting(setting, raw));

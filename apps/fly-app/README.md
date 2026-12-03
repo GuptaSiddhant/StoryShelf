@@ -25,7 +25,48 @@ fly status -a storyshelf
 
 **Sign-in is required on Fly (#1360).** With `FLY_APP_NAME` set (Fly does), `instance.ts` throws at boot, naming the missing setting, unless both `SHELF_ADMIN_PASSWORD` and `SHELF_SECRET` are set, so the health check fails and Fly keeps the previous machine instead of serving an open app. `SHELF_ALLOW_NO_AUTH=1` opts out for a deliberately open demo. Without `FLY_APP_NAME` (local runs) no password still means auth off. `fly-dry-run.yml` boots the image with sign-in on and asserts `auth: true` from `/api/v1/health`.
 
-`.github/workflows/fly.yml` deploys a stable release, never a push to `main`: `release.yml` calls it after the tag and the image exist, and `workflow_dispatch` takes a `version`. It runs `ghcr.io/guptasiddhant/storyshelf:<version>` when that image exists (from v0.12.0) and otherwise builds from the release tag. The demo shows one project, `storyshelf-ui` (the app's own Storybook, uploaded by `app-storybook.yml`). The `seed` job runs `seed.sh` after each deploy: it deletes the old seeded `demo-design-system` project through the admin API (a no-op once it is gone) and creates `storyshelf-ui` when missing. The one published read-only account `demo@storyshelf.js.org` (`SHELF_READ_ONLY_ACCOUNTS`, #1274) is created by the server at boot from the `SHELF_DEMO_VIEWER_PASSWORD` Fly secret (`demo-viewer.ts`) and made a viewer of `storyshelf-ui` only; set the secret with `fly secrets set SHELF_DEMO_VIEWER_PASSWORD=...` (never in `fly.toml`). It needs the `SHELF_ADMIN_TOKEN` repo secret to match the Fly secret.
+`.github/workflows/fly.yml` deploys a stable release, never a push to `main`: `release.yml` calls it after the tag and the image exist, and `workflow_dispatch` takes a `version`. It runs `ghcr.io/guptasiddhant/storyshelf:<version>` when that image exists (from v0.12.0) and otherwise builds from the release tag. The demo shows one project, `storyshelf-ui` (the app's own Storybook, uploaded by `app-storybook.yml`). The `seed` job runs `seed.sh` after each deploy: it deletes the old seeded `demo-design-system` project through the admin API (a no-op once it is gone) and creates `storyshelf-ui` when missing. The one published read-only account `demo@storyshelf.js.org` (`SHELF_READ_ONLY_ACCOUNTS`, #1274) is made a viewer of `storyshelf-ui` only. Until the cut-over the server creates it at boot from the `SHELF_DEMO_VIEWER_PASSWORD` Fly secret (`demo-viewer.ts`); from #1548 `seed.sh` also creates it through the admin API (an invite, accepted with the password, then a `viewer` membership), so the official image needs no demo code. The `seed` job passes the password as the `SHELF_DEMO_VIEWER_PASSWORD` **GitHub repository secret**, a secret of that step only (never echoed, never in a URL or an argument); without it the script skips the account. Each deploy re-invites the account, which sets its password to the secret's current value. It needs the `STORYSHELF_ADMIN_TOKEN` repo secret to match the `SHELF_ADMIN_TOKEN` Fly secret.
+
+## Cut-over to the official image (owner's step)
+
+`apps/fly-app` shrinks to configuration: the demo runs `ghcr.io/guptasiddhant/storyshelf` unchanged (#1088). **Nothing below has been run**, and merging #1548 does not start it: the cut-over is `FLY_OFFICIAL_IMAGE=true` plus a `fly.yml` dispatch, which only the owner does.
+
+**What the image reads instead of `apps/fly-app` code**
+
+| Demo feature | In the official image |
+| --- | --- |
+| Server-Timing headers (`serverTiming: true` in code) | `SHELF_SERVER_TIMING=true` (in `fly.toml`). |
+| AI insights (`ai.ts`) | `ANTHROPIC_API_KEY` (Fly secret, unchanged; only checked for presence). `SHELF_AI_MODEL`, `SHELF_AI_DAILY_TOKENS` and `SHELF_AI_CALLS_PER_PROJECT_PER_HOUR` default to the demo's `claude-haiku-5-5`, 100000 and 5, so set none of them. The demo had them fixed in code; the image reads them, so a stray value now takes effect. |
+| Read-only demo account (`demo-viewer.ts`) | `seed.sh` through the admin API (see "Fly deploy" above). `SHELF_READ_ONLY_ACCOUNTS` stays in `fly.toml`. |
+| Browser on a Sprite (`sprite.ts`) | `SHELF_REMOTE_BROWSER_*`, **blocked**: see below. |
+
+**Settings to set before the cut-over**
+
+1. GitHub repository secret `SHELF_DEMO_VIEWER_PASSWORD`: the demo account's password (the same value as the Fly secret of that name; Fly cannot print it, so use the one you keep). Without it the seed job skips the account and the public login stops working after the cut-over.
+2. Fly secrets `SHELF_ADMIN_PASSWORD`, `SHELF_SECRET` (32+ characters) and `SHELF_ADMIN_TOKEN` stay; `STORYSHELF_ADMIN_TOKEN` (repo secret) must match the last. `ANTHROPIC_API_KEY` stays. `BUCKET_NAME` and the Tigris `AWS_*` come from `fly storage create`.
+3. `fly.toml` `[env]` already carries `SHELF_PURGE_TTL_DAYS`, `SHELF_PUBLIC_BASE_URL`, `SHELF_READ_ONLY_ACCOUNTS`, `SHELF_AUTH_HELP_TEXT` and, from #1548, `SHELF_SERVER_TIMING`. Leave `SHELF_REMOTE_BROWSER_*` unset until the Sprite gap below is closed: the demo then renders on the image's own Chromium only.
+4. Afterwards `fly secrets unset SHELF_DEMO_VIEWER_PASSWORD -a storyshelf` is optional: the official image does not read it.
+
+**Sprite as `chromium@sprite` through the generic settings (not ready)**
+
+| The demo today | Generic setting |
+| --- | --- |
+| `SPRITE_BROWSER_URL` (or a lookup with `FLY_SPRITES_TOKEN`) | `SHELF_REMOTE_BROWSER_ENDPOINT` = the Sprite's URL as `wss://…/`. No lookup is needed. |
+| `remote({ name: "sprite", engines: ["chromium"], protocol: "playwright", reach: "loopback", sessions: 1 })` | `SHELF_REMOTE_BROWSER_NAME=sprite`, `_ENGINES=chromium`, `_PROTOCOL=playwright`, `_REACH=loopback`, `_SESSIONS=1`: the target stays `chromium@sprite`. |
+| `SPRITE_BROWSER_SECRET`, sent as the header `x-storyshelf-secret` | `SHELF_REMOTE_BROWSER_TOKEN` sends `Authorization: Bearer <token>` **only**, and the Sprite's proxy (`sprite/proxy.mjs`) checks `x-storyshelf-secret` only. **Gap:** the proxy refuses the image's connection (401). |
+| A `/healthz` poll for up to 60 s after a wake | The generic connection retries connection-level failures with backoff. It is not measured against a cold Sprite. |
+
+The smallest fix is on the Sprite side: let `proxy.mjs` also accept `Authorization: Bearer <secret>`, then re-run `sprite/setup.sh` (it restarts the proxy and re-checks that strangers get 401). That changes the live Sprite, so it is the owner's call; it is raised on #1548.
+
+**Cut over**
+
+1. **Before:** `FLY_OFFICIAL_IMAGE` is unset; note the current release (the rollback target).
+2. **Volume ownership.** From a one-off machine with `storyshelf_data` mounted at `/data`: `ls -ldn /data /data/shelf.db` (uid 0 today). Take a snapshot first (`fly volumes snapshots create <id>`), then `chown -R 1000:1000 /data` and expect `1000 1000` from `ls -ldn`.
+3. Set `FLY_OFFICIAL_IMAGE=true`, dispatch `fly.yml` with the release version and watch `fly logs -a storyshelf`. The `seed` job then creates the account.
+4. **Expected:** the boot log shows `adapters` with `storage: "s3"`, `ai insights` with `aiModel: "anthropic.messages:claude-haiku-5-5"`, `operator settings read from the environment` naming `SHELF_PURGE_TTL_DAYS` and `SHELF_SERVER_TIMING`, and no variable value. `GET https://storyshelf.fly.dev/api/v1/health` answers 200 with the release version and `"ai": true`; a response carries a `Server-Timing` header; signing in as `demo@storyshelf.js.org` works, reads `storyshelf-ui` only and cannot write.
+5. **Rollback:** unset `FLY_OFFICIAL_IMAGE` and dispatch `fly.yml` again (it builds `apps/fly-app/Dockerfile`; root can still read a volume that uid 1000 owns). If it stays down, `fly deploy --image` the release noted in step 1, or restore the snapshot.
+
+**Still needed after the cut-over** (delete the rest of `apps/fly-app` then, not before): `migrate.ts` and `migrate-to-s3.*` only until the volume-to-bucket copy is confirmed done (the official image does not ship them). `legacy-env.ts` (the image's boot guard refuses renamed names), `storage.ts` (`readS3Bucket` in the image) and `require-auth.ts` (sign-in is on by default in the image) are covered by the image.
 
 ## Notes
 

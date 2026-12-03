@@ -249,9 +249,15 @@ importers:
 
   apps/server-image:
     dependencies:
+      '@ai-sdk/anthropic':
+        specifier: 4.0.76
+        version: 4.0.76(zod@4.6.7)
       '@aws-sdk/rds-signer':
         specifier: ^3.0.0
         version: 3.1173.0
+      '@storyshelf/ai':
+        specifier: workspace:*
+        version: link:../../packages/ai
       '@storyshelf/app':
         specifier: workspace:*
         version: link:../../packages/app

@@ -174,4 +174,7 @@ jobs:
         env:
           SHELF_URL: https://storyshelf.fly.dev
           SHELF_ADMIN_TOKEN: ${{ secrets.STORYSHELF_ADMIN_TOKEN }}
+          # The demo account's password (#1548): a secret of this step only, never echoed. Unset, the
+          # script skips the account.
+          SHELF_DEMO_VIEWER_PASSWORD: ${{ secrets.SHELF_DEMO_VIEWER_PASSWORD }}
         run: apps/fly-app/seed.sh
