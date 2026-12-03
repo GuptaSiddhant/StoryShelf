@@ -74,7 +74,7 @@ async function applyLink(
     connectionId: connection.id,
     ...repositoryOf(entry, connection),
   };
-  const links = new GitRepositoryLinkModel(deps.db);
+  const links = new GitRepositoryLinkModel(deps.db, undefined, deps.connections);
   const existing = await links.findByKey(linkKeyOf(input));
   if (existing !== null) {
     return existing.projectId === project.id

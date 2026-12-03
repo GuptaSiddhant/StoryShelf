@@ -5,7 +5,9 @@ import type { GitConnectionRow } from "../schema/git-connection.ts";
 import { makeDatabase } from "../test-helpers/fake-adapters.ts";
 import { UndecryptableCredentialError } from "../utils/encrypt.ts";
 import { probeCredentials } from "./credentials.ts";
+import { GitConnectionInUseError } from "./git-connection-in-use-error.ts";
 import { GitConnectionModel } from "./git-connection.ts";
+import { GitRepositoryLinkModel } from "./git-repository-link.ts";
 import { ManagedGitConnectionError } from "./managed-git-connection-error.ts";
 
 const SECRET = "server-secret-for-tests-0123456789";
@@ -67,6 +69,25 @@ describe("GitConnectionModel", () => {
     expect(rotated?.config).toEqual({ expiresOn: "2027-12-01", ceiling: "all" });
     expect(await model.secretOf(created.id)).toBe("glpat-new");
     await expect(model.rotate("missing", "x")).resolves.toBeNull();
+  });
+
+  it("refuses to remove a stored connection that still has links", async () => {
+    const { db } = makeDatabase();
+    const model = new GitConnectionModel(db, SECRET);
+    const created = await model.create(INPUT);
+    const links = new GitRepositoryLinkModel(db, undefined, model);
+    const link = await links.create({
+      projectId: "p1",
+      connectionId: created.id,
+      host: "api.github.com",
+      owner: "acme",
+      repo: "web",
+    });
+    await expect(model.remove(created.id)).rejects.toThrow(GitConnectionInUseError);
+    expect(await model.get(created.id)).not.toBeNull();
+    await links.remove(link.id);
+    await model.remove(created.id);
+    expect(await model.get(created.id)).toBeNull();
   });
 
   it("removes a stored connection", async () => {

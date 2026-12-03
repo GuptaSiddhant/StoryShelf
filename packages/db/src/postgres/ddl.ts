@@ -532,7 +532,7 @@ CREATE TABLE IF NOT EXISTS git_connections (
 CREATE TABLE IF NOT EXISTS git_repository_links (
   id TEXT PRIMARY KEY,
   project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
-  connection_id TEXT NOT NULL REFERENCES git_connections(id),
+  connection_id TEXT NOT NULL,
   host TEXT NOT NULL,
   owner TEXT NOT NULL,
   repo TEXT NOT NULL,
