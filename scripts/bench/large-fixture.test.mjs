@@ -4,7 +4,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, describe, it } from "node:test";
 import {
+  assertSafeOut,
   BASE,
+  DEFAULT_OUT,
+  root,
   componentName,
   DEFAULT_FILES,
   generateProject,
@@ -98,5 +101,17 @@ describe("componentName", () => {
     const names = Array.from({ length: DEFAULT_FILES }, (_value, at) => componentName(at));
     assert.equal(new Set(names).size, DEFAULT_FILES);
     assert.equal(componentName(35), "Orders35");
+  });
+});
+
+describe("assertSafeOut", () => {
+  it("accepts a directory inside .tmp/", () => {
+    assert.doesNotThrow(() => assertSafeOut(DEFAULT_OUT));
+    assert.doesNotThrow(() => assertSafeOut(join(root, ".tmp/other/nested")));
+  });
+
+  it("refuses the repository root, the base fixture, .tmp itself and outside paths", () => {
+    for (const out of [root, BASE, join(root, ".tmp"), join(root, ".tmp/.."), tmpdir()])
+      assert.throws(() => assertSafeOut(out), /inside \.tmp/u);
   });
 });

@@ -24,7 +24,7 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { join, relative, resolve } from "node:path";
+import { isAbsolute, join, relative, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
 export const root = join(import.meta.dirname, "../..");
@@ -292,6 +292,16 @@ function sh(command, args, cwd) {
   if (done.status !== 0) throw new Error(`${command} ${args.join(" ")} failed (${done.status})`);
 }
 
+/** `out` is emptied before generating, so it must be a directory of its own inside `.tmp/`. */
+export function assertSafeOut(out) {
+  const inside = relative(join(root, ".tmp"), resolve(out));
+  if (inside === "" || inside.startsWith("..") || isAbsolute(inside)) {
+    throw new Error(
+      `bench-large: --out must be a directory inside .tmp/ (it is emptied before generating), got ${out}`,
+    );
+  }
+}
+
 /**
  * Generate and build the large Storybook, unless the build on disk already carries the hash of
  * what would be generated. Returns `{ dir, built, hash, stories }`; `dir` is its `storybook-static`.
@@ -301,6 +311,7 @@ export function ensureLargeFixture({
   files = DEFAULT_FILES,
   force = false,
 } = {}) {
+  assertSafeOut(out);
   const dir = join(out, "storybook-static");
   mkdirSync(out, { recursive: true });
   const stories = generateProject(out, files);
