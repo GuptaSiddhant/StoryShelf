@@ -1,15 +1,16 @@
 import type { HtmlEscapedString } from "hono/utils/html";
 import type { UsageReport } from "../insights/usage-report.ts";
-import { DocumentLayout, type RenderedContent } from "../shell/document.tsx";
+import type { RenderedContent } from "../shell/document.tsx";
 import {
   Card,
   EmptyState,
   Meta,
-  PageHeader,
   SectionTitle,
   Stat,
   Table,
+  VStack,
 } from "../ui/components.tsx";
+import { renderAdminPage } from "./admin-layout.tsx";
 function DaysTable(props: {
   days: UsageReport["days"];
 }): HtmlEscapedString | Promise<HtmlEscapedString> {
@@ -66,17 +67,14 @@ function ProfilesTable(props: {
   );
 }
 
-/** Site-admin AI usage page: today's budget position and the last days by profile. */
+/** Site-admin System → AI usage page: today's budget position and the last days by profile. */
 export function renderAdminAiPage(report: UsageReport): RenderedContent {
   const cap = report.dailyTokens;
   const today =
     cap === null ? `${report.todayTokens} tokens` : `${report.todayTokens} / ${cap} tokens`;
-  return (
-    <DocumentLayout title="AI usage" nav={{ active: "admin", trail: [{ label: "AI usage" }] }}>
-      <PageHeader
-        title="AI usage"
-        description="Tokens counted toward the daily budget (UTC days). Visible to site admins only."
-      />
+  return renderAdminPage(
+    "ai",
+    <VStack gap="lg">
       <Card>
         <Stat label="Today" value={today} />
       </Card>
@@ -100,6 +98,7 @@ export function renderAdminAiPage(report: UsageReport): RenderedContent {
           </Meta>
         </>
       )}
-    </DocumentLayout>
+    </VStack>,
+    { description: "Tokens counted toward the daily budget (UTC days). Visible to site admins only." },
   );
 }

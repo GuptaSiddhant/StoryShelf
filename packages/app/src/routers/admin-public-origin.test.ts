@@ -54,7 +54,7 @@ async function seedApp(options: {
 }
 
 async function csrfFrom(app: Awaited<ReturnType<typeof seedApp>>): Promise<string> {
-  const html = await (await app.request("/admin")).text();
+  const html = await (await app.request("/admin/server")).text();
   return /name="csrf-token" content="([^"]+)"/u.exec(html)?.[1] ?? "";
 }
 
@@ -99,7 +99,7 @@ function form(
 describe("public origin on the System page", () => {
   it("warns that nothing is known and asks the page to report its origin", async () => {
     const app = await seedApp({});
-    const html = await (await app.request("/admin")).text();
+    const html = await (await app.request("/admin/server")).text();
     expect(html).toContain("No public origin is known");
     expect(html).toContain('data-report-origin="/admin/public-origin/report"');
   });
@@ -118,7 +118,7 @@ describe("public origin on the System page", () => {
         )
       ).status,
     ).toBe(200);
-    const html = await (await app.request("/admin")).text();
+    const html = await (await app.request("/admin/server")).text();
     expect(html).toContain(ORIGIN);
     expect(html).toContain("Public origin detected, not confirmed");
     expect(html).toContain("Confirm it to enable");
@@ -167,7 +167,7 @@ describe("public origin on the System page", () => {
     const app = await seedApp({});
     const token = await csrfFrom(app);
     await report(app, token, { origin: ORIGIN });
-    const page = await (await app.request("/admin")).text();
+    const page = await (await app.request("/admin/server")).text();
     expect(page).toContain('href="/admin/public-origin/edit"');
     expect(page).not.toContain('action="/admin/public-origin"');
     const fragment = await (
@@ -188,7 +188,7 @@ describe("public origin on the System page", () => {
 
   it("stops asking once the configuration or the platform answers", async () => {
     const app = await seedApp({ config: { publicBaseUrl: "https://configured.example.com" } });
-    const html = await (await app.request("/admin")).text();
+    const html = await (await app.request("/admin/server")).text();
     expect(html).toContain("configured.example.com");
     expect(html).toContain("configured (SHELF_PUBLIC_BASE_URL)");
     expect(html).not.toContain("data-report-origin");
@@ -222,7 +222,7 @@ describe("public origin on the System page", () => {
           tone: "warning",
         });
         expect(await new SiteSettingsModel(db).get(PUBLIC_ORIGIN_KEY)).toBeNull();
-        const html = await (await app.request("/admin")).text();
+        const html = await (await app.request("/admin/server")).text();
         expect(html).toContain(new URL(fixed).host);
         expect(html).not.toContain("shelf.acme.io");
         expect(html).not.toContain(ORIGIN);
@@ -239,12 +239,12 @@ describe("public origin on the System page", () => {
     expect(
       (await form(app, "/admin/public-origin", token, "https://shelf.acme.io")).status,
     ).toBeLessThan(400);
-    let html = await (await app.request("/admin")).text();
+    let html = await (await app.request("/admin/server")).text();
     expect(html).toContain("https://shelf.acme.io");
     expect(html).toContain("confirmed by an admin");
     expect(html).not.toContain("not confirmed");
     await form(app, "/admin/public-origin/clear", token);
-    html = await (await app.request("/admin")).text();
+    html = await (await app.request("/admin/server")).text();
     expect(html).toContain("No public origin is known");
   });
 
@@ -253,7 +253,7 @@ describe("public origin on the System page", () => {
     const token = await csrfFrom(app);
     await form(app, "/admin/public-origin", token, "https://shelf.acme.io/path");
     await form(app, "/admin/public-origin", token, "ftp://shelf.acme.io");
-    expect(await (await app.request("/admin")).text()).toContain("No public origin is known");
+    expect(await (await app.request("/admin/server")).text()).toContain("No public origin is known");
   });
 
   it("needs a CSRF token and a site admin", async () => {
@@ -270,7 +270,7 @@ describe("public origin on the System page", () => {
 
   it("learns nothing without authentication", async () => {
     const app = await seedApp({ role: null });
-    const html = await (await app.request("/admin")).text();
+    const html = await (await app.request("/admin/server")).text();
     expect(html).toContain("turn authentication on");
     expect(html).not.toContain("data-report-origin");
     const token = await csrfFrom(app);

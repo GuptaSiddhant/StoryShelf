@@ -552,6 +552,16 @@ function shortcutsPart(): string {
     });`;
 }
 
+/** The section list's `<select>` (below 880 px) navigates to the chosen section. */
+function subnavSelectPart(): string {
+  return `
+    document.addEventListener('change',function(e){
+      var t=e.target instanceof Element ? e.target.closest('select[data-subnav-select]') : null;
+      if(!t||!t.value) return;
+      window.location.assign(t.value);
+    });`;
+}
+
 /** A scrolling tab row opens with its current tab in view (a phone cuts the row; #1133). */
 function scrollActivePart(): string {
   return `
@@ -588,6 +598,7 @@ export function clientScript(): string {
     loadingPart(),
     focusPart(),
     scrollActivePart(),
+    subnavSelectPart(),
     reviewScript(),
   ];
   return `

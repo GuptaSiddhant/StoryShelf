@@ -51,7 +51,7 @@ describe("admin system page capture sizing", () => {
       testing: { runner: inProcessRunner() },
     });
     await app.lifecycle.setup();
-    const html = await (await app.request("/admin")).text();
+    const html = await (await app.request("/admin/capture")).text();
     expect(html).toContain("Capture host");
     expect(html).toContain("builds at once");
     expect(html).toContain("(auto)");
@@ -68,7 +68,7 @@ describe("admin system page capture sizing", () => {
       testing: { runner: inProcessRunner(), concurrency: 3 },
     });
     await app.lifecycle.setup();
-    const html = await (await app.request("/admin")).text();
+    const html = await (await app.request("/admin/capture")).text();
     expect(html).toContain("builds at once 3 (configured)");
   });
 
@@ -77,7 +77,7 @@ describe("admin system page capture sizing", () => {
     const { storage } = makeStorage();
     const app = createShelfApp({ database: db, storage, logger: silentLogger });
     await app.lifecycle.setup();
-    const html = await (await app.request("/admin")).text();
+    const html = await (await app.request("/admin/server")).text();
     expect(html).not.toContain("Capture host");
   });
 });
@@ -88,7 +88,7 @@ describe("admin system page", () => {
     const { storage } = makeStorage();
     const app = createShelfApp({ database: db, storage, logger: silentLogger });
     await app.lifecycle.setup();
-    const response = await app.request("/admin");
+    const response = await app.request("/admin/server");
     expect(response.status).toBe(200);
     const html = await response.text();
     expect(html).toContain("System");
@@ -107,7 +107,7 @@ describe("admin system page", () => {
       logger: silentLogger,
     });
     await app.lifecycle.setup();
-    const response = await app.request("/admin");
+    const response = await app.request("/admin/server");
     expect(response.status).toBe(403);
   });
 
@@ -121,7 +121,7 @@ describe("admin system page", () => {
       logger: silentLogger,
     });
     await app.lifecycle.setup();
-    const response = await app.request("/admin");
+    const response = await app.request("/admin/server");
     expect(response.status).toBe(200);
     const html = await response.text();
     expect(html).toContain("Adapters");
@@ -148,7 +148,7 @@ describe("admin system page", () => {
     const broken = { ...db, lifecycle: brokenLifecycle("db down") };
     const app = createShelfApp({ database: broken, storage, logger: silentLogger });
     await app.lifecycle.ready;
-    const response = await app.request("/admin");
+    const response = await app.request("/admin/server");
     expect(response.status).toBe(200);
     const html = await response.text();
     expect(html).toContain("failed");
@@ -165,7 +165,7 @@ describe("admin system page", () => {
       config: { secret: "s3cr3t-value", adminToken: "admintoken-value" },
     });
     await app.lifecycle.setup();
-    const html = await (await app.request("/admin")).text();
+    const html = await (await app.request("/admin/server")).text();
     expect(html).not.toContain("s3cr3t-value");
     expect(html).not.toContain("admintoken-value");
   });
@@ -211,7 +211,7 @@ describe("admin system page", () => {
       body: form,
     });
     const cookie = (login.headers.get("set-cookie") ?? "").split(";")[0] ?? "";
-    const page = await app.request("/admin", { headers: { cookie } });
+    const page = await app.request("/admin/server", { headers: { cookie } });
     expect(page.status).toBe(200);
     // Password method label renders as a badge; no secret material leaks.
     expect(await page.text()).toContain(">Email<");

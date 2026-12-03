@@ -19,7 +19,12 @@ import { offeredKinds, unofferedIntegrations, unofferedReason } from "../integra
 import { pausedBannerShown } from "../notifications-pause.ts";
 import { renderAdminAiPage } from "../pages/admin-ai.tsx";
 import type { IntegrationsView } from "../pages/admin-system-integrations.tsx";
-import { renderAdminSystemPage, type AdminSystemData } from "../pages/admin-system.tsx";
+import { renderAdminOverviewPage } from "../pages/admin-overview.tsx";
+import {
+  renderAdminCapturePage,
+  renderAdminServerPage,
+  type AdminSystemData,
+} from "../pages/admin-system.tsx";
 import { getStore } from "../store.ts";
 import { runnerTargets, unreachableTargets } from "../targets.ts";
 import { flash } from "./flash.ts";
@@ -52,31 +57,49 @@ async function adminReport(
   );
 }
 
-/** Register the site-admin System page (adapter inventory + in-depth health). */
+/** What every System section reads: the health report, the safe config and the capture view. */
+async function systemData(deps: AdminPageDeps, auth?: Auth): Promise<AdminSystemData> {
+  const { authEnabled, config, db, capturesHere, captureConcurrency, testing } = getStore();
+  const credentials = await loadCredentialProbe(db, config);
+  const report = await adminReport(deps, credentials);
+  const authMethods = auth?.loginMethods().map((method) => method.label);
+  return {
+    report,
+    authEnabled,
+    config,
+    authMethods,
+    credentials,
+    aiEnabled: getStore().ai !== undefined,
+    testing,
+    ...(await projectFacts(db, testing)),
+    ...(await captureView()),
+    // Only a host that runs capture jobs (one with `testing`) is sized here.
+    capture: capturesHere === true ? describeCaptureHost(captureConcurrency) : null,
+    gitChannels: { count: await gitChannelCount(), release: GIT_CHANNELS_STOP_RELEASE },
+  };
+}
+
+/** Register the site-admin System sections: Overview, Server, Capture, Git (own router) and AI usage. */
 export function registerAdminPages(app: ShelfRouter, deps: AdminPageDeps, auth?: Auth): void {
   app.get("/admin", async (c) => {
     requireSiteAdmin(c);
-    const { authEnabled, config, db, capturesHere, captureConcurrency, testing } = getStore();
-    const credentials = await loadCredentialProbe(db, config);
-    const report = await adminReport(deps, credentials);
-    const authMethods = auth?.loginMethods().map((method) => method.label);
+    const data = await systemData(deps, auth);
     c.header("Cache-Control", "no-store");
-    return c.html(
-      renderAdminSystemPage({
-        report,
-        authEnabled,
-        config,
-        authMethods,
-        credentials,
-        aiEnabled: getStore().ai !== undefined,
-        testing,
-        ...(await projectFacts(db, testing)),
-        ...(await captureView()),
-        // Only a host that runs capture jobs (one with `testing`) is sized here.
-        capture: capturesHere === true ? describeCaptureHost(captureConcurrency) : null,
-        gitChannels: { count: await gitChannelCount(), release: GIT_CHANNELS_STOP_RELEASE },
-      }),
-    );
+    return c.html(renderAdminOverviewPage(data));
+  });
+
+  app.get("/admin/server", async (c) => {
+    requireSiteAdmin(c);
+    const data = await systemData(deps, auth);
+    c.header("Cache-Control", "no-store");
+    return c.html(renderAdminServerPage(data));
+  });
+
+  app.get("/admin/capture", async (c) => {
+    requireSiteAdmin(c);
+    const data = await systemData(deps, auth);
+    c.header("Cache-Control", "no-store");
+    return c.html(renderAdminCapturePage(data));
   });
 
   app.get("/admin/ai", async (c) => {

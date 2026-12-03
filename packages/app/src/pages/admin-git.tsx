@@ -5,7 +5,7 @@
  */
 import type { HtmlEscapedString } from "hono/utils/html";
 import { csrfField } from "../shell/csrf-field.tsx";
-import { DocumentLayout, type RenderedContent } from "../shell/document.tsx";
+import type { RenderedContent } from "../shell/document.tsx";
 import {
   Alert,
   Badge,
@@ -17,13 +17,14 @@ import {
   FormActions,
   HStack,
   Meta,
-  PageHeader,
   SectionTitle,
   SummaryList,
+  VStack,
   type SummaryItem,
   Form,
   formatAbsolute,
 } from "../ui/components.tsx";
+import { renderAdminPage } from "./admin-layout.tsx";
 import { GitChannelsCard, type GitChannelView } from "./admin-git-channels.tsx";
 
 /** Where a connection's health probe stands. */
@@ -318,15 +319,9 @@ function OriginNotice(props: {
 
 /** Site-admin System → Git page. */
 export function renderAdminGitPage(data: AdminGitData): RenderedContent {
-  return (
-    <DocumentLayout
-      title="Git"
-      nav={{ active: "admin", trail: [{ label: "System", href: "/admin" }, { label: "Git" }] }}
-    >
-      <PageHeader
-        title="Git"
-        description="Connect GitHub or GitLab once for the server, and decide which repositories projects post to."
-      />
+  return renderAdminPage(
+    "git",
+    <VStack gap="lg">
       <OriginNotice origin={data.origin} />
       <ConnectionsCard data={data} />
 
@@ -335,6 +330,6 @@ export function renderAdminGitPage(data: AdminGitData): RenderedContent {
       <GitChannelsCard channels={data.channels} release={data.stopRelease} />
 
       <SwitchCard on={data.anyRepository} />
-    </DocumentLayout>
+    </VStack>,
   );
 }

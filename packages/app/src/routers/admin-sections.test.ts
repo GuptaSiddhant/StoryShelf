@@ -1,0 +1,102 @@
+import { makeDatabase, makeStorage, fakeImageEngine } from "@storyshelf/core/test-helpers";
+import { pino } from "pino";
+import { describe, expect, it } from "vitest";
+import { adminSectionsShown, adminHref } from "../pages/admin-tabs.ts";
+import { createShelfApp } from "../index.tsx";
+import { stubAuth } from "../stub-auth.ts";
+
+const silentLogger = pino({ level: "silent" });
+
+function runner() {
+  return {
+    metadata: { name: "mock", version: "0.0.0", kind: "mock", category: "capture-runner" as const },
+    images: fakeImageEngine(),
+    render: async () => ({ captures: [], failures: [] }),
+    cancel: async () => {},
+  } as never;
+}
+
+async function boot(options: { testing: boolean; auth: boolean }) {
+  const { db } = makeDatabase();
+  const { storage } = makeStorage();
+  const app = createShelfApp({
+    database: db,
+    storage,
+    logger: silentLogger,
+    ...(options.testing ? { testing: { runner: runner() } } : {}),
+    ...(options.auth
+      ? { auth: stubAuth({ id: "u1", email: "ada@example.com", name: "Ada", role: "admin" }) }
+      : {}),
+  });
+  await app.lifecycle.setup();
+  return app;
+}
+
+describe("adminSectionsShown", () => {
+  it("offers Capture and AI usage only with testing, and AI only with a profile", () => {
+    expect(adminSectionsShown({ testing: false, aiEnabled: true })).toEqual([
+      "overview",
+      "server",
+      "git",
+    ]);
+    expect(adminSectionsShown({ testing: true, aiEnabled: false })).toEqual([
+      "overview",
+      "server",
+      "capture",
+      "git",
+    ]);
+    expect(adminSectionsShown({ testing: true, aiEnabled: true })).toContain("ai");
+  });
+
+  it("puts the overview at /admin and the rest under it", () => {
+    expect(adminHref("overview")).toBe("/admin");
+    expect(adminHref("capture")).toBe("/admin/capture");
+  });
+});
+
+describe("the System sections", () => {
+  it("list each section in one nav with one current entry, and a select for phones", async () => {
+    const app = await boot({ testing: true, auth: false });
+    for (const [path, label] of [
+      ["/admin", "Overview"],
+      ["/admin/server", "Server"],
+      ["/admin/capture", "Capture"],
+      ["/admin/git", "Git"],
+    ] as const) {
+      // eslint-disable-next-line no-await-in-loop -- few pages
+      const html = await (await app.request(path)).text();
+      expect(html, path).toContain('aria-label="System sections"');
+      expect(html, path).toContain("data-subnav-select");
+      expect(html, path).not.toContain('role="tablist"');
+      expect(html, path).toMatch(
+        new RegExp(`aria-current="page"[^>]*>(?:<svg.*?</svg>)?${label}<`, "u"),
+      );
+    }
+  });
+
+  it("keeps Invite a user in the header of every section while auth is on", async () => {
+    const app = await boot({ testing: true, auth: true });
+    for (const path of ["/admin", "/admin/server", "/admin/capture", "/admin/git"]) {
+      // eslint-disable-next-line no-await-in-loop -- few pages
+      const html = await (await app.request(path)).text();
+      expect(html, path).toContain('href="/admin/invites/new"');
+    }
+    const open = await boot({ testing: true, auth: false });
+    expect(await (await open.request("/admin")).text()).not.toContain("/admin/invites/new");
+  });
+
+  it("leaves Capture out of the list and answers 404 for it when testing is off", async () => {
+    const app = await boot({ testing: false, auth: false });
+    const html = await (await app.request("/admin")).text();
+    expect(html).not.toContain('href="/admin/capture"');
+    expect((await app.request("/admin/capture")).status).toBe(404);
+  });
+
+  it("shows the overview tiles with a link to each offered section", async () => {
+    const app = await boot({ testing: true, auth: false });
+    const html = await (await app.request("/admin")).text();
+    expect(html).toContain('href="/admin/server"');
+    expect(html).toContain('href="/admin/capture"');
+    expect(html).toContain('href="/admin/git"');
+  });
+});

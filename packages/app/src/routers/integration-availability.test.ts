@@ -145,7 +145,7 @@ describe("integrations the server cannot deliver (#1126)", () => {
 
   it("lists every integration and the channel not delivered to on the System page", async () => {
     const { app } = await seed();
-    const html = await (await app.request("/admin", as("sa"))).text();
+    const html = await (await app.request("/admin/server", as("sa"))).text();
     expect(html).toContain('id="integrations"');
     expect(html).toContain("Unavailable");
     expect(html).toContain("Email has no transport");
