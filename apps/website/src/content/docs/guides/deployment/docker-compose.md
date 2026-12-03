@@ -97,7 +97,7 @@ Captures run in the background after an upload. Run the container on a host that
 
 ## Published Storybook subdomains
 
-Opt in to per-project subdomains with `storybookHosting: { mode: "subdomain", baseDomain }` in the server config (the image has no environment variable for the base domain; `SHELF_STORYBOOK_HOSTING` takes only `trusted` or `sandboxed`), and add a wildcard DNS record + TLS cert. The legacy `publishedBaseDomain` key still exists, but setting it together with `storybookHosting` stops boot, so use `storybookHosting` only (ADR 0051):
+The image does not offer subdomain hosting: it reads only `SHELF_STORYBOOK_HOSTING` (`trusted` or `sandboxed`), and has no environment variable for a base domain. Per-project subdomains need a server you assemble yourself, with `storybookHosting: { mode: "subdomain", baseDomain }` in its config (see [Deployment](/guides/deployment/#published-storybook-subdomains)); setting the legacy `publishedBaseDomain` together with `storybookHosting` stops boot (ADR 0051). That setup also needs a wildcard DNS record + TLS cert:
 
 ```txt
 *.stories.example.com  →  your.server

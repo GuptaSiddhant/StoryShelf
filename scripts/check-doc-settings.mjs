@@ -26,10 +26,11 @@ const CODE_PATH = /^(?:packages\/[^/]+\/src\/|apps\/[^/]+\/|deploy\/|\.github\/e
 const CODE_EXTENSION = /\.(?:ts|tsx|mjs|js|tf|tftpl|sh)$/u;
 /** Renamed settings are never read; they live in this file only so boot can refuse them. */
 const RENAMES_FILE = "packages/common/src/settings/renames.ts";
+const CODE_READ = /(?:["'`]|\benv\.)(?<name>SHELF_[A-Z0-9]+(?:_[A-Z0-9]+)*)(?:["'`]|\b)/gu;
 const SHELF_NAME = /\bSHELF_[A-Z0-9]+(?:_[A-Z0-9]+)*\b(?!_?\*)/gu;
-const INLINE_CODE = /`([A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+)(?:=[^`]*)?`/gu;
+const BARE_NAME = /(?<![\w/.-])([A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+)(?![\w-])/gu;
 const SNIPPET_NAME =
-  /^\s*(?:#\s*)?(?:-\s+)?(?:export\s+)?(?:-e\s+|--env\s+)?([A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+)=/u;
+  /^\s*(?:#\s*)?(?:-\s+)?(?:export\s+)?(?:-e\s+|--env\s+)?(?<name>[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+)(?:=|:\s)/u;
 const SNIPPET_FLAG = /(?:^|\s)(?:-e|--env)\s+([A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+)\b/gu;
 
 /** Platform and SDK names the docs may use without StoryShelf reading them. */
@@ -52,6 +53,7 @@ const ALLOWED_EXACT = new Set([
   // A shell variable in the API guide's curl example, and a Cloud SQL SSL mode.
   "UPLOAD_URL",
   "ENCRYPTED_ONLY",
+  "CODE_OF_CONDUCT",
 ]);
 const ALLOWED_PREFIXES = [
   "AWS_",
@@ -103,8 +105,8 @@ function namesReadByCode(files) {
     if (path.includes("node_modules/") || /\.test\.|\/fixtures?\//u.test(path)) {
       continue;
     }
-    for (const match of readText(path).matchAll(SHELF_NAME)) {
-      known.add(match[0]);
+    for (const match of readText(path).matchAll(CODE_READ)) {
+      known.add(match.groups.name);
     }
   }
   return known;
@@ -116,9 +118,10 @@ function isRead(name, known) {
 }
 
 /** Names a snippet line assigns or passes with `-e`. */
-function snippetNames(line) {
+function snippetNames(line, operatorPage) {
   const names = [...line.matchAll(SNIPPET_FLAG)].map((match) => match[1]);
-  const assigned = SNIPPET_NAME.exec(line)?.[1];
+  const found = SNIPPET_NAME.exec(line);
+  const assigned = found?.[0].includes("=") || operatorPage ? found?.groups?.name : undefined;
   return assigned === undefined ? names : [...names, assigned];
 }
 
@@ -126,19 +129,31 @@ function snippetNames(line) {
 function namesOnLine(line, inFence, operatorPage) {
   const names = [...line.matchAll(SHELF_NAME)].map((match) => match[0]);
   if (operatorPage) {
-    names.push(...[...line.matchAll(INLINE_CODE)].map((match) => match[1]));
+    names.push(...[...line.matchAll(BARE_NAME)].map((match) => match[1]));
   }
-  return new Set(inFence ? [...names, ...snippetNames(line)] : names);
+  return new Set(inFence ? [...names, ...snippetNames(line, operatorPage)] : names);
+}
+
+/** The open fence after `line`: closes only on the same character, at least as long, nothing after it. */
+function nextFence(fence, line) {
+  const marker = /^ {0,3}(?<run>`{3,}|~{3,})(?<rest>.*)$/u.exec(line)?.groups;
+  if (marker === undefined) {
+    return fence;
+  }
+  if (fence === "") {
+    return marker.run;
+  }
+  const closes =
+    marker.run[0] === fence[0] && marker.run.length >= fence.length && marker.rest.trim() === "";
+  return closes ? "" : fence;
 }
 
 function mentionsIn(path) {
   const found = [];
-  let inFence = false;
+  let fence = "";
   for (const [index, line] of readText(path).split("\n").entries()) {
-    if (/^\s*(?:```|~~~)/u.test(line)) {
-      inFence = !inFence;
-    }
-    for (const name of namesOnLine(line, inFence, OPERATOR_PAGE.test(path))) {
+    fence = nextFence(fence, line);
+    for (const name of namesOnLine(line, fence !== "", OPERATOR_PAGE.test(path))) {
       found.push({ name, location: `${path}:${index + 1}` });
     }
   }
