@@ -6,8 +6,9 @@ name: Fly dry run
 #
 # `e2e: true` adds the browser golden path (#941) on the same container: a
 # confirmed SHELF_PUBLIC_BASE_URL and the read-only demo account are switched on at boot, and after the seed `apps/fly-app/e2e` creates
-# a project of its own with one changed build, signs in, approves it with the keyboard, checks that a private build stays private, signs in as the
-# read-only demo account, and runs axe on the pages it visits. Off by default;
+# a project of its own with one changed build, signs in, links it to a stub GitLab on the runner, approves the build with the keyboard, checks
+# that the stub received the `success` status for its commit (through SHELF_OUTBOUND_ALLOW_HOSTS, #1515), checks that a private build stays
+# private, signs in as the read-only demo account, and runs axe on the pages it visits. Off by default;
 # ci.yml turns it on for `release/v*` PRs and manual runs, nightly.yml always.
 on:
   workflow_call:
@@ -34,6 +35,9 @@ jobs:
       E2E_SECRET: e2e-secret-that-is-long-enough-1234567890
       # The demo's read-only account, with a throwaway password (the real one is a Fly secret).
       E2E_DEMO_PASSWORD: e2e-demo-password-123
+      # The stub GitLab the e2e serves on the runner, and the throwaway token the test connects it with.
+      E2E_GITLAB_PORT: "8929"
+      E2E_GITLAB_TOKEN: e2e-gitlab-token
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -62,11 +66,17 @@ jobs:
           # keyed on the socket peer, since no Fly proxy sits in front of this container.
           extra=(-e FLY_APP_NAME=storyshelf-dry-run -e SHELF_TRUST_PROXY=false \
             -e SHELF_SECRET="$E2E_SECRET" -e SHELF_ADMIN_EMAIL="$E2E_EMAIL" -e SHELF_ADMIN_PASSWORD="$E2E_PASSWORD")
-          # With e2e: also a confirmed public origin and the read-only demo account, as a deployment would have.
+          # With e2e: also a confirmed public origin and the read-only demo account, as a deployment would have,
+          # and the outbound allow-list for the e2e's stub GitLab on the runner (the test connects it on
+          # System › Git). The stub is plain http on a private address (the Docker host gateway), so
+          # statuses reach it only through the allow-list.
           if [ "${{ inputs.e2e }}" = "true" ]; then
+            gitlab="host.docker.internal:$E2E_GITLAB_PORT"
             extra+=(-e SHELF_PUBLIC_BASE_URL="$SHELF_URL" \
               -e SHELF_READ_ONLY_ACCOUNTS=demo@storyshelf.js.org \
-              -e SHELF_DEMO_VIEWER_PASSWORD="$E2E_DEMO_PASSWORD")
+              -e SHELF_DEMO_VIEWER_PASSWORD="$E2E_DEMO_PASSWORD" \
+              --add-host=host.docker.internal:host-gateway \
+              -e SHELF_OUTBOUND_ALLOW_HOSTS="$gitlab" -e SHELF_OUTBOUND_ALLOW_HTTP=true)
           fi
           docker run -d --name storyshelf -p 3000:3000 \
             -e SHELF_ADMIN_TOKEN="$SHELF_ADMIN_TOKEN" "${extra[@]}" storyshelf-fly
@@ -83,6 +93,15 @@ jobs:
           cat health.json
           jq -e '.auth == true' health.json >/dev/null \
             || { echo "::error::/api/v1/health does not report auth: true"; exit 1; }
+
+      # The boot log names the allow-list once, as host names only (no port).
+      - name: Assert the outbound allow-list is logged
+        if: ${{ inputs.e2e }}
+        run: |
+          line=$(docker logs storyshelf 2>&1 | grep '"msg":"outbound allow-list"' || true)
+          echo "$line"
+          echo "$line" | jq -e 'select(.allowHosts == ["host.docker.internal"] and .allowHttp == true and .source == "env")' >/dev/null \
+            || { echo "::error::the boot log does not show the outbound allow-list as host names"; exit 1; }
 
       - name: Seed the demo (removes the old project, prepares storyshelf-ui)
         run: apps/fly-app/seed.sh
