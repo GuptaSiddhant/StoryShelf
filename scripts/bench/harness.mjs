@@ -46,11 +46,15 @@ export async function startApp(dir, options = {}) {
     { level: "info" },
     { write: (line) => logs.push({ line, at: performance.now() }) },
   );
+  const runner = playwright.createCaptureRunner({ concurrency: PAGES });
+  // While the gate is open the runner does not offer switching (metadata.switchStories: false), so
+  // the project flag alone is a no-op: the "on" run offers it, or it would measure nothing (#1050).
+  if (options.switchStories) runner.metadata.switchStories = true;
   const app = createShelfApp({
     database: instrument(rawDb, dbCalls),
     storage: instrument(local.createLocalStorage(dir), storageCalls),
     testing: {
-      runner: playwright.createCaptureRunner({ concurrency: PAGES }),
+      runner,
       concurrency: 1,
     },
     logger,

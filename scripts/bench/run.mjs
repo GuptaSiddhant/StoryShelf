@@ -3,10 +3,13 @@
 /** One benchmark iteration (issue #853): three uploads, the capture of each, serving and pages. */
 import { cpSync, readFileSync, rmSync, appendFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
-import { root, startApp, storageReport, upload, waitForBuild } from "./harness.mjs";
+import { root, SLUG, startApp, storageReport, TOKEN, upload, waitForBuild } from "./harness.mjs";
 import { captureReport, pagesReport, servingReport } from "./measure.mjs";
+import { assertSwitched } from "./switching.mjs";
 
-export const FIXTURE = join(root, "fixtures/storybook-10/storybook-static");
+/** `BENCH_FIXTURE` points the bench at another built Storybook (a large generated one, #1050). */
+export const FIXTURE =
+  process.env.BENCH_FIXTURE ?? join(root, "fixtures/storybook-10/storybook-static");
 
 /** A copy of the built Storybook with one asset changed by one byte (a one-file change). */
 function changedCopy(into) {
@@ -39,7 +42,14 @@ export async function runOnce(dir, scratch, options = {}) {
   try {
     const story = firstStory();
     const first = await step(system, FIXTURE, "1111111");
+    // Only a baselined story may switch, and nothing is a baseline until it is approved (#1050).
+    const approved = await fetch(
+      `${system.base}/api/v1/projects/${SLUG}/builds/${first.buildId}/approve-all`,
+      { method: "POST", headers: { authorization: `Bearer ${TOKEN}` } },
+    );
+    if (!approved.ok) throw new Error(`approve-all answered ${approved.status}`);
     const unchanged = await step(system, FIXTURE, "2222222");
+    assertSwitched(options.switchStories, unchanged.capture.switching);
     // The row ADR 0052's speed gate measures is a FULL capture of an unchanged build: the upload
     // passes `--full`, so every story renders again. A smaller count means affected capture ran.
     if (unchanged.capture.snapshots !== first.capture.snapshots) {
