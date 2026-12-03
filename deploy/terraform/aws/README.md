@@ -240,7 +240,7 @@ marked _not read_, which the image does not use yet.
 | `SHELF_SECRET`, `SHELF_ADMIN_TOKEN`, `SHELF_ADMIN_PASSWORD`                                      | Secrets Manager                       | read     |
 | `SHELF_ADMIN_EMAIL`                                                                              | `admin_email`                         | read     |
 | `DATABASE_URL`                                                                                   | `existing_database_url_secret_arn`    | read     |
-| `SHELF_DATABASE_IAM_HOST`, `_USER`, `_NAME`, `_REGION`                                           | the created RDS instance              | read     |
+| `SHELF_DATABASE_IAM_HOST`, `_PORT`, `_USER`, `_NAME`, `_REGION`                                  | the created RDS instance              | read     |
 | `SHELF_DATABASE_POOL_MAX`                                                                        | `database_pool_size`                  | read     |
 | `SHELF_GITHUB_APP_ID`, `SHELF_GITHUB_API_URL`, `SHELF_GITLAB_HOST`, `SHELF_GITLAB_TOKEN_EXPIRES` | git inputs (optional)                 | read     |
 | `SHELF_GITHUB_APP_PRIVATE_KEY`, `SHELF_GITLAB_TOKEN`                                             | Secrets Manager references (optional) | read     |
