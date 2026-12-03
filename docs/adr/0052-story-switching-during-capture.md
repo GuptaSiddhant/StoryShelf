@@ -223,3 +223,46 @@ code did not merge (architect decision on #990). It is kept on the branch `feat/
   switch. Only 12 of 26 captures could switch on that fixture.
 - **Next.** #1050 (deferred) re-runs the gate on a large, realistic fixture before decision 3's
   window is revisited. Until then the behaviour in Context is the only one.
+
+## Amendment (2026-12-03, architect): a 100 ms quiet window; the gate passes (#1050)
+
+**Decision 3** now reads "no request in flight for **100 ms**" (it was 500 ms). Everything else in
+decision 3 stands: the same events, `document.fonts.ready` after every switch, and the `delay ?? 500`
+fallback that ends the session.
+
+**Decision 9** is now run on `fixtures/storybook-8`, `-10` and `-11` with the one runner
+(Playwright; Puppeteer was removed in 0.15.0), plus a large generated fixture for speed. The leaking
+stories gain `LateFetch`: a request 250 ms after render that edits `body` when it answers. It is the
+case a shorter window could miss. Persist (`capture.persist`) moved by 25–110 ms on 55–70 s runs
+(under 0.2%). That is inside the off-to-off spread on the gate row, so it is read as no slower row.
+
+**Why 100 ms.** On the large fixture (343 stories, 6.9 MB of JS, 2 pages, a11y on), the
+unchanged-build row was:
+
+| | off | on, 500 ms | on, 100 ms |
+|---|---|---|---|
+| Unchanged build | 69 820 ms (mean of 3 batches) | 58 999 ms (−15.5%; −14.2% and −14.7% in matched pairs) | 54 503 ms (**−21.9%**) |
+
+The 500 ms window tied the −15% bar instead of clearing it. It is paid on every switch that loads a
+new CSF chunk, and it cost about 8 s of a 58 s run. At 0 ms the run gains nothing beyond 100 ms. Most
+of the saving comes from not re-running axe on a fresh load: with `run_a11y` off, the gain at 500 ms
+was −5%.
+
+**Correctness at 100 ms:** 0 differing snapshots.
+
+| Fixture | Snapshots | Result |
+|---|---|---|
+| Large fixture | 680 | 7/7 runs |
+| `storybook-8` | 50 | 7/7 runs |
+| `storybook-10` | 52 | 7/7 runs |
+| `storybook-11` | 52 | 7/7 runs |
+
+Each fixture ran three times, plus once in reverse order, with three pages and with one page, and
+`LateFetch` was present. Leaks are caught by ending the session: with 100 ms, more sessions end on
+`fonts` and `body`, and no image differs.
+
+**Consequences.** The gate passes, so `feat/990-switch-stories` merges into `main` as an epic (merge
+commit, full `verify`) with `projects.switch_stories` still **off** by default and
+`SHELF_SWITCH_STORIES_VETO` as the operator veto. The capture bench gains a permanent large input in
+#1545. A project with `run_a11y` off should expect a small gain. The "Gate result (2026-11-14)"
+section above stays as the record of the first run.

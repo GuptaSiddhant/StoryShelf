@@ -12,6 +12,7 @@ import type { BuildStatePublisher } from "@storyshelf/core/build-state";
 import {
   captureDispatchDeps,
   reachabilityOf,
+  switchStoriesVetoed,
   type CaptureHandlerOptions,
 } from "@storyshelf/core/capture";
 import { DEFAULT_SCRATCH_DIR } from "@storyshelf/core/config";
@@ -129,6 +130,7 @@ function captureHandlerOptions(
     enqueue: parts.enqueue,
     maxRetries: options.testing?.retries,
     onShardRepeated: recordShardRepeated,
+    switchStoriesVetoed: switchStoriesVetoed(options.testing),
   };
 }
 
