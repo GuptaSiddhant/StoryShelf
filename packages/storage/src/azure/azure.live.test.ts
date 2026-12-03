@@ -1,7 +1,8 @@
 /**
- * Live Azure Blob storage test — strictly real cloud, no fakes or emulators.
+ * Live Azure Blob storage test: a real cloud under `LIVE_CLOUD=1`, or the emulated tier under
+ * `EMULATED_CLOUD=1` (#1143; the endpoint comes from the environment). Never an injected fake.
  *
- * Gated on `LIVE_CLOUD=1` so hermetic `turbo test` never touches Azure.
+ * Gated so hermetic `turbo test` never touches Azure or an emulator.
  * The container is pre-provisioned (manually or via `terraform apply` from
  * `deploy/terraform/azure`); this suite only owns blobs under
  * a unique per-run prefix and deletes them afterwards.
@@ -16,7 +17,8 @@ import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createAzureStorage } from "./index.ts";
 
-const LIVE = process.env["LIVE_CLOUD"] === "1";
+// `LIVE_CLOUD` is strictly real providers; `EMULATED_CLOUD` is the emulated tier (docs/testing.md).
+const LIVE = process.env["LIVE_CLOUD"] === "1" || process.env["EMULATED_CLOUD"] === "1";
 
 function liveConnectionString(): string {
   const value = process.env["AZURE_STORAGE_CONNECTION"];
@@ -41,7 +43,7 @@ function runPrefix(): string {
   return `live/${run}/${randomUUID()}`;
 }
 
-describe.skipIf(!LIVE)("azure blob live (real Azure, gated on LIVE_CLOUD=1)", () => {
+describe.skipIf(!LIVE)("azure blob live (LIVE_CLOUD=1 or EMULATED_CLOUD=1)", () => {
   const prefix = runPrefix();
   let storage: StorageAdapter;
 
