@@ -183,9 +183,12 @@ export const OUTBOUND_ALLOW_HOSTS_ENV = "SHELF_OUTBOUND_ALLOW_HOSTS";
 /** `true` lets the allow-listed hosts use plain `http`. */
 export const OUTBOUND_ALLOW_HTTP_ENV = "SHELF_OUTBOUND_ALLOW_HTTP";
 
-/** How an entry is named in a refusal: quoted, unless it may hold a credential (then its position). */
+/** Characters that start a credential, query or fragment, any of which may carry a secret. */
+const SECRET_BEARING = /[@?#]/u;
+
+/** How an entry is named in a refusal: quoted, unless it may hold a secret (then its position). */
 function entryLabel(entry: string, index: number): string {
-  return entry.includes("@") || entry.length > 100 ? `entry ${index + 1}` : `"${entry}"`;
+  return SECRET_BEARING.test(entry) || entry.length > 100 ? `entry ${index + 1}` : `"${entry}"`;
 }
 
 function allowHostsFromEnv(env: SettingsEnv): string[] | undefined {

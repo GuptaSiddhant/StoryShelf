@@ -14,6 +14,8 @@ describe("parseOutboundHost", () => {
     ["fd00::5", { host: "fd00::5" }],
     ["[fd00::5]", { host: "fd00::5" }],
     ["[fd00::5]:443", { host: "fd00::5", port: 443 }],
+    ["[fd00:0:0:0:0:0:0:5]:8443", { host: "fd00::5", port: 8443 }],
+    ["FD00:0000::0005", { host: "fd00::5" }],
   ])("accepts %s", (raw, entry) => {
     expect(parseOutboundHost(raw)).toEqual({ ok: true, entry });
   });

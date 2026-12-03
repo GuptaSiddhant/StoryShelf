@@ -131,6 +131,12 @@ describe("assertOutboundUrl", () => {
     expect(await checkOutboundUrl("http://example.com/x", publicResolver)).toBe("scheme-not-https");
   });
 
+  it("matches an expanded IPv6 entry against the URL's shortened form", async () => {
+    configureOutbound({ allowHosts: ["[fd00:0:0:0:0:0:0:5]:8443"] });
+    expect(await checkOutboundUrl("https://[fd00::5]:8443/", at("fd00::5"))).toBeNull();
+    expect(await checkOutboundUrl("https://[fd00::5]/", at("fd00::5"))).toBe("address-not-public");
+  });
+
   it("matches a host:port entry on that port only", async () => {
     configureOutbound({ allowHosts: ["gitlab.internal.example:8443"] });
     expect(await checkOutboundUrl("https://gitlab.internal.example:8443/", at("10.0.0.5"))).toBe(

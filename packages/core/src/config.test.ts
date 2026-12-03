@@ -226,6 +226,11 @@ describe("outboundFromEnv", () => {
       'SHELF_OUTBOUND_ALLOW_HOSTS: "bad/path" has a path or other characters a host does not',
     );
     expect(message).not.toContain("good.internal");
+    const query = thrownFor("good.internal,gitlab.internal?token=hunter3#frag");
+    expect(query).toBe(
+      "SHELF_OUTBOUND_ALLOW_HOSTS: entry 2 has a path or other characters a host does not",
+    );
+    expect(query).not.toContain("hunter3");
     const secret = thrownFor("good.internal,user:hunter2@gitlab.internal");
     expect(secret).toBe("SHELF_OUTBOUND_ALLOW_HOSTS: entry 2 has a username or password");
     expect(secret).not.toContain("hunter2");

@@ -100,6 +100,11 @@ function portOf(raw: string | undefined): number | null | undefined {
   return PORT.test(raw) && port >= 1 && port <= 65_535 ? port : null;
 }
 
+/** An IPv6 address in the form a URL's hostname takes (`fd00:0::5` → `fd00::5`), so entries match. */
+function canonicalHost(host: string): string {
+  return isIP(host) === 6 ? bareHost(new URL(`http://[${host}]/`).hostname) : host;
+}
+
 /** The entry `value` names (lower case, shape already checked), or why it is refused. */
 function entryOf(value: string): OutboundHostEntry | string {
   const parts = hostAndPort(value);
@@ -110,10 +115,11 @@ function entryOf(value: string): OutboundHostEntry | string {
   if (port === null) {
     return "has a port that is not a number from 1 to 65535";
   }
-  if (isMetadataHost(parts.host)) {
+  const host = canonicalHost(parts.host);
+  if (isMetadataHost(host)) {
     return "is a cloud metadata address, which is never allowed";
   }
-  return port === undefined ? { host: parts.host } : { host: parts.host, port };
+  return port === undefined ? { host } : { host, port };
 }
 
 /** Parse one allow-list entry: `gitlab.internal`, `gitlab.internal:8443`, `10.0.0.5`, `[fd00::5]:443`. */
