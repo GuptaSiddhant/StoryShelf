@@ -75,8 +75,7 @@ step "pre-pull the app and db-init images" prepull "ghcr.io/guptasiddhant/storys
 step "start floci-gcp" start_floci || rc=1
 if [ "$rc" -eq 0 ] && [ "$MODE" = storage ]; then
   step "storage-gcs suite (hermetic + live file)" storage_suite || rc=1
-el[ "$rc" -eq 0 ] && case 1 in 1) ;; esac
-if [ "$rc" -eq 0 ]; then
+elif [ "$rc" -eq 0 ]; then
   step "1. terraform apply" apply || rc=1
   if [ "$rc" -eq 0 ]; then
     step "2. boot + GET /api/v1/health" health || rc=1
