@@ -389,7 +389,7 @@ export function renderAdminServerPage(data: AdminSystemData): RenderedContent {
 /** System → Capture (a `testing` section): the host's sizing and the browsers it offers (ADR 0007). */
 export function renderAdminCapturePage(data: AdminSystemData): RenderedContent {
   const { capture, targets, unreachable } = data;
-  const hasTargets = (targets && targets.length > 0) || (unreachable && unreachable.size > 0);
+  const hasTargets = (targets?.length ?? 0) > 0 || (unreachable?.size ?? 0) > 0;
   return renderAdminPage(
     "capture",
     <VStack gap="lg">

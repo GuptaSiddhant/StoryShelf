@@ -28,6 +28,16 @@ async function get(path: string): Promise<string> {
   return await (await app.request(path)).text();
 }
 
+/** The sections each settings page holds. */
+const SECTIONS_BY_TAB: Record<string, string[]> = {
+  general: ["general", "links"],
+  capture: ["thresholds", "capture", "tests", "design"],
+  review: ["review", "owners", "notifications"],
+  labels: ["labels"],
+  access: ["members", "tokens", "webhooks"],
+  insights: ["insights"],
+};
+
 describe("project settings tabs", () => {
   it("lists six sections in a nav, the current one marked, and a select for phones", async () => {
     const html = await get("/projects/docs/settings/access");
@@ -51,17 +61,9 @@ describe("project settings tabs", () => {
   });
 
   it("puts each section on its tab", async () => {
-    const expected: Record<string, string[]> = {
-      general: ["general", "links"],
-      capture: ["thresholds", "capture", "tests", "design"],
-      review: ["review", "owners", "notifications"],
-      labels: ["labels"],
-      access: ["members", "tokens", "webhooks"],
-      insights: ["insights"],
-    };
     const { app, ready } = boot();
     await ready;
-    for (const [tab, sections] of Object.entries(expected)) {
+    for (const [tab, sections] of Object.entries(SECTIONS_BY_TAB)) {
       // eslint-disable-next-line no-await-in-loop -- few tabs
       const html = await (await app.request(`/projects/docs/settings/${tab}`)).text();
       for (const section of sections) {
