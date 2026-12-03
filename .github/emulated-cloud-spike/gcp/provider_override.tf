@@ -14,7 +14,7 @@ provider "google" {
   resource_manager_custom_endpoint   = "http://localhost:4588/"
   secret_manager_custom_endpoint     = "http://localhost:4588/v1/"
   service_networking_custom_endpoint = "http://localhost:4588/v1/"
-  service_usage_custom_endpoint      = "http://localhost:4588/v1/"
+  service_usage_custom_endpoint      = "http://localhost:4588/"
   sql_custom_endpoint                = "http://localhost:4588/sql/v1beta4/"
   storage_custom_endpoint            = "http://localhost:4588/storage/v1/"
 }
@@ -26,7 +26,7 @@ provider "google-beta" {
 
   cloud_run_v2_custom_endpoint     = "http://localhost:4588/v2/"
   resource_manager_custom_endpoint = "http://localhost:4588/"
-  service_usage_custom_endpoint    = "http://localhost:4588/v1/"
+  service_usage_custom_endpoint    = "http://localhost:4588/"
 }
 
 # Override 1: Artifact Registry is not emulated; deploy the published image directly.
