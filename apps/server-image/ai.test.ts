@@ -27,20 +27,22 @@ beforeEach(() => {
 describe("aiFromEnv", () => {
   it.each([{}, { ANTHROPIC_API_KEY: "" }, { ANTHROPIC_API_KEY: undefined }])(
     "gives no AI without the key, whatever SHELF_AI_* says (%o)",
-    (env) => {
-      const result = aiFromEnv({ ...env, SHELF_AI_MODEL: "claude-sonnet-5-5" });
+    async (env) => {
+      const result = await aiFromEnv({ ...env, SHELF_AI_MODEL: "claude-sonnet-5-5" });
       expect(result.ai).toBeUndefined();
       expect(result.log).toEqual({ aiModel: null, aiSettings: ["SHELF_AI_MODEL"] });
       expect(createAi).not.toHaveBeenCalled();
     },
   );
 
-  it("still refuses a bad SHELF_AI_* value while AI is off", () => {
-    expect(() => aiFromEnv({ SHELF_AI_DAILY_TOKENS: "many" })).toThrow("SHELF_AI_DAILY_TOKENS");
+  it("still refuses a bad SHELF_AI_* value while AI is off", async () => {
+    await expect(aiFromEnv({ SHELF_AI_DAILY_TOKENS: "many" })).rejects.toThrow(
+      "SHELF_AI_DAILY_TOKENS",
+    );
   });
 
-  it("gives one `default` profile with images off and the defaults", () => {
-    const { ai, log } = aiFromEnv(withKey);
+  it("gives one `default` profile with images off and the defaults", async () => {
+    const { ai, log } = await aiFromEnv(withKey);
 
     expect(ai?.profileNames()).toEqual(["default"]);
     expect(ai?.defaultProfile()).toBe("default");
@@ -53,8 +55,8 @@ describe("aiFromEnv", () => {
     expect(log).toEqual({ aiModel: idOf("claude-haiku-5-5"), aiSettings: [] });
   });
 
-  it("reads SHELF_AI_MODEL, SHELF_AI_DAILY_TOKENS and SHELF_AI_CALLS_PER_PROJECT_PER_HOUR", () => {
-    const { ai, log } = aiFromEnv({
+  it("reads SHELF_AI_MODEL, SHELF_AI_DAILY_TOKENS and SHELF_AI_CALLS_PER_PROJECT_PER_HOUR", async () => {
+    const { ai, log } = await aiFromEnv({
       ...withKey,
       SHELF_AI_MODEL: "claude-sonnet-5-5",
       SHELF_AI_DAILY_TOKENS: "250000",
@@ -71,8 +73,8 @@ describe("aiFromEnv", () => {
     ]);
   });
 
-  it("lets code options win over the variables", () => {
-    const { ai } = aiFromEnv(
+  it("lets code options win over the variables", async () => {
+    const { ai } = await aiFromEnv(
       { ...withKey, SHELF_AI_MODEL: "from-env", SHELF_AI_DAILY_TOKENS: "5" },
       { model: "claude-sonnet-5-5" },
     );
@@ -81,8 +83,8 @@ describe("aiFromEnv", () => {
     expect(ai?.budget().dailyTokens).toBe(5);
   });
 
-  it("hands the engine the text-only profile and the small output caps", () => {
-    aiFromEnv(withKey);
+  it("hands the engine the text-only profile and the small output caps", async () => {
+    await aiFromEnv(withKey);
 
     const [options] = vi.mocked(createAi).mock.calls[0] ?? [];
     const profile = options?.profiles["default"];
@@ -98,7 +100,7 @@ describe("aiFromEnv", () => {
   });
 
   it("passes the boot check without a billed call", async () => {
-    const { ai } = aiFromEnv(withKey);
+    const { ai } = await aiFromEnv(withKey);
 
     await expect(ai?.setup()).resolves.toBeUndefined();
     await expect(ai?.health()).resolves.toEqual({ ok: true });
@@ -107,7 +109,7 @@ describe("aiFromEnv", () => {
 
 describe("what reaches a log", () => {
   it("names the model and never the key", async () => {
-    const { ai, log } = aiFromEnv(withKey);
+    const { ai, log } = await aiFromEnv(withKey);
 
     const observable = JSON.stringify([
       log,
@@ -121,14 +123,13 @@ describe("what reaches a log", () => {
     expect(observable).not.toContain("sk-ant");
   });
 
-  it("refuses a bad value without echoing it or the key", () => {
-    try {
-      aiFromEnv({ ...withKey, SHELF_AI_MODEL: "bad model;" });
-      expect.unreachable();
-    } catch (error) {
-      expect((error as Error).message).toContain("SHELF_AI_MODEL");
-      expect((error as Error).message).not.toContain("bad model");
-      expect((error as Error).message).not.toContain(KEY);
-    }
+  it("refuses a bad value without echoing it or the key", async () => {
+    const error = await aiFromEnv({ ...withKey, SHELF_AI_MODEL: "bad model;" }).catch(
+      (caught: unknown) => caught as Error,
+    );
+    expect(error).toBeInstanceOf(Error);
+    expect((error as Error).message).toContain("SHELF_AI_MODEL");
+    expect((error as Error).message).not.toContain("bad model");
+    expect((error as Error).message).not.toContain(KEY);
   });
 });

@@ -8,8 +8,6 @@
  * the API output. It must be a Console API key (`sk-ant-api…`); a Claude subscription or Claude Code
  * OAuth token is not supported.
  */
-import { anthropic } from "@ai-sdk/anthropic";
-import { createAi } from "@storyshelf/ai";
 import type { Ai } from "@storyshelf/core/ai";
 import { resolveAiSettings, type AiSettings } from "@storyshelf/core/config";
 
@@ -39,7 +37,13 @@ export interface AiFromEnv {
   log: { aiModel: string | null; aiSettings: string[] };
 }
 
-function buildAi(settings: AiSettings): Ai {
+async function buildAi(settings: AiSettings): Promise<Ai> {
+  // Loaded only with a key set: the SDK publishes TypeScript under its `source` condition, which a
+  // run from source (`scripts/smoke.sh`, `nub`) cannot strip under node_modules. The bundle is unaffected.
+  const [{ anthropic }, { createAi }] = await Promise.all([
+    import("@ai-sdk/anthropic"),
+    import("@storyshelf/ai"),
+  ]);
   const model = anthropic(settings.model ?? DEFAULT_AI_MODEL);
   return createAi({
     profiles: {
@@ -66,13 +70,13 @@ function buildAi(settings: AiSettings): Ai {
  * the profile under Project settings → AI.
  * @throws {TypeError} A bad `SHELF_AI_*` value, naming the setting.
  */
-export function aiFromEnv(env: Env, fromOptions: AiSettings = {}): AiFromEnv {
+export async function aiFromEnv(env: Env, fromOptions: AiSettings = {}): Promise<AiFromEnv> {
   const { settings, fromEnv } = resolveAiSettings(env, fromOptions);
   const key = env["ANTHROPIC_API_KEY"];
   if (key === undefined || key === "") {
     return { ai: undefined, log: { aiModel: null, aiSettings: fromEnv } };
   }
-  const ai = buildAi(settings);
+  const ai = await buildAi(settings);
   return {
     ai,
     log: { aiModel: ai.modelId(ai.defaultProfile(), "triage"), aiSettings: fromEnv },

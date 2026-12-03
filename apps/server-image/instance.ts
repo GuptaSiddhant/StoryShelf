@@ -86,8 +86,8 @@ function browsersOf(env: Env, logger: Logger): ReturnType<typeof browsersFromEnv
 }
 
 /** AI insights from the environment (#1548): off without `ANTHROPIC_API_KEY`; the key is never logged. */
-function openAi(env: Env, logger: Logger): ShelfOptions["ai"] {
-  const { ai, log } = aiFromEnv(env);
+async function openAi(env: Env, logger: Logger): Promise<ShelfOptions["ai"]> {
+  const { ai, log } = await aiFromEnv(env);
   logger.info(log, "ai insights");
   return ai;
 }
@@ -191,7 +191,7 @@ async function imageOptions(env: Env): Promise<ShelfOptions> {
       ? { testing: { runner: createCaptureRunner({ browsers: browsersOf(env, logger) }) } }
       : {}),
     design: integrations.design,
-    ai: openAi(env, logger),
+    ai: await openAi(env, logger),
     git: openGit(env, logger),
     notifications: notificationsOf(env, integrations, emailSender),
     ...(auth ? { auth } : {}),
