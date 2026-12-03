@@ -11,8 +11,8 @@ import { BareShell } from "./bare.tsx";
 import { bootScript } from "./boot-script.ts";
 import type { NavConfig } from "./nav.ts";
 import { ReadOnlyBanner } from "./read-only-banner.tsx";
-import { Sidebar } from "./sidebar.tsx";
-import { ToastRegion, TopBar } from "./topbar.tsx";
+import { ShortcutsDialog } from "./shortcuts-dialog.tsx";
+import { Breadcrumbs, ToastRegion, TopBar } from "./topbar.tsx";
 /** Active section, project, and breadcrumb trail passed to the shell. */
 export type { NavConfig };
 
@@ -21,7 +21,7 @@ export type RenderedContent = string | Promise<string>;
 
 /**
  * Page frame, which owns the content width so the header, tab rule and body share one edge:
- * `form` is a narrow column (880px: settings and other forms), `default` a list column (1200px),
+ * `form` is a narrow column (880px: settings and other forms), `default` a list column (1440px, the width the sidebar used to take),
  * `wide` the full viewport (workspaces such as the review page), `bare` drops the app chrome
  * (sign-in, invites).
  */
@@ -29,20 +29,13 @@ type PageLayout = "form" | "form-page" | "default" | "wide" | "bare";
 
 const shellRoot = css`
   /* shell */
-  display: grid;
-  grid-template-columns: var(--sidebar-width) minmax(0, 1fr);
   min-height: 100vh;
-  @media (max-width: 880px) {
-    & {
-      grid-template-columns: minmax(0, 1fr);
-    }
-  }
 `;
 
 const shellContent = css`
   /* shell-content */
   width: 100%;
-  max-width: 1200px;
+  max-width: 1440px;
   margin: 0 auto;
   padding: var(--space-6) var(--space-6) var(--space-8);
   min-width: 0;
@@ -84,17 +77,6 @@ const CONTENT_CLASS = {
   wide: shellContentWide,
 };
 
-const shellBackdrop = css`
-  /* shell-backdrop */
-  position: fixed;
-  inset: 0;
-  z-index: 55;
-  background: rgb(0 0 0 / 0.4);
-  &[hidden] {
-    display: none;
-  }
-`;
-
 /** The document head: metadata, the CSRF token, the base styles and the boot script. */
 const DocumentHead: FC<{
   title: string;
@@ -125,7 +107,10 @@ const DocumentHead: FC<{
   </head>
 );
 
-/** The app chrome around a page: sidebar, top bar, the content column and the sidebar backdrop. */
+/**
+ * The app chrome around a page: the top bar, the breadcrumb row and the content column. The skip
+ * link (first in the body) lands on `main`, past every navigation landmark.
+ */
 const AppChrome: FC<{
   nav?: NavConfig;
   name: string;
@@ -134,19 +119,15 @@ const AppChrome: FC<{
   readOnly: boolean;
   children?: unknown;
 }> = ({ nav, name, logo, layout, readOnly, children }) => (
-  <>
-    <div class={shellRoot}>
-      <Sidebar nav={nav} name={name} logo={logo} />
-      <div data-shell-main>
-        <TopBar nav={nav} />
-        <main id="main-content" class={CONTENT_CLASS[layout]} tabindex={-1}>
-          <ReadOnlyBanner readOnly={readOnly} />
-          {children}
-        </main>
-      </div>
-    </div>
-    <div class={shellBackdrop} data-sidebar-backdrop hidden />
-  </>
+  <div class={shellRoot}>
+    <TopBar nav={nav} name={name} logo={logo} />
+    <Breadcrumbs nav={nav} />
+    <main id="main-content" class={CONTENT_CLASS[layout]} tabindex={-1}>
+      <ReadOnlyBanner readOnly={readOnly} />
+      {children}
+    </main>
+    <ShortcutsDialog />
+  </div>
 );
 
 function pageOf(title: string, project: string): string {
@@ -175,7 +156,7 @@ export function tabTitle(title: string, nav: NavConfig | undefined): string {
 
 // Hono's JSX.Element is typed as `HtmlEscapedString | Promise<...>`, so JSX-returning
 // Functions can legitimately return a promise; the rule is a false positive here.
-/** Full HTML document shell with sidebar, top bar, theme, toasts, and HTMX. */
+/** Full HTML document shell with the top bar, theme, toasts, and HTMX. */
 export const DocumentLayout: FC<{
   title: string;
   nav?: NavConfig;

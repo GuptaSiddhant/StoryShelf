@@ -536,6 +536,22 @@ function dialogPart(): string {
     inits.push(syncOptionGroups);`;
 }
 
+/** The help menu's "Keyboard shortcuts" opens the shell's dialog; the review page's `?` shares it. */
+function shortcutsPart(): string {
+  return `
+    document.addEventListener('click',function(e){
+      var t=e.target instanceof Element ? e.target : null;
+      if(!t||!t.closest('[data-shortcuts-open]')) return;
+      var dialog=document.querySelector('dialog[data-shortcuts]');
+      if(!dialog||typeof dialog.showModal!=='function'||dialog.open) return;
+      // The menu closed on this click, hiding the item: focus its summary so closing returns there.
+      var menu=t.closest('details[data-dropdown]');
+      var summary=menu ? menu.querySelector('summary') : null;
+      if(summary) summary.focus();
+      dialog.showModal();
+    });`;
+}
+
 /** A scrolling tab row opens with its current tab in view (a phone cuts the row; #1133). */
 function scrollActivePart(): string {
   return `
@@ -560,6 +576,7 @@ export function clientScript(): string {
     sidebarPart(),
     foldPart(),
     dropdownPart(),
+    shortcutsPart(),
     toastPart(),
     formPart(),
     dialogPart(),

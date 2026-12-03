@@ -255,6 +255,7 @@ export function renderProjectSettingsPage(
       title={`${project.name} · ${TAB_LABELS[activeTab]}`}
       nav={{
         active: "settings",
+        ...(activeTab === "insights" ? { tab: "activity" as const } : {}),
         projectSlug: project.slug,
         projectName: project.name,
         trail: activeTab === "general" ? [] : [{ label: TAB_LABELS[activeTab] }],
