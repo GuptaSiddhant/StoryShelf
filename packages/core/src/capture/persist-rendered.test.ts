@@ -101,12 +101,16 @@ describe("persistRendered", () => {
     await expect(persistRendered(ctx)).rejects.toBeInstanceOf(JobAbortedError);
   });
 
-  it("persists the primary engine before any other", async () => {
-    const order: string[] = [];
+  it("finishes the primary engine before starting any other", async () => {
+    const events: string[] = [];
     const real = persistSnapshotModule.persistSnapshot;
     vi.spyOn(persistSnapshotModule, "persistSnapshot").mockImplementation(async (ctx, capture) => {
-      order.push(capture.browser ?? "chromium");
+      const engine = capture.browser ?? "chromium";
+      events.push(`start ${engine}`);
+      // Let a wrongly concurrent secondary engine start before the primary completes.
+      await new Promise((resolve) => setTimeout(resolve, 20));
       await real(ctx, capture);
+      events.push(`end ${engine}`);
     });
     const base = await makeCaptureContext({ isDefault: false });
     const captures: RenderedSnapshot[] = [
@@ -114,6 +118,6 @@ describe("persistRendered", () => {
       { ...renderedOf(storyEntry("a"), shot), browser: "chromium" },
     ];
     await persistRendered({ ...base, captures, browsers: ["chromium", "firefox"] });
-    expect(order).toEqual(["chromium", "firefox"]);
+    expect(events).toEqual(["start chromium", "end chromium", "start firefox", "end firefox"]);
   });
 });

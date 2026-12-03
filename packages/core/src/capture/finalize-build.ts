@@ -30,7 +30,9 @@ interface FailureSets {
 /**
  * Close out a capture: roll the snapshot counts up, set the build's final status from the failed
  * story ids, and (on the default branch) drop baselines of stories that no longer exist.
- * A cancelled build is terminal: nothing here touches it.
+ * A build already cancelled when this starts is left untouched (`cancelled` is terminal). A cancel that
+ * lands after that check can still see the counts rolled up; the generation-fenced status write and
+ * the orphan removal after it are what a late cancel or retry stops.
  */
 export async function finalizeBuild(
   ctx: CaptureContext,
