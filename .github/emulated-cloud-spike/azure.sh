@@ -101,10 +101,26 @@ if [ "$rc" -eq 0 ]; then
   dump_log_tap
   if [ "$EMU" = localstack ]; then
     echo "::group::Container App logs (db-init, app)"
+    # Which side of the admin login diverges: compare hashes only, never print a value.
+    want=$(cd "$EX" && terraform show -json | jq -r '.values.root_module.child_modules[].resources[] | select(.address=="module.storyshelf.random_password.database[0]") | .values.result' | sha256sum | cut -c1-12)
+    pg=$(docker ps --format '{{.Names}}' | grep -m1 '^ls-pg-flexible-')
+    if [ -n "$pg" ]; then
+      echo "postgres container ${pg}; its POSTGRES_USER: $(docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' "$pg" | sed -n 's/^POSTGRES_USER=//p')"
+      got=$(docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' "$pg" | sed -n 's/^POSTGRES_PASSWORD=//p' | sha256sum | cut -c1-12)
+      echo "admin password: terraform and the postgres container match: $([ "$want" = "$got" ] && echo yes || echo no)"
+    fi
     # LocalStack runs Container Apps on a k3d cluster: read the pods' own logs there.
     k3s=$(docker ps --format '{{.Names}}' | grep -m1 'k3d-aca-.*-server-0')
     if [ -n "$k3s" ]; then
       docker exec "$k3s" kubectl get pods -A -o wide 2>&1 | grep -v kube-system
+      for ns in $(docker exec "$k3s" kubectl get ns --no-headers -o custom-columns=N:.metadata.name | grep '^aca-'); do
+        for sec in $(docker exec "$k3s" kubectl get secret -n "$ns" --no-headers -o custom-columns=N:.metadata.name); do
+          keys=$(docker exec "$k3s" kubectl get secret -n "$ns" "$sec" -o json | jq -r '.data | keys[]' 2>/dev/null | tr '\n' ' ')
+          echo "secret ${ns}/${sec}: keys ${keys}"
+          v=$(docker exec "$k3s" kubectl get secret -n "$ns" "$sec" -o json | jq -r '.data["database-admin-password"] // empty' | base64 -d 2>/dev/null | sha256sum | cut -c1-12)
+          [ -n "$keys" ] && echo "  database-admin-password matches terraform: $([ "$v" = "$want" ] && echo yes || echo no)"
+        done
+      done
       for pod in $(docker exec "$k3s" kubectl get pods -A --no-headers -o custom-columns=NS:.metadata.namespace,N:.metadata.name | grep -v kube-system | tr -s ' ' '/'); do
         for c in db-init app; do
           echo "----- ${pod} ${c}"
