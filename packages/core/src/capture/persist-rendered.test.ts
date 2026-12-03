@@ -6,6 +6,7 @@ import {
   solidPng,
   storyEntry,
 } from "../test-helpers/capture-context.ts";
+import { createLatch, deferred } from "../test-helpers/index.ts";
 import { JobAbortedError } from "../utils/job-aborted.ts";
 import { persistRendered } from "./persist-rendered.ts";
 import * as persistSnapshotModule from "./persist-snapshot.ts";
@@ -103,12 +104,16 @@ describe("persistRendered", () => {
 
   it("finishes the primary engine before starting any other", async () => {
     const events: string[] = [];
+    const primaryStarted = deferred();
+    const primaryHeld = createLatch();
     const real = persistSnapshotModule.persistSnapshot;
     vi.spyOn(persistSnapshotModule, "persistSnapshot").mockImplementation(async (ctx, capture) => {
       const engine = capture.browser ?? "chromium";
       events.push(`start ${engine}`);
-      // Let a wrongly concurrent secondary engine start before the primary completes.
-      await new Promise((resolve) => setTimeout(resolve, 20));
+      if (engine === "chromium") {
+        primaryStarted.resolve();
+        await primaryHeld.wait();
+      }
       await real(ctx, capture);
       events.push(`end ${engine}`);
     });
@@ -117,7 +122,15 @@ describe("persistRendered", () => {
       { ...renderedOf(storyEntry("a"), shot), browser: "firefox" },
       { ...renderedOf(storyEntry("a"), shot), browser: "chromium" },
     ];
-    await persistRendered({ ...base, captures, browsers: ["chromium", "firefox"] });
+    const run = persistRendered({ ...base, captures, browsers: ["chromium", "firefox"] });
+
+    await primaryStarted.promise;
+    // Let the event loop turn once: a secondary engine started in parallel would have run by now.
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(events).toEqual(["start chromium"]);
+
+    primaryHeld.open();
+    await run;
     expect(events).toEqual(["start chromium", "end chromium", "start firefox", "end firefox"]);
   });
 });
