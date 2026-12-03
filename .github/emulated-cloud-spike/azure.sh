@@ -95,9 +95,18 @@ if [ "$rc" -eq 0 ]; then
   dump_docker
   if [ "$EMU" = localstack ]; then
     echo "::group::Container App logs (db-init, app)"
-    for c in db-init app; do
-      az containerapp logs show -n shelf-spike-app -g shelf-spike-rg --container "$c" --type console --tail 80 2>&1 | tail -80
-    done
+    # LocalStack runs Container Apps on a k3d cluster: read the pods' own logs there.
+    k3s=$(docker ps --format '{{.Names}}' | grep -m1 'k3d-aca-.*-server-0')
+    if [ -n "$k3s" ]; then
+      docker exec "$k3s" kubectl get pods -A -o wide 2>&1 | grep -v kube-system
+      for pod in $(docker exec "$k3s" kubectl get pods -A --no-headers -o custom-columns=NS:.metadata.namespace,N:.metadata.name | grep -v kube-system | tr -s ' ' '/'); do
+        for c in db-init app; do
+          echo "----- ${pod} ${c}"
+          docker exec "$k3s" kubectl logs -n "${pod%%/*}" "${pod#*/}" -c "$c" --tail 60 2>&1 | tail -60
+        done
+        docker exec "$k3s" kubectl describe pod -n "${pod%%/*}" "${pod#*/}" 2>&1 | sed -n '/^Events:/,$p' | tail -15
+      done
+    fi
     echo "::endgroup::"
   fi
   step "4. terraform destroy" destroy || rc=1
