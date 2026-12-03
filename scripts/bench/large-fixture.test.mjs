@@ -1,0 +1,102 @@
+import assert from "node:assert/strict";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { after, describe, it } from "node:test";
+import {
+  BASE,
+  componentName,
+  DEFAULT_FILES,
+  generateProject,
+  hashProject,
+  STORIES_PER_FILE,
+} from "./large-fixture.mjs";
+
+const dirs = [];
+const scratch = () => {
+  const dir = mkdtempSync(join(tmpdir(), "bench-large-"));
+  dirs.push(dir);
+  return dir;
+};
+after(() => {
+  for (const dir of dirs) rmSync(dir, { recursive: true, force: true });
+});
+
+const dataOf = (dir) => readFileSync(join(dir, "src/Orders.data.ts"), "utf8");
+const countStories = (dir) =>
+  readdirSync(join(dir, "src"))
+    .filter((name) => name.endsWith(".stories.tsx"))
+    .reduce(
+      (sum, name) =>
+        sum +
+        (readFileSync(join(dir, "src", name), "utf8").match(/^export const /gmu) ?? []).length,
+      0,
+    );
+
+describe("generateProject", () => {
+  it("writes the expected stories: 35 files x 9 plus the fixture's hand-written ones", () => {
+    const dir = scratch();
+    assert.equal(generateProject(dir), DEFAULT_FILES * STORIES_PER_FILE);
+    assert.equal(DEFAULT_FILES * STORIES_PER_FILE, 315);
+    const handWritten = countStories(BASE);
+    // The base fixture's hand-written files are copied whole (`.test()` entries are not exports).
+    assert.equal(countStories(dir), 315 + handWritten);
+    assert.equal(
+      readdirSync(join(dir, "src")).filter((name) => /^[A-Z]\w+\.stories\.tsx$/u.test(name)).length,
+      DEFAULT_FILES + 5,
+    );
+  });
+
+  it("is deterministic: two runs give byte-identical files and one hash", () => {
+    const [a, b] = [scratch(), scratch()];
+    generateProject(a);
+    generateProject(b);
+    assert.equal(hashProject(a), hashProject(b));
+    assert.equal(dataOf(a), dataOf(b));
+    // #1050: each CSF chunk weighs about 160 KB.
+    assert.ok(
+      dataOf(a).length > 140_000 && dataOf(a).length < 190_000,
+      "about 160 KB of data per file",
+    );
+  });
+
+  it("gives every component its own dataset", () => {
+    const dir = scratch();
+    generateProject(dir, 3);
+    const first = readFileSync(join(dir, "src/Orders.data.ts"), "utf8");
+    const second = readFileSync(join(dir, "src/Invoices.data.ts"), "utf8");
+    assert.notEqual(first.slice(first.indexOf("[")), second.slice(second.indexOf("[")));
+  });
+});
+
+describe("hashProject", () => {
+  it("changes the hash when a file or the file count changes", () => {
+    const dir = scratch();
+    generateProject(dir, 3);
+    const before = hashProject(dir);
+    writeFileSync(join(dir, "src/lib/ui.tsx"), "// edited\n");
+    assert.notEqual(hashProject(dir), before);
+    generateProject(dir, 3);
+    assert.equal(hashProject(dir), before, "regenerating restores the hash");
+    generateProject(dir, 4);
+    assert.notEqual(hashProject(dir), before);
+  });
+
+  it("ignores the stamp, installs and builds", () => {
+    const dir = scratch();
+    generateProject(dir, 3);
+    const before = hashProject(dir);
+    writeFileSync(join(dir, ".bench-large-hash"), "x\n");
+    mkdirSync(join(dir, "node_modules"));
+    writeFileSync(join(dir, "node_modules/x.js"), "x");
+    assert.equal(hashProject(dir), before);
+  });
+});
+
+describe("componentName", () => {
+  it("names 35 components distinctly and suffixes past the list", () => {
+    const names = Array.from({ length: DEFAULT_FILES }, (_value, at) => componentName(at));
+    assert.equal(new Set(names).size, DEFAULT_FILES);
+    assert.equal(componentName(35), "Orders35");
+  });
+});
