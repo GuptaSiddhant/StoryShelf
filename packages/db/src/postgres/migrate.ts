@@ -166,6 +166,9 @@ const NOTIFICATION_LAST_ERROR_AT_ALTER =
   "ALTER TABLE notification_channels ADD COLUMN IF NOT EXISTS last_error_at TIMESTAMPTZ";
 const NOTIFICATION_LAST_DELIVERED_ALTER =
   "ALTER TABLE notification_channels ADD COLUMN IF NOT EXISTS last_delivered_at TIMESTAMPTZ";
+/** A configured git connection has no row, so a link to one cannot reference `git_connections` (#1543). */
+const GIT_LINK_CONNECTION_FK_DROP =
+  "ALTER TABLE git_repository_links DROP CONSTRAINT IF EXISTS git_repository_links_connection_id_fkey";
 const GIT_LINK_LAST_DELIVERED_ALTER =
   "ALTER TABLE git_repository_links ADD COLUMN IF NOT EXISTS last_delivered_at TIMESTAMPTZ";
 /**
@@ -471,6 +474,7 @@ async function migrateNotificationColumns(run: MigrationRunner): Promise<void> {
   await run(NOTIFICATION_LAST_ERROR_AT_ALTER);
   await run(NOTIFICATION_LAST_DELIVERED_ALTER);
   await run(GIT_LINK_LAST_DELIVERED_ALTER);
+  await run(GIT_LINK_CONNECTION_FK_DROP);
 }
 
 /** The columns the comments table gained after it first shipped. */

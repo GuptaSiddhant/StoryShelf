@@ -12,8 +12,9 @@
  *
  * The stub is reached from the container as `host.docker.internal`, a private address, so the
  * status arrives only through the operator allow-list (`SHELF_OUTBOUND_ALLOW_HOSTS` and
- * `SHELF_OUTBOUND_ALLOW_HTTP`, #1515), which the workflow sets. The test connects the stub on
- * System › Git, so the connection is a stored one.
+ * `SHELF_OUTBOUND_ALLOW_HTTP`, #1515), which the workflow sets. The workflow also declares the stub
+ * as the environment's GitLab connection (`SHELF_GITLAB_*`), so the link is to a configured
+ * connection, which has no database row (#1543).
  *
  * Every wait is on API state (`vi.waitFor`) or a DOM state; there are no sleeps and no retries.
  */
@@ -338,20 +339,9 @@ describe.skipIf(!enabled)("golden path in a browser, on the Fly container", () =
 
   it("links the project to the stub GitLab, approved at once", async () => {
     requireSetup();
-    // A site admin connects the stub GitLab on System › Git (a stored connection: a link needs its
-    // row). The operator switch then approves a link a project admin requests once the host covers it.
+    // The stub GitLab is the container's env-declared connection (`SHELF_GITLAB_*`). The operator
+    // switch approves a link a project admin requests once the host covers the repository.
     const csrf = await csrfOf(page, "/admin/git");
-    const connection = [
-      "kind=gitlab-token",
-      `gl_host=${encodeURIComponent(`http://host.docker.internal:${GITLAB_PORT}`)}`,
-      "gl_group=acme",
-      "gl_name=E2E%20GitLab",
-      `gl_token=${encodeURIComponent(GITLAB_TOKEN)}`,
-      "gl_expires=2099-12-31",
-      `csrf_token=${csrf}`,
-    ].join("&");
-    const connected = await postForm(page, "/admin/git/connections", connection);
-    expect(connected.status, `connect GitLab: ${connected.text.slice(0, 300)}`).toBeLessThan(400);
     const saved = await postForm(
       page,
       "/admin/git/settings",

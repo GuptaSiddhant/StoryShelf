@@ -6,9 +6,8 @@
  * write is under `CSRF_PATHS` (`/admin/git/*`).
  */
 import {
-  CONNECTION_REMOVED_REASON,
   GIT_LINK_ANY_REPOSITORY_KEY,
-  GitRepositoryLinkModel,
+  GitConnectionInUseError,
   ManagedGitConnectionError,
   SiteSettingsModel,
 } from "@storyshelf/core/models";
@@ -80,28 +79,23 @@ async function removeConnection(
   try {
     await model.remove(id);
   } catch (error) {
-    if (!(error instanceof ManagedGitConnectionError)) throw error;
+    return refusedRemoval(error);
+  }
+  return { message: `${connection.name} removed`, tone: "success" };
+}
+
+function refusedRemoval(error: unknown): { message: string; tone: "warning" } {
+  if (error instanceof ManagedGitConnectionError) {
     return {
       message: "This connection comes from configuration; remove it there",
       tone: "warning",
     };
   }
-  return {
-    message: `${connection.name} removed${stoppedNote(await breakLinksOf(id))}`,
-    tone: "success",
-  };
-}
-
-const stoppedNote = (broken: number): string =>
-  broken > 0 ? `; ${broken} link(s) stopped posting` : "";
-
-async function breakLinksOf(connectionId: string): Promise<number> {
-  const links = new GitRepositoryLinkModel(getStore().db);
-  const approved = (await links.listAll("approved")).filter(
-    (link) => link.connectionId === connectionId,
-  );
-  const results = await Promise.all(
-    approved.map(async (link) => await links.markBroken(link.id, CONNECTION_REMOVED_REASON)),
-  );
-  return results.filter((row) => row !== null).length;
+  if (error instanceof GitConnectionInUseError) {
+    return {
+      message: `${error.links} repository link(s) still use this connection; remove or move them first`,
+      tone: "warning",
+    };
+  }
+  throw error;
 }

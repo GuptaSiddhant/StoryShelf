@@ -602,8 +602,7 @@ CREATE TABLE IF NOT EXISTS git_repository_links (
   last_delivered_at DATETIME(3),
   created_at DATETIME(3) NOT NULL,
   updated_at DATETIME(3) NOT NULL,
-  CONSTRAINT fk_git_repository_links_project_id FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE,
-  CONSTRAINT fk_git_repository_links_connection_id FOREIGN KEY (connection_id) REFERENCES git_connections(id)
+  CONSTRAINT fk_git_repository_links_project_id FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE
 );
 CREATE UNIQUE INDEX git_repository_links_repository_idx ON git_repository_links (host, owner, repo, prefix);
 CREATE INDEX git_repository_links_project_id_idx ON git_repository_links (project_id);

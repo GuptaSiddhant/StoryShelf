@@ -1,5 +1,5 @@
 /**
- * The image's deployment-shaped settings that are not adapters: the scheduled build purge, the proxy
+ * The image's deployment-shaped settings that are not adapters: the proxy
  * the client address is read from, and the portal's brand and sign-in text. Each mirrors what the Fly
  * demo's instance (`apps/fly-app/instance.ts`) reads, so the demo can run on the official image (#1088).
  */
@@ -10,22 +10,7 @@ import {
   type ShelfConfig,
   type UIConfig,
 } from "@storyshelf/core/config";
-import { BootRefusal, nonEmpty, type Env } from "./env.ts";
-
-/**
- * `SHELF_PURGE_TTL_DAYS`: the scheduled build purge is opt-in (ADR 0039), so unset leaves it off and an
- * upgrade never starts deleting builds. A value that is not a positive whole number stops the boot.
- */
-export function purgeTtlDaysFromEnv(env: Env): number | undefined {
-  const raw = nonEmpty(readSetting(env, "SHELF_PURGE_TTL_DAYS"));
-  if (raw === undefined) {
-    return undefined;
-  }
-  if (!/^[1-9]\d*$/u.test(raw)) {
-    throw new BootRefusal("SHELF_PURGE_TTL_DAYS must be a positive whole number of days");
-  }
-  return Number(raw);
-}
+import { nonEmpty, type Env } from "./env.ts";
 
 /**
  * `SHELF_TRUST_PROXY`, or `fly` on Fly (the platform sets `FLY_APP_NAME`) when it is unset, so rate

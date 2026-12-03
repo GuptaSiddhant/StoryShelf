@@ -212,6 +212,8 @@ export {
   type GitConnectionInput,
   type GitConnectionTables,
 } from "./git-connection.ts";
+export { GitConnectionInUseError } from "./git-connection-in-use-error.ts";
+export { GitConnectionNotFoundError } from "./git-connection-not-found-error.ts";
 export { ManagedGitConnectionError } from "./managed-git-connection-error.ts";
 export { SiteSettingsModel, type SiteSettingsTables } from "./site-settings.ts";
 export {
