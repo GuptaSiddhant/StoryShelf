@@ -84,7 +84,7 @@ resource "azurerm_key_vault_secret" "oidc_client_secret" {
 resource "azurerm_key_vault_secret" "database_url" {
   count        = local.create_database ? 1 : 0
   name         = "DATABASE-URL"
-  value        = "postgresql://${local.database_app_user}:${random_password.database_app[0].result}@${azurerm_postgresql_flexible_server.main[0].fqdn}:5432/${local.database_name}?sslmode=verify-full"
+  value        = "postgresql://${local.database_app_user}:${random_password.database_app[0].result}@${azurerm_postgresql_flexible_server.main[0].fqdn}/${local.database_name}?sslmode=verify-full"
   key_vault_id = azurerm_key_vault.main.id
 
   depends_on = [time_sleep.role_propagation, azurerm_postgresql_flexible_server_database.shelf]
