@@ -206,6 +206,7 @@ Runs compare when the machine, Node and Playwright versions match; quote them wi
 - **HTTP-level integration:** `*.integration.test.ts` in the same dirs (real router over HTTP with fake capture runner; still hermetic and CI-always).
 - **Real browser:** gated behind `RUN_INTEGRATION=1` (`nub run test:integration`, Playwright + `fixtures/storybook-10` by default).
 - **Terraform modules:** the CLI no longer generates Terraform (`create-storyshelf --cloud` writes a module stub, tested in `init/cloud.test.ts`). The modules under `deploy/terraform/` are checked by the deploy checks in CI (ADR 0050).
+- **Emulated cloud:** the storage `*.live.test.ts` files also run under `EMULATED_CLOUD=1` against an emulator, and the Terraform modules are applied on emulators. See "Emulated cloud tests" below.
 - **Real cloud:** `*.live.test.ts` next to sources, gated behind `LIVE_CLOUD=1` — strictly real providers, no fakes, no emulators. See "Live cloud tests" below.
 - **Shared doubles** live in `packages/core/src/test-helpers/` (`fake-adapters.ts`, `create-project.ts`) — never in shippable modules. Test files (and `test-helpers/`) are exempt from size lint rules via `.oxlintrc.json` patterns, not per-file paths.
 
@@ -233,10 +234,54 @@ An exception that matches nothing is a notice in the run summary; remove it once
 
 Run it locally with `node scripts/audit-check.mjs` (all targets), `--target storybook-11` for one, and `--today YYYY-MM-DD` to check how an expiry behaves. Its tests (`scripts/audit-check.test.mjs`, `node --test`) run in the `ci.yml` lint step and need no network.
 
+## Emulated cloud tests (gated: `EMULATED_CLOUD=1`, #1143)
+
+A tier between hermetic and live: real Terraform, real containers and real Postgres, but on cloud
+emulators in Docker, so it runs on every pull request that touches a module or a storage adapter and
+nightly, with no cloud account. `EMULATED_CLOUD=1` is never `LIVE_CLOUD=1`: "live" stays strictly
+real providers. `.github/workflows/emulated-cloud.yml` runs one job per cloud; its scripts and
+override files live in `.github/emulated-cloud/` and are copied into a module only inside the job,
+never committed there (`deploy/` is checked by `terraform validate`).
+
+| Job     | Emulator                                                           | What runs                                                                                                                                                                                            |
+| ------- | ------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `aws`   | [floci](https://github.com/floci-io/floci) (MIT, no token)         | `deploy/terraform/aws/examples/minimal`: apply, boot, `GET /api/v1/health` through the ALB URL, `storyshelf upload --wait` of `fixtures/storybook-10` to a passing build, destroy; then the S3 suite |
+| `azure` | LocalStack for Azure (`LOCALSTACK_AUTH_TOKEN`)                     | `deploy/terraform/azure/examples/minimal`: apply of every resource except the Container App, then destroy; then the Blob suite                                                                       |
+| `gcp`   | [floci-gcp](https://github.com/floci-io/floci-gcp) (MIT, no token) | the GCS suite only                                                                                                                                                                                   |
+
+The `azure` job skips with a notice on forks and without the secret. The spike that chose these
+emulators, with wall times and every override, is on #1143.
+
+What each job changes for the emulator, and why:
+
+- **AWS:** provider endpoints on `:4566`; floci's port 80 published, because it serves ALB
+  listeners on its own address. The emulator's RDS certificate chains to its own CA, so the job
+  reads that CA from the endpoint and passes it as `SHELF_DATABASE_CA`: the `rds-iam` preset still
+  verifies the server (verify-full).
+- **Azure:** the provider's `metadata_host` points at LocalStack. The Container App is left out:
+  LocalStack hands a Key Vault-referenced secret to an init container as an empty value, so
+  `db-init` cannot log in (reported upstream from #1143).
+- **GCP:** the module itself is not applied: under google provider 6.x the Cloud SQL resources need
+  incompatible endpoint paths on floci-gcp, and its Cloud Run rejects env values from Secret Manager.
+
+**Live-only checks** (no emulator checks them; they stay with the `live-cloud-*.yml` workflows and
+#1096):
+
+- RDS IAM authentication tokens (emulators accept any token) and the real RDS certificate chain;
+- the Azure and Cloud SQL certificate chains (`verify-full` against public roots);
+- Azure: booting the Container App, managed identity to Blob and Key Vault, and the upload;
+- GCP: the whole module (Cloud Run, Cloud SQL private IP and IAM database auth, Artifact Registry);
+- ACM DNS validation, real Fargate networking and IAM policy evaluation (`ENFORCE_IAM=1` on
+  LocalStack waits for an AWS Ultimate CI token).
+
+Locally, with Docker: start the emulator as the workflow does, then
+`bash .github/emulated-cloud/aws.sh` (or `azure.sh`, `gcp.sh`) from the repository root.
+
 ## Live cloud tests (gated: `LIVE_CLOUD=1`)
 
 Strictly real providers — no injected fake clients, no emulators. Hermetic
-`turbo test` never touches the network: live files `skipIf(LIVE_CLOUD !== "1")`
+`turbo test` never touches the network: live files skip unless `LIVE_CLOUD=1` (or, for the storage
+suites, `EMULATED_CLOUD=1`, above)
 and construct adapters inside `beforeAll`, so skipped runs don't even read
 cloud env vars. Live results must never come from the turbo cache — always
 run with `--force`. Manual dispatch only, per provider (the nightly schedules

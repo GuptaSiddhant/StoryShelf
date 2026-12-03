@@ -1,7 +1,8 @@
 /**
- * Live GCS storage test — strictly real cloud, no fakes or emulators.
+ * Live GCS storage test: a real cloud under `LIVE_CLOUD=1`, or the emulated tier under
+ * `EMULATED_CLOUD=1` (#1143; the endpoint comes from the environment). Never an injected fake.
  *
- * Gated on `LIVE_CLOUD=1` so hermetic `turbo test` never touches GCP.
+ * Gated so hermetic `turbo test` never touches GCP or an emulator.
  * The bucket is pre-provisioned (manually or via `terraform apply` from
  * `deploy/terraform/gcp`); this suite only owns objects under
  * a unique per-run prefix and deletes them afterwards.
@@ -17,7 +18,8 @@ import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createGcsStorage } from "./index.ts";
 
-const LIVE = process.env["LIVE_CLOUD"] === "1";
+// `LIVE_CLOUD` is strictly real providers; `EMULATED_CLOUD` is the emulated tier (docs/testing.md).
+const LIVE = process.env["LIVE_CLOUD"] === "1" || process.env["EMULATED_CLOUD"] === "1";
 
 function liveBucket(): string {
   const bucket = process.env["LIVE_GCS_BUCKET"];
@@ -36,7 +38,7 @@ function runPrefix(): string {
   return `live/${run}/${randomUUID()}`;
 }
 
-describe.skipIf(!LIVE)("gcs live (real GCP, gated on LIVE_CLOUD=1)", () => {
+describe.skipIf(!LIVE)("gcs live (LIVE_CLOUD=1 or EMULATED_CLOUD=1)", () => {
   const prefix = runPrefix();
   let storage: StorageAdapter;
 

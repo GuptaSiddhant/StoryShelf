@@ -11,6 +11,7 @@ locals {
 
   database_environment = local.create_database ? [
     { name = "SHELF_DATABASE_IAM_HOST", value = aws_db_instance.main[0].address },
+    { name = "SHELF_DATABASE_IAM_PORT", value = tostring(aws_db_instance.main[0].port) },
     { name = "SHELF_DATABASE_IAM_USER", value = local.database_user },
     { name = "SHELF_DATABASE_IAM_NAME", value = local.database_name },
     { name = "SHELF_DATABASE_IAM_REGION", value = var.region },
@@ -49,6 +50,7 @@ locals {
     command   = ["sh", "-c", local.db_init_script]
     environment = [
       { name = "PGHOST", value = aws_db_instance.main[0].address },
+      { name = "PGPORT", value = tostring(aws_db_instance.main[0].port) },
       { name = "PGDATABASE", value = local.database_name },
       { name = "PGSSLMODE", value = "require" },
     ]
