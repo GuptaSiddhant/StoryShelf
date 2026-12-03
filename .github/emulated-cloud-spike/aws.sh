@@ -15,7 +15,7 @@ export AWS_ENDPOINT_URL=http://localhost:4566
 export TF_VAR_name=shelf-spike TF_IN_AUTOMATION=1
 
 start_floci() {
-  docker run -d --name floci -p 4566:4566 -v /var/run/docker.sock:/var/run/docker.sock -u root \
+  docker run -d --name floci -p 4566:4566 -p 80:80 -v /var/run/docker.sock:/var/run/docker.sock -u root \
     "floci/floci:${FLOCI_TAG:-latest}" &&
     for _ in $(seq 1 60); do
       aws sts get-caller-identity >/dev/null 2>&1 && return 0
