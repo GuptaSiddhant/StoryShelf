@@ -56,7 +56,9 @@ function captureTile(data: AdminSystemData): OverviewTile {
       label: "Builds at once",
       value: capture ? String(capture.builds.value) : "elsewhere",
     },
-    ...(targets ? { status: { label: `${targets.length} browsers`, tone: "neutral" as const } } : {}),
+    ...(targets
+      ? { status: { label: `${targets.length} browsers`, tone: "neutral" as const } }
+      : {}),
     linkLabel: "Open Capture",
   };
 }

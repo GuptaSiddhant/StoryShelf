@@ -1,8 +1,8 @@
 import { makeDatabase, makeStorage, fakeImageEngine } from "@storyshelf/core/test-helpers";
 import { pino } from "pino";
 import { describe, expect, it } from "vitest";
-import { adminSectionsShown, adminHref } from "../pages/admin-tabs.ts";
 import { createShelfApp } from "../index.tsx";
+import { adminSectionsShown, adminHref } from "../pages/admin-tabs.ts";
 import { stubAuth } from "../stub-auth.ts";
 
 const silentLogger = pino({ level: "silent" });

@@ -12,7 +12,6 @@ import { renderAdminServerPage } from "./admin-system.tsx";
 const meta: Meta = { title: "Pages/Admin/Server" };
 export default meta;
 
-
 export const Healthy = pageStory(() => renderAdminServerPage(adminData()));
 
 export const UnsetLimits = pageStory(() =>
@@ -99,4 +98,3 @@ export const RuntimeNeedsAttention = pageStory(() =>
     }),
   ),
 );
-

@@ -18,8 +18,8 @@ import { buildUsageReport } from "../insights/usage-report.ts";
 import { offeredKinds, unofferedIntegrations, unofferedReason } from "../integrations.ts";
 import { pausedBannerShown } from "../notifications-pause.ts";
 import { renderAdminAiPage } from "../pages/admin-ai.tsx";
-import type { IntegrationsView } from "../pages/admin-system-integrations.tsx";
 import { renderAdminOverviewPage } from "../pages/admin-overview.tsx";
+import type { IntegrationsView } from "../pages/admin-system-integrations.tsx";
 import {
   renderAdminCapturePage,
   renderAdminServerPage,

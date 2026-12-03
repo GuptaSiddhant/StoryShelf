@@ -21,7 +21,7 @@ export type RenderedContent = string | Promise<string>;
 
 /**
  * Page frame, which owns the content width so the header, tab rule and body share one edge:
- * `form` is a narrow column (880px: settings and other forms), `default` a list column (1440px, the width the sidebar used to take),
+ * `form` is a narrow column (880px: settings and other forms), `default` a list column (1440px),
  * `sections` a form column beside a section list (settings, System: the 210 px list, one gap and the
  * 880 px column), `wide` the full viewport (workspaces such as the review page), `bare` drops the app chrome
  * (sign-in, invites).
@@ -93,8 +93,7 @@ const DocumentHead: FC<{
   styles: string;
   light: BrandTheme;
   dark: BrandTheme;
-  sidebarDefault?: "rail" | undefined;
-}> = ({ title, name, csrfToken, styles, light, dark, sidebarDefault }) => (
+}> = ({ title, name, csrfToken, styles, light, dark }) => (
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -111,7 +110,7 @@ const DocumentHead: FC<{
     </title>
     <style dangerouslySetInnerHTML={{ __html: styles }} />
     <Style />
-    <script dangerouslySetInnerHTML={{ __html: bootScript(sidebarDefault) }} />
+    <script dangerouslySetInnerHTML={{ __html: bootScript() }} />
   </head>
 );
 
@@ -189,7 +188,6 @@ export const DocumentLayout: FC<{
           styles={baseStyle(light, dark)}
           light={light}
           dark={dark}
-          sidebarDefault={nav?.sidebarDefault}
         />
         <body>
           <a class="skip-link" href="#main-content">

@@ -1,6 +1,6 @@
-import type { HealthReport } from "../routers/health-report.ts";
 import type { IntegrationsView } from "../pages/admin-system-integrations.tsx";
 import type { AdminSystemData } from "../pages/admin-system.tsx";
+import type { HealthReport } from "../routers/health-report.ts";
 
 /** Fixtures for the System section stories (Overview, Server, Capture). */
 export const healthyStatuses: HealthReport["statuses"] = [
@@ -103,7 +103,6 @@ export const adminData = (overrides: Partial<AdminSystemData> = {}): AdminSystem
   testing: true,
   ...overrides,
 });
-
 
 export const integrationStatuses: IntegrationsView["statuses"] = [
   { group: "notifiers", kind: "github", name: "GitHub", state: "available" },

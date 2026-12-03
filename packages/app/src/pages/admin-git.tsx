@@ -24,8 +24,8 @@ import {
   Form,
   formatAbsolute,
 } from "../ui/components.tsx";
-import { renderAdminPage } from "./admin-layout.tsx";
 import { GitChannelsCard, type GitChannelView } from "./admin-git-channels.tsx";
+import { renderAdminPage } from "./admin-layout.tsx";
 
 /** Where a connection's health probe stands. */
 export type GitHealthState = "ok" | "warning" | "failed" | "unknown";

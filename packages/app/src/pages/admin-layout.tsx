@@ -1,12 +1,7 @@
 import { DocumentLayout, type RenderedContent } from "../shell/document.tsx";
 import { getStore, testingEnabled } from "../store.ts";
 import { Button, PageHeader, SubNavLayout } from "../ui/components.tsx";
-import {
-  ADMIN_LABELS,
-  adminHref,
-  adminSectionsShown,
-  type AdminSection,
-} from "./admin-tabs.ts";
+import { ADMIN_LABELS, adminHref, adminSectionsShown, type AdminSection } from "./admin-tabs.ts";
 
 /**
  * The frame every System section shares: the page header (with "Invite a user" on every section, so
@@ -38,7 +33,10 @@ export function renderAdminPage(
     >
       <PageHeader
         title="System"
-        description={options.description ?? "Adapter inventory with in-depth health. Visible to site admins only."}
+        description={
+          options.description ??
+          "Adapter inventory with in-depth health. Visible to site admins only."
+        }
         meta={options.meta}
         actions={
           store.authEnabled ? (

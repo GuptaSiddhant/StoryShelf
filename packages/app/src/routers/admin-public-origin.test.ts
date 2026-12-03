@@ -253,7 +253,9 @@ describe("public origin on the System page", () => {
     const token = await csrfFrom(app);
     await form(app, "/admin/public-origin", token, "https://shelf.acme.io/path");
     await form(app, "/admin/public-origin", token, "ftp://shelf.acme.io");
-    expect(await (await app.request("/admin/server")).text()).toContain("No public origin is known");
+    expect(await (await app.request("/admin/server")).text()).toContain(
+      "No public origin is known",
+    );
   });
 
   it("needs a CSRF token and a site admin", async () => {

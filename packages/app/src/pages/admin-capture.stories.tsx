@@ -10,7 +10,12 @@ export default meta;
 export const Healthy = pageStory(() =>
   renderAdminCapturePage(
     adminData({
-      capture: { cpus: 4, memoryMb: 8192, builds: { value: 2, auto: true }, pages: { start: 2, max: 8 } },
+      capture: {
+        cpus: 4,
+        memoryMb: 8192,
+        builds: { value: 2, auto: true },
+        pages: { start: 2, max: 8 },
+      },
       targets: [{ target: "chromium", reach: "loopback", status: "ready" }],
     }),
   ),
@@ -32,4 +37,3 @@ export const TargetUnreachable = pageStory(() =>
     }),
   ),
 );
-

@@ -109,7 +109,7 @@ describe("old settings, labels and jobs URLs", () => {
     "/projects/docs/settings/tests": "/projects/docs/settings/capture#tests",
     "/projects/docs/settings/ai": "/projects/docs/settings/capture#ai",
     "/projects/docs/settings/design": "/projects/docs/settings/capture#design",
-        "/projects/docs/settings/notifications": "/projects/docs/settings/review#notifications",
+    "/projects/docs/settings/notifications": "/projects/docs/settings/review#notifications",
     "/projects/docs/settings/members": "/projects/docs/settings/access#members",
     "/projects/docs/settings/tokens": "/projects/docs/settings/access#tokens",
     "/projects/docs/settings/webhooks": "/projects/docs/settings/access#webhooks",

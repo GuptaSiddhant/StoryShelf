@@ -1,15 +1,7 @@
 import type { HtmlEscapedString } from "hono/utils/html";
 import type { UsageReport } from "../insights/usage-report.ts";
 import type { RenderedContent } from "../shell/document.tsx";
-import {
-  Card,
-  EmptyState,
-  Meta,
-  SectionTitle,
-  Stat,
-  Table,
-  VStack,
-} from "../ui/components.tsx";
+import { Card, EmptyState, Meta, SectionTitle, Stat, Table, VStack } from "../ui/components.tsx";
 import { renderAdminPage } from "./admin-layout.tsx";
 function DaysTable(props: {
   days: UsageReport["days"];
@@ -99,6 +91,9 @@ export function renderAdminAiPage(report: UsageReport): RenderedContent {
         </>
       )}
     </VStack>,
-    { description: "Tokens counted toward the daily budget (UTC days). Visible to site admins only." },
+    {
+      description:
+        "Tokens counted toward the daily budget (UTC days). Visible to site admins only.",
+    },
   );
 }

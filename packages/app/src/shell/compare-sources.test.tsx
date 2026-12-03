@@ -52,7 +52,6 @@ async function pageWindow(preset: Record<string, string>): Promise<DOMWindow> {
       readCookie: () => null,
       writeCookie: () => {},
       applyTheme: () => {},
-      applySidebar: () => {},
     },
   });
   window.eval(clientScript());

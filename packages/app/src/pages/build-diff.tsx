@@ -192,11 +192,10 @@ function DiffReviewGrid(
   );
 }
 
-/** Sidebar/breadcrumb context for the review page: Builds / <build> / Review. */
+/** Breadcrumb context for the review page: Builds / <build> / Review. */
 function reviewNav(project: Project, build: Build): NavConfig {
   return {
     active: "builds",
-    sidebarDefault: "rail",
     projectSlug: project.slug,
     projectName: project.name,
     trail: [{ label: `${build.gitBranch} · ${build.gitSha.slice(0, 7)}` }],

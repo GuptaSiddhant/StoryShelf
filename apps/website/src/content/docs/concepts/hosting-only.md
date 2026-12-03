@@ -29,7 +29,7 @@ Hosting only installs no browser or image libraries. `axe-core` ships with `@sto
 
 ## Seeing the mode
 
-- **System page.** A notice says testing is off, with the number of stored snapshots it hides.
+- **System → Overview.** A notice says testing is off, with the number of stored snapshots it hides.
 - **Startup log.** Boot logs `testing is off` and, when the database holds snapshots, a warning with `hiddenSnapshots`.
 - **CLI.** `POST /api/v1/projects/:slug/builds` returns `testing: false`, and `storyshelf upload` prints that the Storybook is published but no checks will run (and skips the affected-capture computation).
 
