@@ -56,7 +56,7 @@ hosts_for_floci() {
 apply() {
   cd "$EX" || return 1
   cp "$HERE/azure/${EMU}_provider_override.tf" "$EX/"
-  for f in "$HERE"/azure/module-*_override.tf; do [ -e "$f" ] && cp "$f" "$MOD/"; done
+  cp "$HERE"/azure/module-*_override.tf "$HERE/azure/spike_locals.tf" "$MOD/"
   terraform init -input=false -no-color || return 1
   if [ "$EMU" = floci ]; then hosts_for_floci || return 1; fi
   terraform apply -input=false -auto-approve -no-color
