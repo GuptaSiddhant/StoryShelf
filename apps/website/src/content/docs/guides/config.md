@@ -158,8 +158,19 @@ Limits operators tune are `ShelfConfig` options, and each has a `SHELF_*` variab
 | `supersedeOnCreate`                | `SHELF_SUPERSEDE_ON_CREATE`         | `true` cancels in-flight builds that a new build supersedes, for projects with that on. Default `false`.        |
 | `captureAssets.cacheMaxAgeSeconds` | `SHELF_CAPTURE_ASSET_CACHE_SECONDS` | Browser-private freshness of signed capture assets, `0` to `3600` seconds. Default `0` (`no-store`).            |
 | `viewports`                        | `SHELF_DEFAULT_VIEWPORTS`           | Default viewports, `name:WIDTHxHEIGHT` comma-separated, for example `desktop:1280x800,mobile:375x667`.          |
+| `serverTiming`                     | `SHELF_SERVER_TIMING`               | `true` sends a `Server-Timing` header (total, database and storage time) on every response. Default `false`.     |
 
-Sizes accept a plain byte count or a number with a unit: `KB`, `MB`, `GB`, `TB` are powers of 1000 and `KiB`, `MiB`, `GiB`, `TiB` powers of 1024 (`2GiB`, `1.5GB`). The Terraform modules take the same variables through `operator_settings`.
+Sizes accept a plain byte count or a number with a unit: `KB`, `MB`, `GB`, `TB` are powers of 1000 and `KiB`, `MiB`, `GiB`, `TiB` powers of 1024 (`2GiB`, `1.5GB`). The Terraform modules take the limits above through `operator_settings`, except `SHELF_SERVER_TIMING`.
+
+#### AI insights in the image
+
+The product image builds AI insights (ADR 0016) from the environment. They are **off** unless the provider's own `ANTHROPIC_API_KEY` is set; StoryShelf only checks that it is set and never reads, logs or echoes it. It must be a Console API key (`sk-ant-api…`); a Claude subscription or Claude Code OAuth token is not supported. With the key set the image has one `default` profile, text only (no screenshot is sent) and with thinking off. These variables tune it; a bad value refuses startup, naming the variable, even while AI is off. Nothing is enabled for a project by itself: a site admin picks the profile under Project settings → AI. Set the key only with sign-in on, because without it any visitor could spend the budget.
+
+| Variable                              | What it does                                                    |
+| ------------------------------------- | --------------------------------------------------------------- |
+| `SHELF_AI_MODEL`                      | The Anthropic model id. Default `claude-haiku-5-5`.             |
+| `SHELF_AI_DAILY_TOKENS`               | Tokens AI may spend a day across projects. Default `100000`.    |
+| `SHELF_AI_CALLS_PER_PROJECT_PER_HOUR` | AI calls one project may make in an hour. Default `5`.          |
 
 ### Image engine
 

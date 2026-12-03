@@ -3,6 +3,7 @@ import {
   OPERATOR_SETTINGS,
   parseByteSize,
   parseViewports,
+  resolveAiSettings,
   resolveOperatorConfig,
 } from "./config.ts";
 
@@ -22,6 +23,8 @@ const VALID: [string, string, unknown][] = [
   ["SHELF_SUPERSEDE_ON_CREATE", "false", { supersedeOnCreate: false }],
   ["SHELF_CAPTURE_ASSET_CACHE_SECONDS", "0", { captureAssets: { cacheMaxAgeSeconds: 0 } }],
   ["SHELF_CAPTURE_ASSET_CACHE_SECONDS", "60", { captureAssets: { cacheMaxAgeSeconds: 60 } }],
+  ["SHELF_SERVER_TIMING", "true", { serverTiming: true }],
+  ["SHELF_SERVER_TIMING", "false", { serverTiming: false }],
   [
     "SHELF_DEFAULT_VIEWPORTS",
     "desktop:1280x800, mobile:375x667",
@@ -49,6 +52,8 @@ const INVALID: [string, string][] = [
   ["SHELF_SUPERSEDE_ON_CREATE", "yes"],
   ["SHELF_CAPTURE_ASSET_CACHE_SECONDS", "3601"],
   ["SHELF_CAPTURE_ASSET_CACHE_SECONDS", "-1"],
+  ["SHELF_SERVER_TIMING", "1"],
+  ["SHELF_SERVER_TIMING", "yes"],
   ["SHELF_DEFAULT_VIEWPORTS", "desktop"],
   ["SHELF_DEFAULT_VIEWPORTS", "a:1x1,a:2x2"],
   ["SHELF_DEFAULT_VIEWPORTS", "a:0x10"],
@@ -56,11 +61,12 @@ const INVALID: [string, string][] = [
 
 describe("operator settings (#1529)", () => {
   it("has a row with docs text and an example for every setting, each example valid", () => {
-    expect(OPERATOR_SETTINGS.length).toBe(11);
+    expect(OPERATOR_SETTINGS.length).toBe(15);
     for (const setting of OPERATOR_SETTINGS) {
       expect(setting.name).toMatch(/^SHELF_[A-Z_]+$/u);
       expect(setting.description.length).toBeGreaterThan(10);
-      expect(() => resolveOperatorConfig({ [setting.name]: setting.example })).not.toThrow();
+      const resolve = setting.section === "ai" ? resolveAiSettings : resolveOperatorConfig;
+      expect(resolve({ [setting.name]: setting.example }).fromEnv).toEqual([setting.name]);
     }
   });
 
@@ -161,5 +167,62 @@ describe("parseViewports", () => {
 
   it.each(["", "a", "a:10", "a:10x", ":10x10", "a:10x10,", "a:1x1,b"])("refuses %j", (raw) => {
     expect(() => parseViewports("X", raw)).toThrow("X must be");
+  });
+});
+
+describe("AI settings (#1548)", () => {
+  it("reads each SHELF_AI_* setting into its option", () => {
+    const result = resolveAiSettings({
+      SHELF_AI_MODEL: "claude-sonnet-5-5",
+      SHELF_AI_DAILY_TOKENS: "250000",
+      SHELF_AI_CALLS_PER_PROJECT_PER_HOUR: "9",
+    });
+    expect(result.settings).toEqual({
+      model: "claude-sonnet-5-5",
+      dailyTokens: 250_000,
+      callsPerProjectPerHour: 9,
+    });
+    expect(result.fromEnv).toEqual([
+      "SHELF_AI_MODEL",
+      "SHELF_AI_DAILY_TOKENS",
+      "SHELF_AI_CALLS_PER_PROJECT_PER_HOUR",
+    ]);
+  });
+
+  it("leaves everything unset when nothing is set, and ignores the operator settings", () => {
+    expect(resolveAiSettings({ SHELF_PURGE_TTL_DAYS: "7", SHELF_AI_MODEL: " " })).toEqual({
+      settings: {},
+      fromEnv: [],
+      envIgnored: [],
+    });
+  });
+
+  it("keeps the AI rows out of the ShelfConfig", () => {
+    const result = resolveOperatorConfig({ SHELF_AI_MODEL: "claude-haiku-5-5" });
+    expect(result).toEqual({ config: {}, fromEnv: [], envIgnored: [] });
+  });
+
+  it("lets code options win and reports the hidden variable", () => {
+    const options = { model: "from-code" };
+    const result = resolveAiSettings(
+      { SHELF_AI_MODEL: "from-env", SHELF_AI_DAILY_TOKENS: "10" },
+      options,
+    );
+    expect(result.settings).toEqual({ model: "from-code", dailyTokens: 10 });
+    expect(result.envIgnored).toEqual(["SHELF_AI_MODEL"]);
+    expect(options).toEqual({ model: "from-code" });
+  });
+
+  it.each([
+    ["SHELF_AI_MODEL", "two words"],
+    ["SHELF_AI_MODEL", "bad;model"],
+    ["SHELF_AI_DAILY_TOKENS", "0"],
+    ["SHELF_AI_DAILY_TOKENS", "lots"],
+    ["SHELF_AI_CALLS_PER_PROJECT_PER_HOUR", "-3"],
+    ["SHELF_AI_CALLS_PER_PROJECT_PER_HOUR", "1.5"],
+  ])("refuses %s=%s, naming the setting and never the value", (name, value) => {
+    const run = () => resolveAiSettings({ [name]: value });
+    expect(run).toThrow(name);
+    expect(run).not.toThrow(value);
   });
 });

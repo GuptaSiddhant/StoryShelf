@@ -105,10 +105,16 @@ jobs:
           echo "$line" | jq -e 'select(.allowHosts == ["host.docker.internal"] and .allowHttp == true and .source == "env")' >/dev/null \
             || { echo "::error::the boot log does not show the outbound allow-list as host names"; exit 1; }
 
-      - name: Seed the demo (removes the old project, prepares storyshelf-ui)
+      # The throwaway password makes the seed create the read-only demo account through the API
+      # (#1548), the path the demo uses once it runs the official image.
+      - name: Seed the demo (removes the old project, prepares storyshelf-ui and the demo account)
+        env:
+          SHELF_DEMO_VIEWER_PASSWORD: ${{ env.E2E_DEMO_PASSWORD }}
         run: apps/fly-app/seed.sh
 
-      - name: Re-seed is a no-op
+      - name: Re-seed converges
+        env:
+          SHELF_DEMO_VIEWER_PASSWORD: ${{ env.E2E_DEMO_PASSWORD }}
         run: apps/fly-app/seed.sh | tee reseed.log && grep -q "up to date" reseed.log
 
       # The same browser cache as capture.yml, so a warm cache serves both.
