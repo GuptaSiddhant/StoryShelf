@@ -5,7 +5,7 @@ import type { FC } from "hono/jsx";
 import { DOCS_HOME_URL, reportProblemUrl, whatsNewUrl } from "../docs-urls.ts";
 import { packageVersion } from "../package-version.ts";
 import { visibleProjects } from "../project-visibility.ts";
-import { getStore } from "../store.ts";
+import { getStore, testingEnabled } from "../store.ts";
 import { Avatar } from "../ui/avatar.tsx";
 import { css } from "../ui/css.ts";
 import { Dropdown, DropdownDivider, DropdownItem } from "../ui/dropdown.tsx";
@@ -547,7 +547,9 @@ export const TopBar: FC<{ nav?: NavConfig; name: string; logo?: string }> = asyn
     <header class={shellTopbar} role="banner">
       <Brand name={name} logo={logo} href={urls.projects()} />
       <ProjectPicker nav={nav} projects={projects} />
-      {slug ? <ProjectTabs tabs={projectTabs(urls, slug, nav, toReview)} /> : null}
+      {slug ? (
+        <ProjectTabs tabs={projectTabs(urls, slug, nav, toReview, testingEnabled())} />
+      ) : null}
       <div class="topbar__tools">
         {showSystem ? (
           <a

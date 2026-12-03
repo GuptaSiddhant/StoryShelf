@@ -543,7 +543,12 @@ function shortcutsPart(): string {
       var t=e.target instanceof Element ? e.target : null;
       if(!t||!t.closest('[data-shortcuts-open]')) return;
       var dialog=document.querySelector('dialog[data-shortcuts]');
-      if(dialog&&typeof dialog.showModal==='function'&&!dialog.open){ dialog.showModal(); }
+      if(!dialog||typeof dialog.showModal!=='function'||dialog.open) return;
+      // The menu closed on this click, hiding the item: focus its summary so closing returns there.
+      var menu=t.closest('details[data-dropdown]');
+      var summary=menu ? menu.querySelector('summary') : null;
+      if(summary) summary.focus();
+      dialog.showModal();
     });`;
 }
 

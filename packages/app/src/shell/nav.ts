@@ -68,13 +68,15 @@ export function currentTab(nav: NavConfig | undefined): ProjectTabKey | null {
 /**
  * The project's tab row: Builds (with the number waiting for a verdict), Library, Activity and
  * Settings. Activity is the project's jobs, which live on the Insights settings tab until the
- * settings restructure (#1537).
+ * settings restructure (#1537). The tab is offered only when that page exists (`showActivity`:
+ * the jobs list needs testing on), so it never links to a 404.
  */
 export function projectTabs(
   urls: NavUrls,
   slug: string,
   nav: NavConfig | undefined,
   toReview: number,
+  showActivity = true,
 ): ProjectTab[] {
   const current = currentTab(nav);
   const tabs: Omit<ProjectTab, "current">[] = [
@@ -88,7 +90,9 @@ export function projectTabs(
     { key: "activity", label: "Activity", href: urls.settingsTab(slug, "insights") },
     { key: "settings", label: "Settings", href: urls.settings(slug) },
   ];
-  return tabs.map((tab) => Object.assign(tab, { current: tab.key === current }));
+  return tabs
+    .filter((tab) => tab.key !== "activity" || showActivity)
+    .map((tab) => Object.assign(tab, { current: tab.key === current }));
 }
 
 /**

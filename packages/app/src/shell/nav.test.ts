@@ -140,6 +140,12 @@ describe("project tabs", () => {
     }
   });
 
+  it("leaves Activity out when its page does not exist", () => {
+    const nav = { active: "builds", projectSlug: "docs" };
+    const tabs = projectTabs(urls, "docs", nav, 0, false);
+    expect(tabs.map((tab) => tab.key)).toEqual(["builds", "library", "settings"]);
+  });
+
   it("lets a page name its tab, so Insights is Activity and not Settings", () => {
     const nav = { active: "settings", tab: "activity" as const, projectSlug: "docs" };
     expect(currentTab(nav)).toBe("activity");
