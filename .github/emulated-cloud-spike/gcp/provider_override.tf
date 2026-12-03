@@ -7,7 +7,7 @@ provider "google" {
   user_project_override = false
 
   artifact_registry_custom_endpoint  = "http://localhost:4588/v1/"
-  cloud_billing_custom_endpoint      = "http://localhost:4588/v1/"
+  cloud_billing_custom_endpoint      = "http://localhost:4588/"
   cloud_run_v2_custom_endpoint       = "http://localhost:4588/v2/"
   compute_custom_endpoint            = "http://localhost:4588/compute/v1/"
   iam_custom_endpoint                = "http://localhost:4588/"

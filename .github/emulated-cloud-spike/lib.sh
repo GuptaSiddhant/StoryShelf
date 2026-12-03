@@ -130,7 +130,7 @@ spike_selected() {
 start_log_tap() {
   mkdir -p "$RUNNER_TEMP/clogs"
   (
-    docker events --filter type=container --filter event=start --format '{{.ID}} {{.Actor.Attributes.name}}' |
+    docker events --filter type=container --filter event=start --format '{{.Actor.ID}} {{.Actor.Attributes.name}}' |
       while read -r id name; do
         docker logs -f "$id" >"$RUNNER_TEMP/clogs/${name}.log" 2>&1 &
       done

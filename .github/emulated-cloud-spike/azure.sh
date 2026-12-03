@@ -15,7 +15,7 @@ start_floci() {
   mkdir -p "$RUNNER_TEMP/floci-az"
   docker run -d --name floci-az -p 4577:4577 -p 443:4577 -p 80:4577 \
     -v /var/run/docker.sock:/var/run/docker.sock -v "$RUNNER_TEMP/floci-az:/app/data" \
-    -e FLOCI_AZ_TLS_ENABLED=true -e FLOCI_AZ_SERVICES_CONTAINER_APPS_MOCKED=false "floci/floci-az:${FLOCI_AZ_TAG:-latest}" || return 1
+    -e FLOCI_AZ_TLS_ENABLED=true -e FLOCI_AZ_SERVICES_CONTAINER_APPS_MOCKED=false -e FLOCI_AZ_SERVICES_CONTAINER_APPS_INGRESS_TIMEOUT_SECONDS=300 "floci/floci-az:${FLOCI_AZ_TAG:-latest}" || return 1
   for _ in $(seq 1 60); do
     curl -fsS http://localhost:4577/_floci/tls-cert -o "$RUNNER_TEMP/floci-az.crt" 2>/dev/null && break
     sleep 2
