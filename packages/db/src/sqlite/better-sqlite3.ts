@@ -15,6 +15,7 @@ import { DDL, IDENTITY_STATEMENTS, tableColumns } from "./ddl.ts";
 import { createDrizzleAdapter, withManualTransactions } from "./drizzle-factory.ts";
 import { ensureDbDir } from "./ensure-db-dir.ts";
 import { gatedSyncMigration } from "./gated-migration.ts";
+import { hasGitConnectionKey, rebuildGitLinksSync } from "./git-links-rebuild.ts";
 import {
   execUnless,
   isDuplicateColumn,
@@ -137,6 +138,19 @@ function rebuildComments(client: BetterSqlite3Client): void {
   }
 }
 
+/** Rebuild `git_repository_links` without its foreign key to `git_connections` (#1543). */
+function migrateGitLinksTable(client: BetterSqlite3Client): void {
+  const row = client
+    .prepare("SELECT sql FROM sqlite_master WHERE type='table' AND name='git_repository_links'")
+    .get() as { sql: string } | null | undefined;
+  if (!hasGitConnectionKey(row?.sql)) {
+    return;
+  }
+  rebuildGitLinksSync((statement) => {
+    client.exec(statement);
+  });
+}
+
 /** Add any DDL column missing from a volume created before it shipped. */
 function ensureColumns(client: BetterSqlite3Client, ddl: string): void {
   for (const [table, columns] of tableColumns(ddl)) {
@@ -206,6 +220,7 @@ function runMigrations(client: BetterSqlite3Client, logger: Logger | undefined):
   client.exec(CAPTURE_JOB_BACKFILL); // not ignored: see its doc
   execUnless(client, WEBHOOK_SECRET_DROP, isMissingColumn);
   migrateCommentsTable(client);
+  migrateGitLinksTable(client);
 }
 
 /** Open the file-backed database, creating its directory first. */

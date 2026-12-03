@@ -86,7 +86,9 @@ export async function requestRepositoryLink(
   deps: LinkApprovalDeps & { settings: SiteSettingsModel },
   input: GitRepositoryLinkInput,
 ): Promise<GitRepositoryLinkRow> {
-  const link = await new GitRepositoryLinkModel(deps.db).create(input);
+  const link = await new GitRepositoryLinkModel(deps.db, undefined, deps.gitConnections).create(
+    input,
+  );
   if (!(await anyRepositoryLinkAllowed(deps.settings))) {
     return link;
   }
