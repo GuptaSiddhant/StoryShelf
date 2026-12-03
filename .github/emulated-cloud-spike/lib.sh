@@ -69,7 +69,7 @@ dump_docker() {
   docker ps -a --format '{{.ID}} {{.Image}} {{.Status}} {{.Names}} {{.Ports}}'
   for id in $(docker ps -aq); do
     echo "----- $(docker inspect -f '{{.Name}} {{.Config.Image}}' "$id")"
-    docker logs --tail 60 "$id" 2>&1 | sed -E 's/(token|secret|password)([^ ]*)[=:] *[^ ]+/\1\2=<redacted>/Ig'
+    docker logs --tail 150 "$id" 2>&1 | sed -E 's/(token|secret|password)([^ ]*)[=:] *[^ ]+/\1\2=<redacted>/Ig'
   done
   echo "::endgroup::"
 }
