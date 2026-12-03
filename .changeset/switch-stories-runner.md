@@ -1,11 +1,13 @@
 ---
 "@storyshelf/core": minor
-"@storyshelf/app": patch
+"@storyshelf/app": minor
 "@storyshelf/runner": minor
 ---
 
-Internal: story switching inside one loaded page, built but not offered until ADR 0052's gate passes (#990)
+Added: opt-in story switching, `projects.switch_stories` (off by default), renders stories inside one loaded page (#990)
 
-The runner can render a session of stories in one loaded `iframe.html`: the first story is a fresh load, later ones are reached with Storybook's `setCurrentStory`, settled on that story's own events, then network quiet and fonts. Anything uncertain (a failure, a play function, `parameters.storyshelf.isolate`, paused animations or videos, a document that no longer matches the one served) ends the session and the story loads a fresh page. Core sends `render` a `switchStories` request listing only the baselined story/viewport pairs, keeps a switched capture only when its bytes are the baseline's, and renders every other switched story again on fresh pages (decision 5).
+A project that turns `switch_stories` on has its captures render in sessions: the first story of a session is a fresh load, later ones are reached with Storybook's `setCurrentStory`, settled on that story's own events, then 100 ms of network quiet and fonts. Anything uncertain (a failure, a play function, `parameters.storyshelf.isolate`, paused animations or videos, a document that no longer matches the one served) ends the session and the next story loads a fresh page. Only stories that have a baseline switch, and a switched capture is kept only when its bytes equal the baseline's; every other switched story renders again on fresh pages. The operator can veto it for the whole server with `testing.switchStories: false` (`SHELF_SWITCH_STORIES_VETO` reaches a forked capture child). Remote browsers and custom story sources keep loading a fresh page for every story.
 
-The runner does not offer it yet (`metadata.switchStories: false`): the correctness gate passed, the speed gate did not, so `projects.switch_stories` keeps having no effect. Runner `render` input gains `switchStories`, `RenderedSnapshot` gains `switched`, and story parameters gain `isolate`. The mask style now starts with a marker comment. The operator veto reaches a forked capture child (`SHELF_SWITCH_STORIES_VETO`).
+ADR 0052's measurement gate passed on a large generated Storybook (a full capture of an unchanged build 22% faster, 680 snapshots byte-identical) and on fixtures 8, 10 and 11. The runner's `render` input gains `switchStories`, `RenderedSnapshot` gains `switched`, story parameters gain `isolate`, and the ignore-region style starts with a marker comment.
+
+Schema: none

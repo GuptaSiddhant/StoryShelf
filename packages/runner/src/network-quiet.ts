@@ -1,7 +1,7 @@
 /** Network quiet from the driver's request events: the switch's stand-in for a load's wait. */
 
 /** How long the page must have no request in flight before a switched story counts as loaded. */
-export const QUIET_MS = 500;
+export const QUIET_MS = 100;
 
 /** The part of a page this needs: its request events. */
 export interface RequestEvents {

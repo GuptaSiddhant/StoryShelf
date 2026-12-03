@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { trackRequests, type RequestEvents } from "./network-quiet.ts";
+import { QUIET_MS, trackRequests, type RequestEvents } from "./network-quiet.ts";
 
 type Listener = (request: unknown) => void;
 
@@ -25,6 +25,12 @@ function fakePage(): RequestEvents & {
 
 afterEach(() => {
   vi.useRealTimers();
+});
+
+describe("QUIET_MS", () => {
+  it("is the 100 ms of ADR 0052's amendment (decision 3), which the gate passed at", () => {
+    expect(QUIET_MS).toBe(100);
+  });
 });
 
 describe("trackRequests", () => {
