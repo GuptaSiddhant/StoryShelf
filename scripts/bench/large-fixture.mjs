@@ -18,6 +18,7 @@ import { createHash } from "node:crypto";
 import {
   cpSync,
   existsSync,
+  lstatSync,
   mkdirSync,
   readdirSync,
   readFileSync,
@@ -301,6 +302,15 @@ function realPathOf(path) {
   return parent === full ? full : join(realPathOf(parent), basename(full));
 }
 
+/** Whether `path` exists and is a symbolic link (not followed). */
+function isLink(path) {
+  try {
+    return lstatSync(path).isSymbolicLink();
+  } catch {
+    return false;
+  }
+}
+
 /** Whether a relative path is the base itself or leaves it. */
 function escapes(path) {
   return path === "" || path.startsWith("..") || isAbsolute(path);
@@ -314,8 +324,8 @@ export function assertSafeOut(out, repo = root) {
   const scratch = realPathOf(join(repo, ".tmp"));
   const scratchInRepo = relative(realPathOf(repo), scratch);
   const inside = relative(scratch, realPathOf(out));
-  // A `.tmp` that is itself a link to the repository (or elsewhere) is not a scratch directory.
-  if (escapes(scratchInRepo) || escapes(inside)) {
+  // A `.tmp` that is itself a link (to the repository, `fixtures/` or elsewhere) is not a scratch directory.
+  if (isLink(join(repo, ".tmp")) || escapes(scratchInRepo) || escapes(inside)) {
     throw new Error(
       `bench-large: --out must be a directory inside .tmp/ (it is emptied before generating), got ${out}`,
     );

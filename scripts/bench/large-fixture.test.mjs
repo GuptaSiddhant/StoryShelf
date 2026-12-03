@@ -142,4 +142,12 @@ describe("assertSafeOut", () => {
       /inside \.tmp/u,
     );
   });
+
+  it("refuses an output below a .tmp that links to a directory inside the repository", () => {
+    const repo = mkdtempSync(join(tmpdir(), "bench-large-repo-"));
+    dirs.push(repo);
+    mkdirSync(join(repo, "fixtures"));
+    symlinkSync(join(repo, "fixtures"), join(repo, ".tmp"));
+    assert.throws(() => assertSafeOut(join(repo, ".tmp/storybook-10"), repo), /inside \.tmp/u);
+  });
 });
