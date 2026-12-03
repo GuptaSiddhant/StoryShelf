@@ -62,7 +62,24 @@ apply() {
   cp "$HERE"/azure/module-*_override.tf "$HERE/azure/spike_locals.tf" "$MOD/"
   terraform init -input=false -no-color || return 1
   if [ "$EMU" = floci ]; then hosts_for_floci || return 1; fi
+  if [ "$EMU" = localstack ]; then localstack_admin_role || return 1; fi
   terraform apply -input=false -auto-approve -no-color
+}
+
+# Harness step L1 (LocalStack only): its flexible server ignores administrator_login/password (the
+# server's superuser is its own ls_admin), so create the module's admin role with the Terraform
+# password inside the emulator's Postgres. The password goes through the environment, never a log.
+localstack_admin_role() {
+  terraform apply -input=false -auto-approve -no-color \
+    -target=module.storyshelf.azurerm_postgresql_flexible_server_database.shelf || return 1
+  local pg pw
+  pg=$(docker ps --format '{{.Names}}' | grep -m1 '^ls-pg-flexible-') || return 1
+  pw=$(terraform show -json | jq -r '.values.root_module.child_modules[].resources[] | select(.address=="module.storyshelf.random_password.database[0]") | .values.result')
+  echo "::add-mask::${pw}"
+  docker exec -e PW="$pw" "$pg" sh -c 'psql -v ON_ERROR_STOP=1 -U ls_admin -d postgres -v pw="$PW" <<SQL
+CREATE ROLE shelf LOGIN CREATEROLE PASSWORD :'"'"'pw'"'"';
+ALTER DATABASE shelf OWNER TO shelf;
+SQL'
 }
 
 health() {
