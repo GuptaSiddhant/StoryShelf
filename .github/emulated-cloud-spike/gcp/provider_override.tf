@@ -15,7 +15,7 @@ provider "google" {
   secret_manager_custom_endpoint     = "http://localhost:4588/v1/"
   service_networking_custom_endpoint = "http://localhost:4588/v1/"
   service_usage_custom_endpoint      = "http://localhost:4588/"
-  sql_custom_endpoint                = "http://localhost:4588/"
+  sql_custom_endpoint                = "http://localhost:4588/v1beta4/"
   storage_custom_endpoint            = "http://localhost:4588/storage/v1/"
 }
 
