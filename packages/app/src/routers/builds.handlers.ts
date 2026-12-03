@@ -27,15 +27,44 @@ import { getStore } from "../store.ts";
 import { assertBaselineCurrent, baselineChanged } from "./baseline-guard.ts";
 import { supersedeOlderBuilds } from "./build-supersede.ts";
 import { notFound } from "./helpers.ts";
-/**
- * Create a build record with labels and the `build:created` webhook.
- * Shared by the build-creation route.
- */
-export async function createBuildRecord(
+/** A skipped build of this commit left by a lost response was replaced in the same transaction. */
+async function requestReplacedStates(replaced: readonly { id: string }[]): Promise<void> {
+  // ADR 0044, decision 4: its state is requested again once the new build is committed.
+  for (const skipped of replaced) {
+    // oxlint-disable-next-line no-await-in-loop -- a handful of rows at most
+    await requestBuildState(skipped.id);
+  }
+}
+
+/** Fire the `build:created` webhook and notify the project's channels. */
+async function announceBuildCreated(
   project: Project,
+  buildId: string,
   meta: BuildCreateMetadata,
-): Promise<Build> {
+): Promise<void> {
   const { db, config } = getStore();
+  const payload = {
+    buildId,
+    gitSha: meta.gitSha,
+    gitBranch: meta.gitBranch,
+    authorEmail: meta.authorEmail,
+    authorName: meta.authorName,
+    message: meta.message,
+  };
+  await emitWebhookEvent(
+    db,
+    { webhooks: getStore().db.tables.webhooks },
+    project.id,
+    "build:created",
+    payload,
+    credentialKeys(config),
+  );
+  await notifyProject(project, "build:created", payload, `/builds/${buildId}`);
+}
+
+/** Insert the build, superseding a skipped build of the same commit left by a lost response. */
+async function insertBuild(project: Project, meta: BuildCreateMetadata): Promise<Build> {
+  const { db } = getStore();
   if (!meta.gitSha || !meta.gitBranch) {
     throw new HTTPException(400, {
       message: "gitSha and gitBranch are required (revision SHA and baseline namespace)",
@@ -51,43 +80,23 @@ export async function createBuildRecord(
     affectedOnly: meta.affectedOnly,
     baselineSha: await resolveBaselineSha(db, project.id, meta.gitBranch, meta.gitSha),
   });
-  // A skipped build of this commit left by a lost response was replaced in the same transaction
-  // (ADR 0044, decision 4); its state is requested again once the new build is committed.
-  for (const skipped of replaced) {
-    // oxlint-disable-next-line no-await-in-loop -- a handful of rows at most
-    await requestBuildState(skipped.id);
-  }
+  await requestReplacedStates(replaced);
+  return build;
+}
+
+/**
+ * Create a build record with labels and the `build:created` webhook.
+ * Shared by the build-creation route.
+ */
+export async function createBuildRecord(
+  project: Project,
+  meta: BuildCreateMetadata,
+): Promise<Build> {
+  const build = await insertBuild(project, meta);
   if (meta.labels && meta.labels.length > 0) {
-    await attachLabels(db, project.id, build.id, meta.labels);
+    await attachLabels(getStore().db, project.id, build.id, meta.labels);
   }
-  await emitWebhookEvent(
-    db,
-    { webhooks: getStore().db.tables.webhooks },
-    project.id,
-    "build:created",
-    {
-      buildId: build.id,
-      gitSha: meta.gitSha,
-      gitBranch: meta.gitBranch,
-      authorEmail: meta.authorEmail,
-      authorName: meta.authorName,
-      message: meta.message,
-    },
-    credentialKeys(config),
-  );
-  await notifyProject(
-    project,
-    "build:created",
-    {
-      buildId: build.id,
-      gitSha: meta.gitSha,
-      gitBranch: meta.gitBranch,
-      authorEmail: meta.authorEmail,
-      authorName: meta.authorName,
-      message: meta.message,
-    },
-    `/builds/${build.id}`,
-  );
+  await announceBuildCreated(project, build.id, meta);
   await requestBuildState(build.id);
   await supersedeOlderBuilds(project, build, meta.supersedes, announceBuildStatus);
   return build;
@@ -107,6 +116,21 @@ export async function storeUploadStream(
   if (!body) {
     throw new HTTPException(400, { message: "Missing request body" });
   }
+  const { limiter, bytesSeen } = byteLimiter(maxBytes);
+  try {
+    const nodeBody = Readable.fromWeb(body as unknown as NodeWebStream);
+    await storage.writeStream(path, nodeBody.pipe(limiter));
+    return bytesSeen();
+  } catch (error) {
+    if (bytesSeen() > maxBytes) {
+      throw new HTTPException(413, { message: "Upload exceeds size limit" });
+    }
+    throw error;
+  }
+}
+
+/** A pass-through stream that counts its bytes and fails once more than `maxBytes` pass. */
+function byteLimiter(maxBytes: number): { limiter: Transform; bytesSeen: () => number } {
   let seen = 0;
   const limiter = new Transform({
     transform(
@@ -122,16 +146,7 @@ export async function storeUploadStream(
       }
     },
   });
-  try {
-    const nodeBody = Readable.fromWeb(body as unknown as NodeWebStream);
-    await storage.writeStream(path, nodeBody.pipe(limiter));
-    return seen;
-  } catch (error) {
-    if (seen > maxBytes) {
-      throw new HTTPException(413, { message: "Upload exceeds size limit" });
-    }
-    throw error;
-  }
+  return { limiter, bytesSeen: () => seen };
 }
 
 /** Query filters accepted by the build list endpoint. */
@@ -223,20 +238,12 @@ export async function announceBuildStatus(
   await notifyProject(project, `build:${status}`, payload, `/builds/${buildId}`);
 }
 
-/**
- * Approve a snapshot, promote its screenshot to baseline, and refresh the build.
- * Refuses with 409 when the baseline changed since the diff, unless `force` is set.
- * Bulk callers pass `deferRefresh` and call {@link refreshBuild} once, so the build's
- * outcome (and its git status) is announced a single time.
- */
-export async function approveSnapshot(
+/** The snapshot, its project and its build, refusing a skipped or cancelled build (404/409). */
+async function loadApprovable(
   snapshotId: string,
-  userId: string | null,
-  options: { force?: boolean; deferRefresh?: boolean } = {},
-): Promise<void> {
-  const { db, config } = getStore();
-  const snapshots = new SnapshotModel(db);
-  const snapshot = await snapshots.get(snapshotId);
+): Promise<{ snapshot: Snapshot; project: Project; build: Build }> {
+  const { db } = getStore();
+  const snapshot = await new SnapshotModel(db).get(snapshotId);
   if (!snapshot) {
     notFound("Snapshot not found");
   }
@@ -245,23 +252,29 @@ export async function approveSnapshot(
   if (!project || !build) {
     notFound("Project or build not found");
   }
+  assertReviewable(build);
+  return { snapshot, project, build };
+}
+
+/** A skipped build repeats its source and a cancelled one is terminal: neither is reviewed (409). */
+function assertReviewable(build: Build): void {
   assertNotSkipped(build, "reviewed");
   if (build.status === "cancelled") {
     throw new HTTPException(409, { message: "The build was cancelled; retry it to review it" });
   }
-  await assertBaselineCurrent(project, build, snapshot, options.force ?? false);
-  if (!db.buildReferenceLifecycle) await snapshots.review(snapshotId, "approved", userId);
-  const baselines = new BaselineModel(db, undefined, getStore().storage, credentialKeys(config));
-  const prior = await baselines.getFor(
-    project.id,
-    snapshot.storyId,
-    snapshot.viewportName,
-    build.gitBranch,
-    snapshot.browser,
-  );
+}
+
+/** Write the snapshot's baseline; a conflict with a concurrent write is a 409. */
+async function upsertBaseline(
+  baselines: BaselineModel,
+  { snapshot, build }: { snapshot: Snapshot; build: Build },
+  userId: string | null,
+  force: boolean,
+): Promise<void> {
+  const { db } = getStore();
   try {
     await baselines.upsert(
-      project.id,
+      snapshot.projectId,
       snapshot.storyId,
       snapshot.viewportName,
       build.gitBranch,
@@ -272,7 +285,7 @@ export async function approveSnapshot(
         browser: snapshot.browser,
         mode: snapshot.mode,
         approval: db.buildReferenceLifecycle
-          ? { snapshot, reviewedBy: userId, force: options.force ?? false, branch: build.gitBranch }
+          ? { snapshot, reviewedBy: userId, force, branch: build.gitBranch }
           : undefined,
       },
     );
@@ -284,9 +297,63 @@ export async function approveSnapshot(
     }
     throw error;
   }
+}
+
+/**
+ * Approve a snapshot, promote its screenshot to baseline, and refresh the build.
+ * Refuses with 409 when the baseline changed since the diff, unless `force` is set.
+ * Bulk callers pass `deferRefresh` and call {@link refreshBuild} once, so the build's
+ * outcome (and its git status) is announced a single time.
+ */
+export async function approveSnapshot(
+  snapshotId: string,
+  userId: string | null,
+  options: { force?: boolean; deferRefresh?: boolean } = {},
+): Promise<void> {
+  const { db } = getStore();
+  const loaded = await loadApprovable(snapshotId);
+  const { snapshot, project, build } = loaded;
+  const force = options.force ?? false;
+  await assertBaselineCurrent(project, build, snapshot, force);
+  if (!db.buildReferenceLifecycle)
+    await new SnapshotModel(db).review(snapshotId, "approved", userId);
+  const hadPrior = await promoteBaseline(loaded, userId, force);
+  await notifyBaselineApproved(project, snapshot, build, hadPrior);
+  if (!options.deferRefresh) {
+    await refreshBuild(build.id);
+  }
+}
+
+/** Promote the snapshot's screenshot to its baseline; resolves whether a baseline already existed. */
+async function promoteBaseline(
+  loaded: { snapshot: Snapshot; project: Project; build: Build },
+  userId: string | null,
+  force: boolean,
+): Promise<boolean> {
+  const { db, config } = getStore();
+  const { snapshot, project, build } = loaded;
+  const baselines = new BaselineModel(db, undefined, getStore().storage, credentialKeys(config));
+  const prior = await baselines.getFor(
+    project.id,
+    snapshot.storyId,
+    snapshot.viewportName,
+    build.gitBranch,
+    snapshot.browser,
+  );
+  await upsertBaseline(baselines, loaded, userId, force);
+  return Boolean(prior);
+}
+
+/** Tell the project's channels a baseline was created or updated by an approval. */
+async function notifyBaselineApproved(
+  project: Project,
+  snapshot: Snapshot,
+  build: Build,
+  hadPrior: boolean,
+): Promise<void> {
   await notifyProject(
     project,
-    prior ? "baseline:updated" : "baseline:created",
+    hadPrior ? "baseline:updated" : "baseline:created",
     {
       storyId: snapshot.storyId,
       viewport: snapshot.viewportName,
@@ -297,9 +364,6 @@ export async function approveSnapshot(
     },
     `/builds/${build.id}`,
   );
-  if (!options.deferRefresh) {
-    await refreshBuild(build.id);
-  }
 }
 
 /** Roles permitted to view builds, snapshots, and comments. */
