@@ -158,6 +158,22 @@ describe("outbound settings (#1515)", () => {
     expect(warn).toHaveBeenCalledOnce();
   });
 
+  it("warns that allowHttp has no effect when no host is listed", () => {
+    for (const [own, env] of [
+      [{ allowHttp: true }, {}],
+      [undefined, { SHELF_OUTBOUND_ALLOW_HTTP: "true" }],
+    ] as const) {
+      const { options, warn } = logged();
+      const withOwn = own === undefined ? options : { ...options, config: { outbound: own } };
+      withOutboundSettings(withOwn, env, "serve");
+      expect(warn).toHaveBeenCalledOnce();
+      expect(warn.mock.calls[0]?.[1]).toMatch(/allowHttp is on but no host is allow-listed/u);
+    }
+    const listed = logged();
+    withOutboundSettings(listed.options, ENV, "serve");
+    expect(listed.warn).not.toHaveBeenCalled();
+  });
+
   it("logs only in serve, and refuses a bad entry in every mode", () => {
     const { options, info } = logged();
     withOutboundSettings(options, ENV, "tool");

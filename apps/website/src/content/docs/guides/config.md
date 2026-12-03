@@ -133,7 +133,7 @@ createShelfApp({ database, storage, testing: { runner, compare: { threads: 2 }, 
 
 - An entry is an exact host name, an IP address or `host:port` (an IPv6 address with a port goes in brackets: `[fd00::5]:8443`). A host without a port matches every port; `host:port` matches that port only. Wildcards, schemes (`https://`), paths, credentials and CIDR ranges are refused at startup. The error names the bad entry, not the whole value.
 - A cloud metadata service is never reachable, even when listed: `169.254.169.254` (and the rest of `169.254.0.0/16`), `fd00:ec2::254`, `100.100.100.200` and `metadata.google.internal`. Listing one refuses startup, and a listed name that resolves to one is refused on every request.
-- Plain `http` needs both settings: `allowHttp` opens no host by itself, and a listed host stays on `https` until `allowHttp` is `true`. Every other host stays on `https`.
+- Plain `http` needs both settings: `allowHttp` opens no host by itself, and a listed host stays on `https` until `allowHttp` is `true`. Every other host stays on `https`. Before this release `allowHttp` allowed `http` for every host; `serve` now warns at startup when it is on and no host is listed.
 - A redirect is checked again on every hop, so a listed host cannot redirect to a private address that is not listed.
 - An explicit `config.outbound` in the instance's code options wins; the variables are then ignored, with a warning, but still checked. `storyshelf-server serve` logs the effective list once at startup (`outbound allow-list`), as host names only.
 
