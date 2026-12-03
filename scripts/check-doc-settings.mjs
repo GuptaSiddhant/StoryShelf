@@ -19,7 +19,8 @@ const HISTORICAL = new Set([
   "apps/website/src/content/docs/guides/upgrading.md",
 ]);
 /** Pages operators copy settings from: a bare UPPER_SNAKE name in prose is checked here too. */
-const OPERATOR_PAGE = /^(?:README\.md|apps\/website\/src\/content\/docs\/guides\/deployment(?:\.md|\/))/u;
+const OPERATOR_PAGE =
+  /^(?:README\.md|apps\/website\/src\/content\/docs\/guides\/deployment(?:\.md|\/))/u;
 /** Where code reads settings: sources, the server image, and the Terraform modules. */
 const CODE_PATH = /^(?:packages\/[^/]+\/src\/|apps\/[^/]+\/|deploy\/|\.github\/emulated-cloud\/)/u;
 const CODE_EXTENSION = /\.(?:ts|tsx|mjs|js|tf|tftpl|sh)$/u;
@@ -79,7 +80,7 @@ const ALLOWED_PREFIXES = [
 ];
 
 function git(args) {
-  return execFileSync("git", args, { cwd: root, encoding: "utf8", maxBuffer: 1 << 28 })
+  return execFileSync("git", args, { cwd: root, encoding: "utf8", maxBuffer: 256 * 1024 * 1024 })
     .split("\0")
     .filter(Boolean);
 }
@@ -114,25 +115,20 @@ function isRead(name, known) {
   return known.has(name) || (name.endsWith("_FILE") && known.has(name.slice(0, -5)));
 }
 
-/** Names a docs line mentions: `SHELF_*` anywhere, UPPER_SNAKE in a snippet (and in prose on the operator pages). */
+/** Names a snippet line assigns or passes with `-e`. */
+function snippetNames(line) {
+  const names = [...line.matchAll(SNIPPET_FLAG)].map((match) => match[1]);
+  const assigned = SNIPPET_NAME.exec(line)?.[1];
+  return assigned === undefined ? names : [...names, assigned];
+}
+
+/** Names a docs line mentions: `SHELF_*` anywhere, UPPER_SNAKE in a snippet or on an operator page. */
 function namesOnLine(line, inFence, operatorPage) {
-  const names = new Set();
-  for (const match of line.matchAll(SHELF_NAME)) {
-    names.add(match[0]);
+  const names = [...line.matchAll(SHELF_NAME)].map((match) => match[0]);
+  if (operatorPage) {
+    names.push(...[...line.matchAll(INLINE_CODE)].map((match) => match[1]));
   }
-  for (const match of operatorPage ? line.matchAll(INLINE_CODE) : []) {
-    names.add(match[1]);
-  }
-  if (inFence) {
-    const assigned = SNIPPET_NAME.exec(line);
-    if (assigned?.[1] !== undefined) {
-      names.add(assigned[1]);
-    }
-    for (const match of line.matchAll(SNIPPET_FLAG)) {
-      names.add(match[1]);
-    }
-  }
-  return names;
+  return new Set(inFence ? [...names, ...snippetNames(line)] : names);
 }
 
 function mentionsIn(path) {
