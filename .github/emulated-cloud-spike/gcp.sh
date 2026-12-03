@@ -34,7 +34,14 @@ apply() {
   echo
   curl -fsS "http://localhost:4588/v1/projects/${PROJECT}" | head -c 600
   echo
-  terraform init -input=false -no-color && terraform apply -input=false -auto-approve -no-color
+  terraform init -input=false -no-color || return 1
+  if ! terraform apply -input=false -auto-approve -no-color; then
+    echo "::group::provider requests for the project (TF_LOG=DEBUG)"
+    TF_LOG=DEBUG terraform plan -input=false -no-color 2>&1 |
+      grep -E 'Request|Response|HTTP/|Host:|projects/' | grep -iv 'authorization' | head -60
+    echo "::endgroup::"
+    return 1
+  fi
 }
 
 health() {
