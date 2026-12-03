@@ -115,6 +115,17 @@ const bar = css`
       padding-right: var(--space-6);
       mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent);
     }
+    & .topnav__row > details {
+      flex: 0 1 auto;
+      min-width: 0;
+      max-width: 45vw;
+    }
+    & .topnav__row > details summary {
+      max-width: 100%;
+    }
+    & .topnav__right {
+      flex: none;
+    }
     & .topnav__sys-label,
     & .topnav__help {
       display: none;
