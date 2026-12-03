@@ -76,8 +76,14 @@ localstack_admin_role() {
   pg=$(docker ps --format '{{.Names}}' | grep -m1 '^ls-pg-flexible-') || return 1
   pw=$(terraform show -json | jq -r '.values.root_module.child_modules[].resources[] | select(.address=="module.storyshelf.random_password.database[0]") | .values.result')
   echo "::add-mask::${pw}"
+  # Does Terraform's administrator_password log in as shelf over TCP? (yes: the emulator honours it)
+  if docker exec -e PGPASSWORD="$pw" "$pg" psql -h 127.0.0.1 -U shelf -d shelf -c 'select 1' >/dev/null 2>&1; then
+    echo "L1 check: Terraform's administrator_password logs in as shelf: yes"
+    return 0
+  fi
+  echo "L1 check: Terraform's administrator_password logs in as shelf: no; setting it"
   docker exec -e PW="$pw" "$pg" sh -c 'psql -v ON_ERROR_STOP=1 -U ls_admin -d postgres -v pw="$PW" <<SQL
-CREATE ROLE shelf LOGIN CREATEROLE PASSWORD :'"'"'pw'"'"';
+ALTER ROLE shelf WITH LOGIN CREATEROLE PASSWORD :'"'"'pw'"'"';
 ALTER DATABASE shelf OWNER TO shelf;
 SQL'
 }
