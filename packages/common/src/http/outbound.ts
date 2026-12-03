@@ -5,12 +5,20 @@ import type { LookupAddress } from "node:dns";
  * `https` only; the host is resolved and refused when any address is loopback, private, link-local,
  * unique-local, CGNAT, multicast or unspecified. The request connects to an address that was
  * checked ({@link pinnedLookup}), so DNS cannot change between check and connect. The operator
- * allowlist names exact hosts that may be private or plain `http`. A refusal carries a reason code
- * and never the resolved address.
+ * allowlist names exact hosts (or `host:port`) that may resolve to private addresses; plain `http`
+ * needs both the allowlist and `allowHttp`. A cloud metadata address is refused even when listed.
+ * A refusal carries a reason code and never the resolved address.
  */
 import { lookup as dnsLookup } from "node:dns/promises";
 import { BlockList, isIP } from "node:net";
 import { UserFacingError } from "../errors/user-facing-error.ts";
+import {
+  bareHost as normalizeHost,
+  isMetadataHost,
+  matchesOutboundHost,
+  parseOutboundHost,
+  type OutboundHostEntry,
+} from "./outbound-hosts.ts";
 
 /** Why a project-set URL was refused. */
 export type OutboundReason =
@@ -23,9 +31,12 @@ export type OutboundReason =
 
 /** Operator policy for project-set URLs (`config.outbound`). */
 export interface OutboundPolicy {
-  /** Exact hostnames that may be private addresses or plain `http`. No wildcards. */
+  /**
+   * Exact hostnames, or `host:port`, that may resolve to private addresses. No wildcards, schemes,
+   * paths or CIDR ranges; a cloud metadata host is refused even when listed.
+   */
   allowHosts?: readonly string[];
-  /** Permit plain `http` for every host. Development only. */
+  /** Permit plain `http`, for allow-listed hosts only. Every other host stays `https`. */
   allowHttp?: boolean;
 }
 
@@ -52,22 +63,28 @@ const MESSAGES: Record<OutboundReason, string> = {
 /** Redirect hops followed for a guarded request. */
 export const MAX_OUTBOUND_REDIRECTS = 3;
 
-let policy: OutboundPolicy = {};
+let policy: { allowHosts: OutboundHostEntry[]; allowHttp: boolean } = {
+  allowHosts: [],
+  allowHttp: false,
+};
 
-/** Set the process-wide policy (`createShelfApp` calls it with `config.outbound`). */
+/**
+ * Set the process-wide policy (`createShelfApp` calls it with `config.outbound`).
+ * @throws {TypeError} On an entry that is not an exact host or `host:port`, or is a metadata host.
+ */
 export function configureOutbound(next?: OutboundPolicy): void {
-  policy = { allowHosts: next?.allowHosts?.map(normalizeHost), allowHttp: next?.allowHttp };
+  const allowHosts = (next?.allowHosts ?? []).map((raw) => {
+    const parsed = parseOutboundHost(raw);
+    if (!parsed.ok) {
+      throw new TypeError(`config.outbound.allowHosts: an entry ${parsed.problem}`);
+    }
+    return parsed.entry;
+  });
+  policy = { allowHosts, allowHttp: next?.allowHttp === true };
 }
 
-function normalizeHost(host: string): string {
-  return host
-    .trim()
-    .toLowerCase()
-    .replaceAll(/^\[|\]$/gu, "");
-}
-
-function isAllowedHost(hostname: string): boolean {
-  return policy.allowHosts?.includes(normalizeHost(hostname)) ?? false;
+function isAllowedHost(url: URL): boolean {
+  return matchesOutboundHost(policy.allowHosts, url);
 }
 
 /** Resolver seam for tests. */
@@ -133,7 +150,8 @@ function parseUrl(raw: string): URL {
   } catch {
     throw new OutboundRefusedError("invalid-url");
   }
-  const httpOk = policy.allowHttp === true || isAllowedHost(url.hostname);
+  // Both: `allowHttp` alone opens no host, and listing a host alone keeps it on https.
+  const httpOk = policy.allowHttp && isAllowedHost(url);
   if (url.protocol !== "https:" && !(url.protocol === "http:" && httpOk)) {
     throw new OutboundRefusedError("scheme-not-https");
   }
@@ -144,7 +162,7 @@ function parseUrl(raw: string): URL {
 }
 
 function bareHost(url: URL): string {
-  return url.hostname.replaceAll(/^\[|\]$/gu, "");
+  return normalizeHost(url.hostname);
 }
 
 async function addressesOf(hostname: string, resolve: OutboundResolver): Promise<LookupAddress[]> {
@@ -159,6 +177,11 @@ async function addressesOf(hostname: string, resolve: OutboundResolver): Promise
   }
 }
 
+/** A listed host may reach a private address, never a metadata one (its name may resolve there). */
+function refusedAddress(url: URL, address: string): boolean {
+  return isAllowedHost(url) ? isMetadataHost(address) : isBlockedAddress(address);
+}
+
 /**
  * Resolve the host of a project-set URL and refuse it when any address is not public.
  *
@@ -169,12 +192,16 @@ export async function assertOutboundUrl(
   raw: string,
   resolve: OutboundResolver = defaultResolver,
 ): Promise<LookupAddress[]> {
-  const hostname = bareHost(parseUrl(raw));
+  const url = parseUrl(raw);
+  const hostname = bareHost(url);
+  if (isMetadataHost(hostname)) {
+    throw new OutboundRefusedError("address-not-public");
+  }
   const addresses = await addressesOf(hostname, resolve);
   if (addresses.length === 0) {
     throw new OutboundRefusedError("unresolvable");
   }
-  if (!isAllowedHost(hostname) && addresses.some((a) => isBlockedAddress(a.address))) {
+  if (addresses.some((a) => refusedAddress(url, a.address))) {
     throw new OutboundRefusedError("address-not-public");
   }
   return addresses;
@@ -205,7 +232,7 @@ export function outboundReasonText(reason: OutboundReason): string {
 /** What the operator can change; shown beside the refusal so a project admin knows who to ask. */
 const OPERATOR_HINTS: Partial<Record<OutboundReason, string>> = {
   "scheme-not-https":
-    "Use an https URL, or ask the operator to allow this host in the outbound.allowHosts setting",
+    "Use an https URL, or ask the operator to allow this host in the outbound.allowHosts setting (SHELF_OUTBOUND_ALLOW_HOSTS) and turn on outbound.allowHttp (SHELF_OUTBOUND_ALLOW_HTTP)",
   "address-not-public":
-    "A private host is refused unless the operator adds its exact hostname to the outbound.allowHosts setting",
+    "A private host is refused unless the operator adds its exact hostname to the outbound.allowHosts setting (SHELF_OUTBOUND_ALLOW_HOSTS)",
 };

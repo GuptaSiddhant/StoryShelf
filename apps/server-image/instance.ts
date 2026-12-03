@@ -7,12 +7,7 @@ import {
 } from "@storyshelf/app";
 import { createShelfAuth, ensurePasswordAdmin } from "@storyshelf/auth";
 import { parseReadOnlyAccounts } from "@storyshelf/core/auth";
-import {
-  parseTrustProxy,
-  readSetting,
-  type ShelfConfig,
-  type ShelfOptions,
-} from "@storyshelf/core/config";
+import { readSetting, type ShelfConfig, type ShelfOptions } from "@storyshelf/core/config";
 import {
   createEmailNotifier,
   gitFromEnv,
@@ -33,7 +28,7 @@ import { createCaptureRunner } from "@storyshelf/runner";
  * `SHELF_DATABASE_POOL_MAX`, `SHELF_DATABASE_CA` / `SHELF_DATABASE_CA_FILE`, `SHELF_S3_BUCKET`, `SHELF_GCS_BUCKET` or Azure Blob (`SHELF_AZURE_CONTAINER` is required, with either
  * `SHELF_AZURE_ACCOUNT` [+ `AZURE_CLIENT_ID`] or `SHELF_AZURE_CONNECTION_STRING`) for one object store (local storage on `/data` when none is set),
  * `SHELF_SECRET` (`SHELF_SECRET_PREVIOUS` and `SHELF_SECRET_MIGRATE` to rotate it), `SHELF_PUBLIC_BASE_URL`, `SHELF_ADMIN_PASSWORD`,
- * `SHELF_ADMIN_EMAIL`, `SHELF_SMTP_*`, `SHELF_VAPID_*` (web push, ADR 0048), the server's git connections (`SHELF_GITHUB_APP_ID` +
+ * `SHELF_ADMIN_EMAIL`, `SHELF_PURGE_TTL_DAYS` (scheduled build purge, off unless set), `SHELF_TRUST_PROXY` (`fly` by default on Fly), `SHELF_BRAND_NAME`, `SHELF_LOGO_URL`, `SHELF_AUTH_*` (sign-in text), `SHELF_SMTP_*`, `SHELF_VAPID_*` (web push, ADR 0048), the server's git connections (`SHELF_GITHUB_APP_ID` +
  * `SHELF_GITHUB_APP_PRIVATE_KEY[_FILE]`, `SHELF_GITHUB_API_URL`, `SHELF_GITLAB_HOST`,
  * `SHELF_GITLAB_TOKEN[_FILE]` + `SHELF_GITLAB_TOKEN_EXPIRES`, `SHELF_GIT_CONFIG_FILE`; ADR 0054),
  * `SHELF_SHUTDOWN_GRACE_SECONDS` (bound of the SIGTERM drain, a few seconds below the platform's stop timeout),
@@ -55,6 +50,7 @@ import {
   storageFromEnv,
   storybookHostingFromEnv,
 } from "./env.ts";
+import { purgeTtlDaysFromEnv, trustProxyFromEnv, uiFromEnv } from "./settings.ts";
 
 const hostname = "0.0.0.0";
 
@@ -130,7 +126,8 @@ function authOf({ env, database, emailSender, logger, baseURL }: AuthParts): She
 
 function configOf(env: Env, dataDir: string): ShelfConfig {
   const storybookHosting = storybookHostingFromEnv(env);
-  const trustProxy = parseTrustProxy(readSetting(env, "SHELF_TRUST_PROXY"));
+  const trustProxy = trustProxyFromEnv(env);
+  const purgeTtlDays = purgeTtlDaysFromEnv(env);
   return {
     secret: nonEmpty(readSetting(env, "SHELF_SECRET")),
     // Rotation (guides/deployment/secret-rotation): the old key decrypts until credentials move.
@@ -141,6 +138,7 @@ function configOf(env: Env, dataDir: string): ShelfConfig {
     ...(storybookHosting === undefined ? {} : { storybookHosting }),
     ...(trustProxy === undefined ? {} : { trustProxy }),
     scratchDir: dataDir,
+    ...(purgeTtlDays === undefined ? {} : { purgeTtlDays }),
   };
 }
 
@@ -190,6 +188,7 @@ async function imageOptions(env: Env): Promise<ShelfOptions> {
     git: openGit(env, logger),
     notifications: notificationsOf(env, integrations, emailSender),
     ...(auth ? { auth } : {}),
+    ui: uiFromEnv(env),
     logger,
     observability,
     config,
