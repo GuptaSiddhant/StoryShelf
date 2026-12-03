@@ -451,3 +451,30 @@ describe("runMigrations: push_subscriptions (ADR 0048)", () => {
     expect(DDL).toContain("CREATE TABLE IF NOT EXISTS push_subscriptions");
   });
 });
+
+describe("runMigrations: git_repository_links.connection_id key (#1543)", () => {
+  it("drops the foreign key an older volume has, and does nothing when it is gone", async () => {
+    for (const present of [true, false]) {
+      const queries: string[] = [];
+      // oxlint-disable-next-line no-await-in-loop -- one volume state at a time
+      await runMigrations(async (sql) => {
+        queries.push(sql);
+        if (sql.includes("column_name = 'user_id'") && sql.includes("is_nullable")) {
+          return [{ is_nullable: "NO" }];
+        }
+        return present && sql.includes("fk_git_repository_links_connection_id") ? [{}] : [];
+      });
+      const drops = queries.filter((sql) => sql.includes("DROP FOREIGN KEY"));
+      expect(drops).toEqual(
+        present
+          ? [
+              "ALTER TABLE git_repository_links DROP FOREIGN KEY fk_git_repository_links_connection_id",
+            ]
+          : [],
+      );
+      expect(
+        queries.some((sql) => sql.includes("ADD CONSTRAINT fk_git_repository_links_connection_id")),
+      ).toBe(false);
+    }
+  });
+});

@@ -67,8 +67,8 @@ jobs:
           extra=(-e FLY_APP_NAME=storyshelf-dry-run -e SHELF_TRUST_PROXY=false \
             -e SHELF_SECRET="$E2E_SECRET" -e SHELF_ADMIN_EMAIL="$E2E_EMAIL" -e SHELF_ADMIN_PASSWORD="$E2E_PASSWORD")
           # With e2e: also a confirmed public origin and the read-only demo account, as a deployment would have,
-          # and the outbound allow-list for the e2e's stub GitLab on the runner (the test connects it on
-          # System › Git). The stub is plain http on a private address (the Docker host gateway), so
+          # and the outbound allow-list for the e2e's stub GitLab on the runner, which is also the
+          # container's env-declared GitLab connection (a configured one, #1543). The stub is plain http on a private address (the Docker host gateway), so
           # statuses reach it only through the allow-list.
           if [ "${{ inputs.e2e }}" = "true" ]; then
             gitlab="host.docker.internal:$E2E_GITLAB_PORT"
@@ -76,7 +76,9 @@ jobs:
               -e SHELF_READ_ONLY_ACCOUNTS=demo@storyshelf.js.org \
               -e SHELF_DEMO_VIEWER_PASSWORD="$E2E_DEMO_PASSWORD" \
               --add-host=host.docker.internal:host-gateway \
-              -e SHELF_OUTBOUND_ALLOW_HOSTS="$gitlab" -e SHELF_OUTBOUND_ALLOW_HTTP=true)
+              -e SHELF_OUTBOUND_ALLOW_HOSTS="$gitlab" -e SHELF_OUTBOUND_ALLOW_HTTP=true \
+              -e SHELF_GITLAB_HOST="http://$gitlab" -e SHELF_GITLAB_TOKEN="$E2E_GITLAB_TOKEN" \
+              -e SHELF_GITLAB_TOKEN_EXPIRES=2099-12-31)
           fi
           docker run -d --name storyshelf -p 3000:3000 \
             -e SHELF_ADMIN_TOKEN="$SHELF_ADMIN_TOKEN" "${extra[@]}" storyshelf-fly

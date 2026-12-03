@@ -1,5 +1,11 @@
 import type { DatabaseAdapter } from "@storyshelf/core/adapter/database";
+import { gitlabGroup } from "@storyshelf/core/integrations";
 import { createShelfLogger } from "@storyshelf/core/logger";
+import {
+  GitConnectionModel,
+  GitConnectionNotFoundError,
+  GitRepositoryLinkModel,
+} from "@storyshelf/core/models";
 import type { Project } from "@storyshelf/core/schema";
 import { getTableColumns, sql } from "drizzle-orm";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -734,6 +740,114 @@ describe("createSqliteDatabase", () => {
       await initDb(db);
       expect((await db.get(schema.gitRepositoryLinks, "l"))?.["lastDeliveredAt"]).toBe(
         "2026-01-02T00:00:00.000Z",
+      );
+      await closeDb(db);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("links a configured git connection, which has no row, with foreign keys enforced (#1543)", async () => {
+    const db = createSqliteDatabase(":memory:");
+    await initDb(db);
+    const raw = (await db.all<unknown[]>(sql`PRAGMA foreign_keys`))[0]?.[0];
+    expect(Number(raw)).toBe(1);
+    const now = new Date().toISOString();
+    await db.insert(schema.projects, {
+      id: "p",
+      name: "P",
+      slug: "p",
+      createdAt: now,
+      updatedAt: now,
+    });
+    const configured = gitlabGroup({
+      id: "env-gitlab",
+      host: "https://gitlab.example.com",
+      token: "glpat-x",
+      expiresOn: "2099-12-31",
+    });
+    const connections = new GitConnectionModel(db, "server-secret-for-tests-0123456789", [
+      configured,
+    ]);
+    const links = new GitRepositoryLinkModel(db, undefined, connections);
+
+    const link = await links.create(
+      {
+        projectId: "p",
+        connectionId: "env-gitlab",
+        host: "gitlab.example.com",
+        owner: "acme",
+        repo: "web",
+      },
+      { approvedBy: null },
+    );
+
+    expect(link).toMatchObject({ connectionId: "env-gitlab", state: "approved" });
+    await expect(
+      links.create({
+        projectId: "p",
+        connectionId: "nope",
+        host: "gitlab.example.com",
+        owner: "acme",
+        repo: "other",
+      }),
+    ).rejects.toThrow(GitConnectionNotFoundError);
+    await closeDb(db);
+  });
+
+  it("rebuilds git_repository_links without its foreign key on a volume that has it, keeping its links (#1543)", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "storyshelf-sqlite-link-fk-"));
+    const path = join(dir, "legacy.db");
+    try {
+      const seed = createSqliteDatabase(path);
+      await initDb(seed);
+      await closeDb(seed);
+      const raw = new DatabaseSync(path);
+      raw.exec(`
+        DROP TABLE git_repository_links;
+        CREATE TABLE git_repository_links (
+          id TEXT PRIMARY KEY,
+          project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+          connection_id TEXT NOT NULL REFERENCES git_connections(id),
+          host TEXT NOT NULL, owner TEXT NOT NULL, repo TEXT NOT NULL, host_repository_id TEXT,
+          prefix TEXT NOT NULL DEFAULT '', state TEXT NOT NULL DEFAULT 'pending', reason TEXT,
+          outputs TEXT NOT NULL DEFAULT '{}', installation_id TEXT, requested_by TEXT,
+          approved_by TEXT, approved_at TEXT, last_delivered_at TEXT,
+          created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+        );
+        INSERT INTO projects (id, name, slug, created_at, updated_at) VALUES ('p', 'P', 'p', 't', 't');
+        INSERT INTO git_connections (id, provider, name, config, created_at, updated_at) VALUES ('c', 'github', 'GitHub', '{}', 't', 't');
+        INSERT INTO git_repository_links (id, project_id, connection_id, host, owner, repo, outputs, created_at, updated_at) VALUES ('l', 'p', 'c', 'api.github.com', 'acme', 'web', '{}', 't', 't');
+      `);
+      raw.close();
+      const db = createSqliteDatabase(path);
+      await initDb(db);
+      const now = new Date().toISOString();
+      const row = {
+        projectId: "p",
+        connectionId: "env-gitlab",
+        host: "gitlab.example.com",
+        owner: "acme",
+        repo: "web",
+        prefix: "",
+        state: "approved",
+        outputs: "{}",
+        createdAt: now,
+        updatedAt: now,
+      };
+
+      expect((await db.get(schema.gitRepositoryLinks, "l"))?.["connectionId"]).toBe("c");
+      await db.insert(schema.gitRepositoryLinks, { id: "l2", ...row });
+      expect((await db.get(schema.gitRepositoryLinks, "l2"))?.["connectionId"]).toBe("env-gitlab");
+      const indexes = await db.all<unknown[]>(
+        sql`SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'git_repository_links'`,
+      );
+      expect(indexes.map((index) => String(index[0]))).toEqual(
+        expect.arrayContaining([
+          "git_repository_links_repository_idx",
+          "git_repository_links_project_id_idx",
+          "git_repository_links_connection_id_idx",
+        ]),
       );
       await closeDb(db);
     } finally {

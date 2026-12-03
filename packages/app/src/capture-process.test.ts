@@ -27,6 +27,16 @@ describe("childEnvOf", () => {
     );
   });
 
+  it("hands down the operator's veto of story switching (ADR 0052)", () => {
+    expect(childEnvOf({ retries: 1, switchStoriesVetoed: true })).toEqual({
+      SHELF_CAPTURE_RETRIES: "1",
+      SHELF_SWITCH_STORIES_VETO: "1",
+    });
+    expect(childEnvOf({ retries: 1, switchStoriesVetoed: false })).toEqual({
+      SHELF_CAPTURE_RETRIES: "1",
+    });
+  });
+
   it("always hands down the retries, and nothing for options that were not given", () => {
     expect(childEnvOf({ retries: 0 })).toEqual({ SHELF_CAPTURE_RETRIES: "0" });
   });

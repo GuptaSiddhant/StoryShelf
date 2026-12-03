@@ -49,6 +49,11 @@ export interface CaptureJobOptions {
   notifiers?: readonly NotifierProvider[] | undefined;
   /** The server's git connections: approved repository links confirm a default-branch claim too (ADR 0054). */
   gitConnections?: GitConnectionModel | undefined;
+  /**
+   * The operator's veto of story switching (`testing.switchStories: false`, ADR 0052 decision 2):
+   * a project's `switchStories` setting is then ignored.
+   */
+  switchStoriesVetoed?: boolean | undefined;
   /** The resolved public origin (ADR 0007, decision 6); targets that need a URL wait for it. */
   publicOrigin?: (() => Promise<string | undefined>) | undefined;
   /** Render budget override (tests use a short fuse). */

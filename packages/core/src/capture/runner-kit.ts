@@ -19,6 +19,13 @@ export {
   type StoryViewportDefinition,
 } from "../adapters/story-source.ts";
 export {
+  MAX_SESSION_STORIES,
+  planSwitchSessions,
+  type SessionJob,
+  type SessionPlanOptions,
+  type SwitchSession,
+} from "./switch-sessions.ts";
+export {
   STORYBOOK_BUILTIN_VIEWPORTS,
   StorybookAdapter,
   mergeParameters,
