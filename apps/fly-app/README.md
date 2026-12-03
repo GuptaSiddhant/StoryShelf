@@ -33,28 +33,28 @@ fly status -a storyshelf
 
 **What the image reads instead of `apps/fly-app` code**
 
-| Demo feature | In the official image |
-| --- | --- |
-| Server-Timing headers (`serverTiming: true` in code) | `SHELF_SERVER_TIMING=true` (in `fly.toml`). |
-| AI insights (`ai.ts`) | `ANTHROPIC_API_KEY` (Fly secret, unchanged; only checked for presence). `SHELF_AI_MODEL`, `SHELF_AI_DAILY_TOKENS` and `SHELF_AI_CALLS_PER_PROJECT_PER_HOUR` default to the demo's `claude-haiku-5-5`, 100000 and 5, so set none of them. The demo had them fixed in code; the image reads them, so a stray value now takes effect. |
-| Read-only demo account (`demo-viewer.ts`) | `seed.sh` through the admin API (see "Fly deploy" above). `SHELF_READ_ONLY_ACCOUNTS` stays in `fly.toml`. |
-| Browser on a Sprite (`sprite.ts`) | `SHELF_REMOTE_BROWSER_*`, **blocked**: see below. |
+| Demo feature                                         | In the official image                                                                                                                                                                                                                                                                                                              |
+| ---------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Server-Timing headers (`serverTiming: true` in code) | `SHELF_SERVER_TIMING=true` (in `fly.toml`).                                                                                                                                                                                                                                                                                        |
+| AI insights (`ai.ts`)                                | `ANTHROPIC_API_KEY` (Fly secret, unchanged; only checked for presence). `SHELF_AI_MODEL`, `SHELF_AI_DAILY_TOKENS` and `SHELF_AI_CALLS_PER_PROJECT_PER_HOUR` default to the demo's `claude-haiku-5-5`, 100000 and 5, so set none of them. The demo had them fixed in code; the image reads them, so a stray value now takes effect. |
+| Read-only demo account (`demo-viewer.ts`)            | `seed.sh` through the admin API (see "Fly deploy" above). `SHELF_READ_ONLY_ACCOUNTS` stays in `fly.toml`.                                                                                                                                                                                                                          |
+| Browser on a Sprite (`sprite.ts`)                    | `SHELF_REMOTE_BROWSER_*`, **blocked**: see below.                                                                                                                                                                                                                                                                                  |
 
 **Settings to set before the cut-over**
 
 1. GitHub repository secret `SHELF_DEMO_VIEWER_PASSWORD`: the demo account's password (the same value as the Fly secret of that name; Fly cannot print it, so use the one you keep). Without it the seed job skips the account and the public login stops working after the cut-over.
 2. Fly secrets `SHELF_ADMIN_PASSWORD`, `SHELF_SECRET` (32+ characters) and `SHELF_ADMIN_TOKEN` stay; `STORYSHELF_ADMIN_TOKEN` (repo secret) must match the last. `ANTHROPIC_API_KEY` stays. `BUCKET_NAME` and the Tigris `AWS_*` come from `fly storage create`.
-3. `fly.toml` `[env]` already carries `SHELF_PURGE_TTL_DAYS`, `SHELF_PUBLIC_BASE_URL`, `SHELF_READ_ONLY_ACCOUNTS`, `SHELF_AUTH_HELP_TEXT` and, from #1548, `SHELF_SERVER_TIMING`. Leave `SHELF_REMOTE_BROWSER_*` unset until the Sprite gap below is closed: the demo then renders on the image's own Chromium only.
+3. `fly.toml` `[env]` already carries `SHELF_PURGE_TTL_DAYS`, `SHELF_PUBLIC_BASE_URL`, `SHELF_READ_ONLY_ACCOUNTS`, `SHELF_AUTH_HELP_TEXT` and, from #1548, `SHELF_SERVER_TIMING`. Leave `SHELF_REMOTE_BROWSER_*` unset until the Sprite gap below is closed: the image then offers its own `chromium` only. **Check `storyshelf-ui` first** (Project settings → Capture): `seed.sh` does not change an existing project, and if it still selects `chromium@sprite` the image has no such target, so its builds are refused rather than falling back to Chromium. Select `chromium` before the cut-over (the Sprite target comes back with the proxy fix below).
 4. Afterwards `fly secrets unset SHELF_DEMO_VIEWER_PASSWORD -a storyshelf` is optional: the official image does not read it.
 
 **Sprite as `chromium@sprite` through the generic settings (not ready)**
 
-| The demo today | Generic setting |
-| --- | --- |
-| `SPRITE_BROWSER_URL` (or a lookup with `FLY_SPRITES_TOKEN`) | `SHELF_REMOTE_BROWSER_ENDPOINT` = the Sprite's URL as `wss://…/`. No lookup is needed. |
-| `remote({ name: "sprite", engines: ["chromium"], protocol: "playwright", reach: "loopback", sessions: 1 })` | `SHELF_REMOTE_BROWSER_NAME=sprite`, `_ENGINES=chromium`, `_PROTOCOL=playwright`, `_REACH=loopback`, `_SESSIONS=1`: the target stays `chromium@sprite`. |
-| `SPRITE_BROWSER_SECRET`, sent as the header `x-storyshelf-secret` | `SHELF_REMOTE_BROWSER_TOKEN` sends `Authorization: Bearer <token>` **only**, and the Sprite's proxy (`sprite/proxy.mjs`) checks `x-storyshelf-secret` only. **Gap:** the proxy refuses the image's connection (401). |
-| A `/healthz` poll for up to 60 s after a wake | The generic connection retries connection-level failures with backoff. It is not measured against a cold Sprite. |
+| The demo today                                                                                              | Generic setting                                                                                                                                                                                                      |
+| ----------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `SPRITE_BROWSER_URL` (or a lookup with `FLY_SPRITES_TOKEN`)                                                 | `SHELF_REMOTE_BROWSER_ENDPOINT` = the Sprite's URL as `wss://…/`. No lookup is needed.                                                                                                                               |
+| `remote({ name: "sprite", engines: ["chromium"], protocol: "playwright", reach: "loopback", sessions: 1 })` | `SHELF_REMOTE_BROWSER_NAME=sprite`, `_ENGINES=chromium`, `_PROTOCOL=playwright`, `_REACH=loopback`, `_SESSIONS=1`: the target stays `chromium@sprite`.                                                               |
+| `SPRITE_BROWSER_SECRET`, sent as the header `x-storyshelf-secret`                                           | `SHELF_REMOTE_BROWSER_TOKEN` sends `Authorization: Bearer <token>` **only**, and the Sprite's proxy (`sprite/proxy.mjs`) checks `x-storyshelf-secret` only. **Gap:** the proxy refuses the image's connection (401). |
+| A `/healthz` poll for up to 60 s after a wake                                                               | The generic connection retries connection-level failures with backoff. It is not measured against a cold Sprite.                                                                                                     |
 
 The smallest fix is on the Sprite side: let `proxy.mjs` also accept `Authorization: Bearer <secret>`, then re-run `sprite/setup.sh` (it restarts the proxy and re-checks that strangers get 401). That changes the live Sprite, so it is the owner's call; it is raised on #1548.
 
