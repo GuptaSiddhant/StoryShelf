@@ -90,6 +90,13 @@ if [ "$rc" -eq 0 ]; then
     [ "$rc" -eq 0 ] && { step "3. upload storybook-10 to a passing build" upload || rc=1; }
   fi
   dump_docker
+  if [ "$EMU" = localstack ]; then
+    echo "::group::Container App logs (db-init, app)"
+    for c in db-init app; do
+      az containerapp logs show -n shelf-spike-app -g shelf-spike-rg --container "$c" --type console --tail 80 2>&1 | tail -80
+    done
+    echo "::endgroup::"
+  fi
   step "4. terraform destroy" destroy || rc=1
 fi
 summary

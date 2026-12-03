@@ -28,6 +28,12 @@ apply() {
   cd "$EX" || return 1
   cp "$HERE/gcp/provider_override.tf" "$EX/"
   for f in "$HERE"/gcp/module-*_override.tf; do cp "$f" "$MOD/"; done
+  # Diagnostic: what Resource Manager v1 reports for the project (the provider reads lifecycleState).
+  curl -fsS -X POST http://localhost:4588/v1/projects -H 'content-type: application/json' \
+    -d "{\"projectId\":\"${PROJECT}\",\"name\":\"${PROJECT}\"}" | head -c 600
+  echo
+  curl -fsS "http://localhost:4588/v1/projects/${PROJECT}" | head -c 600
+  echo
   terraform init -input=false -no-color && terraform apply -input=false -auto-approve -no-color
 }
 
