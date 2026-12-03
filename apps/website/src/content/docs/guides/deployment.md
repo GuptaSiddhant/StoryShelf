@@ -5,20 +5,25 @@ description: Deploy StoryShelf with Docker, subdomains, and auth.
 
 ## Docker Compose
 
+Generate the secret once, keep it, and pass it to Compose from the shell or an `.env` file (Compose does not evaluate `$(…)` inside `environment:`):
+
+```sh
+export SHELF_SECRET="$(openssl rand -hex 32)"   # ≥ 32 chars; the data volume needs the same value on every run
+```
+
 ```yaml
 services:
   storyshelf:
-    image: storyshelf:latest
+    image: ghcr.io/guptasiddhant/storyshelf:<version> # pin a version in production
     ports:
       - "3000:3000"
     volumes:
-      - storyshelf-data:/app/data
+      - storyshelf-data:/data
     environment:
-      - SHELF_SECRET=$(openssl rand -hex 32) # ≥ 32 chars
+      - SHELF_SECRET=${SHELF_SECRET:?set SHELF_SECRET to at least 32 random characters}
       - SHELF_CAPTURE_CONCURRENCY=2
       - SHELF_PURGE_TTL_DAYS=30
-      - BRANCH_TTL_DAYS=30
-      - BRANCH_GC_INTERVAL_MS=86400000
+      - SHELF_BRANCH_TTL_DAYS=30 # days a branch's baselines are kept after its last build
       # Auth (see /guides/auth/): local admin or SSO example
       # - SHELF_ADMIN_PASSWORD=a-long-admin-password   # ≥ 12 chars (local admin, via invite flow)
       # - SHELF_OIDC_ISSUER=https://keycloak.example.com/realms/myteam
@@ -30,7 +35,7 @@ volumes:
 
 ## Published Storybook subdomains
 
-Opt in to per-project subdomains by setting `PUBLISHED_BASE_DOMAIN` and adding a wildcard DNS record + TLS cert:
+Opt in to per-project subdomains with `storybookHosting: { mode: "subdomain", baseDomain }` in the server config (there is no environment variable for the base domain; the image's `SHELF_STORYBOOK_HOSTING` takes only `trusted` or `sandboxed`), and add a wildcard DNS record + TLS cert. The legacy `publishedBaseDomain` key still exists, but setting it together with `storybookHosting` stops boot, so use `storybookHosting` only (ADR 0051):
 
 ```txt
 *.stories.example.com  →  your.server

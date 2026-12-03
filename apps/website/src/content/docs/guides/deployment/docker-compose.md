@@ -73,7 +73,7 @@ Everything comes from the environment:
 ```yaml
 services:
   storyshelf:
-    image: ghcr.io/guptasiddhant/storyshelf:latest
+    image: ghcr.io/guptasiddhant/storyshelf:<version> # pin a version in production
     ports:
       - "3000:3000"
     volumes:
@@ -97,7 +97,7 @@ Captures run in the background after an upload. Run the container on a host that
 
 ## Published Storybook subdomains
 
-Opt in to per-project subdomains by setting `PUBLISHED_BASE_DOMAIN` and adding a wildcard DNS record + TLS cert:
+Opt in to per-project subdomains with `storybookHosting: { mode: "subdomain", baseDomain }` in the server config (the image has no environment variable for the base domain; `SHELF_STORYBOOK_HOSTING` takes only `trusted` or `sandboxed`), and add a wildcard DNS record + TLS cert. The legacy `publishedBaseDomain` key still exists, but setting it together with `storybookHosting` stops boot, so use `storybookHosting` only (ADR 0051):
 
 ```txt
 *.stories.example.com  →  your.server
