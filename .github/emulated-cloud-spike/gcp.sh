@@ -8,6 +8,7 @@ SPIKE_LABEL="GCP on floci-gcp (${MODE})"
 HERE="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck source=lib.sh
 . "$HERE/lib.sh"
+spike_selected gcp "$1" || { echo "not selected in spike-only"; exit 0; }
 EX="$GITHUB_WORKSPACE/deploy/terraform/gcp/examples/minimal"
 MOD="$GITHUB_WORKSPACE/deploy/terraform/gcp"
 PROJECT=test-project

@@ -110,3 +110,17 @@ admin_token_from_state() {
   echo "::add-mask::${token}"
   printf '%s' "$token" >"$RUNNER_TEMP/token"
 }
+
+# state_value <address in the module> <attribute>: one attribute from the example's state.
+state_value() {
+  (cd "$EX" && terraform show -json) | jq -r --arg a "module.storyshelf.$1" --arg k "$2" \
+    '.values.root_module.child_modules[].resources[] | select(.address==$a) | .values[$k] // empty'
+}
+
+# Jobs not listed in spike-only (one "<cloud> <arg>" per line) record a skip, so an iteration
+# reruns only what changed. An empty or missing file runs everything.
+spike_selected() {
+  local only="$HERE/spike-only"
+  [ -s "$only" ] || return 0
+  grep -qx "$1 $2" "$only"
+}

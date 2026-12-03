@@ -7,6 +7,7 @@ SPIKE_LABEL="AWS on ${EMU}"
 HERE="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck source=lib.sh
 . "$HERE/lib.sh"
+spike_selected aws "$1" || { echo "not selected in spike-only"; exit 0; }
 EX="$GITHUB_WORKSPACE/deploy/terraform/aws/examples/minimal"
 MOD="$GITHUB_WORKSPACE/deploy/terraform/aws"
 export AWS_ACCESS_KEY_ID=test AWS_SECRET_ACCESS_KEY=test AWS_REGION=us-east-1 AWS_DEFAULT_REGION=us-east-1
@@ -42,14 +43,31 @@ tf() {
 apply() {
   cd "$EX" || return 1
   if [ "$EMU" = floci ]; then cp "$HERE/aws/provider_override.tf" "$EX/"; fi
-  for f in "$HERE"/aws/module-*_override.tf; do [ -e "$f" ] && cp "$f" "$MOD/"; done
+  cp "$HERE"/aws/module-*_override.tf "$HERE/aws/spike_variables.tf" "$MOD/"
+  cp "$HERE/aws/spike_example.tf" "$HERE/aws/example-ca_override.tf" "$EX/"
   ls "$EX" "$MOD" | grep -i override
   tf init -input=false -no-color && tf apply -input=false -auto-approve -no-color
 }
 
+# The emulator's RDS certificate chain, read from the endpoint (Postgres STARTTLS); the last
+# certificate is the CA the app is told to trust. Then apply again so the task gets it.
+apply_ca() {
+  local endpoint chain
+  endpoint=$(state_value aws_db_instance.main[0] endpoint)
+  [ -n "$endpoint" ] || return 1
+  echo "db endpoint: ${endpoint}"
+  chain=$(openssl s_client -starttls postgres -connect "$endpoint" -showcerts </dev/null 2>/dev/null |
+    awk '/BEGIN CERTIFICATE/{c=""} {c=c $0 "\n"} /END CERTIFICATE/{last=c} END{printf "%s", last}')
+  [ -n "$chain" ] || { echo "no certificate from ${endpoint}"; return 1; }
+  printf '%b' "$chain" | openssl x509 -noout -subject -issuer -ext subjectAltName 2>&1
+  export TF_VAR_spike_database_ca
+  TF_VAR_spike_database_ca=$(printf '%b' "$chain")
+  cd "$EX" && tf apply -input=false -auto-approve -no-color
+}
+
 health() {
   local dns url
-  dns=$(cd "$EX" && terraform output -raw alb_dns_name)
+  dns=$(state_value aws_lb.main dns_name)
   url=$(cd "$EX" && terraform output -raw url)
   echo "url output: ${url}; alb dns: ${dns}"
   health_candidates "$url" "http://${dns}:4566"
@@ -71,6 +89,7 @@ case "$EMU" in
 esac
 if [ "$rc" -eq 0 ]; then
   step "1. terraform apply" apply || rc=1
+  [ "$rc" -eq 0 ] && { step "1b. second apply with the emulator's database CA" apply_ca || rc=1; }
   if [ "$rc" -eq 0 ]; then
     step "2. boot + GET /api/v1/health" health || rc=1
     [ "$rc" -eq 0 ] && { step "3. upload storybook-10 to a passing build" upload || rc=1; }

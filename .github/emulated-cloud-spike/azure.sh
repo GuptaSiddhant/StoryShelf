@@ -6,6 +6,7 @@ SPIKE_LABEL="Azure on ${EMU}"
 HERE="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck source=lib.sh
 . "$HERE/lib.sh"
+spike_selected azure "$1" || { echo "not selected in spike-only"; exit 0; }
 EX="$GITHUB_WORKSPACE/deploy/terraform/azure/examples/minimal"
 MOD="$GITHUB_WORKSPACE/deploy/terraform/azure"
 export TF_VAR_name=shelf-spike TF_IN_AUTOMATION=1
