@@ -7,6 +7,9 @@
 #   Blob suite, destroy. Skips with a notice on forks and without the secret.
 # - gcp: floci-gcp (no token). The GCS suite only.
 #
+# The modules run the latest published image, so a change to apps/server-image or the db adapter is
+# tested by ci.yml's image jobs, not here.
+#
 # Suites run under EMULATED_CLOUD=1, never LIVE_CLOUD=1. Scripts and override files are in
 # .github/emulated-cloud/ and are copied into a module only inside the job.
 name: Emulated cloud
@@ -16,11 +19,9 @@ on:
     paths:
       - "deploy/terraform/aws/**"
       - "deploy/terraform/azure/**"
-      - "apps/server-image/**"
       - "packages/storage/src/s3/**"
       - "packages/storage/src/azure/**"
       - "packages/storage/src/gcs/**"
-      - "packages/db/src/postgres/**"
       - ".github/emulated-cloud/**"
       - ".github/workflows/emulated-cloud.yml"
   schedule:

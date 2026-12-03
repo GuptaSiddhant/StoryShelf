@@ -1,7 +1,12 @@
 # Shared helpers for the emulated cloud tier (#1143). Sourced by aws.sh, azure.sh and gcp.sh.
 # Never prints a token: values read from an emulator or the state are masked before use.
 
-RESULTS="${RUNNER_TEMP:-.tmp}/emulated-results.md"
+# Outside Actions (a local run) the runner's paths default to the repository and its .tmp/.
+LIB_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+export RUNNER_TEMP="${RUNNER_TEMP:-$LIB_ROOT/.tmp/emulated-cloud}"
+export GITHUB_WORKSPACE="${GITHUB_WORKSPACE:-$LIB_ROOT}"
+mkdir -p "$RUNNER_TEMP"
+RESULTS="$RUNNER_TEMP/emulated-results.md"
 : >"$RESULTS"
 
 # step <name> <command...>: run, time and record pass/fail; returns the command's status.

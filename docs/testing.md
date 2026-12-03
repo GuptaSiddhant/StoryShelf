@@ -274,8 +274,11 @@ What each job changes for the emulator, and why:
 - ACM DNS validation, real Fargate networking and IAM policy evaluation (`ENFORCE_IAM=1` on
   LocalStack waits for an AWS Ultimate CI token).
 
-Locally, with Docker: start the emulator as the workflow does, then
-`bash .github/emulated-cloud/aws.sh` (or `azure.sh`, `gcp.sh`) from the repository root.
+Locally, with Docker and nothing listening on the emulator ports (each script starts its own
+emulator and removes nothing): from the repository root, run `bash .github/emulated-cloud/gcp.sh`;
+`azure.sh` also needs `LOCALSTACK_AUTH_TOKEN`; `aws.sh` also needs Terraform, a built
+`fixtures/storybook-10` and `TF_VAR_image_version` (a published release version, without the `v`). Scratch files
+go to `.tmp/emulated-cloud/`. The modules run that published image, not the working tree.
 
 ## Live cloud tests (gated: `LIVE_CLOUD=1`)
 
