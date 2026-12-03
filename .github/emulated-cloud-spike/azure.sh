@@ -144,6 +144,19 @@ if [ "$rc" -eq 0 ]; then
           [ -n "$keys" ] && echo "  database-admin-password matches terraform: $([ "$v" = "$want" ] && echo yes || echo no)"
         done
       done
+      # What db-init's PGPASSWORD resolves to: where it comes from, its length, whether it looks like a
+      # Key Vault URL, and whether its hash matches Terraform's. Never the value.
+      for pj in $(docker exec "$k3s" kubectl get pods -A -o json | jq -c '.items[] | select(.metadata.namespace|startswith("aca-")) | {ns:.metadata.namespace, env:[.spec.initContainers[]?.env[]? | select(.name=="PGPASSWORD")]}'); do
+        ns=$(echo "$pj" | jq -r .ns)
+        echo "$pj" | jq -c '.env[] | {name, source: (if .value then "literal" elif .valueFrom.secretKeyRef then ("secret " + .valueFrom.secretKeyRef.name + "/" + .valueFrom.secretKeyRef.key) else "other" end)}'
+        ref=$(echo "$pj" | jq -r '.env[0].valueFrom.secretKeyRef // empty | "\(.name) \(.key)"')
+        if [ -n "$ref" ]; then
+          val=$(docker exec "$k3s" kubectl get secret -n "$ns" "${ref% *}" -o json | jq -r --arg k "${ref#* }" '.data[$k] // empty' | base64 -d 2>/dev/null)
+        else
+          val=$(echo "$pj" | jq -r '.env[0].value // empty')
+        fi
+        echo "PGPASSWORD: length ${#val}; looks like a Key Vault URL: $(case "$val" in https://*) echo yes;; *) echo no;; esac); matches terraform: $([ "$(printf '%s' "$val" | sha256sum | cut -c1-12)" = "$(printf '%s' "$(cd "$EX" && terraform show -json | jq -r '.values.root_module.child_modules[].resources[] | select(.address=="module.storyshelf.random_password.database[0]") | .values.result')" | sha256sum | cut -c1-12)" ] && echo yes || echo no)"
+      done
       for pod in $(docker exec "$k3s" kubectl get pods -A --no-headers -o custom-columns=NS:.metadata.namespace,N:.metadata.name | grep -v kube-system | tr -s ' ' '/'); do
         for c in db-init app; do
           echo "----- ${pod} ${c}"
