@@ -57,6 +57,7 @@ security group admits only the ALB. The database is reachable from the task secu
 | `min_instances` / `max_instances`                                                     | `1` / `1`                                 | Identical copies; every copy serves and consumes the queue (ADR 0006)                                          |
 | `database_pool_size`                                                                  | `10`                                      | Connections per copy: `max_instances` x this must fit the database's limit                                     |
 | `shutdown_grace_seconds`                                                              | `30`                                      | See "Shutdown"                                                                                                 |
+| `operator_settings`                                                                   | `{}`                                      | Optional `SHELF_*` limits by variable name; see "Operator settings"                                            |
 | `existing_database_url_secret_arn`                                                    | `""`                                      | A Postgres URL in Secrets Manager; no database is created                                                      |
 | `database_instance_class`                                                             | `db.t4g.micro`                            | Created database only                                                                                          |
 | `database_allocated_storage`                                                          | `20`                                      | GiB, created database only                                                                                     |
@@ -228,6 +229,31 @@ configuration is half set or malformed, naming the variable and never its value.
   The plan's own limit is shared by every copy, so divide it by `max_instances`.
 - Projects opt in to the target under Settings, Capture. See the remote browsers guide on the website.
 
+## Operator settings
+
+`operator_settings` is a map of `SHELF_*` variables the image reads (#1529), for limits that are otherwise
+code options. Only the keys you set reach the container; an unset key keeps the image's default, and the
+image refuses to start on a bad value, naming the setting. Other keys are rejected by the plan.
+
+```hcl
+operator_settings = {
+  SHELF_PURGE_TTL_DAYS    = "30"
+  SHELF_BRANCH_TTL_DAYS   = "off"
+  SHELF_MAX_UPLOAD_BYTES  = "500MB"
+  SHELF_DEFAULT_VIEWPORTS = "desktop:1280x800,mobile:375x667"
+}
+```
+
+| Key | Meaning |
+| --- | --- |
+| `SHELF_PURGE_TTL_DAYS` | Days after which the daily sweep purges finished builds (off while unset) |
+| `SHELF_BRANCH_TTL_DAYS`, `SHELF_INSIGHTS_TTL_DAYS`, `SHELF_AI_USAGE_TTL_DAYS`, `SHELF_EXPIRED_AUTH_TTL_DAYS` | Retention in days; `off` keeps the rows |
+| `SHELF_MAX_UPLOAD_BYTES`, `SHELF_MAX_UNZIPPED_BYTES` | Upload and expanded-zip limits, in bytes or with a unit (`500MB`, `2GiB`) |
+| `SHELF_MAX_ZIP_ENTRIES` | Most entries in an uploaded zip |
+| `SHELF_SUPERSEDE_ON_CREATE` | `true` cancels in-flight builds a new build supersedes |
+| `SHELF_CAPTURE_ASSET_CACHE_SECONDS` | Browser-private freshness of signed capture assets (0-3600) |
+| `SHELF_DEFAULT_VIEWPORTS` | `name:WIDTHxHEIGHT`, comma-separated |
+
 ## Image contract
 
 The module passes these to the image. Every variable below is read by the image except those
@@ -237,6 +263,7 @@ marked _not read_, which the image does not use yet.
 | ------------------------------------------------------------------------------------------------ | ------------------------------------- | -------- |
 | `SHELF_S3_BUCKET`, `AWS_REGION`, `SHELF_PUBLIC_BASE_URL`, `SHELF_TRUST_PROXY`                    | module                                | read     |
 | `SHELF_SHUTDOWN_GRACE_SECONDS`                                                                   | `shutdown_grace_seconds`              | read     |
+| The `SHELF_*` keys of `operator_settings`                                                        | `operator_settings` (optional)        | read     |
 | `SHELF_SECRET`, `SHELF_ADMIN_TOKEN`, `SHELF_ADMIN_PASSWORD`                                      | Secrets Manager                       | read     |
 | `SHELF_ADMIN_EMAIL`                                                                              | `admin_email`                         | read     |
 | `DATABASE_URL`                                                                                   | `existing_database_url_secret_arn`    | read     |

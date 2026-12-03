@@ -10,6 +10,7 @@ import type { NotifierProvider } from "./adapters/notifier/provider.ts";
 import type { StorageAdapter } from "./adapters/storage.ts";
 import type { Ai } from "./ai.ts";
 import type { Auth } from "./auth.ts";
+import { optionAt, parsedOperatorSettings, setOption, type OperatorSetting } from "./config-env.ts";
 import { readSetting, type SettingsEnv } from "./env-settings/index.ts";
 import type { IntegrationStatus } from "./integrations/availability.ts";
 import type { ShelfGitOptions } from "./integrations/git/connections/types.ts";
@@ -21,6 +22,8 @@ import {
   type StorybookHostingConfig,
 } from "./storybook-hosting.ts";
 
+export { OPERATOR_SETTINGS, parseByteSize, parseViewports } from "./config-env.ts";
+export type { OperatorSetting, OperatorSettingKind } from "./config-env.ts";
 export type { StorybookHostingConfig, StorybookHostingMode } from "./storybook-hosting.ts";
 export {
   assertPortalOutsideContentHosts,
@@ -257,6 +260,54 @@ export function resolveOutboundConfig(
     return { outbound: fromOptions, source: "options", envIgnored: fromEnv !== undefined };
   }
   return { outbound: fromEnv, source: fromEnv === undefined ? "none" : "env", envIgnored: false };
+}
+
+/** Where each operator setting's effective value came from, and which variables code options hid. */
+export interface OperatorResolution {
+  /** `config` with the variables' values filled in where code options left an option unset. */
+  config: ShelfConfig;
+  /** Settings whose value came from the environment. */
+  fromEnv: string[];
+  /** Settings that are set but whose option code options already hold. */
+  envIgnored: string[];
+}
+
+/** Validate one parsed value against the option's own schema, naming the setting on failure. */
+function checkOperatorValue(setting: OperatorSetting, value: unknown): void {
+  const candidate: Record<string, unknown> = {};
+  setOption(candidate, setting.option, value);
+  const result = shelfConfigSchema.safeParse(candidate);
+  if (!result.success) {
+    const issue = result.error.issues[0];
+    const detail = issue?.message ?? "invalid";
+    throw new TypeError(`${setting.name} is not valid for ${setting.option}: ${detail}`);
+  }
+}
+
+/**
+ * The operator limits of an instance (#1529): each `SHELF_*` setting of {@link OPERATOR_SETTINGS}
+ * fills its `ShelfConfig` option unless code options already set it (an explicit option wins, even
+ * `null`). A bad value refuses boot, naming the setting and never echoing the value, whether or not
+ * an option hides it. Extends the {@link resolveOutboundConfig} pattern; `serverTiming` is not here.
+ * @throws {TypeError} Naming the setting.
+ */
+export function resolveOperatorConfig(
+  env: SettingsEnv,
+  fromOptions: ShelfConfig = {},
+): OperatorResolution {
+  const config: Record<string, unknown> = { ...fromOptions };
+  const fromEnv: string[] = [];
+  const envIgnored: string[] = [];
+  for (const [setting, value] of parsedOperatorSettings(env)) {
+    checkOperatorValue(setting, value);
+    if (optionAt(fromOptions, setting.option) === undefined) {
+      setOption(config, setting.option, value, true);
+      fromEnv.push(setting.name);
+    } else {
+      envIgnored.push(setting.name);
+    }
+  }
+  return { config, fromEnv, envIgnored };
 }
 
 /** The boot log's view of a policy: host names only (no ports, schemes or addresses). */

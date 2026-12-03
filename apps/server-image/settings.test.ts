@@ -1,21 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { BootRefusal } from "./env.ts";
-import { purgeTtlDaysFromEnv, trustProxyFromEnv, uiFromEnv } from "./settings.ts";
-
-describe("purgeTtlDaysFromEnv", () => {
-  it("is off while unset or empty, so an upgrade never starts deleting builds", () => {
-    expect(purgeTtlDaysFromEnv({})).toBeUndefined();
-    expect(purgeTtlDaysFromEnv({ SHELF_PURGE_TTL_DAYS: "" })).toBeUndefined();
-  });
-
-  it("reads a positive whole number of days", () => {
-    expect(purgeTtlDaysFromEnv({ SHELF_PURGE_TTL_DAYS: "7" })).toBe(7);
-  });
-
-  it.each(["0", "-1", "1.5", "7d", "seven"])("refuses %s", (value) => {
-    expect(() => purgeTtlDaysFromEnv({ SHELF_PURGE_TTL_DAYS: value })).toThrow(BootRefusal);
-  });
-});
+import { trustProxyFromEnv, uiFromEnv } from "./settings.ts";
 
 describe("trustProxyFromEnv", () => {
   it("trusts Fly-Client-IP on Fly when nothing is declared", () => {
