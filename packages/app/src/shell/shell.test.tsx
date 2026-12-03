@@ -1,8 +1,9 @@
 import { createShelfLogger } from "@storyshelf/core/logger";
-import { ProjectModel } from "@storyshelf/core/models";
+import { BuildModel, ProjectModel } from "@storyshelf/core/models";
 import { makeDatabase, makeStorage } from "@storyshelf/core/test-helpers";
 import { describe, expect, it } from "vitest";
 import { assetManifest } from "../asset-manifest.ts";
+import { DOCS_HOME_URL } from "../docs-urls.ts";
 import { createShelfApp } from "../index.tsx";
 import { stubRunner } from "../test-runner.ts";
 
@@ -35,72 +36,133 @@ const twoProjects = async (db: Db): Promise<void> => {
 };
 
 describe("app shell", () => {
-  it("references hashed assets and mounts the toast region and backdrop", async () => {
+  it("references hashed assets and mounts the toast region and the shortcuts dialog", async () => {
     const html = await page("/projects");
     expect(html).toContain(`src="${assetManifest.htmx.href}"`);
     expect(html).toContain("data-toast-region");
-    expect(html).toContain("data-sidebar-backdrop");
-    expect(html).toContain('aria-label="Primary"');
+    expect(html).toContain("<dialog");
+    expect(html).toContain("data-shortcuts");
+    expect(html).not.toContain("<aside");
   });
 
-  it("marks the active nav entry and omits project links outside a project", async () => {
-    const html = await page("/projects");
-    expect(html).toMatch(/sidebar__link--active[^>]*href="\/projects"/u);
-    expect(html).not.toContain(">Library<");
-    expect(html).not.toContain(">Developer<");
+  it("puts the skip link first and lands it on main, past the bar and the breadcrumb", async () => {
+    const html = await page("/projects/alpha/settings/access", twoProjects);
+    const skip = html.indexOf('class="skip-link" href="#main-content"');
+    expect(skip).toBeGreaterThan(-1);
+    expect(skip).toBeLessThan(html.indexOf('role="banner"'));
+    expect(html.indexOf('id="main-content"')).toBeGreaterThan(
+      html.indexOf('aria-label="Breadcrumb"'),
+    );
+    expect(html.indexOf('id="main-content"')).toBeGreaterThan(html.indexOf('aria-label="Project"'));
   });
 });
 
-describe("sidebar groups", () => {
-  it("groups a project's entries by task, one sidebar entry per page", async () => {
-    const html = await page("/projects/alpha/builds", twoProjects);
-    for (const label of ["Builds", "Library", "Settings"]) {
-      expect(html).toContain(`<span class="sidebar__label">${label}</span>`);
+describe("project tabs", () => {
+  it("is one nav named Project with a link per destination and one aria-current", async () => {
+    const html = bar(await page("/projects/alpha/library", twoProjects));
+    expect(html.match(/<nav /gu)).toHaveLength(1);
+    expect(html).toContain('<nav class="topbar__tabs" aria-label="Project"');
+    expect(html).not.toContain(`role="tablist"`);
+    for (const label of ["Builds", "Library", "Activity", "Settings"]) {
+      expect(html).toContain(label);
     }
-    for (const gone of ["Jobs", "Labels", "API docs", "OpenAPI spec"]) {
-      expect(html).not.toContain(`<span class="sidebar__label">${gone}</span>`);
+    expect(html.match(/aria-current="page"/gu)).toHaveLength(1);
+    expect(html).toMatch(/href="\/projects\/alpha\/library" aria-current="page"/u);
+  });
+
+  it("scrolls the current tab into view through the shell script", async () => {
+    expect(bar(await page("/projects/alpha/library", twoProjects))).toContain("data-scroll-active");
+  });
+
+  it("shows no tabs and no current tab outside a project, and none for System", async () => {
+    const bars = (
+      await Promise.all(["/projects", "/admin"].map(async (path) => await page(path)))
+    ).map((html) => bar(html));
+    for (const html of bars) {
+      expect(html).not.toContain('aria-label="Project"');
+      expect(html).not.toContain('class="topbar__tablist"');
     }
-    expect(html).toContain('data-nav-fold="project"');
-    expect(html).toContain('aria-label="Project: Alpha"');
-    expect(html).toContain(">Beta<");
-    expect(html).toContain("All projects");
   });
 
-  it("gives every sidebar link an accessible name and tooltip for the icon rail", async () => {
-    const html = await page("/projects/alpha/builds", twoProjects);
-    expect(html).toContain('aria-label="Builds" data-tooltip="Builds"');
+  it("makes Activity current on the Insights tab, not Settings", async () => {
+    const html = bar(await page("/projects/alpha/settings/insights", twoProjects));
+    expect(html).toMatch(/settings\/insights" aria-current="page"/u);
+    expect(html.match(/aria-current="page"/gu)).toHaveLength(1);
   });
 
-  it("keeps Insights and Labels under Settings", async () => {
-    const insights = await page("/projects/alpha/settings/insights", twoProjects);
-    expect(insights).toMatch(
-      /sidebar__link--active[^>]*href="\/projects\/alpha\/settings\/general"/u,
+  it("reads the review count as 'Builds, 3 to review' and omits it at zero", async () => {
+    const none = bar(await page("/projects/alpha/builds", twoProjects));
+    expect(none).not.toContain("to review");
+    const waiting = bar(
+      await page("/projects/alpha/builds", async (db) => {
+        const project = await new ProjectModel(db).create({ name: "Alpha" });
+        const builds = new BuildModel(db);
+        await Promise.all(
+          ["a", "b", "c"].map(async (sha) => {
+            const build = await builds.create(project.id, { gitSha: sha, gitBranch: "main" });
+            await builds.setStatus(build.id, "capturing");
+            await builds.setStatus(build.id, "reviewing");
+          }),
+        );
+      }),
     );
-    const labels = await page("/projects/alpha/labels", twoProjects);
-    expect(labels).toMatch(
-      /sidebar__link--active[^>]*href="\/projects\/alpha\/settings\/general"/u,
-    );
+    expect(waiting).toContain('aria-hidden="true">3</span>');
+    expect(waiting).toContain('<span class="visually-hidden">, 3 to review</span>');
+    expect(waiting).not.toContain("aria-live");
+  });
+});
+
+describe("help menu", () => {
+  it("lists the six entries, the docs ones from one place, and prefills only the version", async () => {
+    const html = bar(await page("/projects"));
+    const help = html.slice(html.indexOf('aria-label="Help"'), html.indexOf('aria-label="Account'));
+    for (const entry of [
+      "Documentation",
+      "API reference",
+      "OpenAPI spec",
+      "Keyboard shortcuts",
+      "What&#39;s new in",
+      "Report a problem",
+    ]) {
+      expect(help).toContain(entry);
+    }
+    expect(help).toContain(`href="${DOCS_HOME_URL}"`);
+    expect(help).toContain('href="/api/v1/docs"');
+    expect(help).toContain("data-shortcuts-open");
+    const report = /href="(?<url>https:\/\/github\.com[^"]+)"/u.exec(help)?.groups?.["url"] ?? "";
+    expect(report).toContain("StoryShelf+version");
+    expect(report).not.toMatch(/localhost|example\.com|alpha/iu);
   });
 
-  it("puts API docs and the OpenAPI spec in a help menu in the sidebar footer", async () => {
-    const html = await page("/projects");
-    const footer = html.slice(html.indexOf('class="sidebar__footer'), html.indexOf("</aside>"));
-    expect(footer).toContain('aria-label="Help"');
-    expect(footer).toContain('href="/api/v1/docs"');
-    expect(footer).toContain('href="/api/v1/openapi.json"');
+  it("repeats the help entries inside the account menu for phones", async () => {
+    const html = bar(await page("/projects"));
+    const account = html.slice(html.indexOf('aria-label="Account'));
+    expect(account).toContain("topbar__phone-only");
+    expect(account).toContain("Report a problem");
   });
+});
 
-  it("offers Light, Dark, and System in the theme menu", async () => {
-    const html = await page("/projects");
+describe("account, theme and System", () => {
+  it("offers Light, Dark and System in the account menu, not as a bar button", async () => {
+    const html = bar(await page("/projects"));
+    const account = html.slice(html.indexOf('aria-label="Account'));
     for (const mode of ["light", "dark", "system"]) {
-      expect(html).toContain(`data-theme-set="${mode}"`);
+      expect(account).toContain(`data-theme-set="${mode}"`);
     }
   });
 
-  it("no longer renders the old blue top bar markup", async () => {
+  it("links System for everyone while sign-in is off, and marks it current on /admin", async () => {
+    expect(bar(await page("/projects"))).toContain('href="/admin"');
+    expect(bar(await page("/admin"))).toMatch(
+      /href="\/admin" aria-label="System" aria-current="page"/u,
+    );
+  });
+
+  it("does not render the old sidebar or its controls", async () => {
     const html = await page("/projects");
-    expect(html).not.toContain('topbar__theme" type="button"');
-    expect(html).not.toContain("user-menu__logout");
+    expect(html).not.toContain("<aside");
+    expect(html).not.toContain("data-sidebar-collapse");
+    expect(html).not.toContain("sidebar__");
   });
 });
 
@@ -118,15 +180,15 @@ describe("brand mark", () => {
     expect(html).not.toContain("brand.ico");
   });
 
-  it("falls back to the mark as the sidebar logo", async () => {
+  it("falls back to the mark as the logo", async () => {
     const html = await page("/projects");
-    expect(html).toContain(`<img class="sidebar__logo" src="${assetManifest.mark.href}"`);
+    expect(html).toContain(`<img class="topbar__logo" src="${assetManifest.mark.href}"`);
   });
 
-  it("lets ui.logo override the sidebar logo", async () => {
+  it("lets ui.logo override the logo", async () => {
     const html = await page("/projects", undefined, { logo: "https://acme.test/logo.svg" });
     expect(html).toContain('src="https://acme.test/logo.svg"');
-    expect(html).not.toContain(`<img class="sidebar__logo" src="${assetManifest.mark.href}"`);
+    expect(html).not.toContain(`<img class="topbar__logo" src="${assetManifest.mark.href}"`);
   });
 
   it("keeps the enforced favicon when ui.logo is overridden", async () => {
@@ -142,40 +204,24 @@ function bar(html: string): string {
   return html.slice(html.indexOf('role="banner"'), html.indexOf("</header>"));
 }
 
-describe("top bar and sidebar footer", () => {
-  it("puts account, theme, and collapse in the sidebar footer, not the top bar", async () => {
-    const html = await page("/projects");
-    const sidebar = html.slice(html.indexOf('<aside id="sidebar"'), html.indexOf("</aside>"));
-    const topbar = html.slice(html.indexOf('role="banner"'), html.indexOf("</header>"));
-    expect(sidebar).toContain("data-theme-set");
-    expect(sidebar).toContain("data-sidebar-collapse");
-    expect(sidebar).toContain('aria-label="Collapse or expand sidebar"');
-    expect(topbar).not.toContain("data-theme-set");
+describe("project picker and breadcrumb", () => {
+  it("lists All projects first, then each project (opening its Builds), without script", async () => {
+    const html = bar(await page("/projects/alpha/builds", twoProjects));
+    expect(html).toContain('aria-label="Project: Alpha"');
+    expect(html).toContain("<details");
+    expect(html.indexOf("All projects")).toBeLessThan(html.indexOf(">Beta<"));
+    expect(html).toContain('href="/projects/beta/builds"');
   });
 
-  it("shows the project picker and the page's ancestors, not the page itself", async () => {
+  it("shows the page's ancestors in the Breadcrumb nav under the bar, not the page itself", async () => {
     const section = await page("/projects/alpha/builds", twoProjects);
     const deeper = await page("/projects/alpha/settings/access", twoProjects);
-    expect(bar(section)).toContain('aria-label="Project: Alpha"');
-    expect(bar(section)).not.toContain('aria-label="Breadcrumb"');
-    expect(bar(deeper)).toContain('aria-label="Breadcrumb"');
-    expect(bar(deeper)).toContain(">Settings</a>");
-    expect(bar(deeper)).not.toContain("Access");
-  });
-
-  it("labels the picker for assistive tech even though phones show only its icon", async () => {
-    const html = await page("/projects/alpha/builds", twoProjects);
-    expect(bar(html)).toContain('aria-label="Project: Alpha"');
-    expect(bar(html)).toContain('class="topbar__picker"');
-  });
-
-  it("keeps the picker chevron on phones when there are several projects, drops it for one", async () => {
-    const many = await page("/projects/alpha/builds", twoProjects);
-    const one = await page("/projects/solo/builds", async (db) => {
-      await new ProjectModel(db).create({ name: "Solo" });
-    });
-    expect(bar(many)).not.toContain("data-single");
-    expect(bar(one)).toContain('data-single="true"');
+    expect(section).not.toContain('aria-label="Breadcrumb"');
+    expect(deeper).toContain('aria-label="Breadcrumb"');
+    expect(bar(deeper)).not.toContain('aria-label="Breadcrumb"');
+    const crumbs = deeper.slice(deeper.indexOf('aria-label="Breadcrumb"'), deeper.indexOf("<main"));
+    expect(crumbs).toContain(">Settings</a>");
+    expect(crumbs).not.toContain("Access");
   });
 
   it("reads 'All projects' on global pages with no breadcrumb", async () => {
@@ -188,17 +234,12 @@ describe("top bar and sidebar footer", () => {
 });
 
 describe("landmarks and headings", () => {
-  it("the not-found page has one h1, a main, and the app chrome for a signed-in visitor", async () => {
+  it("the not-found page has one h1, a main, and the top bar for a signed-in visitor", async () => {
     const html = await page("/projects/missing/builds", undefined, undefined, true, {
       accept: "text/html",
     });
     expect(html.match(/<h1[ >]/gu)).toHaveLength(1);
     expect(html).toContain('id="main-content"');
-    expect(html).toContain('aria-label="Primary"');
-  });
-
-  it("the collapse button says whether the sidebar is expanded", async () => {
-    const html = await page("/projects");
-    expect(html).toMatch(/<button[^>]*data-sidebar-collapse[^>]*aria-expanded="true"/u);
+    expect(html).toContain('role="banner"');
   });
 });

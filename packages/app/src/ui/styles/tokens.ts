@@ -84,12 +84,18 @@ function scaleTokens(): string {
       /* Control heights: every button, input, select, filter and toolbar item is one of the two. */
       --control-sm: 32px;
       --control-md: 40px;
+      /* The touch target of navigation links (WCAG 2.2 AAA, the top bar's tabs and menus). */
+      --control-touch: 44px;
       --radius-pill: 999px;
       --ease: cubic-bezier(0.2, 0, 0, 1);
       --dur-fast: 120ms;
       --dur-base: 200ms;
       --sidebar-width: 220px;
       --topbar-height: 52px;
+    }
+    /* Below 880 px the project tabs take a second row of the bar, so sticky offsets grow with it. */
+    @media (max-width: 880px) {
+      :root:has([data-topbar-tabs]) { --topbar-height: 96px; }
     }
     @media (prefers-reduced-motion: reduce) {
       :root { --dur-fast: 0ms; --dur-base: 0ms; }

@@ -1,12 +1,13 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { breadcrumbs, type NavUrls } from "./nav.ts";
+import { breadcrumbs, currentTab, projectTabs, type NavUrls } from "./nav.ts";
 
 const urls: NavUrls = {
   projects: () => "/projects",
   library: (slug) => `/p/${slug}/library`,
   buildsList: (slug) => `/p/${slug}/builds`,
   settings: (slug) => `/p/${slug}/settings`,
+  settingsTab: (slug, tab) => `/p/${slug}/settings/${tab}`,
 };
 
 describe("breadcrumbs (ancestors of the current page only)", () => {
@@ -110,5 +111,38 @@ describe("breadcrumb rule across every page", () => {
       }
     }
     expect(bad, "a page below System/Profile declares trail: [{ label }]").toEqual([]);
+  });
+});
+
+describe("project tabs", () => {
+  it("lists Builds, Library, Activity and Settings with exactly one current", () => {
+    const tabs = projectTabs(urls, "docs", { active: "library", projectSlug: "docs" }, 0);
+    expect(tabs.map((tab) => tab.label)).toEqual(["Builds", "Library", "Activity", "Settings"]);
+    expect(tabs.filter((tab) => tab.current).map((tab) => tab.key)).toEqual(["library"]);
+    expect(tabs[2]?.href).toBe("/p/docs/settings/insights");
+  });
+
+  it("carries the review count on Builds only, and only above zero", () => {
+    const nav = { active: "builds", projectSlug: "docs" };
+    expect(projectTabs(urls, "docs", nav, 3).map((tab) => tab.toReview)).toEqual([
+      3,
+      undefined,
+      undefined,
+      undefined,
+    ]);
+    expect(projectTabs(urls, "docs", nav, 0)[0]).not.toHaveProperty("toReview");
+  });
+
+  it("makes no tab current on System, the profile or the project list", () => {
+    for (const active of ["admin", "profile", "projects"]) {
+      expect(projectTabs(urls, "docs", { active }, 0).some((tab) => tab.current)).toBe(false);
+      expect(currentTab({ active })).toBeNull();
+    }
+  });
+
+  it("lets a page name its tab, so Insights is Activity and not Settings", () => {
+    const nav = { active: "settings", tab: "activity" as const, projectSlug: "docs" };
+    expect(currentTab(nav)).toBe("activity");
+    expect(projectTabs(urls, "docs", nav, 0).find((tab) => tab.current)?.key).toBe("activity");
   });
 });
