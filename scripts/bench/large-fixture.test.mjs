@@ -132,4 +132,14 @@ describe("assertSafeOut", () => {
     assert.throws(() => assertSafeOut(join(holder, "link/not-yet")), /inside \.tmp/u);
     assert.doesNotThrow(() => assertSafeOut(join(holder, "fresh")));
   });
+
+  it("refuses an output below a .tmp that is itself a symlink to the repository", () => {
+    const repo = mkdtempSync(join(tmpdir(), "bench-large-repo-"));
+    dirs.push(repo);
+    symlinkSync(repo, join(repo, ".tmp"));
+    assert.throws(
+      () => assertSafeOut(join(repo, ".tmp/fixtures/storybook-10"), repo),
+      /inside \.tmp/u,
+    );
+  });
 });

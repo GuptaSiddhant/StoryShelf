@@ -301,13 +301,21 @@ function realPathOf(path) {
   return parent === full ? full : join(realPathOf(parent), basename(full));
 }
 
+/** Whether a relative path is the base itself or leaves it. */
+function escapes(path) {
+  return path === "" || path.startsWith("..") || isAbsolute(path);
+}
+
 /**
  * `out` is emptied before generating, so it must be a directory of its own inside `.tmp/`, by its
  * real path: a symlink under `.tmp/` that points at tracked files is refused too.
  */
-export function assertSafeOut(out) {
-  const inside = relative(realPathOf(join(root, ".tmp")), realPathOf(out));
-  if (inside === "" || inside.startsWith("..") || isAbsolute(inside)) {
+export function assertSafeOut(out, repo = root) {
+  const scratch = realPathOf(join(repo, ".tmp"));
+  const scratchInRepo = relative(realPathOf(repo), scratch);
+  const inside = relative(scratch, realPathOf(out));
+  // A `.tmp` that is itself a link to the repository (or elsewhere) is not a scratch directory.
+  if (escapes(scratchInRepo) || escapes(inside)) {
     throw new Error(
       `bench-large: --out must be a directory inside .tmp/ (it is emptied before generating), got ${out}`,
     );
