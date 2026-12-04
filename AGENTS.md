@@ -196,7 +196,7 @@ no-store`; never log a token (`redactSecrets`). Do not add routes under `/_s/` o
   consumer (not a priority) if it must not wait behind capture. Cancel all kinds with
   `cancel(buildId)`. Forked capture's parent consumes; the child never reads the queue.
 - **Catalog and UI.** Library/component/build pages render from `catalogOf()`
-  (`packages/app/src/store.ts`), never `index.json` directly. The component preview is click-to-load in
+  (`packages/app/src/store.ts`), never the raw Storybook index directly. The component preview is click-to-load in
   a sandbox without `allow-same-origin`. UI is server-rendered hono/jsx + HTMX + hono/css; no client
   framework and no UI adapter. Compose facades from `packages/app/src/ui/components.tsx` (`Button`,
   `Tabs`, `Badge`, `Alert`, `EmptyState`, `Stat`, `Field`, `Card`, `PageHeader`, `HStack`, `VStack`, …);
