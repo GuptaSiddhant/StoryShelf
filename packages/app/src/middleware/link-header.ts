@@ -1,7 +1,7 @@
 import type { Context, Next } from "hono";
+import { API_DOCS_URL } from "../docs-urls.ts";
 
-/** The public API guide, shared by the api-catalog document and the `Link` header (#1506). */
-export const API_DOCS_URL = "https://storyshelf.js.org/guides/api/";
+export { API_DOCS_URL };
 
 /** The media type of the OpenAPI document. */
 export const OPENAPI_MEDIA_TYPE = "application/vnd.oai.openapi+json";

@@ -38,6 +38,28 @@ describe("BuildModel", () => {
     expect(build.isDefault).toBe(false);
   });
 
+  it("counts the builds of one project that wait for a verdict", async () => {
+    const { db } = makeDatabase();
+    const model = new BuildModel(db, buildTables(db));
+    const waiting = await model.create("p1", { gitSha: "a", gitBranch: "main" });
+    const alsoWaiting = await model.create("p1", { gitSha: "b", gitBranch: "main" });
+    const capturing = await model.create("p1", { gitSha: "c", gitBranch: "main" });
+    const other = await model.create("p2", { gitSha: "d", gitBranch: "main" });
+    await Promise.all(
+      [waiting, alsoWaiting, capturing, other].map(
+        async (build) => await model.setStatus(build.id, "capturing"),
+      ),
+    );
+    await Promise.all(
+      [waiting, alsoWaiting, other].map(
+        async (build) => await model.setStatus(build.id, "reviewing"),
+      ),
+    );
+    expect(await model.countAwaitingReview("p1")).toBe(2);
+    expect(await model.countAwaitingReview("p2")).toBe(1);
+    expect(await model.countAwaitingReview("nobody")).toBe(0);
+  });
+
   it("gets a build by id", async () => {
     const { db } = makeDatabase();
     const model = new BuildModel(db, buildTables(db));

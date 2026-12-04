@@ -48,7 +48,7 @@ describe("sesPreset", () => {
       pass: "s3cr3tpass",
       from: "a@b.c",
     });
-    await expect(failure).rejects.toThrow(/^(?!.*(s3cr3tpass|AKIDSECRETUSER))/u);
+    await expect(failure).rejects.toThrow(/^(?!.*(?:s3cr3tpass|AKIDSECRETUSER))/u);
   });
 });
 

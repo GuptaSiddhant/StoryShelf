@@ -317,6 +317,20 @@ export class BuildModel {
     return await this.listColumns(projectId, filter, columns);
   }
 
+  /**
+   * Builds of a project waiting for a verdict (status `reviewing`): the top bar's "to review"
+   * count. One `COUNT(*)` on the builds table; it never reads snapshots.
+   */
+  async countAwaitingReview(projectId: string): Promise<number> {
+    return await this.db.count(
+      this.tables.builds,
+      and(
+        eq(col(this.tables.builds, "projectId"), projectId),
+        eq(col(this.tables.builds, "status"), "reviewing"),
+      ),
+    );
+  }
+
   /** The status and branch conditions of a listing, after the project's own. */
   private listConditions(projectId: string, filter: BuildListFilter): SQL[] {
     const conditions = [eq(col(this.tables.builds, "projectId"), projectId)];

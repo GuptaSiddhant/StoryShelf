@@ -53,7 +53,7 @@
     "core:dev": "nub run --filter @storyshelf/core dev",
     "cli": "nub run --filter storyshelf start",
     "docs": "nub run --filter website start",
-    "docs:check": "node ./scripts/check-adr-refs.mjs",
+    "docs:check": "node ./scripts/check-adr-refs.mjs && node ./scripts/check-doc-settings.mjs && node ./scripts/check-agents-refs.mjs",
     "bench": "node ./scripts/bench/index.mjs",
     "bench:fixture": "node ./scripts/bench/large-fixture.mjs",
     "bench:identical": "node ./scripts/bench/identical.mjs",

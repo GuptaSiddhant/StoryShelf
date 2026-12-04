@@ -23,9 +23,7 @@ describe("detectCaptureEnvironment", () => {
 });
 
 /** Load a fresh module whose `fc-list` runs through `execFile`. */
-async function withFcList(
-  execFile: (...args: unknown[]) => void,
-): Promise<typeof import("./environment.ts").systemFontsHash> {
+async function withFcList(execFile: (...args: unknown[]) => void): Promise<typeof systemFontsHash> {
   vi.resetModules();
   vi.spyOn(process, "getBuiltinModule").mockReturnValue({ execFile } as never);
   return (await import("./environment.ts")).systemFontsHash;

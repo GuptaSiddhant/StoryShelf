@@ -23,7 +23,7 @@ const noOrigin = async (): Promise<string | undefined> =>
   await Promise.resolve(new Map<string, string>().get("origin"));
 
 function tokenOf(url: string | undefined): string {
-  return /\/_s\/([^/]+)\/$/u.exec(url ?? "")?.[1] ?? "";
+  return /\/_s\/(?<token>[^/]+)\/$/u.exec(url ?? "")?.[1] ?? "";
 }
 
 describe("storybookUrlSource", () => {

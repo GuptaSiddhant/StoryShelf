@@ -1,9 +1,9 @@
 import { createUrlBuilder } from "@storyshelf/core/urls";
 
-/** The tabs of the project settings page and the sections that live on each (issue #807). */
+/** The entries of the project settings section list and the sections that live on each (issue #807). */
 
 /** A tab of the project settings: the URL is `/projects/:slug/settings/<tab>`. */
-export type SettingsTab = "general" | "capture" | "review" | "access" | "insights";
+export type SettingsTab = "general" | "capture" | "review" | "labels" | "access" | "insights";
 
 /** One block of settings; a tab stacks several. Most were a tab of their own before the grouping. */
 export type SettingsSection =
@@ -24,11 +24,12 @@ export type SettingsSection =
   | "webhooks"
   | "insights";
 
-/** The tabs in the order the bar shows them. */
+/** The entries in the order the section list shows them. */
 export const SETTINGS_TABS: readonly SettingsTab[] = [
   "general",
   "capture",
   "review",
+  "labels",
   "access",
   "insights",
 ];
@@ -38,6 +39,7 @@ export const TAB_LABELS: Record<SettingsTab, string> = {
   general: "General",
   capture: "Capture & tests",
   review: "Review & notifications",
+  labels: "Labels",
   access: "Access",
   insights: "Insights",
 };
@@ -53,7 +55,7 @@ export const SECTION_TAB: Record<SettingsSection, SettingsTab> = {
   design: "capture",
   review: "review",
   owners: "review",
-  labels: "review",
+  labels: "labels",
   notifications: "review",
   git: "review",
   members: "access",
@@ -99,7 +101,6 @@ export const MOVED_SECTIONS = [
   "ai",
   "design",
   "links",
-  "labels",
   "notifications",
   "members",
   "tokens",

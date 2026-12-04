@@ -2,6 +2,7 @@ import type { Logger } from "@storyshelf/core/logger";
 /** Connecting to a remote browser: retried when the service is unreachable or full, a clear error when it is not. */
 import { errorText } from "@storyshelf/core/utils";
 import type { Browser } from "playwright-core";
+import type * as PlaywrightCoreModule from "playwright-core";
 import { holdLease } from "./browser.ts";
 import { loadPlaywright } from "./launch.ts";
 import {
@@ -36,7 +37,7 @@ export async function connectRemote(
 }
 
 async function connectOnce(
-  playwright: typeof import("playwright-core"),
+  playwright: typeof PlaywrightCoreModule,
   entry: RemoteTarget,
   connection: RemoteConnection,
 ): Promise<Browser> {
@@ -86,8 +87,8 @@ export function reasonOf(
  * restate it with the one this runner has, so the operator knows which side to move.
  */
 function versionMismatch(text: string): string | null {
-  const server = /server version:\s*v?([\d.]+)/u.exec(text)?.[1];
-  const client = /client version:\s*v?([\d.]+)/u.exec(text)?.[1];
+  const server = /server version:\s*v?(?<version>[\d.]+)/u.exec(text)?.[1];
+  const client = /client version:\s*v?(?<version>[\d.]+)/u.exec(text)?.[1];
   if (server === undefined || client === undefined) {
     return null;
   }

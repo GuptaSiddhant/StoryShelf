@@ -1,9 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import type * as ScratchModule from "../../publish/scratch.ts";
 import { stubLogger } from "./test-fixtures.ts";
 
 const scratch = vi.hoisted(() => ({ sweepOrphanedScratch: vi.fn(async () => 0) }));
 vi.mock("../../publish/scratch.ts", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("../../publish/scratch.ts")>()),
+  ...(await importOriginal<typeof ScratchModule>()),
   ...scratch,
 }));
 

@@ -109,10 +109,10 @@ describe("settings pages show secrets only to an admin (#1473)", () => {
       await app.request(`/projects/${SLUG}/settings/access`, { headers: as("view") })
     ).text();
     expect(access).toContain('id="members"');
-    const review = await (
-      await app.request(`/projects/${SLUG}/settings/review`, { headers: as("view") })
+    const labels = await (
+      await app.request(`/projects/${SLUG}/settings/labels`, { headers: as("view") })
     ).text();
-    expect(review).toContain('id="labels"');
+    expect(labels).toContain('id="labels"');
   });
 
   it("sends an anonymous visitor to sign in and answers a user with no role 404", async () => {
@@ -147,7 +147,6 @@ describe("settings pages show secrets only to an admin (#1473)", () => {
     const review = await (
       await app.request(`/projects/${SLUG}/settings/review`, { headers: as("boss") })
     ).text();
-    expect(review).toContain('id="labels"');
     expect(review).toContain('id="notifications"');
   });
 });

@@ -78,5 +78,5 @@ export async function inPagePlay({ storyId, timeoutMs }: PlayArgs): Promise<void
   } finally {
     clearTimeout(timer);
   }
-  if (playError) throw playError;
+  if (playError) throw playError as Error;
 }

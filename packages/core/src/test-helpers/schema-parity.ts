@@ -96,7 +96,7 @@ const TYPE_END =
 const DEFAULT_CLAUSE = /\bDEFAULT\s+(?<value>'[^']*'|\([^)]*\)|[^\s,]+)/iu;
 
 function stripQuotes(value: string): string {
-  return value.trim().replace(/^["`](.*)["`]$/u, "$1");
+  return value.trim().replace(/^["`](?<inner>.*)["`]$/u, "$<inner>");
 }
 
 /** Normalise a default so `false`, `0` and `FALSE` compare equal across dialects. */
@@ -108,7 +108,7 @@ export function normaliseDefault(value: unknown): string | null {
     typeof value === "object" ? JSON.stringify(value) : `${value as number | boolean | string}`
   )
     .trim()
-    .replace(/^\((.*)\)$/u, "$1");
+    .replace(/^\((?<inner>.*)\)$/u, "$<inner>");
   const lower = text.toLowerCase();
   if (lower === "true") {
     return "1";
@@ -116,7 +116,7 @@ export function normaliseDefault(value: unknown): string | null {
   if (lower === "false") {
     return "0";
   }
-  return text.replace(/^'(.*)'$/u, "$1");
+  return text.replace(/^'(?<inner>.*)'$/u, "$<inner>");
 }
 
 function parseColumn(line: string): DdlColumn | null {
@@ -146,6 +146,10 @@ function columnLines(body: string): string[] {
 
 /** Parse every `CREATE TABLE` and `CREATE INDEX` statement of a DDL string. */
 export function parseDdl(ddl: string): ParsedDdl {
+  return { tables: parseTables(ddl), indexes: parseIndexes(ddl) };
+}
+
+function parseTables(ddl: string): Map<string, Map<string, DdlColumn>> {
   const tables = new Map<string, Map<string, DdlColumn>>();
   for (const match of ddl.matchAll(TABLE_BLOCK)) {
     const columns = new Map<string, DdlColumn>();
@@ -157,6 +161,10 @@ export function parseDdl(ddl: string): ParsedDdl {
     }
     tables.set(match.groups?.["table"] ?? "", columns);
   }
+  return tables;
+}
+
+function parseIndexes(ddl: string): Map<string, DdlIndex> {
   const indexes = new Map<string, DdlIndex>();
   for (const match of ddl.matchAll(INDEX_STATEMENT)) {
     const name = match.groups?.["name"] ?? "";
@@ -168,7 +176,7 @@ export function parseDdl(ddl: string): ParsedDdl {
       where: match.groups?.["where"]?.trim() ?? null,
     });
   }
-  return { tables, indexes };
+  return indexes;
 }
 
 interface DrizzleTable {
@@ -420,11 +428,12 @@ export function compareCoreRowsWithDrizzle(input: CoreParityInput): string[] {
       }
     } else {
       const keys = propertyNames(info.config, input.schema);
-      for (const field of fields.filter((f) => !keys.has(f))) {
-        if (!allowed(allowances, used, tableName, field)) {
-          problems.push(`core ${rowName}.${field} has no column in ${tableName}`);
-        }
-      }
+      const missing = fields.filter(
+        (f) => !keys.has(f) && !allowed(allowances, used, tableName, f),
+      );
+      problems.push(
+        ...missing.map((field) => `core ${rowName}.${field} has no column in ${tableName}`),
+      );
     }
   }
   for (const stale of allowances.filter((a) => !used.has(a))) {

@@ -1,4 +1,5 @@
 import { createAi } from "@storyshelf/ai";
+import type * as AiModule from "@storyshelf/ai";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   aiFromEnv,
@@ -12,7 +13,7 @@ import {
 
 // The real engine runs; the spy only records what it was given (the caps are not on the `Ai` surface).
 vi.mock("@storyshelf/ai", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@storyshelf/ai")>();
+  const actual = await importOriginal<typeof AiModule>();
   return { ...actual, createAi: vi.fn(actual.createAi) };
 });
 

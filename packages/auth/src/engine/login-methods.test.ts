@@ -6,12 +6,13 @@ vi.mock("@better-auth/passkey", () => ({
   passkey: vi.fn((config: unknown) => ({ id: "passkey", config })),
 }));
 vi.mock("better-auth/plugins", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("better-auth/plugins")>()),
+  ...(await importOriginal<typeof PluginsModule>()),
   genericOAuth: vi.fn((config: unknown) => ({ id: "generic-oauth", config })),
 }));
 
 import { passkey } from "@better-auth/passkey";
 import { genericOAuth } from "better-auth/plugins";
+import type * as PluginsModule from "better-auth/plugins";
 import {
   assertNoReservedEndpointCollision,
   buildPlugins,

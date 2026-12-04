@@ -20,16 +20,16 @@ description: Change SHELF_SECRET without losing stored webhook, git and notifica
 
 3. Re-encrypt the stored credentials under the new secret, in either way:
    - **Automatically at boot:** also set `SHELF_SECRET_MIGRATE=true` (`ShelfConfig.migrateCredentialsOnBoot`). It is off by default.
-   - **From the UI:** a site admin opens **System** and presses **Re-encrypt with current secret**. This is available whether or not auto-migration is on. The same action is `POST /api/v1/admin/credentials/reencrypt`.
+   - **From the UI:** a site admin opens **System → Server** and presses **Re-encrypt with current secret**. This is available whether or not auto-migration is on. The same action is `POST /api/v1/admin/credentials/reencrypt`.
 
-4. Check the **Stored credentials** card on the System page: every credential should be under the current secret and none unreadable. Then remove `SHELF_SECRET_PREVIOUS` (and `SHELF_SECRET_MIGRATE`).
+4. Check the **Stored credentials** card on **System → Server**: every credential should be under the current secret and none unreadable. Then remove `SHELF_SECRET_PREVIOUS` (and `SHELF_SECRET_MIGRATE`).
 
 ## When something is wrong
 
 A credential that neither secret can decrypt is never silent:
 
 - The server logs an error at boot with the table and row id (never the value).
-- The System page shows the **Unreadable** count with an alert.
+- **System → Server** shows the **Unreadable** count with an alert, and **System → Overview** repeats the alert.
 - `POST /api/v1/health` reports a failed `credentials` entry, so the overall status is `degraded`.
 - A channel whose secret cannot be decrypted (including a git channel's token) is skipped at delivery, with a logged warning.
 

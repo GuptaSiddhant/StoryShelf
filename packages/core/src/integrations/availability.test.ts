@@ -39,7 +39,7 @@ describe("availabilityOf", () => {
     });
     expect(availabilityOf(broken)).toEqual({ unavailable: CHECK_FAILED_REASON });
     const odd = notifier("email", () => {
-      // oxlint-disable-next-line no-throw-literal -- a JavaScript provider can throw anything
+      // oxlint-disable-next-line no-throw-literal, typescript/only-throw-error -- a JavaScript provider can throw anything
       throw "odd";
     });
     expect(availabilityOf(odd)).toEqual({ unavailable: CHECK_FAILED_REASON });
