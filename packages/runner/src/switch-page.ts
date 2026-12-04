@@ -135,6 +135,14 @@ export function inPageTidy(): DocumentDrift | null {
     scrollTo?: (x: number, y: number) => void;
     getSelection?: () => { removeAllRanges(): void } | null;
   };
+  // Nested, not module-level: the whole function is serialized into the page.
+  const driftOf = (now: Fingerprint, was: Fingerprint): DocumentDrift | null => {
+    if (JSON.stringify(now.html) !== JSON.stringify(was.html)) return "attributes";
+    if (JSON.stringify(now.body) !== JSON.stringify(was.body)) return "attributes";
+    if (now.extra !== was.extra) return "body";
+    if (now.head !== was.head) return "head";
+    return now.fonts === was.fonts ? null : "fonts";
+  };
   const recorder = scope["__STORYSHELF_DOCUMENT__"] as Recorder | undefined;
   if (!recorder?.initial) return "unrecorded";
   for (const style of Array.from(scope.document?.querySelectorAll("style") ?? [])) {
@@ -144,13 +152,7 @@ export function inPageTidy(): DocumentDrift | null {
   (scope.document?.activeElement as { blur?: () => void } | null | undefined)?.blur?.();
   scope.getSelection?.()?.removeAllRanges();
   recorder.restore();
-  const now = recorder.take();
-  const was = recorder.initial;
-  if (JSON.stringify(now.html) !== JSON.stringify(was.html)) return "attributes";
-  if (JSON.stringify(now.body) !== JSON.stringify(was.body)) return "attributes";
-  if (now.extra !== was.extra) return "body";
-  if (now.head !== was.head) return "head";
-  return now.fonts === was.fonts ? null : "fonts";
+  return driftOf(recorder.take(), recorder.initial);
 }
 
 /**

@@ -9,7 +9,7 @@ import {
 } from "@storyshelf/core/adapter/database";
 import { resolveBaselineOrigin } from "@storyshelf/core/models";
 import type { Baseline, Build, Snapshot } from "@storyshelf/core/schema";
-import { DatabaseSync } from "node:sqlite";
+import type { DatabaseSync } from "node:sqlite";
 import {
   completeDeletion,
   listDeleting,

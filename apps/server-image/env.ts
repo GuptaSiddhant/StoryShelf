@@ -98,7 +98,7 @@ function readCaFile(path: string, readFile: (path: string) => string): string {
 /** True when a Postgres URL asks for TLS without verifying the certificate (`require`, `prefer`, `allow`) and no CA is set. */
 export function unverifiedDatabaseTls(env: Env): boolean {
   const url = nonEmpty(env["DATABASE_URL"]);
-  if (url === undefined || !/^postgres(ql)?:\/\//u.test(url)) {
+  if (url === undefined || !/^postgres(?:ql)?:\/\//u.test(url)) {
     return false;
   }
   const unverified = /[?&]sslmode=(?:require|prefer|allow)(?:&|#|$)/u.test(url);
@@ -190,7 +190,7 @@ function urlDatabase(
   factories: Factories,
 ): { database: DatabaseAdapter; log: { database: string } } {
   const ca = databaseCaFromEnv(env);
-  if (/^postgres(ql)?:\/\//u.test(url)) {
+  if (/^postgres(?:ql)?:\/\//u.test(url)) {
     return {
       database: factories.postgres(url, ca, poolMaxFromEnv(env)),
       log: { database: "postgres" },

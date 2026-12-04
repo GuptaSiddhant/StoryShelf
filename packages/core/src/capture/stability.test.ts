@@ -251,7 +251,7 @@ describe("unstable render detection", () => {
     const calls = render.mock.calls as unknown as [{ storybookUrl?: string }][];
     expect(calls).toHaveLength(2);
     for (const [request] of calls) {
-      const token = /\/_s\/([^/]+)\//u.exec(request.storybookUrl ?? "")?.[1] ?? "";
+      const token = /\/_s\/(?<token>[^/]+)\//u.exec(request.storybookUrl ?? "")?.[1] ?? "";
       expect(verifyStorybookToken(token, secret, "capture").ok).toBe(true);
     }
     expect(snapshot).toMatchObject({ unstable: true });

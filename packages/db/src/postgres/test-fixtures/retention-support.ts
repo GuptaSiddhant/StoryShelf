@@ -7,7 +7,7 @@ import type {
 import { sql, type InferInsertModel } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import { expect } from "vitest";
-import { baselines } from "../schema/baseline.ts";
+import type { baselines } from "../schema/baseline.ts";
 import { schema } from "../schema/index.ts";
 
 export const now = "2026-01-01T00:00:00.000Z";

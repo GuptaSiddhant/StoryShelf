@@ -234,8 +234,8 @@ describe("persistCapture", () => {
       const status = Object.fromEntries(rows.map((row) => [row.browser, row.status]));
       // chromium matches its baseline; firefox has none, and is not fresh-bootstrapped
       // because chromium already has baselines but firefox has none -> bootstrap applies.
-      expect(status["chromium"]).toBe("unchanged");
-      expect(status["firefox"]).toBe("approved");
+      expect(status.chromium).toBe("unchanged");
+      expect(status.firefox).toBe("approved");
     });
 
     it("bootstraps a newly enabled engine only where the primary is clean", async () => {

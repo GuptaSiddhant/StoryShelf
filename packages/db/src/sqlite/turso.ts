@@ -1,4 +1,5 @@
 import type { Client } from "@libsql/client";
+import type { createClient } from "@libsql/client";
 import type { DatabaseAdapter } from "@storyshelf/core/adapter/database";
 import { gatedMigration, sqlSchemaLevelStore } from "@storyshelf/core/adapter/database";
 import type { Logger } from "@storyshelf/core/logger";
@@ -31,7 +32,7 @@ import { parseTableInfo } from "./table-info.ts";
 declare const __PKG_VERSION__: string | undefined;
 
 type LibsqlClient = Client;
-type CreateClient = typeof import("@libsql/client").createClient;
+type CreateClient = typeof createClient;
 type Construct = (client: LibsqlClient) => unknown;
 
 // `driver-core` exports `construct` at runtime but omits it from its typings.

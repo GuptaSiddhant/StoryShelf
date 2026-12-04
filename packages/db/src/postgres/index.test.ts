@@ -8,6 +8,7 @@ vi.mock("drizzle-orm/postgres-js", () => ({
   })),
 }));
 
+import type postgres from "postgres";
 import { createPostgresDatabase } from "./index.ts";
 
 describe("createPostgresDatabase", () => {
@@ -21,7 +22,7 @@ describe("createPostgresDatabase", () => {
       unsafe: vi.fn(() => Promise.resolve([])),
       reserve: vi.fn(() => Promise.resolve(reserved)),
       end: vi.fn(() => Promise.resolve()),
-    } as unknown as ReturnType<typeof import("postgres")>;
+    } as unknown as ReturnType<typeof postgres>;
 
     const db = createPostgresDatabase({ client });
 
@@ -50,7 +51,7 @@ describe("createPostgresDatabase", () => {
     const client = {
       unsafe: vi.fn(() => Promise.resolve([])),
       end: vi.fn(() => Promise.resolve()),
-    } as unknown as ReturnType<typeof import("postgres")>;
+    } as unknown as ReturnType<typeof postgres>;
     const db = createPostgresDatabase({ client, url: "postgres://user:pass@localhost:5432/shelf" });
     expect(db.metadata.kind).toBe("postgres");
   });

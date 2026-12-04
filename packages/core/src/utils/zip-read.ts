@@ -7,7 +7,7 @@
  * that could traverse paths are rejected outright. Supports STORE and
  * DEFLATE; rejects encryption, multi-disk and zip64 archives.
  */
-import { Buffer } from "node:buffer";
+import type { Buffer } from "node:buffer";
 import { crc32, inflateRawSync } from "node:zlib";
 
 /** Limits applied while reading an archive. */

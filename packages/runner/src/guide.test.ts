@@ -19,7 +19,9 @@ const GUIDE = join(
 
 /** Every `playwright@x.y.z` and `playwright:vx.y.z` the self-hosted farm guide tells operators to run. */
 function pinnedVersions(guide: string): string[] {
-  return [...guide.matchAll(/playwright(?:@|:v)(\d+\.\d+\.\d+)/gu)].map((match) => match[1] ?? "");
+  return [...guide.matchAll(/playwright(?:@|:v)(?<version>\d+\.\d+\.\d+)/gu)].map(
+    (match) => match[1] ?? "",
+  );
 }
 
 describe("the self-hosted farm guide", () => {

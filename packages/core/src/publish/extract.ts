@@ -38,7 +38,7 @@ export async function extractZipStream(
   // Writes may still be in flight after a failure; settle them before anyone removes the files.
   const outcomes = await Promise.allSettled(run.writes);
   if (failure) {
-    throw failure;
+    throw failure as Error;
   }
   const writeError = outcomes.find(
     (outcome): outcome is PromiseRejectedResult => outcome.status === "rejected",

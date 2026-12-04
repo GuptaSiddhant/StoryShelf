@@ -7,5 +7,8 @@ const base = cliConfig({ index: "./src/index.ts" });
 export default {
   ...base,
   unbundle: false,
-  deps: { ...base.deps, alwaysBundle: [/^prompts(\/|$)/u, /^kleur(\/|$)/u, /^sisteransi(\/|$)/u] },
+  deps: {
+    ...base.deps,
+    alwaysBundle: [/^prompts(?:\/|$)/u, /^kleur(?:\/|$)/u, /^sisteransi(?:\/|$)/u],
+  },
 };

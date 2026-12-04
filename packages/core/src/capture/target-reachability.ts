@@ -39,7 +39,7 @@ export function reasonClassOf(reason: string): UnreachableReason {
   return "launch";
 }
 
-const LAUNCH_MESSAGE = /^Cannot launch (\S+): ([\s\S]*)$/u;
+const LAUNCH_MESSAGE = /^Cannot launch (?<engine>\S+): (?<reason>[\s\S]*)$/u;
 
 /**
  * The target and reason class of a launch failure. A forked capture child reports only the

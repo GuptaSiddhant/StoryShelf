@@ -79,7 +79,7 @@ const PURPOSE_TTL: Partial<Record<StorybookTokenPurpose, number>> = {
 };
 const TOKEN_SHAPE = new RegExp(`^${STORYBOOK_TOKEN_SOURCE}$`, "u");
 const CLAIMS_SHAPE =
-  /^([A-Za-z0-9_-]{1,64}):([A-Za-z0-9_-]{1,64}):(\d{1,12})(?::(capture|read|exchange|cookie))?$/u;
+  /^(?<projectId>[A-Za-z0-9_-]{1,64}):(?<buildId>[A-Za-z0-9_-]{1,64}):(?<exp>\d{1,12})(?::(?<purpose>capture|read|exchange|cookie))?$/u;
 
 /**
  * What a token was minted for, signed into it and verified against the route that receives it.
