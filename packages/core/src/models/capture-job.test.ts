@@ -94,6 +94,12 @@ describe("CaptureJobModel", () => {
     expect(await jobs.nextCandidate(["capture"], T1)).toBeNull();
   });
 
+  it("renews a gone attempt to null when the database resolves no row (SQLite)", async () => {
+    const { db } = model();
+    const sqliteLike = new CaptureJobModel({ ...db, update: (async () => {}) as never });
+    expect(await sqliteLike.renew("gone:1", T2, T1)).toBeNull();
+  });
+
   it("hands a running attempt back: queued one attempt back, its attempt row removed", async () => {
     const { jobs } = model();
     const job = await queued(jobs);

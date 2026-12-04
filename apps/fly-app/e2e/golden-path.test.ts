@@ -266,8 +266,9 @@ async function createProjectWithBaseline(): Promise<void> {
 }
 
 describe.skipIf(!enabled)("golden path in a browser, on the Fly container", () => {
-  let browser: Browser;
-  let context: BrowserContext;
+  // Undefined in `afterAll` when `beforeAll` failed before launching them.
+  let browser: Browser | undefined;
+  let context: BrowserContext | undefined;
   let page: Page;
   let scratch = "";
   let buildId = "";
@@ -278,6 +279,10 @@ describe.skipIf(!enabled)("golden path in a browser, on the Fly container", () =
   /** Fail at once with the cause, not after each later test waits out its own timeout. */
   const requireSetup = (): void => {
     if (!setupDone) throw new Error("setup failed in the first test; see its error above");
+  };
+  const opened = (): { browser: Browser; context: BrowserContext } => {
+    if (browser === undefined || context === undefined) throw new Error("the browser never opened");
+    return { browser, context };
   };
   let gitlab: Awaited<ReturnType<typeof startGitLabStub>> | undefined;
   /** What the stub received, for a failure message. */
@@ -361,7 +366,9 @@ describe.skipIf(!enabled)("golden path in a browser, on the Fly container", () =
     );
     expect(created.status, `link request: ${created.text.slice(0, 300)}`).toBeLessThan(400);
     // The server says how it went in its flash cookie: approved at once, or only requested.
-    const cookie = (await context.cookies(BASE)).find((one) => one.name === "storyshelf_flash");
+    const cookie = (await opened().context.cookies(BASE)).find(
+      (one) => one.name === "storyshelf_flash",
+    );
     expect(
       decodeURIComponent(cookie?.value ?? ""),
       `the link was not approved at once; the stub saw: ${seenByStub()}`,
@@ -454,7 +461,7 @@ describe.skipIf(!enabled)("golden path in a browser, on the Fly container", () =
   it("signs in as the read-only demo account: sees storyshelf-ui, cannot write", async () => {
     requireSetup();
     expect(DEMO_PASSWORD, "E2E_DEMO_PASSWORD").toBeTruthy();
-    const demo = await browser.newContext();
+    const demo = await opened().browser.newContext();
     try {
       const view = await demo.newPage();
       await view.goto(`${BASE}/auth/login`);

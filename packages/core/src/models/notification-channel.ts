@@ -150,9 +150,7 @@ export class NotificationChannelModel {
       secret,
       events: NotificationChannelModel.eventsOf(row),
       enabled: row.enabled,
-      ...(row.lastError === null || row.lastError === undefined
-        ? {}
-        : { lastError: row.lastError }),
+      ...(row.lastError === null ? {} : { lastError: row.lastError }),
     };
   }
 

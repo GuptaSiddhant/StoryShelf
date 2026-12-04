@@ -139,7 +139,7 @@ export async function executeCaptureJob(
       );
       options.logger
         ?.child({ buildId: build.id, ...(input.reqId ? { reqId: input.reqId } : {}) })
-        ?.info({ timings: roundedTimings(timings) }, "capture timings");
+        .info({ timings: roundedTimings(timings) }, "capture timings");
       return result;
     },
     {

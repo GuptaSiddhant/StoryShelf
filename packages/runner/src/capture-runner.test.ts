@@ -29,6 +29,9 @@ const playwright = vi.hoisted(() => {
   let gate: Promise<null> | null = null;
   let held = 0;
   const makePage = () => ({
+    // Playwright's page events: the crash watcher subscribes on every capture.
+    on: (): void => {},
+    off: (): void => {},
     goto: async (): Promise<void> => {
       if (closed) {
         throw new Error("Browser closed by cancel");

@@ -22,12 +22,7 @@ export interface ResolvedSlot {
 
 /** True for the object form `{ model, ... }` (a bare model has a spec version). */
 function isObjectSlot(slot: ModelSlot): slot is Extract<ModelSlot, { model: LanguageModel }> {
-  return (
-    typeof slot === "object" &&
-    slot !== null &&
-    "model" in slot &&
-    !("specificationVersion" in slot)
-  );
+  return typeof slot === "object" && "model" in slot && !("specificationVersion" in slot);
 }
 
 /** Normalize a slot, applying the task defaults. */

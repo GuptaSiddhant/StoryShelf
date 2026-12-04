@@ -66,19 +66,19 @@ export async function renderWithTimeout(
   request: RenderRequest,
   timeoutMs: number,
 ): Promise<RenderResult> {
-  let timedOut = false;
+  // Captures run on Node only (a serverless host is hosting only), where timers have `unref`.
+  const expired = new Error(`Render timed out after ${timeoutMs}ms`);
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timeout = new Promise<never>((_, reject) => {
     timer = setTimeout(() => {
-      timedOut = true;
-      reject(new Error(`Render timed out after ${timeoutMs}ms`));
+      reject(expired);
     }, timeoutMs);
+    timer.unref();
   });
-  timer?.unref?.();
   try {
     return capFailures(await Promise.race([runner.render(request), timeout]));
   } catch (error) {
-    if (timedOut) {
+    if (error === expired) {
       // Only this render: a sibling shard of the same build may be rendering in this process.
       await runner.cancel(request.buildId, request.runId).catch(() => {});
     }

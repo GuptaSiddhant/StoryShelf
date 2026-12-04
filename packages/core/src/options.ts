@@ -103,17 +103,19 @@ export function sequentialTransactionsWarning(options: ShelfOptions): string | u
 }
 
 function assertTestingProcess(testing: ShelfOptions["testing"]): void {
-  if (testing !== undefined && testing.runner === undefined) {
-    throw new Error("testing requires testing.runner");
-  }
-  if (testing?.workerEntry !== undefined && testing.runner === undefined) {
-    throw new Error("testing.workerEntry requires testing.runner (it is the in-process fallback)");
-  }
+  assertHasRunner(testing);
   if (testing?.mode === "fork" && testing.workerEntry === undefined) {
     throw new Error('testing.mode "fork" requires testing.workerEntry');
   }
   assertShardSize(testing);
   assertTestingNumbers(testing);
+}
+
+/** `testing: {}` from JavaScript (or a cast) has no runner, whatever the type says. */
+function assertHasRunner(testing: { runner?: unknown } | undefined): void {
+  if (testing !== undefined && testing.runner === undefined) {
+    throw new Error("testing requires testing.runner");
+  }
 }
 
 /** Numeric `testing` options: concurrency, retries and the Storybook URL rate limit. */

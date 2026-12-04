@@ -23,7 +23,7 @@ describe("otelLogMixin", () => {
       expect(fields["trace_id"]).toMatch(/^[0-9a-f]{32}$/u);
       expect(fields["span_id"]).toMatch(/^[0-9a-f]{16}$/u);
     });
-    const spans = telemetry?.exporter.getFinishedSpans() ?? [];
+    const spans = telemetry.exporter.getFinishedSpans();
     expect(spans).toHaveLength(1);
     expect(fields["trace_id"]).toBe(spans[0]?.spanContext().traceId);
     expect(fields["span_id"]).toBe(spans[0]?.spanContext().spanId);

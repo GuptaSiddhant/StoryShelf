@@ -9,7 +9,7 @@ import { expect } from "vitest";
 
 const FIXTURE_DIR = process.env["FIXTURE_DIR"]
   ? resolve(process.env["FIXTURE_DIR"])
-  : resolve(import.meta.dirname ?? ".", "..", "..", "..", "fixtures", "storybook-10");
+  : resolve(import.meta.dirname, "..", "..", "..", "fixtures", "storybook-10");
 export const FIXTURE_STATIC_DIR = join(FIXTURE_DIR, "storybook-static");
 
 async function runFixtureCommand(command: string, args: readonly string[]): Promise<void> {

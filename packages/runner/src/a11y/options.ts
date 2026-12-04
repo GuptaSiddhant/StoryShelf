@@ -15,13 +15,6 @@ const DEFAULT_RUN_ONLY = {
 };
 
 /**
- * axe is injected into the main frame only, so a child frame never answers axe's ping: with `iframes`
- * on, axe waits out the ping (about 500 ms) on every story that holds an iframe and scans nothing
- * there. `parameters.a11y.options.iframes` still overrides it.
- */
-const DEFAULT_IFRAMES = false;
-
-/**
  * A context that selects frames needs frame collection, so it opts iframes back in: either a
  * `fromFrames` selector or a nested array (`[["#frame", "img"]]`), axe's frame-path form.
  */
@@ -58,7 +51,10 @@ export function resolveA11yRun(raw: unknown): A11yRunPlan {
   const userOptions = asRecord(params["options"]);
   const rules = { ...disabledByConfig(config), ...asRecord(userOptions?.["rules"]) };
   const context = params["element"] ?? params["context"] ?? A11Y_ROOT_SELECTOR;
-  const iframes = DEFAULT_IFRAMES || selectsFrames(context);
+  // axe is injected into the main frame only, so a child frame never answers axe's ping: with
+  // `iframes` on, axe waits out the ping (about 500 ms) on every story that holds an iframe and scans
+  // nothing there. So it is off unless the context selects frames; `options.iframes` overrides it.
+  const iframes = selectsFrames(context);
   const options = { runOnly: DEFAULT_RUN_ONLY, iframes, ...userOptions, rules };
   return { ...(skip ? { skip } : {}), config, options, context };
 }

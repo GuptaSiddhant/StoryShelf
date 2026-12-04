@@ -48,7 +48,7 @@ function runId(): string {
 describe.skipIf(!LIVE)("turso live (real libSQL, gated on LIVE_CLOUD=1)", () => {
   const id = runId();
   const slug = runId();
-  let db: DatabaseAdapter;
+  let db: DatabaseAdapter | undefined;
 
   function activeDb(): DatabaseAdapter {
     if (!db) {
