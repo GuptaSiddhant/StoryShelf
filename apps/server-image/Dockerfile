@@ -5,17 +5,18 @@
 #   docker build -f apps/server-image/Dockerfile .                       # with Chromium (target `full`, the last stage)
 #   docker build -f apps/server-image/Dockerfile --target hosting .      # hosting only
 #
-# Toolchain lines (nub/turbo today, ADR 0047 later) are the three marked TOOLCHAIN: the
-# stage that installs the package manager, the prune, and the install. Nothing else names them.
+# Toolchain lines (nub/turbo today, ADR 0047 later) are the ones marked TOOLCHAIN: the
+# stage that installs the package manager, the prune, and the two installs (the builder's, which
+# bundles, and the runtime's, which is what ships). Nothing else names them.
 
-# TOOLCHAIN 1/3: Node 24 with nub from npm. Slim images ship no system CA store, which nub needs for registry HTTPS.
+# TOOLCHAIN 1/4: Node 24 with nub from npm. Slim images ship no system CA store, which nub needs for registry HTTPS.
 FROM node:24-bookworm-slim AS toolchain
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates \
     && rm -rf /var/lib/apt/lists/* \
     && npm i -g @nubjs/nub@0.9.5
 
-# TOOLCHAIN 2/3: prune the workspace to server-image and its dependencies (output lock renamed to nub.lock).
+# TOOLCHAIN 2/4: prune the workspace to server-image and its dependencies (output lock renamed to nub.lock).
 FROM toolchain AS pruner
 WORKDIR /app
 COPY package.json nub.lock nub.jsonc turbo.json ./
@@ -38,12 +39,32 @@ COPY --from=pruner /app/turbo.json ./turbo.json
 COPY --from=pruner /app/config ./config
 RUN chown -R node:node /app
 USER node
-# TOOLCHAIN 3/3: install the pruned dependencies.
+# TOOLCHAIN 3/4: install the pruned dependencies (dev tooling included: this stage only bundles).
 RUN --mount=type=cache,target=/root/.cache/nub,id=nub-cache \
     nub install --frozen-lockfile
 COPY --chown=node:node --from=pruner /app/out/full ./
-# Bundle the workspace into one file; pino, pg, Playwright and sharp stay external (rolldown.config.ts).
+# Bundle the workspace into one file; pino, pg, Playwright, axe-core and sharp stay external (rolldown.config.ts).
 RUN nubx rolldown -c apps/server-image/rolldown.config.ts
+
+# What ships beside the bundle: only the production dependencies of `server-image` (pino, pg,
+# playwright-core, axe-core, sharp and their own dependencies), from the same lockfile. Everything
+# the bundle inlines is a devDependency there, so none of it is installed. The install runs on the
+# target platform, so each architecture gets its own sharp binaries. No compiler: no runtime
+# dependency builds from source.
+# TOOLCHAIN 4/4: the production-only install.
+FROM toolchain AS runtime-deps
+WORKDIR /app
+COPY --from=pruner /app/out/json ./
+COPY --from=pruner /app/nub.jsonc ./nub.jsonc
+RUN --mount=type=cache,target=/root/.cache/nub,id=nub-cache \
+    nub install --frozen-lockfile --prod --filter-prod server-image
+
+# The hosting variant starts with capture off and loads only pino and pg (measured at boot, #1556):
+# `playwright-core`, `axe-core` and `sharp` are imported on first capture, never at startup. Drop
+# their links and store entries; the rest of the tree is untouched.
+FROM runtime-deps AS hosting-deps
+RUN cd node_modules \
+    && rm -rf playwright-core axe-core sharp .store/playwright-core@* .store/axe-core@* .store/sharp@* '.store/@img+'*
 
 # Shared by both variants: the bundle, tini and a non-root user that owns /data.
 FROM node:24-bookworm-slim AS base
@@ -53,7 +74,6 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/*
 COPY --from=builder /app/apps/server-image/dist ./dist
 COPY --from=builder /app/apps/server-image/package.json ./package.json
-COPY --from=builder /app/node_modules ./node_modules
 # `storyshelf-server` on PATH: `docker run <image> storyshelf-server migrate` (or `doctor`, `purge`,
 # `check-storage`) runs it against the same environment as the server. It loads dist/instance.mjs
 # (package.json#storyshelf.server) from /app.
@@ -72,6 +92,7 @@ CMD ["storyshelf-server", "serve"]
 
 # Hosting only: no browser, so capture is off (`SHELF_CAPTURE=off`). Hosting and review still work.
 FROM base AS hosting
+COPY --from=hosting-deps /app/node_modules ./node_modules
 ENV SHELF_CAPTURE=off
 USER node
 VOLUME /data
@@ -80,6 +101,7 @@ VOLUME /data
 # shell, so skip the full Chromium download. The browser lives outside /root so the non-root user
 # can read it; its version always matches the locked playwright-core.
 FROM base AS full
+COPY --from=runtime-deps /app/node_modules ./node_modules
 ENV PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
 RUN node node_modules/playwright-core/cli.js install --with-deps --only-shell chromium \
     && rm -rf /var/lib/apt/lists/*
