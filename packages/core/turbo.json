@@ -10,7 +10,13 @@
         "$TURBO_ROOT$/packages/*/*.ts",
         "$TURBO_ROOT$/apps/server-image/*.ts",
         "$TURBO_ROOT$/apps/fly-app/*.ts",
-        "$TURBO_ROOT$/apps/dev-server/src/**"
+        "$TURBO_ROOT$/apps/dev-server/src/**",
+        "$TURBO_ROOT$/apps/**/*.{ts,tsx,mjs,js,sh}",
+        "$TURBO_ROOT$/deploy/**",
+        "$TURBO_ROOT$/.github/emulated-cloud/**",
+        "$TURBO_ROOT$/scripts/setting-names.mjs",
+        "$TURBO_ROOT$/config/version-manifest.json",
+        "$TURBO_ROOT$/config/storyshelf.server.schema.json"
       ]
     }
   }

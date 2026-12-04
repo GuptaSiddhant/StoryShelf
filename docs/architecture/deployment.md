@@ -57,6 +57,26 @@ volumes:
 
 The variables above are read by `apps/fly-app/instance.ts`, which also reads `SHELF_DATA_DIR`, `PORT`, `SHELF_PUBLIC_BASE_URL`, `SHELF_ADMIN_PASSWORD` (with `SHELF_SECRET`, required when `FLY_APP_NAME` is set, or boot throws; `SHELF_ALLOW_NO_AUTH=1` opts out, #1360), `SHELF_ADMIN_TOKEN`, `SHELF_INTEGRATIONS_DISABLED` (integration kinds projects are not offered, through `integrationsFromEnv`; the server image reads it too) and the sign-in page branding. The branch cleanup interval and TTL, and the published-Storybook subdomain domain, are `ShelfConfig` fields (`branchTtlDays`, `branchGcIntervalMs`, `publishedBaseDomain` in `core/src/config.ts`) that you set in your server's code: neither shipped server reads an environment variable for them. SSO providers are code-driven recipes, not environment variables; only a `{env:NAME}` reference inside the auth config resolves (see `/guides/auth/oidc`).
 
+### Server settings registry
+
+Every server-side setting the image and `storyshelf-server` read has one row in the registry
+(`packages/core/src/server-settings/`, re-exported by `@storyshelf/core/config`; ADR 0056): its key path
+in `storyshelf.server.jsonc`, zod schema, default, docs text, whether it is a secret, and the environment
+names that set it today. It lives in core beside `ShelfConfig`'s own schemas, which the file loader will
+validate against; `@storyshelf/common` stays free of zod.
+
+- `OPERATOR_SETTINGS` (`config-env.ts`) is the view of the rows with an `operator` binding.
+- `SERVER_SECRETS` is the closed list of secrets (ADR 0056, decision 2); a secret never appears in the file
+  or its schema.
+- `SETTING_KINDS` is the fixed `kind` table of the pluggable parts (database, storage, remote browsers,
+  image engine, notifiers): the subpath each imports lazily and its optional peers, checked against
+  `config/version-manifest.json`.
+- `config/storyshelf.server.schema.json` is generated from the rows (`nub packages/core/scripts/server-config-schema.ts`);
+  `json-schema.test.ts` fails when it drifts.
+- `coverage.test.ts` fails when code reads a `SHELF_*` name that is neither a row nor on `NON_CONFIG_NAMES`
+  (the CLI's, the break-glass switches, the config location, internal and test names). It reuses the docs
+  check's scan (`scripts/setting-names.mjs`).
+
 ### Behind a proxy
 
 Rate limits (`/api/v1/*`, sign-in, the signed Storybook routes) count per client IP. By default that is the socket peer, so behind a load balancer every user shares the proxy's buckets, and one client can use up sign-in for all. `ShelfConfig.trustProxy` names the proxies that may report the client; both shipped servers map it from `SHELF_TRUST_PROXY` (`parseTrustProxy` in `core/src/config.ts`):

@@ -5,7 +5,13 @@ import {
 } from "@storyshelf/core/adapter/capture-runner";
 import type { DatabaseAdapter } from "@storyshelf/core/adapter/database";
 import type { StorageAdapter } from "@storyshelf/core/adapter/storage";
-import { readS3Bucket, readSetting, type SettingName } from "@storyshelf/core/config";
+import {
+  envNameOf,
+  readS3Bucket,
+  readSetting,
+  serverSetting,
+  type SettingName,
+} from "@storyshelf/core/config";
 import { createLocalStorage } from "@storyshelf/core/storage/local";
 import { redactUrlForLog } from "@storyshelf/core/utils";
 import { createMysqlDatabase } from "@storyshelf/db/mysql";
@@ -73,8 +79,8 @@ export function databaseCaFromEnv(
   env: Env,
   readFile: (path: string) => string = (path) => readFileSync(path, "utf8"),
 ): string | undefined {
-  const pem = nonEmpty(readSetting(env, "SHELF_DATABASE_CA"));
-  const file = nonEmpty(readSetting(env, "SHELF_DATABASE_CA_FILE"));
+  const pem = nonEmpty(readSetting(env, envNameOf("database.ca")));
+  const file = nonEmpty(readSetting(env, envNameOf("database.caFile")));
   if (pem !== undefined && file !== undefined) {
     throw new BootRefusal("Set only one of SHELF_DATABASE_CA and SHELF_DATABASE_CA_FILE");
   }
@@ -126,25 +132,25 @@ function positiveIntFromEnv(
 
 /** `SHELF_DATABASE_POOL_MAX` as a positive whole number, or undefined when unset. */
 export function poolMaxFromEnv(env: Env): number | undefined {
-  return positiveIntFromEnv(env, "SHELF_DATABASE_POOL_MAX");
+  return positiveIntFromEnv(env, envNameOf("database.poolMax"));
 }
 
 /** The variables of an RDS IAM login; any one of them non-empty puts the server in IAM mode. */
 const IAM_VARIABLES = [
-  "SHELF_DATABASE_IAM_HOST",
-  "SHELF_DATABASE_IAM_USER",
-  "SHELF_DATABASE_IAM_NAME",
-  "SHELF_DATABASE_IAM_REGION",
-  "SHELF_DATABASE_IAM_PORT",
+  envNameOf("database.host"),
+  envNameOf("database.user"),
+  envNameOf("database.name"),
+  envNameOf("database.region"),
+  envNameOf("database.port"),
 ] as const;
 
 /** The IAM login the environment describes; `region` may come from `AWS_REGION`. */
 function rdsIamOptions(env: Env): RdsIamDatabaseOptions {
-  const host = nonEmpty(readSetting(env, "SHELF_DATABASE_IAM_HOST"));
-  const user = nonEmpty(readSetting(env, "SHELF_DATABASE_IAM_USER"));
-  const database = nonEmpty(readSetting(env, "SHELF_DATABASE_IAM_NAME"));
+  const host = nonEmpty(readSetting(env, envNameOf("database.host")));
+  const user = nonEmpty(readSetting(env, envNameOf("database.user")));
+  const database = nonEmpty(readSetting(env, envNameOf("database.name")));
   const region =
-    nonEmpty(readSetting(env, "SHELF_DATABASE_IAM_REGION")) ?? nonEmpty(env["AWS_REGION"]);
+    nonEmpty(readSetting(env, envNameOf("database.region"))) ?? nonEmpty(env["AWS_REGION"]);
   const missing = [
     host === undefined ? "SHELF_DATABASE_IAM_HOST" : undefined,
     user === undefined ? "SHELF_DATABASE_IAM_USER" : undefined,
@@ -154,7 +160,7 @@ function rdsIamOptions(env: Env): RdsIamDatabaseOptions {
   if (host === undefined || user === undefined || database === undefined || region === undefined) {
     throw new Error(`RDS IAM login is configured but ${missing.join(", ")} is missing`);
   }
-  const port = positiveIntFromEnv(env, "SHELF_DATABASE_IAM_PORT", 65_535);
+  const port = positiveIntFromEnv(env, envNameOf("database.port"), 65_535);
   // The server certificate is always verified: the bundled RDS roots, or `SHELF_DATABASE_CA` when set.
   const ca = databaseCaFromEnv(env);
   return {
@@ -236,9 +242,9 @@ export interface StorageChoice {
 
 /** The storage variables, one set per backend; setting more than one backend refuses to boot. */
 const STORAGE_SELECTORS = [
-  ["SHELF_GCS_BUCKET", "GCS"],
-  ["SHELF_AZURE_ACCOUNT", "Azure Blob"],
-  ["SHELF_AZURE_CONNECTION_STRING", "Azure Blob"],
+  [serverSetting("storage.bucket").env[1], "GCS"],
+  [envNameOf("storage.account"), "Azure Blob"],
+  [envNameOf("storage.connectionString"), "Azure Blob"],
 ] as const;
 
 /** Refuses a second backend: the first match would silently win and hide a misconfiguration. */
@@ -260,9 +266,9 @@ function assertOneStorage(env: Env): void {
 
 /** Azure Blob: a connection string when given (other hosts), else the host's managed identity. */
 function azureFromEnv(env: Env, factories: Factories): StorageChoice {
-  const container = nonEmpty(readSetting(env, "SHELF_AZURE_CONTAINER"));
-  const connectionString = nonEmpty(readSetting(env, "SHELF_AZURE_CONNECTION_STRING"));
-  const accountName = nonEmpty(readSetting(env, "SHELF_AZURE_ACCOUNT"));
+  const container = nonEmpty(readSetting(env, envNameOf("storage.container")));
+  const connectionString = nonEmpty(readSetting(env, envNameOf("storage.connectionString")));
+  const accountName = nonEmpty(readSetting(env, envNameOf("storage.account")));
   if (container === undefined) {
     throw new Error("SHELF_AZURE_CONTAINER is unset: Azure Blob storage needs a container name");
   }
@@ -317,7 +323,7 @@ export function storageFromEnv(
   factories: Factories = DEFAULTS,
 ): StorageChoice {
   assertOneStorage(env);
-  const gcsBucket = nonEmpty(readSetting(env, "SHELF_GCS_BUCKET"));
+  const gcsBucket = nonEmpty(readSetting(env, serverSetting("storage.bucket").env[1]));
   if (gcsBucket !== undefined) {
     return gcsFromEnv(env, gcsBucket, factories);
   }
@@ -333,7 +339,7 @@ export function storageFromEnv(
 
 /** Capture is on unless `SHELF_CAPTURE=off` (the `-hosting` image sets it: it has no browser). */
 export function captureEnabled(env: Env): boolean {
-  return nonEmpty(env["SHELF_CAPTURE"]) !== "off";
+  return nonEmpty(env[envNameOf("capture.enabled")]) !== "off";
 }
 
 /**
@@ -342,7 +348,7 @@ export function captureEnabled(env: Env): boolean {
  * image does not offer it yet.
  */
 export function storybookHostingFromEnv(env: Env): { mode: "trusted" | "sandboxed" } | undefined {
-  const mode = nonEmpty(env["SHELF_STORYBOOK_HOSTING"]);
+  const mode = nonEmpty(env[envNameOf("storybookHosting.mode")]);
   if (mode === undefined) {
     return undefined;
   }
@@ -354,18 +360,18 @@ export function storybookHostingFromEnv(env: Env): { mode: "trusted" | "sandboxe
 
 /** The variables that describe the one generic remote browser; any one of them set turns it on. */
 const REMOTE_VARIABLES = [
-  "SHELF_REMOTE_BROWSER_ENDPOINT",
-  "SHELF_REMOTE_BROWSER_TOKEN",
-  "SHELF_REMOTE_BROWSER_PROTOCOL",
-  "SHELF_REMOTE_BROWSER_REACH",
-  "SHELF_REMOTE_BROWSER_NAME",
-  "SHELF_REMOTE_BROWSER_ENGINES",
-  "SHELF_REMOTE_BROWSER_SESSIONS",
-  "SHELF_REMOTE_BROWSER_MAX_CONNECTIONS",
+  envNameOf("remoteBrowser.endpoint"),
+  envNameOf("remoteBrowser.token"),
+  envNameOf("remoteBrowser.protocol"),
+  envNameOf("remoteBrowser.reach"),
+  envNameOf("remoteBrowser.name"),
+  envNameOf("remoteBrowser.engines"),
+  envNameOf("remoteBrowser.sessions"),
+  envNameOf("remoteBrowser.maxConnections"),
 ] as const;
 
 /** The target name half of the generic remote browser when `SHELF_REMOTE_BROWSER_NAME` is unset. */
-const DEFAULT_REMOTE_NAME = "remote";
+const DEFAULT_REMOTE_NAME = serverSetting("remoteBrowser.name").default;
 
 /** The name half `azurePlaywright` takes; a generic remote browser never shares it. */
 const AZURE_NAME = "azure";
@@ -402,7 +408,7 @@ function remoteCount(env: Env, name: (typeof REMOTE_VARIABLES)[number]): number 
 
 /** `SHELF_REMOTE_BROWSER_ENGINES`: a comma-separated list of engines, default `chromium`. */
 function remoteEngines(env: Env, protocol: RemoteProtocol): BrowserName[] {
-  const raw = nonEmpty(readSetting(env, "SHELF_REMOTE_BROWSER_ENGINES")) ?? "chromium";
+  const raw = nonEmpty(readSetting(env, envNameOf("remoteBrowser.engines"))) ?? "chromium";
   const engines: BrowserName[] = [];
   for (const part of raw.split(",").map((engine) => engine.trim())) {
     if (!isBrowserName(part) || engines.includes(part)) {
@@ -425,7 +431,7 @@ function remoteEngines(env: Env, protocol: RemoteProtocol): BrowserName[] {
 
 /** The target name half: `SHELF_REMOTE_BROWSER_NAME`, default `remote`; never `azure`, which `azurePlaywright` owns. */
 function remoteName(env: Env): string {
-  const name = nonEmpty(readSetting(env, "SHELF_REMOTE_BROWSER_NAME")) ?? DEFAULT_REMOTE_NAME;
+  const name = nonEmpty(readSetting(env, envNameOf("remoteBrowser.name"))) ?? DEFAULT_REMOTE_NAME;
   if (!TARGET_NAME_PATTERN.test(name)) {
     throw new BootRefusal(
       "SHELF_REMOTE_BROWSER_NAME must be lowercase letters, digits and hyphens, start with a letter or digit and be at most 32 characters",
@@ -441,12 +447,12 @@ function remoteName(env: Env): string {
 
 /** A `reach: "url"` target is opened through a signed Storybook URL: it needs a secret to sign it and an origin to put in it. */
 function assertUrlReach(env: Env): void {
-  if (nonEmpty(readSetting(env, "SHELF_SECRET")) === undefined) {
+  if (nonEmpty(readSetting(env, envNameOf("secret"))) === undefined) {
     throw new BootRefusal(
       "SHELF_REMOTE_BROWSER_REACH=url needs SHELF_SECRET: it signs the Storybook URL the remote browser opens",
     );
   }
-  if (nonEmpty(readSetting(env, "SHELF_PUBLIC_BASE_URL")) === undefined) {
+  if (nonEmpty(readSetting(env, envNameOf("publicBaseUrl"))) === undefined) {
     throw new BootRefusal(
       "SHELF_REMOTE_BROWSER_REACH=url needs SHELF_PUBLIC_BASE_URL: the remote browser opens a URL on the confirmed origin",
     );
@@ -455,7 +461,7 @@ function assertUrlReach(env: Env): void {
 
 /** The endpoint, which can carry a key: only its scheme is checked, and only the variable is named. */
 function remoteEndpoint(env: Env, protocol: RemoteProtocol): string {
-  const endpoint = nonEmpty(readSetting(env, "SHELF_REMOTE_BROWSER_ENDPOINT"));
+  const endpoint = nonEmpty(readSetting(env, envNameOf("remoteBrowser.endpoint")));
   if (endpoint === undefined) {
     throw new BootRefusal(
       "SHELF_REMOTE_BROWSER_ENDPOINT is unset: it is required with the other SHELF_REMOTE_BROWSER_* variables",
@@ -479,11 +485,11 @@ export function remoteBrowserFromEnv(env: Env): RemoteBrowser | undefined {
   if (REMOTE_VARIABLES.every((name) => nonEmpty(readSetting(env, name)) === undefined)) {
     return undefined;
   }
-  const protocol = declaredChoice(env, "SHELF_REMOTE_BROWSER_PROTOCOL", ["playwright", "cdp"]);
-  const reach = declaredChoice(env, "SHELF_REMOTE_BROWSER_REACH", ["loopback", "url"]);
+  const protocol = declaredChoice(env, envNameOf("remoteBrowser.protocol"), ["playwright", "cdp"]);
+  const reach = declaredChoice(env, envNameOf("remoteBrowser.reach"), ["loopback", "url"]);
   assertReach(env, protocol, reach);
   const endpoint = remoteEndpoint(env, protocol);
-  const token = nonEmpty(readSetting(env, "SHELF_REMOTE_BROWSER_TOKEN"));
+  const token = nonEmpty(readSetting(env, envNameOf("remoteBrowser.token")));
   return buildRemote(env, { protocol, reach, endpoint, token });
 }
 
@@ -519,8 +525,8 @@ function buildRemote(
     engines: remoteEngines(env, protocol),
     protocol,
     reach,
-    sessions: remoteCount(env, "SHELF_REMOTE_BROWSER_SESSIONS") ?? 1,
-    maxConnections: remoteCount(env, "SHELF_REMOTE_BROWSER_MAX_CONNECTIONS"),
+    sessions: remoteCount(env, envNameOf("remoteBrowser.sessions")) ?? 1,
+    maxConnections: remoteCount(env, envNameOf("remoteBrowser.maxConnections")),
     connect: {
       endpoint,
       ...(token === undefined ? {} : { headers: { authorization: `Bearer ${token}` } }),
@@ -578,8 +584,8 @@ const AUTH_MODE_HINT =
  * `SHELF_SECRET` must be at least 32 characters; `createShelfAuth` checks it again.
  */
 export function authFromEnv(env: Env): ImageAuth {
-  const mode = nonEmpty(env["SHELF_AUTH"]) ?? "password";
-  const password = nonEmpty(readSetting(env, "SHELF_ADMIN_PASSWORD"));
+  const mode = nonEmpty(env[envNameOf("auth.mode")]) ?? "password";
+  const password = nonEmpty(readSetting(env, envNameOf("auth.admin.password")));
   if (mode === "none") {
     if (password !== undefined) {
       throw new BootRefusal(
@@ -596,7 +602,7 @@ export function authFromEnv(env: Env): ImageAuth {
 
 /** The password mode's settings: SHELF_ADMIN_PASSWORD and SHELF_SECRET are both required. */
 function passwordAuth(env: Env, password: string | undefined): ImageAuth {
-  const secret = nonEmpty(readSetting(env, "SHELF_SECRET"));
+  const secret = nonEmpty(readSetting(env, envNameOf("secret")));
   if (password === undefined) {
     throw new BootRefusal(`SHELF_ADMIN_PASSWORD is unset: ${AUTH_MODE_HINT}`);
   }
@@ -612,7 +618,9 @@ function passwordAuth(env: Env, password: string | undefined): ImageAuth {
   return {
     mode: "password",
     password,
-    email: nonEmpty(readSetting(env, "SHELF_ADMIN_EMAIL")) ?? "admin@example.com",
+    email:
+      nonEmpty(readSetting(env, envNameOf("auth.admin.email"))) ??
+      serverSetting("auth.admin.email").default,
     secret,
   };
 }

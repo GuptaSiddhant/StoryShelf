@@ -10,6 +10,7 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { namesReadByCode } from "./setting-names.mjs";
 
 const root = join(import.meta.dirname, "..");
 const DOC_ROOT = "apps/website/src/content/docs/";
@@ -21,17 +22,6 @@ const HISTORICAL = new Set([
 /** Pages operators copy settings from: a bare UPPER_SNAKE name in prose is checked here too. */
 const OPERATOR_PAGE =
   /^(?:README\.md|apps\/website\/src\/content\/docs\/guides\/deployment(?:\.md|\/))/u;
-/** Where code reads settings: sources, the server image, and the Terraform modules. */
-const CODE_PATH = /^(?:packages\/[^/]+\/src\/|apps\/[^/]+\/|deploy\/|\.github\/emulated-cloud\/)/u;
-const CODE_EXTENSION = /\.(?:ts|tsx|mjs|js|tf|tftpl|sh)$/u;
-/** Renamed settings are never read; they live in this file only so boot can refuse them. */
-const RENAMES_FILE = "packages/common/src/settings/renames.ts";
-const NAME_PATTERN = "SHELF_[A-Z0-9]+(?:_[A-Z0-9]+)*";
-/** A string that is exactly a name (the closing quote follows it), or `env.NAME`. */
-const CODE_READ = new RegExp(
-  `(?:(?<quote>["'\`])(?<quoted>${NAME_PATTERN})\\k<quote>|\\benv\\.(?<member>${NAME_PATTERN})\\b)`,
-  "gu",
-);
 const SHELF_NAME = /\bSHELF_[A-Z0-9]+(?:_[A-Z0-9]+)*\b(?!_?\*)/gu;
 const BARE_NAME = /(?<![\w/.-])([A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+)(?![\w-])/gu;
 const SNIPPET_NAME =
@@ -100,30 +90,6 @@ function isAllowed(name) {
   return ALLOWED_EXACT.has(name) || ALLOWED_PREFIXES.some((prefix) => name.startsWith(prefix));
 }
 
-/** Every `SHELF_*` name that code, the image or Terraform mentions, minus the renamed ones. */
-/** The source without its comments, so a comment naming a removed setting authorizes nothing. */
-function withoutComments(path, text) {
-  const noBlocks = text.replaceAll(/\/\*[\s\S]*?\*\//gu, "");
-  const marker = /\.(?:tf|tftpl|sh)$/u.test(path) ? /(?<=^|\s)#.*$/gmu : /(?<![:"'`\w])\/\/.*$/gmu;
-  return noBlocks.replaceAll(marker, "");
-}
-
-function namesReadByCode(files) {
-  const known = new Set();
-  for (const path of files) {
-    if (!CODE_PATH.test(path) || !CODE_EXTENSION.test(path) || path === RENAMES_FILE) {
-      continue;
-    }
-    if (path.includes("node_modules/") || /\.test\.|\/fixtures?\//u.test(path)) {
-      continue;
-    }
-    for (const match of withoutComments(path, readText(path)).matchAll(CODE_READ)) {
-      known.add(match.groups.quoted ?? match.groups.member);
-    }
-  }
-  return known;
-}
-
 /** A name with an optional `_FILE` form is read when its base is. */
 function isRead(name, known) {
   return known.has(name) || (name.endsWith("_FILE") && known.has(name.slice(0, -5)));
@@ -181,7 +147,7 @@ function docFiles(files) {
 }
 
 const files = git(["ls-files", "-z"]);
-const known = namesReadByCode(files);
+const known = namesReadByCode(files, readText);
 const errors = [];
 for (const path of docFiles(files)) {
   for (const { name, location } of mentionsIn(path)) {
