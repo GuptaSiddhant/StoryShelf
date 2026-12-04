@@ -3,20 +3,31 @@ import { builtinModules } from "node:module";
 import { join } from "node:path";
 import { parseSync } from "rolldown/utils";
 
+/** Bare imports by package name, each with the files that load it. */
+export interface BareImports {
+  /** Loads that must resolve: static imports, and any load outside a `try` block. */
+  mandatory: Map<string, Set<string>>;
+  /** `require()`, `require.resolve()` and `import()` inside a `try` block: allowed to fail. */
+  guarded: Map<string, Set<string>>;
+}
+
 /**
  * The bare module specifiers a built bundle still loads at runtime: static `import`/`export ... from`,
  * a literal `import()`, `require()` and `require.resolve()`. Read from the syntax tree, so a string,
  * a comment or a doc example that merely looks like an import is never counted. Returns the package
- * name of each specifier (`pino/file` is `pino`, `@img/sharp-linux-x64/lib` is `@img/sharp-linux-x64`).
+ * name of each specifier (`pino/file` is `pino`, `@img/sharp-linux-x64/lib` is `@img/sharp-linux-x64`),
+ * split by whether the load sits in a `try` block, so a caller can tell an optional load from a mandatory one.
  */
-export function bareImportsOf(dir: string): Map<string, Set<string>> {
-  const found = new Map<string, Set<string>>();
+export function bareImportsOf(dir: string): BareImports {
+  const found: BareImports = { mandatory: new Map(), guarded: new Map() };
   for (const file of readdirSync(dir).filter((name) => /\.m?js$/u.test(name))) {
     const { program, errors } = parseSync(file, readFileSync(join(dir, file), "utf8"));
     if (errors.length > 0) throw new Error(`${file}: ${errors[0]?.message ?? "parse error"}`);
-    for (const specifier of specifiersIn(program)) {
+    for (const { specifier, guarded } of specifiersIn(program)) {
       const name = packageNameOf(specifier);
-      if (name !== undefined) found.set(name, (found.get(name) ?? new Set()).add(file));
+      if (name === undefined) continue;
+      const into = guarded ? found.guarded : found.mandatory;
+      into.set(name, (into.get(name) ?? new Set()).add(file));
     }
   }
   return found;
@@ -42,15 +53,21 @@ interface Node {
   object?: Node;
   property?: Node;
   init?: Node;
+  block?: Node;
   id?: Node;
 }
 
-function* specifiersIn(root: unknown): Generator<string> {
+function* specifiersIn(root: unknown): Generator<{ specifier: string; guarded: boolean }> {
   const nodes = [...nodesOf(root)];
   const requires = new Set(["require", ...requireAliases(nodes)]);
+  // The `block` of a `try` is the guarded part; its `catch` and `finally` are not.
+  const guarded = new Set<Node>();
+  for (const tried of nodes.filter((node) => node.type === "TryStatement")) {
+    for (const inside of nodesOf(tried.block)) guarded.add(inside);
+  }
   for (const node of nodes) {
-    const found = specifierOf(node, requires);
-    if (found !== undefined) yield found;
+    const specifier = specifierOf(node, requires);
+    if (specifier !== undefined) yield { specifier, guarded: guarded.has(node) };
   }
 }
 
