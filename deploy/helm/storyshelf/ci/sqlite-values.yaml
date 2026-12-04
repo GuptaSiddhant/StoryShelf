@@ -1,0 +1,19 @@
+# CI: SQLite on a volume, the image built from this commit and loaded into kind. No sign-in, so
+# scripts/smoke.sh can read /api/v1/projects.
+image:
+  repository: storyshelf
+  tag: ci
+  pullPolicy: Never
+auth:
+  mode: none
+storage:
+  sqlite:
+    persistence:
+      size: 1Gi
+resources:
+  requests: { cpu: 100m, memory: 512Mi }
+  limits: { memory: 2Gi }
+shm:
+  sizeLimit: 256Mi
+tmp:
+  sizeLimit: 1Gi

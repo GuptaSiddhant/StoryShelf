@@ -272,12 +272,53 @@ jobs:
           cache-from: type=gha,scope=image-${{ matrix.variant }}
           cache-to: type=gha,mode=max,scope=image-${{ matrix.variant }}
 
-  # The tag and the GitHub Release. They follow a successful npm publish and image push, and the tag is what marks
+  # The Helm chart (#1558, ADR 0050): `oci://ghcr.io/guptasiddhant/charts/storyshelf`, with the chart
+  # `version` and `appVersion` both set to the release, so one number names the chart and the image
+  # it runs (no separate chart versioning). It follows the image push: a chart never points at a tag
+  # that does not exist. Re-pushing a version overwrites it, so a re-run is safe.
+  publish-chart:
+    name: publish Helm chart
+    needs: [detect, validate, publish-image]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    env:
+      VERSION: ${{ needs.validate.outputs.version }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.detect.outputs.sha }}
+          persist-credentials: false
+
+      - name: Setup Helm
+        uses: azure/setup-helm@v4
+        with:
+          version: v3.17.0
+
+      - name: Package the chart at the release version
+        run: |
+          set -e
+          helm lint deploy/helm/storyshelf -f deploy/helm/storyshelf/ci/password-values.yaml
+          helm package deploy/helm/storyshelf --version "$VERSION" --app-version "$VERSION"
+          ls -l "storyshelf-${VERSION}.tgz"
+
+      - name: Push the chart to ghcr.io
+        env:
+          GH_ACTOR: ${{ github.actor }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -e
+          echo "$GH_TOKEN" | helm registry login ghcr.io --username "$GH_ACTOR" --password-stdin
+          helm push "storyshelf-${VERSION}.tgz" oci://ghcr.io/guptasiddhant/charts
+
+  # The tag and the GitHub Release. They follow a successful npm publish, image push and chart push, and the tag is what marks
   # the version released: until it exists, every push to main (and a manual re-run) retries the
   # stable path. Both steps tolerate "already exists".
   github-release:
     name: tag and GitHub Release
-    needs: [detect, validate, publish-npm, publish-image]
+    needs: [detect, validate, publish-npm, publish-image, publish-chart]
     runs-on: ubuntu-latest
     permissions:
       contents: write # create the tag through the API and the release
