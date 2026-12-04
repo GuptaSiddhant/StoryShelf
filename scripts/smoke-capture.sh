@@ -1,14 +1,15 @@
 #!/usr/bin/env bash
 # Capture smoke for the product image (#1556): upload a built Storybook twice to a running server and
 # assert the full capture path ran in the container: Chromium rendered the stories, axe-core checked
-# them, and (with SHELF_IMAGE_ENGINE=sharp) sharp decoded, diffed and encoded the PNGs.
+# them, and the image engine decoded, diffed and encoded the PNGs: sharp (opt-in, SHELF_IMAGE_ENGINE=sharp)
+# or the default pngjs and pixelmatch (inlined, with the diff worker). Run it once per engine.
 #
 #   SMOKE_BASE_URL=http://127.0.0.1:3000 SMOKE_ADMIN_TOKEN=... SMOKE_BUILD_DIR=fixtures/storybook-10/storybook-static \
-#     [SMOKE_CONTAINER=name] bash scripts/smoke-capture.sh
+#     [SMOKE_CONTAINER=name SMOKE_IMAGE_ENGINE=sharp|pngjs] bash scripts/smoke-capture.sh
 #
 # Needs the workspace CLI built (`nubx turbo build --filter=storyshelf`). The server must run with
-# `SHELF_ADMIN_TOKEN` and `SHELF_IMAGE_ENGINE=sharp`. With SMOKE_CONTAINER, the container's log must
-# also name the sharp engine. The fixture's own failing stories are expected; the build is not.
+# `SHELF_ADMIN_TOKEN` (and `SHELF_IMAGE_ENGINE=sharp` for the sharp run, nothing for pngjs). With
+# SMOKE_CONTAINER, the container's log must also name the engine in SMOKE_IMAGE_ENGINE (default sharp). The fixture's own failing stories are expected; the build is not.
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -74,8 +75,9 @@ snapshots "$second" | jq -e --arg id "$changed" 'any(.[]; .storyId == $id and (.
   || fail "the repainted story $changed of $second shows no diff against its baseline"
 
 if [ -n "${SMOKE_CONTAINER:-}" ]; then
-  docker logs "$SMOKE_CONTAINER" 2>&1 | grep '"imageEngine":"sharp"' >/dev/null \
-    || fail "the capture did not run on the sharp engine; set SHELF_IMAGE_ENGINE=sharp"
+  engine="${SMOKE_IMAGE_ENGINE:-sharp}"
+  docker logs "$SMOKE_CONTAINER" 2>&1 | grep "\"imageEngine\":\"$engine\"" >/dev/null \
+    || fail "the capture did not run on the $engine engine"
 fi
 
 echo "Capture smoke OK: $count snapshots rendered, axe findings recorded, repainted story diffed on :${BASE##*:}"

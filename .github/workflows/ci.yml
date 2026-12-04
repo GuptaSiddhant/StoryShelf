@@ -566,19 +566,35 @@ jobs:
         with:
           fixture: storybook-10
 
+      # Both engines, each in a fresh container: sharp is opt-in, but every default install runs the
+      # inlined pngjs and pixelmatch with the diff worker, which the image must prove too.
       - name: Capture smoke (Chromium, axe, sharp)
         if: steps.filter.outputs.run == 'true'
         run: |
           set -e
-          docker run -d --name capture -p 3000:3000 -e SHELF_AUTH=none -e SHELF_ADMIN_TOKEN=ci-admin-token \
+          docker run -d --name capture-sharp -p 3000:3000 -e SHELF_AUTH=none -e SHELF_ADMIN_TOKEN=ci-admin-token \
             -e SHELF_IMAGE_ENGINE=sharp storyshelf:ci
           for _ in $(seq 1 30); do curl -fsS http://127.0.0.1:3000/api/v1/health >/dev/null && break; sleep 2; done
-          if ! SMOKE_BASE_URL=http://127.0.0.1:3000 SMOKE_ADMIN_TOKEN=ci-admin-token SMOKE_CONTAINER=capture \
-            SMOKE_BUILD_DIR=fixtures/storybook-10/storybook-static bash scripts/smoke-capture.sh; then
-            docker logs capture
+          if ! SMOKE_BASE_URL=http://127.0.0.1:3000 SMOKE_ADMIN_TOKEN=ci-admin-token SMOKE_CONTAINER=capture-sharp \
+            SMOKE_IMAGE_ENGINE=sharp SMOKE_BUILD_DIR=fixtures/storybook-10/storybook-static bash scripts/smoke-capture.sh; then
+            docker logs capture-sharp
             exit 1
           fi
-          docker rm -f capture
+          docker rm -f capture-sharp
+
+      - name: Capture smoke (Chromium, axe, default pngjs engine)
+        if: steps.filter.outputs.run == 'true'
+        run: |
+          set -e
+          docker run -d --name capture-pngjs -p 3000:3000 -e SHELF_AUTH=none -e SHELF_ADMIN_TOKEN=ci-admin-token \
+            storyshelf:ci
+          for _ in $(seq 1 30); do curl -fsS http://127.0.0.1:3000/api/v1/health >/dev/null && break; sleep 2; done
+          if ! SMOKE_BASE_URL=http://127.0.0.1:3000 SMOKE_ADMIN_TOKEN=ci-admin-token SMOKE_CONTAINER=capture-pngjs \
+            SMOKE_IMAGE_ENGINE=pngjs SMOKE_BUILD_DIR=fixtures/storybook-10/storybook-static bash scripts/smoke-capture.sh; then
+            docker logs capture-pngjs
+            exit 1
+          fi
+          docker rm -f capture-pngjs
 
       # The smoke above boots with no database variables, so it cannot see a missing runtime module
       # on the RDS IAM path (the signer and pg are loaded only there). Boot the full image with a
