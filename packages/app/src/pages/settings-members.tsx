@@ -95,6 +95,71 @@ function mappingItems(
   }));
 }
 
+function addLink(primary: boolean, dialogId: string, href: string, label: string): unknown {
+  return (
+    <DialogLink
+      dialogId={dialogId}
+      variant={primary ? "primary" : "secondary"}
+      size={primary ? "md" : "sm"}
+      icon="plus"
+      href={href}
+    >
+      {label}
+    </DialogLink>
+  );
+}
+
+function addMemberLink(project: Project, isAdmin: boolean, primary: boolean): unknown {
+  return isAdmin
+    ? addLink(
+        primary,
+        ADD_MEMBER_DIALOG,
+        `/projects/${project.slug}/settings/members/new`,
+        "Add member",
+      )
+    : undefined;
+}
+
+function addMappingLink(project: Project, isAdmin: boolean, primary: boolean): unknown {
+  return isAdmin
+    ? addLink(
+        primary,
+        ADD_GROUP_DIALOG,
+        `/projects/${project.slug}/settings/members/groups/new`,
+        "Add group mapping",
+      )
+    : undefined;
+}
+
+type Rendered = ReturnType<typeof Card>;
+
+function MappingsCard(props: {
+  project: Project;
+  groupMappings: ProjectGroupMapping[];
+  isAdmin: boolean;
+}): Rendered {
+  const { project, groupMappings, isAdmin } = props;
+  const addMapping = (primary: boolean): unknown => addMappingLink(project, isAdmin, primary);
+  return (
+    <Card>
+      <SectionTitle actions={groupMappings.length > 0 ? addMapping(false) : null}>
+        Identity-provider group mappings
+      </SectionTitle>
+      <Meta>
+        Map an IdP group (name or provider ID, exact match) to a project role. Members sync at next
+        login; removing a mapping revokes synced grants but never manual ones. Wildcards are not
+        expanded.
+      </Meta>
+      <SummaryList
+        label="Identity-provider group mappings"
+        items={mappingItems(project, groupMappings, isAdmin)}
+        emptyTitle="No group mappings yet"
+        add={addMapping(true)}
+      />
+    </Card>
+  );
+}
+
 /** Members settings tab: the roster and the group mappings as summaries; adding opens a dialog. */
 export function renderSettingsMembers(
   project: Project,
@@ -103,30 +168,7 @@ export function renderSettingsMembers(
   isAdmin: boolean,
   formState?: { globalError?: string },
 ): unknown {
-  const addMember = (primary: boolean): unknown =>
-    isAdmin ? (
-      <DialogLink
-        dialogId={ADD_MEMBER_DIALOG}
-        variant={primary ? "primary" : "secondary"}
-        size={primary ? "md" : "sm"}
-        icon="plus"
-        href={`/projects/${project.slug}/settings/members/new`}
-      >
-        Add member
-      </DialogLink>
-    ) : undefined;
-  const addMapping = (primary: boolean): unknown =>
-    isAdmin ? (
-      <DialogLink
-        dialogId={ADD_GROUP_DIALOG}
-        variant={primary ? "primary" : "secondary"}
-        size={primary ? "md" : "sm"}
-        icon="plus"
-        href={`/projects/${project.slug}/settings/members/groups/new`}
-      >
-        Add group mapping
-      </DialogLink>
-    ) : undefined;
+  const addMember = (primary: boolean): unknown => addMemberLink(project, isAdmin, primary);
   return (
     <VStack gap="lg">
       {formState?.globalError ? <Alert tone="danger">{formState.globalError}</Alert> : null}
@@ -141,22 +183,7 @@ export function renderSettingsMembers(
           add={addMember(true)}
         />
       </Card>
-      <Card>
-        <SectionTitle actions={groupMappings.length > 0 ? addMapping(false) : null}>
-          Identity-provider group mappings
-        </SectionTitle>
-        <Meta>
-          Map an IdP group (name or provider ID, exact match) to a project role. Members sync at
-          next login; removing a mapping revokes synced grants but never manual ones. Wildcards are
-          not expanded.
-        </Meta>
-        <SummaryList
-          label="Identity-provider group mappings"
-          items={mappingItems(project, groupMappings, isAdmin)}
-          emptyTitle="No group mappings yet"
-          add={addMapping(true)}
-        />
-      </Card>
+      <MappingsCard project={project} groupMappings={groupMappings} isAdmin={isAdmin} />
       {isAdmin ? (
         <>
           <FormDialog id={ADD_MEMBER_DIALOG} title="Add member" submitLabel="Add member" />
