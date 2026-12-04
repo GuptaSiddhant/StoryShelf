@@ -7,10 +7,10 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { settingNameReads } from "../../../../scripts/setting-names.mjs";
+import { isSettingsCode, settingNameReads } from "../../../../scripts/setting-names.mjs";
 import { OPERATOR_SETTINGS } from "../config-env.ts";
 import { NON_CONFIG_NAMES } from "./non-config.ts";
-import { REGISTRY_ENV_NAMES } from "./registry.ts";
+import { REGISTRY_ENV_NAMES, SERVER_SETTINGS } from "./registry.ts";
 
 const ROOT = join(import.meta.dirname, "../../../..");
 /** The registry names every setting: its own files prove nothing about what code reads. */
@@ -34,13 +34,36 @@ function trackedFiles(): string[] {
     .filter((path) => path !== "" && !path.startsWith(REGISTRY_DIR));
 }
 
-const READS = settingNameReads(trackedFiles(), (path) => readFileSync(join(ROOT, path), "utf8"));
+/** `envNameOf("key")` or `serverSetting("key")`: code that takes a row's names from the registry. */
+const KEY_READ = /\b(?:envNameOf|serverSetting)\(\s*["'`](?<key>[\w.]+)["'`]/gu;
+
+const FILES = trackedFiles();
+const readText = (path: string): string => readFileSync(join(ROOT, path), "utf8");
+const READS = settingNameReads(FILES, readText);
+
+/** The environment names of every row code reads through the registry. */
+function namesReadThroughRegistry(): Set<string> {
+  const keys = new Set(
+    FILES.filter((path) => isSettingsCode(path)).flatMap((path) =>
+      [...readText(path).matchAll(KEY_READ)].map((match) => match.groups?.["key"] ?? ""),
+    ),
+  );
+  return new Set(
+    SERVER_SETTINGS.filter((setting) => keys.has(setting.key)).flatMap((setting) => setting.env),
+  );
+}
+
+/** Names read by quoting them, or through `envNameOf`, or as operator limits. */
+const READ = new Set([...READS.keys(), ...namesReadThroughRegistry(), ...READ_BY_REGISTRY]);
 const NON_CONFIG = new Set<string>(NON_CONFIG_NAMES.map(({ name }) => name));
 
 describe("server settings coverage", () => {
   it("scans the server's code", () => {
-    expect(READS.get("SHELF_DATABASE_POOL_MAX")).toContain("apps/server-image/env.ts");
-    expect(READS.size).toBeGreaterThan(90);
+    expect(READS.get("SHELF_SMTP_HOST")).toContain("packages/core/src/integrations/email/smtp.ts");
+    expect(READS.size).toBeGreaterThan(50);
+    // The image takes its names from the registry (`envNameOf`).
+    expect(READ.has("SHELF_REMOTE_BROWSER_NAME")).toBe(true);
+    expect(READS.has("SHELF_REMOTE_BROWSER_NAME")).toBe(false);
   });
 
   it("knows every SHELF_* name the code reads", () => {
@@ -56,7 +79,7 @@ describe("server settings coverage", () => {
   it("lists no name that no code reads", () => {
     const listed = [...REGISTRY_ENV_NAMES, ...NON_CONFIG]
       .filter((name) => name.startsWith("SHELF_") && !NOT_SCANNED.has(name))
-      .filter((name) => !READS.has(name) && !READ_BY_REGISTRY.has(name));
+      .filter((name) => !READ.has(name));
     expect(listed).toEqual([]);
   });
 });

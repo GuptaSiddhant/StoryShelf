@@ -68,7 +68,8 @@ describe("server settings registry", () => {
   );
 
   it("lists exactly ADR 0056's secrets, and gives none a default", () => {
-    expect(SERVER_SECRETS.toSorted()).toEqual(ADR_SECRETS.toSorted());
+    expect(new Set(SERVER_SECRETS)).toEqual(new Set(ADR_SECRETS));
+    expect(SERVER_SECRETS).toHaveLength(ADR_SECRETS.length);
     for (const setting of SERVER_SETTINGS.filter((row) => row.secret)) {
       expect("default" in setting).toBe(false);
     }
