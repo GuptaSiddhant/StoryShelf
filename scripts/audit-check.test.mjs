@@ -75,7 +75,7 @@ describe("audit-check evaluation", () => {
       "2026-11-20",
     );
     assert.equal(other.unlisted.length, 1);
-    assert.equal(other.unused.length, 1);
+    assert.equal(other.unused.length, 0);
     const { failures, markdown } = render(other, []);
     assert.match(failures[0], /^Unlisted advisory: GHSA-w5hq-g745-h8pq uuid 9\.0\.1/u);
     assert.match(markdown, /unlisted: fails/u);
@@ -87,6 +87,11 @@ describe("audit-check evaluation", () => {
     const late = evaluate(reports, [exception()], "2027-02-19");
     assert.equal(late.expired.length, 1);
     assert.match(render(late, []).failures[0], /past its review date 2027-02-18/u);
+  });
+
+  it("reports a stale exception only for a target that was audited", () => {
+    const result = evaluate({ "storybook-8": [] }, [exception()], "2026-11-20");
+    assert.equal(result.unused.length, 0);
   });
 
   it("reports an exception that matched nothing as a notice, not a failure", () => {
