@@ -29,7 +29,7 @@ const RENAMES_FILE = "packages/common/src/settings/renames.ts";
 const NAME_PATTERN = "SHELF_[A-Z0-9]+(?:_[A-Z0-9]+)*";
 /** A string that is exactly a name (the closing quote follows it), or `env.NAME`. */
 const CODE_READ = new RegExp(
-  `(?:["'\`](?<quoted>${NAME_PATTERN})["'\`]|\\benv\\.(?<member>${NAME_PATTERN})\\b)`,
+  `(?:(?<quote>["'\`])(?<quoted>${NAME_PATTERN})\\k<quote>|\\benv\\.(?<member>${NAME_PATTERN})\\b)`,
   "gu",
 );
 const SHELF_NAME = /\bSHELF_[A-Z0-9]+(?:_[A-Z0-9]+)*\b(?!_?\*)/gu;
