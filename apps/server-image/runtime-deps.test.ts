@@ -100,6 +100,12 @@ describe("bareImportsOf", () => {
     expect(scan(source)).toEqual(new Set(["static-dep", "plain", "fallback"]));
   });
 
+  it("does not count a try with no catch as a guard", () => {
+    const source = `try { require("unhandled"); } finally { cleanup(); }`;
+    expect(scan(source, "guarded")).toEqual(new Set());
+    expect(scan(source)).toEqual(new Set(["unhandled"]));
+  });
+
   it("reduces a specifier to its package", () => {
     expect(packageNameOf("pino/file")).toBe("pino");
     expect(packageNameOf("@img/sharp-linux-x64/lib")).toBe("@img/sharp-linux-x64");

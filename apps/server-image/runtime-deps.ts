@@ -54,15 +54,18 @@ interface Node {
   property?: Node;
   init?: Node;
   block?: Node;
+  handler?: Node | null;
   id?: Node;
 }
 
 function* specifiersIn(root: unknown): Generator<{ specifier: string; guarded: boolean }> {
   const nodes = [...nodesOf(root)];
   const requires = new Set(["require", ...requireAliases(nodes)]);
-  // The `block` of a `try` is the guarded part; its `catch` and `finally` are not.
+  // The `block` of a `try` that has a `catch` is the guarded part; its `catch` and `finally` are not,
+  // and a `try`/`finally` with no `catch` guards nothing. Whether the `catch` really handles the
+  // failure (it may rethrow) is beyond a syntax scan: the exemption stays limited to named packages.
   const guarded = new Set<Node>();
-  for (const tried of nodes.filter((node) => node.type === "TryStatement")) {
+  for (const tried of nodes.filter((node) => node.type === "TryStatement" && node.handler)) {
     for (const inside of nodesOf(tried.block)) guarded.add(inside);
   }
   for (const node of nodes) {
