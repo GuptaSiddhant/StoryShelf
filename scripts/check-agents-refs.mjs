@@ -17,8 +17,11 @@ import { join } from "node:path";
 const root = join(import.meta.dirname, "..");
 const SOURCE_PATHSPECS = ["*.ts", "*.tsx", "*.mts", "*.js", "*.mjs", "*.cjs", "*.json", "*.tf"];
 
-/** Backticked names that contain a `/` but are not repo paths: a branch pattern and a check name. */
-const NOT_PATHS = new Set(["release/v*", "storyshelf/testing"]);
+/**
+ * Backticked names that look like paths but are not tracked files: a branch pattern, a check name,
+ * and the server config file ADR 0056 introduces (named in AGENTS.md before its epic lands).
+ */
+const NOT_PATHS = new Set(["release/v*", "storyshelf/testing", "storyshelf.server.jsonc"]);
 /** The block `turbo` writes into AGENTS.md describes the installed turbo package, not this repo. */
 const GENERATED_BLOCK = "# This is NOT the Turborepo you know";
 const FILE_EXTENSION = /\.(?:[cm]?[jt]sx?|jsonc?|mdx?|ya?ml|lock|sh|tf|rs|css|toml)$/u;
