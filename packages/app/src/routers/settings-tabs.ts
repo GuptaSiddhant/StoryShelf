@@ -23,9 +23,9 @@ export function registerSettingsTabs(app: ShelfRouter): void {
     const slug = c.req.param("slug");
     if (isSettingsTab(tab)) {
       const editKey = c.req.query("edit");
-      // `?edit=<label key>` opens that label type's form, which belongs to the labels section.
+      // `?edit=<label key>` opens that label type's form on the Labels page.
       return c.html(
-        tab === "review" && editKey
+        tab === "labels" && editKey
           ? await renderSettingsPage(c, "labels", { editKey })
           : await renderSettingsPage(c, tab),
       );

@@ -1,10 +1,11 @@
 import { unavailableReason, type RunnerTarget } from "@storyshelf/core/adapter/capture-runner";
 import type { HtmlEscapedString } from "hono/utils/html";
+import { REMOTE_BROWSERS_GUIDE } from "../docs-urls.ts";
 import { targetLabel } from "../targets.ts";
 import { Badge, Button, Card, Meta, SectionTitle, Table, Time } from "../ui/components.tsx";
 
 /** The remote-browsers guide an unreachable target links to. */
-export const REMOTE_BROWSERS_GUIDE = "https://storyshelf.js.org/guides/remote-browsers/";
+export { REMOTE_BROWSERS_GUIDE };
 
 /** What a target that cannot be reached is shown with: a fixed class and when it began. */
 export interface UnreachableView {

@@ -162,7 +162,6 @@ function clickControls(): string {
       if(!t) return;
       var btn=t.closest('[data-view-value]');
       if(btn){ chooseSegment(btn); }
-      if(t.closest('[data-shortcuts-open]')){ openShortcuts(); }
     });`;
 }
 

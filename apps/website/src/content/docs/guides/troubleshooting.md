@@ -35,7 +35,7 @@ It checks that a Storybook setup is found, that the client config loads, that a 
 
 **A build stays `pending`.** Three common reasons. Review is on and the build is waiting for a verdict: that is expected for a feature-branch build on an instance without capture, and it is accepted or rejected by a reviewer (see [Review](/guides/review/#review-without-screenshots)). The instance has no capture consumer running: open the **Compute jobs** page to see the queue. Or the instance is hosting only.
 
-**A browser shows as unavailable.** Open **System → Capture browsers**: each target is `ready` or `unavailable` with a reason. The Playwright runner never downloads browsers, so install one on the host, matching the pinned `playwright-core` version, for example `npx playwright-core install --with-deps chromium` from the server project (a bare `npx playwright install` fetches the wrong revision). See [@storyshelf/runner](/packages/runner/#browsers). An unavailable browser is retried like any failed capture (three attempts).
+**A browser shows as unavailable.** Open **System → Capture**: each target is `ready` or `unavailable` with a reason. The Playwright runner never downloads browsers, so install one on the host, matching the pinned `playwright-core` version, for example `npx playwright-core install --with-deps chromium` from the server project (a bare `npx playwright install` fetches the wrong revision). See [@storyshelf/runner](/packages/runner/#browsers). An unavailable browser is retried like any failed capture (three attempts).
 
 **Captures time out, or the host runs out of memory.** Each open page costs roughly 100 to 300 MB, and more pages than CPU cores make every page slower. The runner logs a `capture sizing` line with what it detected and chose; if it looks wrong for your host, set the concurrency and timeout explicitly. See [Sizing and cost](/guides/sizing/).
 
@@ -59,7 +59,7 @@ It checks that a Storybook setup is found, that the client config loads, that a 
 
 ## Git statuses and notifications
 
-**No commit status or pull-request comment appears.** The most common cause is that no public URL is confirmed, so notifications are paused (the System page says "Notifications are paused until a public URL is set"). Set `SHELF_PUBLIC_BASE_URL`, or open **System** once and confirm the detected address. See [Public origin](/guides/config/#public-origin). For missing, late or wrong-commit statuses and GitHub App check runs, see [Merge gate troubleshooting](/guides/merge-gate/#troubleshooting).
+**No commit status or pull-request comment appears.** The most common cause is that no public URL is confirmed, so notifications are paused (System → Overview says "Notifications are paused until a public URL is set"). Set `SHELF_PUBLIC_BASE_URL`, or open **System → Server** once and confirm the detected address. See [Public origin](/guides/config/#public-origin). For missing, late or wrong-commit statuses and GitHub App check runs, see [Merge gate troubleshooting](/guides/merge-gate/#troubleshooting).
 
 **Links in notifications point at the wrong host.** The public origin is set to a platform address while a custom domain fronts the app. Set `SHELF_PUBLIC_BASE_URL` to the address people use.
 

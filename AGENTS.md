@@ -205,7 +205,7 @@ no-store`; never log a token (`redactSecrets`). Do not add routes under `/_s/` o
   (not `cx`), static values only. `packages/app/src/ui/consistency.test.ts` is a zero-tolerance
   ratchet. `src/ui/` is presentational: it never imports `store.ts`, `routers/`, `middleware/`,
   `pages/`, `@storyshelf/core/models` or `@storyshelf/core/test-helpers` (the same test enforces it);
-  the app-coupled chrome (`DocumentLayout`, `csrfField`, sidebar, top bar, client scripts) lives in
+  the app-coupled chrome (`DocumentLayout`, `csrfField`, top bar, client scripts) lives in
   `packages/app/src/shell/`, so extracting `ui/` later is a folder move. **A new component or variant ships with a story** (`*.stories.tsx` beside it, titled
   `UI/<Component>`; pages are `Pages/<Area>/<Page>`, one story per state): `packages/app/.storybook/`
   renders the real hono/jsx with the app's own styles, tokens and theme, and `turbo verify` builds it,
