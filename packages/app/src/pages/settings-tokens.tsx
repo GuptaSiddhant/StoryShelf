@@ -62,7 +62,7 @@ function TokenSecret(props: { project: Project; secret: string; origin?: string 
         <CodeBlock
           code={uploadCommand({
             slug: project.slug,
-            origin: origin,
+            origin,
             token: secret,
           })}
           label="Copy upload command"
