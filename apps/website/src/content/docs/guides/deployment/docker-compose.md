@@ -103,7 +103,7 @@ The image does not offer subdomain hosting: it reads only `SHELF_STORYBOOK_HOSTI
 *.stories.example.com  →  your.server
 ```
 
-Then `https://<slug>.stories.example.com` serves the latest published Storybook, and `https://<buildId>.<slug>.stories.example.com` serves a specific build.
+Then `https://<lowercase-build-id>.stories.example.com` serves one build (one DNS label under the base domain, so the single wildcard record and certificate cover it), and `https://<slug>.stories.example.com` redirects to the project on the portal (ADR 0051).
 
 ## Auth
 

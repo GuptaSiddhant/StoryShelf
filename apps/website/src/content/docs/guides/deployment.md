@@ -41,7 +41,7 @@ Opt in to per-project subdomains with `storybookHosting: { mode: "subdomain", ba
 *.stories.example.com  →  your.server
 ```
 
-Then `https://<slug>.stories.example.com` serves the latest published Storybook, and `https://<buildId>.<slug>.stories.example.com` serves a specific build.
+Then `https://<lowercase-build-id>.stories.example.com` serves one build (one DNS label under the base domain, so the single wildcard record and certificate cover it), and `https://<slug>.stories.example.com` redirects to the project on the portal (ADR 0051).
 
 ## Published Storybook compression
 
@@ -80,15 +80,15 @@ The server counts requests per client address. Behind a load balancer or reverse
 
 A forwarded header from a peer that is not trusted is never read, so set this only for proxies you run. The per-minute limits, per client address:
 
-| Route | Limit | Counted in |
-| --- | --- | --- |
-| `/api/v1/*` | 100 | the shared API bucket |
-| `/api/v1/tokens/*` | 10 | the shared API bucket |
-| `/api/v1/webhooks/*` | 20 | the shared API bucket |
-| Snapshot images (`…/snapshots/:id/image`) read by a signed-in user | 3000 | their own bucket |
-| Signed Storybook URLs (`/_s/`, `/_r/`) | 6000 (`storybookUrlRateLimit`) | their own bucket |
-| `/auth/*`, `/api/auth/*` | 100, 300 | their own buckets |
-| `GET /api/v1/health` | none | not counted |
+| Route                                                              | Limit                          | Counted in            |
+| ------------------------------------------------------------------ | ------------------------------ | --------------------- |
+| `/api/v1/*`                                                        | 100                            | the shared API bucket |
+| `/api/v1/tokens/*`                                                 | 10                             | the shared API bucket |
+| `/api/v1/webhooks/*`                                               | 20                             | the shared API bucket |
+| Snapshot images (`…/snapshots/:id/image`) read by a signed-in user | 3000                           | their own bucket      |
+| Signed Storybook URLs (`/_s/`, `/_r/`)                             | 6000 (`storybookUrlRateLimit`) | their own bucket      |
+| `/auth/*`, `/api/auth/*`                                           | 100, 300                       | their own buckets     |
+| `GET /api/v1/health`                                               | none                           | not counted           |
 
 An anonymous or token caller reading a snapshot image stays in the shared bucket. A limited request answers `429` with `Retry-After`; the CLI waits that long and retries a few times before it fails.
 
