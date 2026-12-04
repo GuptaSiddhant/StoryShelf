@@ -3,8 +3,7 @@
 #
 # - aws: floci (no token). Apply deploy/terraform/aws/examples/minimal, boot, health through the
 #   ALB, upload fixtures/storybook-10 to a passing build, the S3 suite, destroy.
-# - azure: LocalStack for Azure (secret LOCALSTACK_AUTH_TOKEN). Apply up to the Container App, the
-#   Blob suite, destroy. Skips with a notice on forks and without the secret.
+# - azure: floci-az (no token). Apply up to the Container App, the Blob suite, destroy.
 # - gcp: floci-gcp (no token). The GCS suite only.
 #
 # The modules run the latest published image, so a change to apps/server-image or the db adapter is
@@ -73,43 +72,25 @@ jobs:
         run: bash .github/emulated-cloud/aws.sh
 
   azure:
-    name: azure (LocalStack)
+    name: azure (floci-az)
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
-      # Forks get no secrets; a run without the token is a notice, not a failure.
-      - name: Check for the LocalStack token
-        id: token
-        env:
-          HAS_TOKEN: ${{ secrets.LOCALSTACK_AUTH_TOKEN != '' }}
-          FORK: ${{ github.event.pull_request.head.repo.fork == true }}
-        run: |
-          if [ "$FORK" = "true" ] || [ "$HAS_TOKEN" != "true" ]; then
-            echo "::notice::Skipped: LOCALSTACK_AUTH_TOKEN is not available here (fork or missing secret)."
-            echo "run=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "run=true" >> "$GITHUB_OUTPUT"
-          fi
-
       - name: Checkout
-        if: ${{ steps.token.outputs.run == 'true' }}
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
       - name: Setup workspace
-        if: ${{ steps.token.outputs.run == 'true' }}
         uses: ./.github/actions/setup-workspace
 
       - name: Setup Terraform
-        if: ${{ steps.token.outputs.run == 'true' }}
         uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd # v3.1.2
         with:
           terraform_version: "1.9.x"
           terraform_wrapper: false
 
       - name: Resolve the current release image
-        if: ${{ steps.token.outputs.run == 'true' }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -118,9 +99,6 @@ jobs:
           echo "TF_VAR_image_version=${tag#v}" >> "$GITHUB_ENV"
 
       - name: Apply up to the Container App, Blob suite, destroy
-        if: ${{ steps.token.outputs.run == 'true' }}
-        env:
-          LOCALSTACK_AUTH_TOKEN: ${{ secrets.LOCALSTACK_AUTH_TOKEN }}
         run: bash .github/emulated-cloud/azure.sh
 
   gcp:

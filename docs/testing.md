@@ -261,10 +261,10 @@ never committed there (`deploy/` is checked by `terraform validate`).
 | Job     | Emulator                                                           | What runs                                                                                                                                                                                            |
 | ------- | ------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `aws`   | [floci](https://github.com/floci-io/floci) (MIT, no token)         | `deploy/terraform/aws/examples/minimal`: apply, boot, `GET /api/v1/health` through the ALB URL, `storyshelf upload --wait` of `fixtures/storybook-10` to a passing build, destroy; then the S3 suite |
-| `azure` | LocalStack for Azure (`LOCALSTACK_AUTH_TOKEN`)                     | `deploy/terraform/azure/examples/minimal`: apply of every resource except the Container App, then destroy; then the Blob suite                                                                       |
+| `azure` | [floci-az](https://github.com/floci-io/floci-az) (no token)        | `deploy/terraform/azure/examples/minimal`: apply of every resource except the Container App, then destroy; then the Blob suite                                                                       |
 | `gcp`   | [floci-gcp](https://github.com/floci-io/floci-gcp) (MIT, no token) | the GCS suite only                                                                                                                                                                                   |
 
-The `azure` job skips with a notice on forks and without the secret. The spike that chose these
+No job needs a token, so all three run on forks. The spike that chose these
 emulators, with wall times and every override, is on #1143.
 
 What each job changes for the emulator, and why:
@@ -273,9 +273,11 @@ What each job changes for the emulator, and why:
   listeners on its own address. The emulator's RDS certificate chains to its own CA, so the job
   reads that CA from the endpoint and passes it as `SHELF_DATABASE_CA`: the `rds-iam` preset still
   verifies the server (verify-full).
-- **Azure:** the provider's `metadata_host` points at LocalStack. The Container App is left out:
-  LocalStack hands a Key Vault-referenced secret to an init container as an empty value, so
-  `db-init` cannot log in (reported upstream from #1143).
+- **Azure:** the provider's `metadata_host` points at floci-az (TLS on, its CA trusted, a
+  user-defined Docker network, `/etc/hosts` entries for the Key Vault and storage names). The Container
+  App is left out: floci-az never readies its replica, runs no init containers and injects no managed
+  identity. The Key Vault purge on destroy is skipped (`purge_soft_delete_on_destroy = false` in the
+  job's override only), because floci-az answers 404 to it (#1580).
 - **GCP:** the module itself is not applied: under google provider 6.x the Cloud SQL resources need
   incompatible endpoint paths on floci-gcp, and its Cloud Run rejects env values from Secret Manager.
 
@@ -287,11 +289,11 @@ What each job changes for the emulator, and why:
 - Azure: booting the Container App, managed identity to Blob and Key Vault, and the upload;
 - GCP: the whole module (Cloud Run, Cloud SQL private IP and IAM database auth, Artifact Registry);
 - ACM DNS validation, real Fargate networking and IAM policy evaluation (`ENFORCE_IAM=1` on
-  LocalStack waits for an AWS Ultimate CI token).
+  would need an emulator that enforces IAM).
 
 Locally, with Docker and nothing listening on the emulator ports (each script starts its own
 emulator and removes nothing): from the repository root, run `bash .github/emulated-cloud/gcp.sh`;
-`azure.sh` also needs `LOCALSTACK_AUTH_TOKEN`; `aws.sh` also needs Terraform, a built
+`azure.sh` also needs Terraform and `sudo`; `aws.sh` also needs Terraform, a built
 `fixtures/storybook-10` and `TF_VAR_image_version` (a published release version, without the `v`). Scratch files
 go to `.tmp/emulated-cloud/`. The modules run that published image, not the working tree.
 
