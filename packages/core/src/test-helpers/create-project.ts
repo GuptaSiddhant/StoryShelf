@@ -1,6 +1,6 @@
 import type { DatabaseAdapter } from "../adapters/database.ts";
 import { BuildModel, type BuildTables } from "../models/build.ts";
-import { ProjectModel, type ProjectTables } from "../models/project.ts";
+import { ProjectModel, type ProjectCreateInput, type ProjectTables } from "../models/project.ts";
 import type { Build } from "../schema/build.ts";
 import type { Project } from "../schema/project.ts";
 
@@ -10,9 +10,20 @@ export async function createTestProject(
   tables: ProjectTables,
   overrides?: Partial<Project>,
 ): Promise<Project> {
-  const { gitRepository: repo, ...rest } = overrides ?? {};
+  // The list settings are stored as JSON text on a row; create takes them as lists, so they are left out.
+  const {
+    gitRepository: repo,
+    browsers: _b,
+    viewports: _v,
+    modesAllowlist: _m,
+    ...rest
+  } = overrides ?? {};
   const gitRepository = repo ?? "owner/repo";
-  return await new ProjectModel(db, tables).create({ name: "Test", gitRepository, ...rest });
+  return await new ProjectModel(db, tables).create({
+    name: "Test",
+    gitRepository,
+    ...rest,
+  } as ProjectCreateInput);
 }
 
 /** Create a test build on main with sha-1 defaults. */

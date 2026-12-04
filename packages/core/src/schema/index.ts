@@ -28,6 +28,7 @@ export type { BuildReview } from "./build-review.ts";
 export type { BuildComponent } from "./build-component.ts";
 export { SCHEMA_META_ID, type SchemaMeta } from "./schema-meta.ts";
 export type { SiteSetting } from "./site-setting.ts";
+export { SHELF_DEFAULTS_ID, type ShelfDefaultsRow } from "./shelf-defaults.ts";
 /** Git connection and project repository link rows. */
 export type {
   ConfiguredGitConnection,

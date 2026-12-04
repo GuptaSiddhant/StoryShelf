@@ -91,6 +91,7 @@ const DDL_TABLES = [
   "build_components",
   "build_reviews",
   "site_settings",
+  "shelf_defaults",
   "snapshots",
   "baselines",
   "comments",

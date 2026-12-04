@@ -171,6 +171,12 @@ CREATE TABLE IF NOT EXISTS site_settings (
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS shelf_defaults (
+  id TEXT PRIMARY KEY,
+  settings TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  updated_by TEXT
+);
 CREATE TABLE IF NOT EXISTS build_components (
   id TEXT PRIMARY KEY,
   project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
