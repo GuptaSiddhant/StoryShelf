@@ -20,7 +20,6 @@ import { DiffHeader } from "./build-diff-header.tsx";
 import { InsightSlot } from "./build-diff-insight.tsx";
 import { REVIEW_CANVAS_ID, groupOf, reviewProgress } from "./build-diff-model.ts";
 import { DiffNav } from "./build-diff-nav.tsx";
-import { ShortcutsDialog } from "./build-diff-shortcuts.tsx";
 import type { LinkedUsageItem } from "./build-diff-usage.tsx";
 import { DiffViewer } from "./build-diff-viewer.tsx";
 import type { DesignItem } from "./design-links.tsx";
@@ -193,11 +192,10 @@ function DiffReviewGrid(
   );
 }
 
-/** Sidebar/breadcrumb context for the review page: Builds / <build> / Review. */
+/** Breadcrumb context for the review page: Builds / <build> / Review. */
 function reviewNav(project: Project, build: Build): NavConfig {
   return {
     active: "builds",
-    sidebarDefault: "rail",
     projectSlug: project.slug,
     projectName: project.name,
     trail: [{ label: `${build.gitBranch} · ${build.gitSha.slice(0, 7)}` }],
@@ -288,7 +286,6 @@ export function renderBuildDiffPage(data: BuildDiffData): RenderedContent {
       <DetailsPanel data={data} />
       {data.details ? <ReviewOnlySection details={data.details} /> : null}
       {noSnapshots ? null : <Stage data={data} selected={selected} />}
-      <ShortcutsDialog />
     </DocumentLayout>
   );
 }

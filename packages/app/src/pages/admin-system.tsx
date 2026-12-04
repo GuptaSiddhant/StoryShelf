@@ -7,7 +7,7 @@ import type { CaptureHostSummary } from "@storyshelf/core/utils";
 import type { HtmlEscapedString } from "hono/utils/html";
 import type { HealthReport } from "../routers/health-report.ts";
 import { csrfField } from "../shell/csrf-field.tsx";
-import { DocumentLayout, type RenderedContent } from "../shell/document.tsx";
+import type { RenderedContent } from "../shell/document.tsx";
 import {
   Alert,
   Badge,
@@ -16,7 +16,6 @@ import {
   EmptyState,
   HStack,
   Meta,
-  PageHeader,
   SectionTitle,
   Stat,
   StatGroup,
@@ -26,7 +25,7 @@ import {
   Absent,
   valueWithUnit,
 } from "../ui/components.tsx";
-import { GitChannelsWarning } from "./admin-git-channels.tsx";
+import { renderAdminPage } from "./admin-layout.tsx";
 import { UnverifiedDefaultNotice, type UnverifiedDefaultProject } from "./admin-system-branch.tsx";
 import { IntegrationsCard, type IntegrationsView } from "./admin-system-integrations.tsx";
 import { PublicOriginCard, type PublicOriginView } from "./admin-system-origin.tsx";
@@ -70,7 +69,7 @@ export interface AdminSystemData {
 }
 
 /** What the deployment has paused and why: notifications (no public URL) and build retention. */
-function PausedNotices(props: {
+export function PausedNotices(props: {
   data: AdminSystemData;
 }): HtmlEscapedString | Promise<HtmlEscapedString> | null {
   const { notificationsPaused, retentionPause } = props.data;
@@ -220,7 +219,7 @@ interface ServerFactsProps {
 
 /** Non-secret server facts (never secret, admin token, or credentials). */
 function ServerFacts(props: ServerFactsProps): HtmlEscapedString | Promise<HtmlEscapedString> {
-  const { report, authEnabled, config, authMethods, capture } = props.data;
+  const { report, authEnabled, config, authMethods } = props.data;
   return (
     <Card>
       <SectionTitle>Server</SectionTitle>
@@ -241,7 +240,6 @@ function ServerFacts(props: ServerFactsProps): HtmlEscapedString | Promise<HtmlE
           ))}
         </HStack>
       ) : null}
-      {capture ? <CaptureSizing capture={capture} /> : null}
       <Meta>
         Scratch dir {formatOptional(config.scratchDir)} · Published domain{" "}
         {formatOptional(storybookHostingOf(config)?.baseDomain)} · Max upload{" "}
@@ -319,7 +317,7 @@ function HostingOnlyNotice(props: {
 }
 
 /** Hosting-only mode, or the projects that count default-branch claims unverified (ADR 0009). */
-function TestingNotice(props: {
+export function TestingNotice(props: {
   data: AdminSystemData;
 }): HtmlEscapedString | Promise<HtmlEscapedString> | null {
   const { data } = props;
@@ -330,25 +328,15 @@ function TestingNotice(props: {
   );
 }
 
-/** The public origin and the capture browsers (ADR 0007), when the instance has them. */
-function CaptureCards(props: {
-  data: AdminSystemData;
-}): HtmlEscapedString | Promise<HtmlEscapedString> {
-  const { publicOrigin, targets, unreachable } = props.data;
-  return (
-    <>
-      {publicOrigin ? (
-        <div>
-          <PublicOriginCard origin={publicOrigin} />
-        </div>
-      ) : null}
-      {(targets && targets.length > 0) || (unreachable && unreachable.size > 0) ? (
-        <div>
-          <CaptureTargetsCard targets={targets ?? []} unreachable={unreachable} />
-        </div>
-      ) : null}
-    </>
-  );
+/** The public origin, when the instance has a resolver for it. */
+function OriginSection(props: {
+  origin: PublicOriginView | undefined;
+}): HtmlEscapedString | Promise<HtmlEscapedString> | null {
+  return props.origin ? (
+    <div>
+      <PublicOriginCard origin={props.origin} />
+    </div>
+  ) : null;
 }
 
 function RuntimeSection(props: {
@@ -369,60 +357,14 @@ function IntegrationsSection(props: {
   ) : null;
 }
 
-/** The header's links: System → Git, AI usage when AI is on, and a recheck. */
-function SystemActions(props: {
-  aiEnabled: boolean;
-  authEnabled: boolean;
-}): HtmlEscapedString | Promise<HtmlEscapedString> {
-  return (
-    <HStack>
-      {props.authEnabled ? (
-        <Button variant="secondary" size="sm" href="/admin/invites/new">
-          Invite a user
-        </Button>
-      ) : null}
-      <Button variant="secondary" size="sm" href="/admin/git">
-        Git
-      </Button>
-      {props.aiEnabled ? (
-        <Button variant="secondary" size="sm" href="/admin/ai">
-          AI usage
-        </Button>
-      ) : null}
-      <Button variant="secondary" size="sm" href="/admin">
-        Recheck
-      </Button>
-    </HStack>
-  );
-}
-
-/** Site-admin System page: adapter inventory with in-depth health. */
-export function renderAdminSystemPage(data: AdminSystemData): RenderedContent {
+/** System → Server: the facts, public origin, runtime, credentials, integrations and adapters. */
+export function renderAdminServerPage(data: AdminSystemData): RenderedContent {
   const { report, config, credentials } = data;
-  return (
-    <DocumentLayout title="System" nav={{ active: "admin" }}>
-      <PageHeader
-        title="System"
-        description="Adapter inventory with in-depth health. Visible to site admins only."
-        meta={
-          <>
-            {report.adapters.length} adapters · {report.status} · up{" "}
-            {formatUptime(report.uptimeSecs)}
-          </>
-        }
-        actions={
-          <SystemActions aiEnabled={data.aiEnabled === true} authEnabled={data.authEnabled} />
-        }
-      />
-      <PausedNotices data={data} />
-      {data.gitChannels && data.gitChannels.count > 0 ? (
-        <div>
-          <GitChannelsWarning {...data.gitChannels} href="/admin/git" />
-        </div>
-      ) : null}
-      <TestingNotice data={data} />
+  return renderAdminPage(
+    "server",
+    <VStack gap="lg">
       <ServerFacts data={data} />
-      <CaptureCards data={data} />
+      <OriginSection origin={data.publicOrigin} />
       <RuntimeSection rows={report.statuses} />
       {credentials ? (
         <div>
@@ -440,6 +382,34 @@ export function renderAdminSystemPage(data: AdminSystemData): RenderedContent {
           <AdapterTable report={report} />
         </Card>
       </div>
-    </DocumentLayout>
+    </VStack>,
+  );
+}
+
+/** System → Capture (a `testing` section): the host's sizing and the browsers it offers (ADR 0007). */
+export function renderAdminCapturePage(data: AdminSystemData): RenderedContent {
+  const { capture, targets, unreachable } = data;
+  const hasTargets = (targets?.length ?? 0) > 0 || (unreachable?.size ?? 0) > 0;
+  return renderAdminPage(
+    "capture",
+    <VStack gap="lg">
+      {capture ? (
+        <Card>
+          <SectionTitle>Capture host</SectionTitle>
+          <CaptureSizing capture={capture} />
+        </Card>
+      ) : null}
+      {hasTargets ? (
+        <div>
+          <CaptureTargetsCard targets={targets ?? []} unreachable={unreachable} />
+        </div>
+      ) : null}
+      {capture || hasTargets ? null : (
+        <EmptyState
+          title="Nothing to size here"
+          description="Capture runs on another host, and the runner publishes no list of browsers."
+        />
+      )}
+    </VStack>,
   );
 }

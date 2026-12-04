@@ -25,13 +25,36 @@ const nav = css`
   gap: var(--space-1);
   @media (max-width: 880px) {
     & {
-      position: static;
-      flex-direction: row;
-      gap: var(--space-1);
-      padding-bottom: var(--space-2);
-      overflow-x: auto;
-      border-bottom: 1px solid var(--border);
+      display: none;
     }
+  }
+`;
+
+const picker = css`
+  /* subnav-select */
+  display: none;
+  @media (max-width: 880px) {
+    & {
+      display: block;
+    }
+  }
+`;
+
+const pickerControl = css`
+  /* subnav-select-control */
+  width: 100%;
+  min-height: var(--control-touch);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  background: var(--surface-card);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: var(--text-base);
+  font-weight: var(--weight-medium);
+  box-shadow: var(--shadow);
+  &:focus-visible {
+    border-color: var(--ring);
   }
 `;
 
@@ -78,7 +101,11 @@ export interface SubNavItem {
   active?: boolean;
 }
 
-/** Vertical section navigation beside content (a horizontal strip on phones). */
+/**
+ * Vertical section list beside content. Below 880 px the list gives way to a `<select>` that the
+ * shell script (`[data-subnav-select]`) turns into a navigation; only one of the two is exposed at
+ * a time (the list is `display: none` there).
+ */
 export const SubNavLayout: FC<{ items: SubNavItem[]; label: string; children?: unknown }> = ({
   items,
   label,
@@ -99,6 +126,15 @@ export const SubNavLayout: FC<{ items: SubNavItem[]; label: string; children?: u
           </a>
         ))}
       </nav>
+      <div class={picker}>
+        <select class={pickerControl} aria-label={label} data-subnav-select>
+          {items.map((item) => (
+            <option key={item.href} value={item.href} selected={item.active === true}>
+              {item.label}
+            </option>
+          ))}
+        </select>
+      </div>
       <div>{children}</div>
     </div>
   );

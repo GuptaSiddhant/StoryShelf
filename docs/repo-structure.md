@@ -89,7 +89,7 @@ There is no `tsdown-entry` key. Each library `package.json` `exports` map carrie
 - UI primitives live in `ui/` by family (`buttons`, `feedback`, `forms`, `layout`)
   behind the `ui/components.tsx` facade — import from the facade. `ui/` is presentational (no
   store, routers, middleware, pages or core models; `consistency.test.ts` enforces it). The
-  app-coupled chrome lives in `shell/`: `DocumentLayout`, `csrfField`, the sidebar and top bar,
+  app-coupled chrome lives in `shell/`: `DocumentLayout`, `csrfField`, the top bar,
   and the boot and client scripts.
 
 ## Test placement
