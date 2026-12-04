@@ -1,6 +1,6 @@
 ---
 "@storyshelf/auth": patch
-"@storyshelf/cli": patch
+"storyshelf": patch
 "@storyshelf/common": patch
 "@storyshelf/core": patch
 "@storyshelf/db": patch
