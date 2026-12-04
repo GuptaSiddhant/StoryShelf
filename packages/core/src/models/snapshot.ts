@@ -19,10 +19,67 @@ export type OptionalSnapshotKey = {
   [K in keyof Snapshot]-?: object extends Pick<Snapshot, K> ? K : never;
 }[keyof Snapshot];
 
-/** Data operations for snapshot records. */
+/** Creation fields about the build the snapshot came from and the engine that rendered it. */
+function snapshotSourceFields(
+  input: SnapshotCreateInput,
+  buildId: string,
+): Pick<
+  Snapshot,
+  | "infraHash"
+  | "envChange"
+  | "inherited"
+  | "sourceBuildId"
+  | "mode"
+  | "browser"
+  | "durationMs"
+  | "a11yViolations"
+  | "unstable"
+> {
+  return {
+    infraHash: input.infraHash ?? null,
+    envChange: input.envChange ?? null,
+    inherited: input.inherited ?? false,
+    sourceBuildId: input.inherited ? (input.sourceBuildId ?? null) : buildId,
+    mode: input.mode ?? null,
+    browser: input.browser ?? DEFAULT_BROWSER,
+    durationMs: input.durationMs ?? null,
+    a11yViolations: input.a11yViolations ?? null,
+    unstable: null,
+  };
+}
+
+/** Creation fields about the comparison against a baseline. */
+function snapshotComparisonFields(
+  input: SnapshotCreateInput,
+): Pick<
+  Snapshot,
+  | "comparisonImagePath"
+  | "comparisonMetadata"
+  | "baselineId"
+  | "baselineVersion"
+  | "status"
+  | "diffPath"
+  | "diffPixels"
+  | "diffRatio"
+  | "diffPassed"
+> {
+  return {
+    comparisonImagePath: input.comparisonImagePath ?? null,
+    comparisonMetadata: input.comparisonMetadata ?? null,
+    baselineId: input.baselineId ?? null,
+    baselineVersion: input.baselineVersion ?? null,
+    status: input.status ?? "pending",
+    diffPath: input.diffPath ?? null,
+    diffPixels: input.diffPixels ?? null,
+    diffRatio: input.diffRatio ?? null,
+    diffPassed: input.diffPassed ?? null,
+  };
+}
+
 /** A snapshot row without its axe findings, as {@link SnapshotModel.listByBuildSummary} returns it. */
 export type SnapshotSummary = Omit<Snapshot, "a11yViolations">;
 
+/** Data operations for snapshot records. */
 export class SnapshotModel {
   private readonly tables: SnapshotTables;
   private readonly db: DatabaseAdapter;
@@ -59,24 +116,8 @@ export class SnapshotModel {
       viewportWidth: input.viewportWidth,
       viewportHeight: input.viewportHeight,
       screenshotPath: input.screenshotPath,
-      infraHash: input.infraHash ?? null,
-      envChange: input.envChange ?? null,
-      inherited: input.inherited ?? false,
-      sourceBuildId: input.inherited ? (input.sourceBuildId ?? null) : buildId,
-      comparisonImagePath: input.comparisonImagePath ?? null,
-      comparisonMetadata: input.comparisonMetadata ?? null,
-      baselineId: input.baselineId ?? null,
-      baselineVersion: input.baselineVersion ?? null,
-      mode: input.mode ?? null,
-      browser: input.browser ?? DEFAULT_BROWSER,
-      durationMs: input.durationMs ?? null,
-      a11yViolations: input.a11yViolations ?? null,
-      unstable: null,
-      status: input.status ?? "pending",
-      diffPath: input.diffPath ?? null,
-      diffPixels: input.diffPixels ?? null,
-      diffRatio: input.diffRatio ?? null,
-      diffPassed: input.diffPassed ?? null,
+      ...snapshotSourceFields(input, buildId),
+      ...snapshotComparisonFields(input),
       createdAt: now,
       updatedAt: now,
     })) as unknown as Snapshot;

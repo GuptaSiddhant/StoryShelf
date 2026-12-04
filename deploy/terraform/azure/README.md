@@ -55,6 +55,7 @@ The database has no public endpoint: only the VNet reaches it.
 | `min_instances` / `max_instances`                              | `1` / `1`                                 | Identical copies; at least 1 (see "Capture, scaling and shutdown")                                                            |
 | `database_pool_size`                                           | `10`                                      | Connections per copy: `max_instances` x this must fit the database                                                            |
 | `shutdown_grace_seconds`                                       | `30`                                      | See "Capture, scaling and shutdown"                                                                                           |
+| `operator_settings`                                            | `{}`                                      | Optional `SHELF_*` limits by variable name; see "Operator settings"                                                           |
 | `existing_database_url_secret_id`                              | `""`                                      | A Postgres URL in Key Vault; no database is created                                                                           |
 | `database_sku_name` / `database_storage_mb`                    | `B_Standard_B1ms` / `32768`               | Created database only                                                                                                         |
 | `deletion_protection`                                          | `true`                                    | Delete lock on the database, purge protection on the vault                                                                    |
@@ -166,11 +167,37 @@ a new secret version and a new revision.
 az keyvault secret set --vault-name "$(terraform output -raw key_vault_name)" --name GITHUB-APP-PRIVATE-KEY --file app.private-key.pem
 ```
 
+## Operator settings
+
+`operator_settings` is a map of `SHELF_*` variables the image reads (#1529), for limits that are otherwise
+code options. Only the keys you set reach the container; an unset key keeps the image's default, and the
+image refuses to start on a bad value, naming the setting. Other keys are rejected by the plan.
+
+```hcl
+operator_settings = {
+  SHELF_PURGE_TTL_DAYS    = "30"
+  SHELF_BRANCH_TTL_DAYS   = "off"
+  SHELF_MAX_UPLOAD_BYTES  = "500MB"
+  SHELF_DEFAULT_VIEWPORTS = "desktop:1280x800,mobile:375x667"
+}
+```
+
+| Key | Meaning |
+| --- | --- |
+| `SHELF_PURGE_TTL_DAYS` | Days after which the daily sweep purges finished builds (off while unset) |
+| `SHELF_BRANCH_TTL_DAYS`, `SHELF_INSIGHTS_TTL_DAYS`, `SHELF_AI_USAGE_TTL_DAYS`, `SHELF_EXPIRED_AUTH_TTL_DAYS` | Retention in days; `off` keeps the rows |
+| `SHELF_MAX_UPLOAD_BYTES`, `SHELF_MAX_UNZIPPED_BYTES` | Upload and expanded-zip limits, in bytes or with a unit (`500MB`, `2GiB`) |
+| `SHELF_MAX_ZIP_ENTRIES` | Most entries in an uploaded zip |
+| `SHELF_SUPERSEDE_ON_CREATE` | `true` cancels in-flight builds a new build supersedes |
+| `SHELF_CAPTURE_ASSET_CACHE_SECONDS` | Browser-private freshness of signed capture assets (0-3600) |
+| `SHELF_DEFAULT_VIEWPORTS` | `name:WIDTHxHEIGHT`, comma-separated |
+
 ## Image contract
 
 | Variable                                                                                         | Source                          | Status |
 | ------------------------------------------------------------------------------------------------ | ------------------------------- | ------ |
 | `SHELF_PUBLIC_BASE_URL`, `SHELF_TRUST_PROXY`, `SHELF_SHUTDOWN_GRACE_SECONDS`                     | module                          | read   |
+| The `SHELF_*` keys of `operator_settings`                                                        | `operator_settings` (optional)  | read   |
 | `SHELF_SECRET`, `SHELF_ADMIN_PASSWORD`, `SHELF_ADMIN_TOKEN`, `SHELF_OIDC_CLIENT_SECRET`          | Key Vault                       | read   |
 | `SHELF_ADMIN_EMAIL`                                                                              | `admin_email`                   | read   |
 | `DATABASE_URL`, `SHELF_DATABASE_POOL_MAX`                                                        | Key Vault, `database_pool_size` | read   |

@@ -1,8 +1,9 @@
 /** The optional native codec: libvips via `sharp`. Several times faster than pngjs on large PNGs. */
 import { isMainThread } from "node:worker_threads";
+import type * as SharpNamespace from "sharp";
 import type { ImageCodec, RgbaImage } from "./codec.ts";
 
-type SharpModule = typeof import("sharp");
+type SharpModule = typeof SharpNamespace;
 
 /**
  * Load `sharp` and build the codec. Throws a readable error when the optional peer is missing

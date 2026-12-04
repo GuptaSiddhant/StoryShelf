@@ -118,7 +118,7 @@ describe("adapter lifecycle runner", () => {
       lifecycle: {
         setup: async (): Promise<void> => {
           await Promise.resolve();
-          // oxlint-disable-next-line no-throw-literal -- exercises non-Error rejection handling
+          // oxlint-disable-next-line no-throw-literal, typescript/only-throw-error -- exercises non-Error rejection handling
           throw "plain string failure";
         },
         teardown: async (): Promise<void> => {

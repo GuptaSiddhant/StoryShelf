@@ -53,6 +53,7 @@ The module enables the APIs it needs (`run`, `storage`, `secretmanager`, `artifa
 | `min_instances` / `max_instances`                                                     | `1` / `1`                                 | Identical copies; every copy serves and consumes the queue (ADR 0006)                                          |
 | `database_pool_size`                                                                  | `10`                                      | Connections per copy: `max_instances` x this must fit the database's limit                                     |
 | `shutdown_grace_seconds`                                                              | `8`                                       | See "Shutdown"                                                                                                 |
+| `operator_settings`                                                                   | `{}`                                      | Optional `SHELF_*` limits by variable name; see "Operator settings"                                            |
 | `existing_database_url_secret_id`                                                     | `""`                                      | A Postgres URL in Secret Manager; no database is created                                                       |
 | `database_tier`                                                                       | `db-custom-1-3840`                        | Created database only                                                                                          |
 | `database_disk_size_gb`                                                               | `10`                                      | Created database only                                                                                          |
@@ -225,6 +226,31 @@ configuration is half set or malformed, naming the variable and never its value.
   The plan's own limit is shared by every copy, so divide it by `max_instances`.
 - Projects opt in to the target under Settings, Capture. See the remote browsers guide on the website.
 
+## Operator settings
+
+`operator_settings` is a map of `SHELF_*` variables the image reads (#1529), for limits that are otherwise
+code options. Only the keys you set reach the container; an unset key keeps the image's default, and the
+image refuses to start on a bad value, naming the setting. Other keys are rejected by the plan.
+
+```hcl
+operator_settings = {
+  SHELF_PURGE_TTL_DAYS    = "30"
+  SHELF_BRANCH_TTL_DAYS   = "off"
+  SHELF_MAX_UPLOAD_BYTES  = "500MB"
+  SHELF_DEFAULT_VIEWPORTS = "desktop:1280x800,mobile:375x667"
+}
+```
+
+| Key | Meaning |
+| --- | --- |
+| `SHELF_PURGE_TTL_DAYS` | Days after which the daily sweep purges finished builds (off while unset) |
+| `SHELF_BRANCH_TTL_DAYS`, `SHELF_INSIGHTS_TTL_DAYS`, `SHELF_AI_USAGE_TTL_DAYS`, `SHELF_EXPIRED_AUTH_TTL_DAYS` | Retention in days; `off` keeps the rows |
+| `SHELF_MAX_UPLOAD_BYTES`, `SHELF_MAX_UNZIPPED_BYTES` | Upload and expanded-zip limits, in bytes or with a unit (`500MB`, `2GiB`) |
+| `SHELF_MAX_ZIP_ENTRIES` | Most entries in an uploaded zip |
+| `SHELF_SUPERSEDE_ON_CREATE` | `true` cancels in-flight builds a new build supersedes |
+| `SHELF_CAPTURE_ASSET_CACHE_SECONDS` | Browser-private freshness of signed capture assets (0-3600) |
+| `SHELF_DEFAULT_VIEWPORTS` | `name:WIDTHxHEIGHT`, comma-separated |
+
 ## Image contract
 
 | Variable                                                                                         | Source                               | Status |
@@ -235,6 +261,7 @@ configuration is half set or malformed, naming the variable and never its value.
 | `SHELF_SECRET`, `SHELF_ADMIN_PASSWORD`, `SHELF_ADMIN_TOKEN`                                      | Secret Manager                       | read   |
 | `SHELF_GCS_BUCKET`, `GOOGLE_CLOUD_PROJECT`                                                       | the created bucket                   | read   |
 | `SHELF_SHUTDOWN_GRACE_SECONDS`                                                                   | `shutdown_grace_seconds`             | read   |
+| The `SHELF_*` keys of `operator_settings`                                                        | `operator_settings` (optional)       | read   |
 | `SHELF_GITHUB_APP_ID`, `SHELF_GITHUB_API_URL`, `SHELF_GITLAB_HOST`, `SHELF_GITLAB_TOKEN_EXPIRES` | git inputs (optional)                | read   |
 | `SHELF_GITHUB_APP_PRIVATE_KEY`, `SHELF_GITLAB_TOKEN`                                             | Secret Manager references (optional) | read   |
 | `SHELF_REMOTE_BROWSER_ENDPOINT`, `SHELF_REMOTE_BROWSER_TOKEN`                                    | Secret Manager references (optional) | read   |

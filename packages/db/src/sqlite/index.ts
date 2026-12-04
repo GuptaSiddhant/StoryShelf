@@ -7,6 +7,7 @@ import { DDL, IDENTITY_STATEMENTS, tableColumns } from "./ddl.ts";
 import { createDrizzleAdapter } from "./drizzle-factory.ts";
 import { ensureDbDir } from "./ensure-db-dir.ts";
 import { gatedSyncMigration } from "./gated-migration.ts";
+import { hasGitConnectionKey, rebuildGitLinksSync } from "./git-links-rebuild.ts";
 import { rollbackQuietly } from "./lifecycle-transaction.ts";
 import {
   execUnless,
@@ -136,6 +137,19 @@ function rebuildComments(sqlite: DatabaseSync): void {
   }
 }
 
+/** Rebuild `git_repository_links` without its foreign key to `git_connections` (#1543). */
+function migrateGitLinksTable(sqlite: DatabaseSync): void {
+  const row = sqlite
+    .prepare("SELECT sql FROM sqlite_master WHERE type='table' AND name='git_repository_links'")
+    .get() as unknown as [string] | undefined;
+  if (!hasGitConnectionKey(row?.[0])) {
+    return;
+  }
+  rebuildGitLinksSync((statement) => {
+    sqlite.exec(statement);
+  });
+}
+
 /** Add any DDL column missing from a volume created before it shipped. */
 function ensureColumns(sqlite: DatabaseSync, ddl: string): void {
   for (const [table, columns] of tableColumns(ddl)) {
@@ -197,6 +211,7 @@ function runMigrations(sqlite: DatabaseSync, logger: Logger | undefined): void {
   dropWebhookSecret(sqlite);
   migrateBuildsGitShaIndex(sqlite);
   migrateCommentsTable(sqlite);
+  migrateGitLinksTable(sqlite);
 }
 
 /** The columns of a table, from `PRAGMA table_info` (rows are arrays: the adapter opens with `returnArrays`). */

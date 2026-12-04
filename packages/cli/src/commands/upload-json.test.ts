@@ -124,7 +124,7 @@ describe("upload --json", () => {
     vi.stubEnv("GITHUB_OUTPUT", file);
     await jsonUpload();
     const text = readFileSync(file, "utf8");
-    expect(text).toMatch(/^build-id<<(ghadelimiter_[\w-]+)\nb1\n\1\n/u);
+    expect(text).toMatch(/^build-id<<(?<delimiter>ghadelimiter_[\w-]+)\nb1\n\k<delimiter>\n/u);
     expect(text).toContain("\nhttps://shelf.example.com/projects/demo/builds/b1\n");
     expect(text).toContain("build-url<<");
   });
@@ -143,6 +143,6 @@ describe("writeGithubOutputs", () => {
     writeGithubOutputs({ buildId: "b1\nevil=1", url: null }, { GITHUB_OUTPUT: file });
     const text = readFileSync(file, "utf8");
     expect(text).not.toContain("build-url");
-    expect(text).toMatch(/^build-id<<(\S+)\nb1\nevil=1\n\1\n$/u);
+    expect(text).toMatch(/^build-id<<(?<delimiter>\S+)\nb1\nevil=1\n\k<delimiter>\n$/u);
   });
 });

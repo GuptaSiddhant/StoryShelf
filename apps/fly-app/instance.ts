@@ -89,17 +89,6 @@ function buildUi(env: Env): UIConfig | undefined {
   };
 }
 
-// Scheduled build purge is opt-in (ADR 0039): `SHELF_PURGE_TTL_DAYS` turns it on; unset leaves it off, so
-// an upgrade never starts deleting builds. A value that is not a positive whole number stops the boot.
-function purgeTtlDaysFromEnv(env: Env): number | undefined {
-  const raw = readSetting(env, "SHELF_PURGE_TTL_DAYS");
-  if (raw === undefined || raw === "") return undefined;
-  if (!/^[1-9]\d*$/u.test(raw)) {
-    throw new Error("SHELF_PURGE_TTL_DAYS must be a positive whole number of days");
-  }
-  return Number(raw);
-}
-
 // Rate limits key on the client, not Fly's proxy (#911): on Fly (`FLY_APP_NAME` is set by the
 // platform) trust `Fly-Client-IP` unless `SHELF_TRUST_PROXY` says otherwise; `SHELF_TRUST_PROXY=false` opts out.
 function trustProxyFromEnv(env: Env): ReturnType<typeof parseTrustProxy> {
@@ -201,7 +190,6 @@ function authOf(
 
 function configOf(env: Env, dataDir: string): ShelfConfig {
   const trustProxy = trustProxyFromEnv(env);
-  const purgeTtlDays = purgeTtlDaysFromEnv(env);
   const previousSecret = readSetting(env, "SHELF_SECRET_PREVIOUS");
   return {
     secret: readSetting(env, "SHELF_SECRET"),
@@ -212,7 +200,6 @@ function configOf(env: Env, dataDir: string): ShelfConfig {
     publicBaseUrl: readSetting(env, "SHELF_PUBLIC_BASE_URL"),
     ...(trustProxy === undefined ? {} : { trustProxy }),
     scratchDir: dataDir,
-    ...(purgeTtlDays === undefined ? {} : { purgeTtlDays }),
     // Emit Server-Timing response headers (total + db/storage roll-ups).
     serverTiming: true,
   };

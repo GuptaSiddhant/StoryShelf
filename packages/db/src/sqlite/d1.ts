@@ -15,6 +15,7 @@ import { CAPTURE_JOB_BACKFILL } from "./capture-job-backfill.ts";
 import { commentsRebuildStatements } from "./comments-rebuild.ts";
 import { DDL, IDENTITY_STATEMENTS, tableColumns } from "./ddl.ts";
 import { createDrizzleAdapter } from "./drizzle-factory.ts";
+import { gitLinksRebuildStatements, hasGitConnectionKey } from "./git-links-rebuild.ts";
 import {
   execUnlessAsync,
   isDuplicateColumn,
@@ -144,7 +145,7 @@ async function runMigrations(client: D1Database, logger: Logger | undefined): Pr
     WEBHOOK_SECRET_DROP,
     isMissingColumn,
   );
-  await migrateCommentsTable(client);
+  await migrateTables(client);
 }
 
 /** Split a multi-statement DDL script into single statements for `exec`. */
@@ -192,6 +193,23 @@ async function inspectRows(client: D1Database, table: string): Promise<unknown[]
 async function inspectColumns(client: D1Database, table: string): Promise<Set<string> | undefined> {
   const rows = (await inspectRows(client, table)) as { name: unknown }[] | undefined;
   return rows === undefined ? undefined : new Set(rows.map((row) => String(row.name)));
+}
+
+async function migrateTables(client: D1Database): Promise<void> {
+  await migrateCommentsTable(client);
+  await migrateGitLinksTable(client);
+}
+
+/** Rebuild `git_repository_links` without its foreign key to `git_connections` (#1543); one `batch` is one transaction. */
+async function migrateGitLinksTable(client: D1Database): Promise<void> {
+  const row = (await client
+    .prepare("SELECT sql FROM sqlite_master WHERE type='table' AND name='git_repository_links'")
+    .bind()
+    .first()) as { sql: string } | null;
+  if (!hasGitConnectionKey(row?.sql)) {
+    return;
+  }
+  await client.batch(gitLinksRebuildStatements().map((sql) => client.prepare(sql)));
 }
 
 async function migrateCommentsTable(client: D1Database): Promise<void> {

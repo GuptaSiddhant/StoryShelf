@@ -6,6 +6,7 @@
  * {@link GitConnection}, which has no secret field.
  */
 import type { Table } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import type { DatabaseAdapter } from "../adapters/database.ts";
 import type {
   ConfiguredGitConnection,
@@ -14,6 +15,8 @@ import type {
 } from "../schema/git-connection.ts";
 import { decryptCredential, encrypt, type SecretInput } from "../utils/encrypt.ts";
 import { ulid } from "../utils/ulid.ts";
+import { col } from "./columns.ts";
+import { GitConnectionInUseError } from "./git-connection-in-use-error.ts";
 import { ManagedGitConnectionError } from "./managed-git-connection-error.ts";
 
 /** Tables required by {@link GitConnectionModel}. */
@@ -165,9 +168,16 @@ export class GitConnectionModel {
   /**
    * Delete a stored connection.
    * @throws ManagedGitConnectionError for a configured connection: remove it from configuration.
+   * @throws GitConnectionInUseError while repository links still use it (no database key checks
+   * this, #1543).
    */
   async remove(id: string): Promise<void> {
     this.#assertStored(id);
+    const links = this.#db.tables.gitRepositoryLinks;
+    const used = await this.#db.list(links, { where: eq(col(links, "connectionId"), id) });
+    if (used.length > 0) {
+      throw new GitConnectionInUseError(id, used.length);
+    }
     await this.#db.remove(this.#tables.gitConnections, id);
   }
 

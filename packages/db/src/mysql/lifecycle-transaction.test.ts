@@ -20,7 +20,7 @@ function recording(fail?: (statement: string) => unknown) {
     query: vi.fn(async (statement: string) => {
       statements.push(statement);
       const error = fail?.(statement);
-      if (error) throw error;
+      if (error) throw error as Error;
       return [[{ n: 1 }], []];
     }),
     release: vi.fn(),

@@ -2,6 +2,7 @@ import {
   OUTBOUND_ALLOW_HOSTS_ENV,
   OUTBOUND_ALLOW_HTTP_ENV,
   outboundLogFields,
+  resolveOperatorConfig,
   resolveOutboundConfig,
   type ShelfOptions,
 } from "@storyshelf/core/config";
@@ -141,7 +142,7 @@ export async function buildInstance(
   mode: ShelfAppMode,
   env: InstanceEnv,
 ): Promise<BuiltInstance> {
-  const options = withOutboundSettings(await loaded.instance.factory(env), env, mode);
+  const options = withEnvSettings(await loaded.instance.factory(env), env, mode);
   if (appsConstructed() !== loaded.appsBefore) {
     throw new Error(`${loaded.entry} constructed an app besides the bin's. ${CONTRACT}`);
   }
@@ -173,21 +174,47 @@ function logOutbound(
   logger.info({ ...fields, source: resolution.source }, "outbound allow-list");
 }
 
+/** The boot log of the operator limits: which came from the environment, which code options hid. */
+function logOperator(
+  logger: NonNullable<ShelfOptions["logger"]>,
+  resolution: ReturnType<typeof resolveOperatorConfig>,
+): void {
+  if (resolution.envIgnored.length > 0) {
+    logger.warn(
+      { ignored: resolution.envIgnored },
+      "these settings are set in code options; the variables are ignored",
+    );
+  }
+  if (resolution.fromEnv.length > 0) {
+    logger.info({ settings: resolution.fromEnv }, "operator settings read from the environment");
+  }
+}
+
 /**
- * The operator's outbound allow-list (#1515): `config.outbound` from code options wins, else
- * `SHELF_OUTBOUND_ALLOW_HOSTS` and `SHELF_OUTBOUND_ALLOW_HTTP`. A bad entry refuses boot in every
- * command. `serve` logs the effective list once, as host names only.
+ * The one env-to-config step of every entry point (the bin runs it for `storyshelf-server`, so the
+ * Docker image, the Fly app and scaffolded servers share it): the operator's outbound allow-list
+ * (#1515) and limits (#1529: retention, upload limits, viewports). An explicit option in code wins
+ * over its variable; a bad value refuses boot in every command, naming the setting. `serve` logs
+ * what the environment set, as setting names only.
  */
-export function withOutboundSettings(
+export function withEnvSettings(
   options: ShelfOptions,
   env: InstanceEnv,
   mode: ShelfAppMode,
 ): ShelfOptions {
   const resolution = resolveOutboundConfig(env, options.config?.outbound);
+  const operator = resolveOperatorConfig(env, options.config);
   if (mode === "serve") {
-    logOutbound(options.logger ?? createShelfLogger(), resolution);
+    const logger = options.logger ?? createShelfLogger();
+    logOutbound(logger, resolution);
+    logOperator(logger, operator);
   }
-  return resolution.source === "env"
-    ? { ...options, config: { ...options.config, outbound: resolution.outbound } }
-    : options;
+  if (operator.fromEnv.length === 0 && resolution.source !== "env") {
+    return options;
+  }
+  const config =
+    resolution.source === "env"
+      ? { ...operator.config, outbound: resolution.outbound }
+      : operator.config;
+  return { ...options, config };
 }

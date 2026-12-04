@@ -8,7 +8,7 @@ import {
   isShelfApp,
   loadInstance,
   resolveInstanceEntry,
-  withOutboundSettings,
+  withEnvSettings,
 } from "./instance.ts";
 
 const APP = new URL("../index.tsx", import.meta.url).pathname;
@@ -133,7 +133,7 @@ describe("outbound settings (#1515)", () => {
 
   it("fills config.outbound from the environment and logs host names only", () => {
     const { options, info, warn } = logged();
-    const result = withOutboundSettings(options, ENV, "serve");
+    const result = withEnvSettings(options, ENV, "serve");
     expect(result.config).toEqual({
       adminToken: "t",
       outbound: { allowHosts: ["gitlab.internal:8929", "jira.internal"], allowHttp: true },
@@ -150,7 +150,7 @@ describe("outbound settings (#1515)", () => {
   it("keeps an explicit outbound in code options and warns that the variables are ignored", () => {
     const { options, info, warn } = logged();
     const own = { ...options, config: { outbound: { allowHosts: ["code.internal"] } } };
-    expect(withOutboundSettings(own, ENV, "serve")).toBe(own);
+    expect(withEnvSettings(own, ENV, "serve")).toBe(own);
     expect(info.mock.calls[0]?.[0]).toMatchObject({
       allowHosts: ["code.internal"],
       source: "options",
@@ -165,26 +165,22 @@ describe("outbound settings (#1515)", () => {
     ] as const) {
       const { options, warn } = logged();
       const withOwn = own === undefined ? options : { ...options, config: { outbound: own } };
-      withOutboundSettings(withOwn, env, "serve");
+      withEnvSettings(withOwn, env, "serve");
       expect(warn).toHaveBeenCalledOnce();
       expect(warn.mock.calls[0]?.[1]).toMatch(/allowHttp is on but no host is allow-listed/u);
     }
     const listed = logged();
-    withOutboundSettings(listed.options, ENV, "serve");
+    withEnvSettings(listed.options, ENV, "serve");
     expect(listed.warn).not.toHaveBeenCalled();
   });
 
   it("logs only in serve, and refuses a bad entry in every mode", () => {
     const { options, info } = logged();
-    withOutboundSettings(options, ENV, "tool");
+    withEnvSettings(options, ENV, "tool");
     expect(info).not.toHaveBeenCalled();
     for (const mode of ["serve", "migrate", "tool"] as const) {
       expect(() =>
-        withOutboundSettings(
-          options,
-          { SHELF_OUTBOUND_ALLOW_HOSTS: "metadata.google.internal" },
-          mode,
-        ),
+        withEnvSettings(options, { SHELF_OUTBOUND_ALLOW_HOSTS: "metadata.google.internal" }, mode),
       ).toThrow(/metadata/u);
     }
   });
@@ -197,5 +193,66 @@ describe("outbound settings (#1515)", () => {
     });
     expect(built.options.config?.outbound).toEqual({ allowHosts: ["gitlab.internal"] });
     await built.app.lifecycle.teardown();
+  });
+});
+
+describe("operator settings (#1529)", () => {
+  const ENV = { SHELF_MAX_UPLOAD_BYTES: "500MB", SHELF_BRANCH_TTL_DAYS: "off" };
+
+  it("fills config from the environment and logs the setting names only", () => {
+    const { options, info, warn } = logged();
+    const result = withEnvSettings(options, ENV, "serve");
+    expect(result.config).toEqual({
+      adminToken: "t",
+      maxUploadBytes: 500_000_000,
+      branchTtlDays: null,
+    });
+    expect(info).toHaveBeenCalledWith(
+      { settings: ["SHELF_BRANCH_TTL_DAYS", "SHELF_MAX_UPLOAD_BYTES"] },
+      "operator settings read from the environment",
+    );
+    expect(JSON.stringify(info.mock.calls)).not.toContain("500");
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it("SHELF_SERVER_TIMING turns Server-Timing on, off by default, and code options win (#1548)", () => {
+    const { options } = logged();
+    expect(withEnvSettings(options, {}, "tool").config?.serverTiming).toBeUndefined();
+    expect(
+      withEnvSettings(options, { SHELF_SERVER_TIMING: "true" }, "tool").config?.serverTiming,
+    ).toBe(true);
+    const own = { ...options, config: { serverTiming: true } };
+    expect(withEnvSettings(own, { SHELF_SERVER_TIMING: "false" }, "tool")).toBe(own);
+    expect(() => withEnvSettings(options, { SHELF_SERVER_TIMING: "on" }, "tool")).toThrow(
+      "SHELF_SERVER_TIMING",
+    );
+  });
+
+  it("keeps explicit options and warns which variables are ignored", () => {
+    const { options, warn } = logged();
+    const own = { ...options, config: { maxUploadBytes: 1, branchTtlDays: 3 } };
+    expect(withEnvSettings(own, ENV, "serve")).toBe(own);
+    expect(warn).toHaveBeenCalledWith(
+      { ignored: ["SHELF_BRANCH_TTL_DAYS", "SHELF_MAX_UPLOAD_BYTES"] },
+      expect.stringContaining("variables are ignored"),
+    );
+  });
+
+  it("combines with the outbound list and refuses a bad value in every mode", () => {
+    const { options } = logged();
+    const both = withEnvSettings(
+      options,
+      { ...ENV, SHELF_OUTBOUND_ALLOW_HOSTS: "gitlab.internal" },
+      "tool",
+    );
+    expect(both.config).toMatchObject({
+      maxUploadBytes: 500_000_000,
+      outbound: { allowHosts: ["gitlab.internal"] },
+    });
+    for (const mode of ["serve", "migrate", "tool"] as const) {
+      expect(() => withEnvSettings(options, { SHELF_MAX_ZIP_ENTRIES: "x" }, mode)).toThrow(
+        "SHELF_MAX_ZIP_ENTRIES",
+      );
+    }
   });
 });

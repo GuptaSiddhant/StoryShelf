@@ -57,7 +57,7 @@ describe("ensurePasswordAdmin", () => {
 
     const accounts = (await db.list(baseAuthTables.account, {
       where: eq(
-        getTableColumns(baseAuthTables.account)["userId"] as unknown as SQLWrapper,
+        getTableColumns(baseAuthTables.account).userId as unknown as SQLWrapper,
         String(admin?.["id"]),
       ),
     })) as unknown as Record<string, unknown>[];
@@ -74,7 +74,7 @@ describe("ensurePasswordAdmin", () => {
     const admin = await shelfAdmin(db);
     const accounts = (await db.list(baseAuthTables.account, {
       where: eq(
-        getTableColumns(baseAuthTables.account)["userId"] as unknown as SQLWrapper,
+        getTableColumns(baseAuthTables.account).userId as unknown as SQLWrapper,
         String(admin?.["id"]),
       ),
     })) as unknown as Record<string, unknown>[];

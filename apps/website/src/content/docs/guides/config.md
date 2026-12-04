@@ -141,6 +141,37 @@ This is the setting to change when a project admin sees "URL refused" for a self
 
 See [Security](/guides/security/#urls-that-projects-set).
 
+### Operator limits as environment variables
+
+Limits operators tune are `ShelfConfig` options, and each has a `SHELF_*` variable so the Docker image, the Fly app and the Terraform modules can set them without code. `storyshelf-server` reads them for every instance it runs. An option set in the instance's code wins over its variable (the variable is then ignored, with a warning, but still checked), and a bad value refuses startup, naming the variable and never its value. `serve` logs which variables it applied, by name only.
+
+| Option                             | Variable                            | What it does                                                                                                   |
+| ---------------------------------- | ----------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `purgeTtlDays`                     | `SHELF_PURGE_TTL_DAYS`              | Days after which the daily sweep purges finished builds. Unset leaves the build purge off.                      |
+| `branchTtlDays`                    | `SHELF_BRANCH_TTL_DAYS`             | Days a branch's baselines are kept (default 30). `off` keeps them.                                              |
+| `insightsTtlDays`                  | `SHELF_INSIGHTS_TTL_DAYS`           | Days insight rows are kept (default 180). `off` keeps them.                                                     |
+| `aiUsageTtlDays`                   | `SHELF_AI_USAGE_TTL_DAYS`           | Days AI usage rows are kept (default 400). `off` keeps them.                                                    |
+| `expiredAuthTtlDays`               | `SHELF_EXPIRED_AUTH_TTL_DAYS`       | Days after expiry that session and verification rows are deleted (default 7). `off` keeps them.                 |
+| `maxUploadBytes`                   | `SHELF_MAX_UPLOAD_BYTES`            | Largest upload, in bytes or with a unit such as `500MB`.                                                        |
+| `maxUnzippedBytes`                 | `SHELF_MAX_UNZIPPED_BYTES`          | Most bytes an uploaded zip may expand to (default 2 GiB), same units.                                           |
+| `maxZipEntries`                    | `SHELF_MAX_ZIP_ENTRIES`             | Most entries an uploaded zip may hold (default 50000).                                                          |
+| `supersedeOnCreate`                | `SHELF_SUPERSEDE_ON_CREATE`         | `true` cancels in-flight builds that a new build supersedes, for projects with that on. Default `false`.        |
+| `captureAssets.cacheMaxAgeSeconds` | `SHELF_CAPTURE_ASSET_CACHE_SECONDS` | Browser-private freshness of signed capture assets, `0` to `3600` seconds. Default `0` (`no-store`).            |
+| `viewports`                        | `SHELF_DEFAULT_VIEWPORTS`           | Default viewports, `name:WIDTHxHEIGHT` comma-separated, for example `desktop:1280x800,mobile:375x667`.          |
+| `serverTiming`                     | `SHELF_SERVER_TIMING`               | `true` sends a `Server-Timing` header (total, database and storage time) on every response. Default `false`.     |
+
+Sizes accept a plain byte count or a number with a unit: `KB`, `MB`, `GB`, `TB` are powers of 1000 and `KiB`, `MiB`, `GiB`, `TiB` powers of 1024 (`2GiB`, `1.5GB`). The Terraform modules take the limits above through `operator_settings`, except `SHELF_SERVER_TIMING`.
+
+#### AI insights in the image
+
+The product image builds AI insights (ADR 0016) from the environment. They are **off** unless the provider's own `ANTHROPIC_API_KEY` is set; StoryShelf only checks that it is set and never reads, logs or echoes it. It must be a Console API key (`sk-ant-api…`); a Claude subscription or Claude Code OAuth token is not supported. With the key set the image has one `default` profile, text only (no screenshot is sent) and with thinking off. These variables tune it; a bad value refuses startup, naming the variable, even while AI is off. Nothing is enabled for a project by itself: a site admin picks the profile under Project settings → AI. Set the key only with sign-in on, because without it any visitor could spend the budget.
+
+| Variable                              | What it does                                                    |
+| ------------------------------------- | --------------------------------------------------------------- |
+| `SHELF_AI_MODEL`                      | The Anthropic model id. Default `claude-haiku-5-5`.             |
+| `SHELF_AI_DAILY_TOKENS`               | Tokens AI may spend a day across projects. Default `100000`.    |
+| `SHELF_AI_CALLS_PER_PROJECT_PER_HOUR` | AI calls one project may make in an hour. Default `5`.          |
+
 ### Image engine
 
 - `testing.images.engine` (a `createShelfApp` option) or `SHELF_IMAGE_ENGINE` picks the PNG library for diffs, diff overlays, and AI thumbnails: `"pngjs"` (default, pure JavaScript, runs anywhere) or `"sharp"` (native, faster on large screenshots; install the optional `sharp` package). The option wins over the variable. An unknown name fails at startup, and so does `"sharp"` without the package installed. See [Image engines](/guides/image-engines/).

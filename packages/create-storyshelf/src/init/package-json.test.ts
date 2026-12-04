@@ -1,10 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
 import { exposedVersion, nodeRange, peerRange } from "../manifest.ts";
+import type * as ManifestModule from "../manifest.ts";
 import type { Answers } from "./answers.ts";
 import { generatePackageJson } from "./package-json.ts";
 
 vi.mock("../manifest.ts", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("../manifest.ts")>()),
+  ...(await importOriginal<typeof ManifestModule>()),
   // Pin the version so a release does not churn the snapshots; the peer ranges stay the manifest's.
   ownVersion: () => "0.3.2",
 }));
@@ -158,7 +159,7 @@ describe("generatePackageJson", () => {
   it("installs no integration package: git, chat, email and Figma are built in", () => {
     const { dependencies } = pkg({ notifications: true, design: true, git: "git" });
     const stale = Object.keys(dependencies).filter((name) =>
-      /@storyshelf\/(notify-|design-figma)/u.test(name),
+      /@storyshelf\/(?:notify-|design-figma)/u.test(name),
     );
     expect(stale).toEqual([]);
   });

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { makeDatabase } from "../test-helpers/fake-adapters.ts";
+import { GitConnectionNotFoundError } from "./git-connection-not-found-error.ts";
 import { GitLinkStateError } from "./git-link-state-error.ts";
 import {
   anyRepositoryLinkAllowed,
@@ -35,6 +36,19 @@ describe("GitRepositoryLinkModel", () => {
     });
     expect(await model.list("p1")).toHaveLength(1);
     expect(await model.list("other")).toHaveLength(0);
+  });
+
+  it("creates a link only when the connection lookup finds it (configured or stored)", async () => {
+    const { db } = makeDatabase();
+    const known = new Set(["c1"]);
+    const model = new GitRepositoryLinkModel(db, undefined, {
+      get: async (id) => (known.has(id) ? { id } : null),
+    });
+    await expect(model.create(INPUT)).resolves.toMatchObject({ connectionId: "c1" });
+    await expect(model.create({ ...INPUT, connectionId: "gone", repo: "Other" })).rejects.toThrow(
+      GitConnectionNotFoundError,
+    );
+    expect(await model.list("p1")).toHaveLength(1);
   });
 
   it("refuses a second link of the same repository and prefix, allows another prefix", async () => {

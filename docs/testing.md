@@ -201,6 +201,20 @@ breaks. The rule is tested in `scripts/changeset-lib.test.mjs` (`checkSchemaBrea
 
 Runs compare when the machine, Node and Playwright versions match; quote them with the numbers. Concurrency is fixed in `scripts/bench/harness.mjs`. A manual `Bench` workflow (`workflow_dispatch`) uploads the JSON as an artifact; its numbers come from a shared runner, so compare them only with other runs of that workflow.
 
+#### The large Storybook (`--large`)
+
+`fixtures/storybook-10` is small (about 30 stories), so a speed claim for capture (ADR 0052, the pipeline split, runner work) is measured on a generated Storybook instead (#1545, from #1050's gate): `nub run bench -- --large`. `scripts/bench/large-fixture.mjs` writes it into `.tmp/bench-large/` (gitignored; not a workspace and not committed), builds it with `fixtures/storybook-10`'s toolchain (`pnpm install --frozen-lockfile` from its lockfile, then `build-storybook`) and stamps the build with a hash of the generated files. They are a function of the generator and of the base fixture files it copies, so any change to either rebuilds and nothing else does. `nub run bench:fixture` builds it on its own (`--force` rebuilds, `--files <n>` changes the size). The `pnpm` store makes a rebuild take about 10 s once it is warm.
+
+It is 35 generated CSF files of 9 stories each (every component inlines its own deterministic dataset of about 160 KB of source, which it sorts, formats and renders as a table) plus the hand-written `fixtures/storybook-10` stories, `Leaks` included: 341 stories and 3 `.test()` entries, 46 JS files and 6.9 MB. `scripts/bench/large-fixture.test.mjs` checks the story count and that two generations are byte-identical.
+
+Read a result the way #1050 did, or it will mislead:
+
+- **Batches.** One `nub run bench` is one batch: a warm-up run that is dropped, then the median of `--runs` (default 3). A full-size batch takes 10 to 15 minutes, so leave the machine alone while it runs.
+- **Matched off/on pairs.** Run the batches one after another, `off, on, off, on` (add `--switch-stories` for "on"), on the same machine and the same build, so drift in the machine hits both sides. Compare each "on" batch with its neighbouring "off" batch, and with the mean of all the "off" batches.
+- **Read against the off-to-off spread.** Two "off" batches differ by a few percent on their own (the first upload moved up to ±5%, once +15%). A change smaller than that spread is not a result. The `first` row has no baselines, so nothing can switch there: it is the control row, and its movement between batches is the spread to read the other rows against.
+- **An "on" batch must have switched.** The bench stops when the unchanged build switched no capture, so an "on" run cannot silently be a second "off" run.
+- **Quote the environment** (machine, Node, Playwright and the fixture hash the table prints) with the numbers.
+
 ## File conventions
 
 - **Unit:** colocated `*.test.ts` next to sources (hermetic — tmp dirs, fake adapters, mocked `fetch`; never a browser, network, or Storybook build).

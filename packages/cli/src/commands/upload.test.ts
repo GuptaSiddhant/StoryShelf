@@ -527,7 +527,7 @@ describe("runUpload affected capture", () => {
     const output = write.mock.calls.map(([chunk]) => String(chunk)).join("");
     write.mockRestore();
     expect(output).toMatch(
-      /View the build: https?:\/\/[^\s/]+(:\d+)?\/projects\/demo\/builds\/b1/u,
+      /View the build: https?:\/\/[^\s/]+(?<port>:\d+)?\/projects\/demo\/builds\/b1/u,
     );
     expect(output).not.toContain("Build created");
   });

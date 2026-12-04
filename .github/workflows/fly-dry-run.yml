@@ -67,8 +67,8 @@ jobs:
           extra=(-e FLY_APP_NAME=storyshelf-dry-run -e SHELF_TRUST_PROXY=false \
             -e SHELF_SECRET="$E2E_SECRET" -e SHELF_ADMIN_EMAIL="$E2E_EMAIL" -e SHELF_ADMIN_PASSWORD="$E2E_PASSWORD")
           # With e2e: also a confirmed public origin and the read-only demo account, as a deployment would have,
-          # and the outbound allow-list for the e2e's stub GitLab on the runner (the test connects it on
-          # System › Git). The stub is plain http on a private address (the Docker host gateway), so
+          # and the outbound allow-list for the e2e's stub GitLab on the runner, which is also the
+          # container's env-declared GitLab connection (a configured one, #1543). The stub is plain http on a private address (the Docker host gateway), so
           # statuses reach it only through the allow-list.
           if [ "${{ inputs.e2e }}" = "true" ]; then
             gitlab="host.docker.internal:$E2E_GITLAB_PORT"
@@ -76,7 +76,9 @@ jobs:
               -e SHELF_READ_ONLY_ACCOUNTS=demo@storyshelf.js.org \
               -e SHELF_DEMO_VIEWER_PASSWORD="$E2E_DEMO_PASSWORD" \
               --add-host=host.docker.internal:host-gateway \
-              -e SHELF_OUTBOUND_ALLOW_HOSTS="$gitlab" -e SHELF_OUTBOUND_ALLOW_HTTP=true)
+              -e SHELF_OUTBOUND_ALLOW_HOSTS="$gitlab" -e SHELF_OUTBOUND_ALLOW_HTTP=true \
+              -e SHELF_GITLAB_HOST="http://$gitlab" -e SHELF_GITLAB_TOKEN="$E2E_GITLAB_TOKEN" \
+              -e SHELF_GITLAB_TOKEN_EXPIRES=2099-12-31)
           fi
           docker run -d --name storyshelf -p 3000:3000 \
             -e SHELF_ADMIN_TOKEN="$SHELF_ADMIN_TOKEN" "${extra[@]}" storyshelf-fly
@@ -103,10 +105,16 @@ jobs:
           echo "$line" | jq -e 'select(.allowHosts == ["host.docker.internal"] and .allowHttp == true and .source == "env")' >/dev/null \
             || { echo "::error::the boot log does not show the outbound allow-list as host names"; exit 1; }
 
-      - name: Seed the demo (removes the old project, prepares storyshelf-ui)
+      # The throwaway password makes the seed create the read-only demo account through the API
+      # (#1548), the path the demo uses once it runs the official image.
+      - name: Seed the demo (removes the old project, prepares storyshelf-ui and the demo account)
+        env:
+          SHELF_DEMO_VIEWER_PASSWORD: ${{ env.E2E_DEMO_PASSWORD }}
         run: apps/fly-app/seed.sh
 
-      - name: Re-seed is a no-op
+      - name: Re-seed converges
+        env:
+          SHELF_DEMO_VIEWER_PASSWORD: ${{ env.E2E_DEMO_PASSWORD }}
         run: apps/fly-app/seed.sh | tee reseed.log && grep -q "up to date" reseed.log
 
       # The same browser cache as capture.yml, so a warm cache serves both.
