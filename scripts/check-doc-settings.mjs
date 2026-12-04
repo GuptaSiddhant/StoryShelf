@@ -96,6 +96,13 @@ function isAllowed(name) {
 }
 
 /** Every `SHELF_*` name that code, the image or Terraform mentions, minus the renamed ones. */
+/** The source without its comments, so a comment naming a removed setting authorizes nothing. */
+function withoutComments(path, text) {
+  const noBlocks = text.replaceAll(/\/\*[\s\S]*?\*\//gu, "");
+  const marker = /\.(?:tf|tftpl|sh)$/u.test(path) ? /^\s*#.*$/gmu : /(?<![:"'`\w])\/\/.*$/gmu;
+  return noBlocks.replaceAll(marker, "");
+}
+
 function namesReadByCode(files) {
   const known = new Set();
   for (const path of files) {
@@ -105,7 +112,7 @@ function namesReadByCode(files) {
     if (path.includes("node_modules/") || /\.test\.|\/fixtures?\//u.test(path)) {
       continue;
     }
-    for (const match of readText(path).matchAll(CODE_READ)) {
+    for (const match of withoutComments(path, readText(path)).matchAll(CODE_READ)) {
       known.add(match.groups.name);
     }
   }
