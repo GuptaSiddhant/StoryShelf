@@ -2,8 +2,10 @@
 
 ## Status
 
-Proposed (2026-12-02, architect; issue #1531). The owner asked for shelf-wide defaults on
-2026-12-02 and asked for this ADR before any code. Nothing here ships before it is accepted.
+Accepted (2026-12-04, owner; issue #1531). The owner asked for shelf-wide defaults on 2026-12-02,
+asked for this ADR before any code, and accepted it on 2026-12-04. Under ADR 0056 the server-side
+viewport fallback of decision 6 becomes a config-file setting; that changes where it is set, not
+its meaning here.
 
 ## Context
 
