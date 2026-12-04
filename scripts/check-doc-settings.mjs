@@ -99,7 +99,7 @@ function isAllowed(name) {
 /** The source without its comments, so a comment naming a removed setting authorizes nothing. */
 function withoutComments(path, text) {
   const noBlocks = text.replaceAll(/\/\*[\s\S]*?\*\//gu, "");
-  const marker = /\.(?:tf|tftpl|sh)$/u.test(path) ? /^\s*#.*$/gmu : /(?<![:"'`\w])\/\/.*$/gmu;
+  const marker = /\.(?:tf|tftpl|sh)$/u.test(path) ? /(?<=^|\s)#.*$/gmu : /(?<![:"'`\w])\/\/.*$/gmu;
   return noBlocks.replaceAll(marker, "");
 }
 
