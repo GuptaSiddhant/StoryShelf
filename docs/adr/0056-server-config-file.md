@@ -70,7 +70,8 @@ The sixth setup is a `create-storyshelf` project, with code and a lockfile (`def
      - `SHELF_GITHUB_APP_PRIVATE_KEY`, `SHELF_GITLAB_TOKEN`;
      - `SHELF_FIGMA_CLIENT_SECRET`;
      - `SHELF_VAPID_PRIVATE_KEY`;
-     - `SHELF_REMOTE_BROWSER_TOKEN`;
+     - `SHELF_REMOTE_BROWSER_TOKEN`, and `SHELF_REMOTE_BROWSER_ENDPOINT`, because an endpoint URL
+       can carry a credential in its query or user info;
      - `SHELF_AZURE_CONNECTION_STRING`;
      - the provider's own `ANTHROPIC_API_KEY`.
    - **Platform-injected values**, whatever their name: `PORT`, `DATABASE_URL` (which carries a
@@ -82,7 +83,9 @@ The sixth setup is a `create-storyshelf` project, with code and a lockfile (`def
      - `SHELF_LOG_LEVEL`;
      - `SHELF_SWITCH_STORIES_VETO`;
      - `SHELF_SECRET_MIGRATE`;
-     - `SHELF_ALLOW_SERVERLESS`.
+     - `SHELF_ALLOW_SERVERLESS`;
+     - `SHELF_ALLOW_OLD_NAMES`, until it is removed in the first release of 2027 (it never applies
+       to the names this ADR removes; see 7).
 
    Every other server-side `SHELF_*` name is removed (see 7).
 
@@ -100,9 +103,13 @@ The sixth setup is a `create-storyshelf` project, with code and a lockfile (`def
    - An unknown key, a wrong type, or a secret-shaped key (one of the names in 2, or a key whose name
      ends in `password`, `secret`, `token` or `privateKey`) refuses boot. The error names the key path
      and never the value.
+   - A URL-valued key whose value carries a credential refuses boot the same way. That means user
+     info, or a query parameter named like a secret (`key`, `token`, `apikey`, `access_token`,
+     `signature`, `password`). Credentials go in the secret variables of 2.
    - `storyshelf-server doctor` runs the same check without starting the server.
    - `storyshelf-server config print` shows the effective configuration, with each value's source
-     (file, default or environment) and secrets as `set`/`unset`. #1530's admin tab renders the same
+     (file, default or environment). Secrets show only as `set`/`unset`, and any URL value shows
+     origin only (`redactUrlForLog`). #1530's admin tab renders the same
      data.
 5. **Optional dependencies through fixed kinds, never module names.** Pluggable parts (`database`,
    `storage`, `remoteBrowsers`, `imageEngine`, notifiers) take a `kind` from a closed table owned by
@@ -121,8 +128,12 @@ The sixth setup is a `create-storyshelf` project, with code and a lockfile (`def
 7. **Migration: a breaking change before 1 Jan 2027, without shims** (ADR 0049 and ADR 0053
    amendments).
    - The release that ships the file adds every removed name to `RENAMED_SETTINGS` with its key path,
-     so boot refuses an old name and says where it moved. `SHELF_ALLOW_OLD_NAMES=1` warns instead, as
-     today.
+     so boot refuses an old name and says where it moved.
+   - **`SHELF_ALLOW_OLD_NAMES=1` does not apply to these names.** Today it turns the refusal into a
+     warning and the old value is then ignored, so a removed security setting would fall back to its
+     default without anyone noticing. For example, `SHELF_STORYBOOK_HOSTING=sandboxed` would become
+     `trusted`. The names this ADR removes always refuse boot. The override keeps working only for
+     the older renames already in `RENAMED_SETTINGS`.
    - `storyshelf-server config migrate` reads the current environment and prints the equivalent file
      plus the remaining secret variables.
    - Terraform modules take one `config` object (HCL, validated against the schema) and pass it as
