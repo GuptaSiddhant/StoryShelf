@@ -21,10 +21,11 @@ import type { DispatchDeps } from "./dispatch.ts";
 import { executeCaptureJob, type ShardJob } from "./orchestrator.ts";
 import { executeCaptureShard } from "./shards/execute.ts";
 import { reduceBuild } from "./shards/reduce.ts";
+import type * as ReduceModule from "./shards/reduce.ts";
 
 // Counts the calls; the real reduction still runs.
 vi.mock("./shards/reduce.ts", async (importOriginal) => {
-  const original = await importOriginal<typeof import("./shards/reduce.ts")>();
+  const original = await importOriginal<typeof ReduceModule>();
   return { ...original, reduceBuild: vi.fn(original.reduceBuild) };
 });
 

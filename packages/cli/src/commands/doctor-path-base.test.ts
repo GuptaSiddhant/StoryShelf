@@ -1,10 +1,11 @@
+import type * as AffectedModule from "@storyshelf/affected";
 import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-type Affected = typeof import("@storyshelf/affected");
+type Affected = typeof AffectedModule;
 
 async function actualOf(load: () => Promise<Affected>): Promise<Affected> {
   return load();

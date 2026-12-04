@@ -11,6 +11,7 @@ locals {
 
   database_environment = local.create_database ? [
     { name = "SHELF_DATABASE_IAM_HOST", value = aws_db_instance.main[0].address },
+    { name = "SHELF_DATABASE_IAM_PORT", value = tostring(aws_db_instance.main[0].port) },
     { name = "SHELF_DATABASE_IAM_USER", value = local.database_user },
     { name = "SHELF_DATABASE_IAM_NAME", value = local.database_name },
     { name = "SHELF_DATABASE_IAM_REGION", value = var.region },
@@ -49,6 +50,7 @@ locals {
     command   = ["sh", "-c", local.db_init_script]
     environment = [
       { name = "PGHOST", value = aws_db_instance.main[0].address },
+      { name = "PGPORT", value = tostring(aws_db_instance.main[0].port) },
       { name = "PGDATABASE", value = local.database_name },
       { name = "PGSSLMODE", value = "require" },
     ]
@@ -71,6 +73,9 @@ locals {
     var.gitlab_token_expires == "" ? [] : [{ name = "SHELF_GITLAB_TOKEN_EXPIRES", value = var.gitlab_token_expires }],
     var.gitlab_host == "" ? [] : [{ name = "SHELF_GITLAB_HOST", value = var.gitlab_host }],
   )
+
+  # Operator limits (#1529): only the keys the operator set reach the task.
+  operator_environment = [for name, value in var.operator_settings : { name = name, value = value }]
 
   git_secrets = concat(
     var.github_app_private_key_secret_arn == "" ? [] : [{ name = "SHELF_GITHUB_APP_PRIVATE_KEY", valueFrom = var.github_app_private_key_secret_arn }],
@@ -214,7 +219,7 @@ resource "aws_ecs_task_definition" "app" {
       { name = "SHELF_SHUTDOWN_GRACE_SECONDS", value = tostring(var.shutdown_grace_seconds) },
       { name = "SHELF_DATABASE_POOL_MAX", value = tostring(var.database_pool_size) },
       { name = "SHELF_ADMIN_EMAIL", value = var.admin_email },
-    ], local.database_environment, local.git_environment, local.remote_browser_environment)
+    ], local.database_environment, local.git_environment, local.remote_browser_environment, local.operator_environment)
     secrets = concat([
       { name = "SHELF_SECRET", valueFrom = aws_secretsmanager_secret.shelf_secret.arn },
       { name = "SHELF_ADMIN_PASSWORD", valueFrom = aws_secretsmanager_secret.auth_password.arn },

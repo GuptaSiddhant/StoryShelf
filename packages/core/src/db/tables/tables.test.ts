@@ -30,7 +30,7 @@ import type { BuildPackageUsage, ProjectLink } from "../../schema/usage.ts";
 import type { User } from "../../schema/user.ts";
 import type { Webhook } from "../../schema/webhook.ts";
 import type { InferRow } from "../define-table.ts";
-import {
+import type {
   aiBudgetAlerts,
   aiUsage,
   baselines,
@@ -52,7 +52,6 @@ import {
   gitRepositoryLinks,
   insights,
   labelTypes,
-  NEUTRAL_TABLES,
   projectGroupMappings,
   projectLinks,
   projectMembers,
@@ -66,6 +65,7 @@ import {
   users,
   webhooks,
 } from "./index.ts";
+import { NEUTRAL_TABLES } from "./index.ts";
 
 describe("spike tables", () => {
   it("match the core label rows exactly", () => {

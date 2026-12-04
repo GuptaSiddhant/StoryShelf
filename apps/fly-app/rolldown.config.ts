@@ -4,7 +4,7 @@ import { resolve } from "node:path";
 import { defineConfig } from "rolldown";
 
 // `sharp` is the optional native image engine: it must resolve at runtime, never be inlined.
-const EXTERNAL = /^(pino(\/|$)|playwright(-core)?(\/|$)|sharp(\/|$))/u;
+const EXTERNAL = /^(?:pino(?:\/|$)|playwright(?:-core)?(?:\/|$)|sharp(?:\/|$))/u;
 
 const root = resolve(import.meta.dirname ?? ".", "../..");
 

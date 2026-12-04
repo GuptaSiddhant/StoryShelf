@@ -167,7 +167,8 @@ export const gitRepositoryLinks = defineTable(
   {
     id: id("id").primaryKey(),
     projectId: projectId(),
-    connectionId: id("connection_id").notNull().references("git_connections", "id", "no action"),
+    // No foreign key: a configured connection has no row (#1543); the model checks the reference.
+    connectionId: id("connection_id").notNull(),
     host: key("host", 255).notNull(),
     owner: key("owner", 128).notNull(),
     repo: key("repo", 128).notNull(),

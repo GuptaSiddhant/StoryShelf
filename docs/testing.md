@@ -137,6 +137,7 @@ Rules:
 - **Visual (all fixtures; PRs run `storybook-10` only when the change touches more than docs, the website, Markdown or fixtures 8 and 11; the nightly workflow runs 8, 10 and 11):** Runs the real capture pipeline (`@storyshelf/runner`) against a built Storybook fixture in `fixtures/storybook-8` (7 stories), `fixtures/storybook-10` (the default, locally and in CI) and `fixtures/storybook-11` (each independent `pnpm` install, built on demand `pnpm install && pnpm run build-storybook`; `storybook-static/` is `.gitignored`). Override locally with `FIXTURE_DIR=fixtures/storybook-11`. Storybook 9 is supported but has no fixture: 8.6 and 10 cover it from both sides, since it shares 10's preview and manager APIs. Requires Playwright browsers (one-time provision: `npx -y playwright@1.63.0 install chromium`). Gated so `turbo test` stays browser-free.
 - **Interaction (`play`, only oldest):** When a project has `executePlay: true`, the same suite runs `play` functions before screenshots. Tested only against `fixtures/storybook-8` (oldest) unless a major changes the `play` channel — then add a single `play` smoke for that major. Verified: `BlockingFailure` → whole build `failed`, `FlakyTag`/`FlakyParam` (`flaky-test`) → non-blocking `reviewing` with warning, `Disabled` (`skip`/`disableSnapshot`) → not counted.
 
+- **Story switching gate (`switch.integration.test.ts` in the Playwright runner, ADR 0052 decision 9):** on any fixture, every story (the `Leaks` stories included) at two viewports is rendered on fresh pages twice (the two must match, or the gate means nothing), then with story switching on three times, once in reverse story order, once with three pages and once with one page; every switched snapshot must be byte-identical to its fresh one. The runner is called directly, so decision 5's second pass is not involved and a leak shows as a difference. Run it on `fixtures/storybook-8`, `-10` and `-11`. `LateFetch` starts a request 250 ms after its render and edits the document when it answers, so a short network-quiet window is tested against the case it could miss.
 - **Settled signalling and `.test()` runs (`settle.integration.test.ts` in the Playwright runner):** on any fixture, a render waits for Storybook's own event (no fallback warning, identical re-captures, the play error of a flaky story is reported), falls back to the fixed wait on a page with no channel (immediately) and on a silent channel (after the 5 s timeout), and `runTests` reports pass or fail per `.test()` entry. Only `fixtures/storybook-10` has test entries (`renders its label` and `clicks without error` pass, `fails on purpose` fails; written as bare `Primary.test(...)` statements, because the indexer ignores an exported call), so the Playwright suite also runs a build with `runTests` on (the failing test fails the build, results are stored, no snapshot is taken for a test) and one with it off (nothing stored). On Storybook 8 and 9 the same tests assert the no-op. The failing test needs no tag: it is inert unless a project turns `runTests` on, which only these tests do.
 
 - **Browser golden path on the Fly container (`apps/fly-app/e2e/golden-path.test.ts`, gated: `SHELF_E2E=1`; issue #941):** the seams the `app.request(...)` suites cannot see (the sign-in cookie, CSRF, HTMX swaps, keyboard review, response headers, a private published Storybook, the read-only demo account) tested in Chromium against the production image the Fly dry run already boots. It adds no server of its own. With `e2e: true`, `fly-dry-run.yml` boots the image with password sign-in, `SHELF_SECRET`, a confirmed `SHELF_PUBLIC_BASE_URL`, `SHELF_READ_ONLY_ACCOUNTS` and a throwaway `SHELF_DEMO_VIEWER_PASSWORD`; the seed (`seed.sh`) seeds no demo project (#1275), so the spec creates its own with the admin token, uploads a baseline `main` build of the built `storybook-10` fixture and approves it, adds a `git-log` channel and uploads a feature-branch copy with one story repainted by a CSS patch (workspace CLI); waits on the API until the build settles with one `changed` snapshot; signs in through the login page; opens the build (the changed count) and the comparison, and approves with `a`; asserts the verdict through the API and, from `docker logs`, the structured `git state (log)` record (`state: "success"` for the build's commit on the `/testing` context; the `git-log` provider is the only git provider registered in `apps/fly-app/instance.ts` and writes to the log only, so there is no outbound call); checks the build is private (anonymous request refused) and opens its Storybook as the signed-in user; signs in as `demo@storyshelf.js.org`, sees `storyshelf-ui` but not the spec's project, and gets 403 on a profile and a comment write; and runs axe on each app page it visits, failing only on serious or critical violations. Every wait is on API, log or DOM state: no sleeps and no retries. A failed run leaves a Playwright trace in `E2E_TRACE_DIR`, uploaded as the `e2e-trace` artifact, and the job prints `docker logs`.
@@ -178,7 +179,7 @@ nub run bench -- --runs 5 --out .tmp/bench.json
 
 The bench moved from the retired Storybook 9 fixture to `fixtures/storybook-10` (#1509), so earlier numbers are not comparable: the baseline resets.
 
-It uploads the fixture with the built CLI three times (first, unchanged, one asset changed by a line) and reports. Every upload passes `--full`, so the `unchanged` row is a **full capture of an unchanged build** (every story renders again; the bench fails if it captures fewer snapshots than the first upload). That is the row ADR 0052's speed gate compares. The fixtures also hold deliberately leaking stories (`Leaks`, ADR 0052 decision 9), so the bench's story count includes them:
+It uploads the fixture with the built CLI three times (first, unchanged, one asset changed by a line) and reports. Every upload passes `--full`, so the `unchanged` row is a **full capture of an unchanged build** (every story renders again; the bench fails if it captures fewer snapshots than the first upload). That is the row ADR 0052's speed gate compares. With `--switch-stories` the bench offers switching on the runner, approves the first build (only a baselined story may switch) and fails the run when the unchanged build switched no capture (`scripts/bench/switching.test.mjs`); `BENCH_FIXTURE=<built storybook-static>` points it at another Storybook. The fixtures also hold deliberately leaking stories (`Leaks`, ADR 0052 decision 9), so the bench's story count includes them:
 
 - **Storage:** bytes and objects after each upload and its capture, split into Storybook files (`content/`), per-build zips, screenshots and metadata.
 - **Capture:** wall time from upload to a finished build, the orchestrator's `timed()` sums (`db`, `storage`, `capture.extract`, `capture.render`, `capture.persist`) and render time per screenshot. Navigation, settle, screenshot and diff are inside `capture.render`: nothing records them separately yet.
@@ -200,12 +201,27 @@ breaks. The rule is tested in `scripts/changeset-lib.test.mjs` (`checkSchemaBrea
 
 Runs compare when the machine, Node and Playwright versions match; quote them with the numbers. Concurrency is fixed in `scripts/bench/harness.mjs`. A manual `Bench` workflow (`workflow_dispatch`) uploads the JSON as an artifact; its numbers come from a shared runner, so compare them only with other runs of that workflow.
 
+#### The large Storybook (`--large`)
+
+`fixtures/storybook-10` is small (about 30 stories), so a speed claim for capture (ADR 0052, the pipeline split, runner work) is measured on a generated Storybook instead (#1545, from #1050's gate): `nub run bench -- --large`. `scripts/bench/large-fixture.mjs` writes it into `.tmp/bench-large/` (gitignored; not a workspace and not committed), builds it with `fixtures/storybook-10`'s toolchain (`pnpm install --frozen-lockfile` from its lockfile, then `build-storybook`) and stamps the build with a hash of the generated files. They are a function of the generator and of the base fixture files it copies, so any change to either rebuilds and nothing else does. `nub run bench:fixture` builds it on its own (`--force` rebuilds, `--files <n>` changes the size). The `pnpm` store makes a rebuild take about 10 s once it is warm.
+
+It is 35 generated CSF files of 9 stories each (every component inlines its own deterministic dataset of about 160 KB of source, which it sorts, formats and renders as a table) plus the hand-written `fixtures/storybook-10` stories, `Leaks` included: 341 stories and 3 `.test()` entries, 46 JS files and 6.9 MB. `scripts/bench/large-fixture.test.mjs` checks the story count and that two generations are byte-identical.
+
+Read a result the way #1050 did, or it will mislead:
+
+- **Batches.** One `nub run bench` is one batch: a warm-up run that is dropped, then the median of `--runs` (default 3). A full-size batch takes 10 to 15 minutes, so leave the machine alone while it runs.
+- **Matched off/on pairs.** Run the batches one after another, `off, on, off, on` (add `--switch-stories` for "on"), on the same machine and the same build, so drift in the machine hits both sides. Compare each "on" batch with its neighbouring "off" batch, and with the mean of all the "off" batches.
+- **Read against the off-to-off spread.** Two "off" batches differ by a few percent on their own (the first upload moved up to ±5%, once +15%). A change smaller than that spread is not a result. The `first` row has no baselines, so nothing can switch there: it is the control row, and its movement between batches is the spread to read the other rows against.
+- **An "on" batch must have switched.** The bench stops when the unchanged build switched no capture, so an "on" run cannot silently be a second "off" run.
+- **Quote the environment** (machine, Node, Playwright and the fixture hash the table prints) with the numbers.
+
 ## File conventions
 
 - **Unit:** colocated `*.test.ts` next to sources (hermetic — tmp dirs, fake adapters, mocked `fetch`; never a browser, network, or Storybook build).
 - **HTTP-level integration:** `*.integration.test.ts` in the same dirs (real router over HTTP with fake capture runner; still hermetic and CI-always).
 - **Real browser:** gated behind `RUN_INTEGRATION=1` (`nub run test:integration`, Playwright + `fixtures/storybook-10` by default).
 - **Terraform modules:** the CLI no longer generates Terraform (`create-storyshelf --cloud` writes a module stub, tested in `init/cloud.test.ts`). The modules under `deploy/terraform/` are checked by the deploy checks in CI (ADR 0050).
+- **Emulated cloud:** the storage `*.live.test.ts` files also run under `EMULATED_CLOUD=1` against an emulator, and the Terraform modules are applied on emulators. See "Emulated cloud tests" below.
 - **Real cloud:** `*.live.test.ts` next to sources, gated behind `LIVE_CLOUD=1` — strictly real providers, no fakes, no emulators. See "Live cloud tests" below.
 - **Shared doubles** live in `packages/core/src/test-helpers/` (`fake-adapters.ts`, `create-project.ts`) — never in shippable modules. Test files (and `test-helpers/`) are exempt from size lint rules via `.oxlintrc.json` patterns, not per-file paths.
 
@@ -233,10 +249,57 @@ An exception that matches nothing is a notice in the run summary; remove it once
 
 Run it locally with `node scripts/audit-check.mjs` (all targets), `--target storybook-11` for one, and `--today YYYY-MM-DD` to check how an expiry behaves. Its tests (`scripts/audit-check.test.mjs`, `node --test`) run in the `ci.yml` lint step and need no network.
 
+## Emulated cloud tests (gated: `EMULATED_CLOUD=1`, #1143)
+
+A tier between hermetic and live: real Terraform, real containers and real Postgres, but on cloud
+emulators in Docker, so it runs on every pull request that touches a module or a storage adapter and
+nightly, with no cloud account. `EMULATED_CLOUD=1` is never `LIVE_CLOUD=1`: "live" stays strictly
+real providers. `.github/workflows/emulated-cloud.yml` runs one job per cloud; its scripts and
+override files live in `.github/emulated-cloud/` and are copied into a module only inside the job,
+never committed there (`deploy/` is checked by `terraform validate`).
+
+| Job     | Emulator                                                           | What runs                                                                                                                                                                                            |
+| ------- | ------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `aws`   | [floci](https://github.com/floci-io/floci) (MIT, no token)         | `deploy/terraform/aws/examples/minimal`: apply, boot, `GET /api/v1/health` through the ALB URL, `storyshelf upload --wait` of `fixtures/storybook-10` to a passing build, destroy; then the S3 suite |
+| `azure` | LocalStack for Azure (`LOCALSTACK_AUTH_TOKEN`)                     | `deploy/terraform/azure/examples/minimal`: apply of every resource except the Container App, then destroy; then the Blob suite                                                                       |
+| `gcp`   | [floci-gcp](https://github.com/floci-io/floci-gcp) (MIT, no token) | the GCS suite only                                                                                                                                                                                   |
+
+The `azure` job skips with a notice on forks and without the secret. The spike that chose these
+emulators, with wall times and every override, is on #1143.
+
+What each job changes for the emulator, and why:
+
+- **AWS:** provider endpoints on `:4566`; floci's port 80 published, because it serves ALB
+  listeners on its own address. The emulator's RDS certificate chains to its own CA, so the job
+  reads that CA from the endpoint and passes it as `SHELF_DATABASE_CA`: the `rds-iam` preset still
+  verifies the server (verify-full).
+- **Azure:** the provider's `metadata_host` points at LocalStack. The Container App is left out:
+  LocalStack hands a Key Vault-referenced secret to an init container as an empty value, so
+  `db-init` cannot log in (reported upstream from #1143).
+- **GCP:** the module itself is not applied: under google provider 6.x the Cloud SQL resources need
+  incompatible endpoint paths on floci-gcp, and its Cloud Run rejects env values from Secret Manager.
+
+**Live-only checks** (no emulator checks them; they stay with the `live-cloud-*.yml` workflows and
+#1096):
+
+- RDS IAM authentication tokens (emulators accept any token) and the real RDS certificate chain;
+- the Azure and Cloud SQL certificate chains (`verify-full` against public roots);
+- Azure: booting the Container App, managed identity to Blob and Key Vault, and the upload;
+- GCP: the whole module (Cloud Run, Cloud SQL private IP and IAM database auth, Artifact Registry);
+- ACM DNS validation, real Fargate networking and IAM policy evaluation (`ENFORCE_IAM=1` on
+  LocalStack waits for an AWS Ultimate CI token).
+
+Locally, with Docker and nothing listening on the emulator ports (each script starts its own
+emulator and removes nothing): from the repository root, run `bash .github/emulated-cloud/gcp.sh`;
+`azure.sh` also needs `LOCALSTACK_AUTH_TOKEN`; `aws.sh` also needs Terraform, a built
+`fixtures/storybook-10` and `TF_VAR_image_version` (a published release version, without the `v`). Scratch files
+go to `.tmp/emulated-cloud/`. The modules run that published image, not the working tree.
+
 ## Live cloud tests (gated: `LIVE_CLOUD=1`)
 
 Strictly real providers — no injected fake clients, no emulators. Hermetic
-`turbo test` never touches the network: live files `skipIf(LIVE_CLOUD !== "1")`
+`turbo test` never touches the network: live files skip unless `LIVE_CLOUD=1` (or, for the storage
+suites, `EMULATED_CLOUD=1`, above)
 and construct adapters inside `beforeAll`, so skipped runs don't even read
 cloud env vars. Live results must never come from the turbo cache — always
 run with `--force`. Manual dispatch only, per provider (the nightly schedules

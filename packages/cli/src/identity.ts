@@ -123,6 +123,32 @@ function resolveCommitFields(
   };
 }
 
+function shaOrLocal(sha: Sourced | undefined, probe: GitIdentityProbe, cwd: string): Sourced {
+  return (
+    sha ??
+    sourced(probe.headSha(cwd), "local git (HEAD)") ?? { value: localSha(), source: SYNTHESIZED }
+  );
+}
+
+function branchOrLocal(branch: Sourced | undefined, probe: GitIdentityProbe, cwd: string): Sourced {
+  return (
+    branch ??
+    sourced(probe.branchName(cwd), "local git (current branch)") ?? {
+      value: LOCAL_BRANCH,
+      source: SYNTHESIZED,
+    }
+  );
+}
+
+function ciPullRequestFields(
+  ci: CiIdentity | null | undefined,
+): Partial<Pick<CiIdentity, "pullRequest" | "baseBranch">> {
+  return {
+    ...(ci?.pullRequest && { pullRequest: ci.pullRequest }),
+    ...(ci?.baseBranch && { baseBranch: ci.baseBranch }),
+  };
+}
+
 /**
  * Resolve the full upload identity. Synthesis always succeeds, so a checkout without git uploads
  * with zero identity flags.
@@ -140,13 +166,8 @@ export function resolveUploadIdentity(
   const ci = deps.ci === undefined ? detectCi() : deps.ci;
   const sha = firstSourced(flag(flags.sha, "--sha"), ci?.sha);
   const branch = firstSourced(flag(flags.branch, "--branch"), ci?.branch);
-  const resolvedSha: Sourced = sha ??
-    sourced(probe.headSha(cwd), "local git (HEAD)") ?? { value: localSha(), source: SYNTHESIZED };
-  const resolvedBranch: Sourced = branch ??
-    sourced(probe.branchName(cwd), "local git (current branch)") ?? {
-      value: LOCAL_BRANCH,
-      source: SYNTHESIZED,
-    };
+  const resolvedSha = shaOrLocal(sha, probe, cwd);
+  const resolvedBranch = branchOrLocal(branch, probe, cwd);
   const commit = resolveCommitFields(
     cwd,
     resolvedSha.source === SYNTHESIZED ? undefined : resolvedSha,
@@ -165,8 +186,7 @@ export function resolveUploadIdentity(
       branch: resolvedBranch.source,
       ...commit.sources,
     },
-    ...(ci?.pullRequest && { pullRequest: ci.pullRequest }),
-    ...(ci?.baseBranch && { baseBranch: ci.baseBranch }),
+    ...ciPullRequestFields(ci),
     warnings: [...(ci?.warnings ?? [])],
   };
 }

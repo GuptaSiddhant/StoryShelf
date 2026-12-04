@@ -1,5 +1,3 @@
-import type { IconName } from "../ui/icons/paths.ts";
-
 /** Which nav entry is active and which project (if any) the page belongs to. */
 export interface NavConfig {
   active?: string;
@@ -7,15 +5,20 @@ export interface NavConfig {
   projectName?: string;
   /** Levels below the section, ending with the current page (e.g. a build, then "Review"). */
   trail?: NavCrumb[];
-  /** `rail`: open with the sidebar collapsed unless the viewer expanded it on this kind of page. */
-  sidebarDefault?: "rail";
+  /** The project tab this page belongs to when it is not the one `active` names (Activity). */
+  tab?: ProjectTabKey;
 }
 
-/** A foldable sidebar group: a heading and its entries. */
-export interface NavGroup {
-  id: string;
-  title: string;
-  items: NavItem[];
+/** The four destinations of a project, in tab order. */
+export type ProjectTabKey = "builds" | "library" | "activity" | "settings";
+
+/** One project tab; `toReview` is only ever set on Builds. */
+export interface ProjectTab {
+  key: ProjectTabKey;
+  label: string;
+  href: string;
+  current: boolean;
+  toReview?: number;
 }
 
 /** One breadcrumb level; the last trail item is the current page (it needs no `href`). */
@@ -24,63 +27,51 @@ export interface NavCrumb {
   href?: string;
 }
 
-/** One sidebar entry. */
-export interface NavItem {
-  key: string;
-  label: string;
-  href: string;
-  icon: IconName;
-  /** Opens in a new tab (raw API output). */
-  external?: boolean;
-}
-
 /** Subset of the URL builder the nav needs (keeps this module pure). */
 export interface NavUrls {
   projects(): string;
   library(slug: string): string;
   buildsList(slug: string): string;
   settings(slug: string): string;
+  settingsTab(slug: string, tab: string): string;
+}
+
+/** The project tab a page is on: its own `tab`, else the section it names; `null` elsewhere (System). */
+export function currentTab(nav: NavConfig | undefined): ProjectTabKey | null {
+  const key = nav?.tab ?? nav?.active;
+  return key === "builds" || key === "library" || key === "activity" || key === "settings"
+    ? key
+    : null;
 }
 
 /**
- * The task groups for a project: its Builds (review) and Library (browse), then Settings.
- * Jobs and Labels are reached from Settings, so each page has exactly one sidebar entry.
+ * The project's tab row: Builds (with the number waiting for a verdict), Library, Activity and
+ * Settings. Activity is the project's jobs, which live on the Insights settings tab until the
+ * settings restructure. The tab is offered only when that page exists (`showActivity`:
+ * the jobs list needs testing on), so it never links to a 404.
  */
-export function projectNavGroups(urls: NavUrls, slug: string): NavGroup[] {
-  return [
+export function projectTabs(
+  urls: NavUrls,
+  slug: string,
+  nav: NavConfig | undefined,
+  toReview: number,
+  showActivity = true,
+): ProjectTab[] {
+  const current = currentTab(nav);
+  const tabs: Omit<ProjectTab, "current">[] = [
     {
-      id: "project",
-      title: "Project",
-      items: [
-        { key: "builds", label: "Builds", href: urls.buildsList(slug), icon: "layers" },
-        { key: "library", label: "Library", href: urls.library(slug), icon: "image" },
-      ],
+      key: "builds",
+      label: "Builds",
+      href: urls.buildsList(slug),
+      ...(toReview > 0 ? { toReview } : {}),
     },
-    {
-      id: "settings",
-      title: "Settings",
-      items: [{ key: "settings", label: "Settings", href: urls.settings(slug), icon: "settings" }],
-    },
+    { key: "library", label: "Library", href: urls.library(slug) },
+    { key: "activity", label: "Activity", href: urls.settingsTab(slug, "insights") },
+    { key: "settings", label: "Settings", href: urls.settings(slug) },
   ];
-}
-
-/** Help menu entries (API reference), shown next to the theme toggle. */
-export function helpNavItems(): NavItem[] {
-  return [
-    { key: "api-docs", label: "API docs", href: "/api/v1/docs", icon: "book" },
-    {
-      key: "openapi",
-      label: "OpenAPI spec",
-      href: "/api/v1/openapi.json",
-      icon: "code",
-      external: true,
-    },
-  ];
-}
-
-/** Administration entries (admins only). */
-export function adminNavItems(): NavItem[] {
-  return [{ key: "admin", label: "System", href: "/admin", icon: "server" }];
+  return tabs
+    .filter((tab) => tab.key !== "activity" || showActivity)
+    .map((tab) => Object.assign(tab, { current: tab.key === current }));
 }
 
 /**

@@ -109,20 +109,71 @@ describe("assertOutboundUrl", () => {
     expect(outboundReasonText("address-not-public")).toContain("outbound.allowHosts");
   });
 
-  it("lets an allowlisted exact host reach a private address, over http", async () => {
+  it("lets an allowlisted exact host reach a private address", async () => {
     configureOutbound({ allowHosts: ["GitLab.Internal.Example"] });
     await expect(
-      assertOutboundUrl("http://gitlab.internal.example/api", at("10.0.0.5")),
+      assertOutboundUrl("https://gitlab.internal.example/api", at("10.0.0.5")),
     ).resolves.toHaveLength(1);
     expect(await checkOutboundUrl("https://other.internal.example/", at("10.0.0.5"))).toBe(
       "address-not-public",
     );
   });
 
-  it("allows http for public hosts only with allowHttp", async () => {
+  it("allows http only for an allowlisted host, and only with allowHttp", async () => {
+    configureOutbound({ allowHosts: ["gitlab.internal.example"] });
+    expect(await checkOutboundUrl("http://gitlab.internal.example/x", at("10.0.0.5"))).toBe(
+      "scheme-not-https",
+    );
     configureOutbound({ allowHttp: true });
-    expect(await checkOutboundUrl("http://example.com/x", publicResolver)).toBeNull();
-    expect(await checkOutboundUrl("http://127.0.0.1/x", publicResolver)).toBe("address-not-public");
+    expect(await checkOutboundUrl("http://example.com/x", publicResolver)).toBe("scheme-not-https");
+    configureOutbound({ allowHosts: ["gitlab.internal.example"], allowHttp: true });
+    expect(await checkOutboundUrl("http://gitlab.internal.example/x", at("10.0.0.5"))).toBeNull();
+    expect(await checkOutboundUrl("http://example.com/x", publicResolver)).toBe("scheme-not-https");
+  });
+
+  it("matches an expanded IPv6 entry against the URL's shortened form", async () => {
+    configureOutbound({ allowHosts: ["[fd00:0:0:0:0:0:0:5]:8443"] });
+    expect(await checkOutboundUrl("https://[fd00::5]:8443/", at("fd00::5"))).toBeNull();
+    expect(await checkOutboundUrl("https://[fd00::5]/", at("fd00::5"))).toBe("address-not-public");
+  });
+
+  it("matches a host:port entry on that port only", async () => {
+    configureOutbound({ allowHosts: ["gitlab.internal.example:8443"] });
+    expect(await checkOutboundUrl("https://gitlab.internal.example:8443/", at("10.0.0.5"))).toBe(
+      null,
+    );
+    expect(await checkOutboundUrl("https://gitlab.internal.example/", at("10.0.0.5"))).toBe(
+      "address-not-public",
+    );
+  });
+
+  it.each(["169.254.169.254", "fd00:ec2::254", "metadata.google.internal"])(
+    "refuses to allowlist the metadata host %s",
+    (host) => {
+      expect(() => configureOutbound({ allowHosts: [host] })).toThrow(/metadata/u);
+    },
+  );
+
+  it.each([
+    ["169.254.169.254", "https://169.254.169.254/latest/meta-data/"],
+    ["fd00:ec2::254", "https://[fd00:ec2::254]/latest/meta-data/"],
+    ["metadata.google.internal", "https://metadata.google.internal/computeMetadata/v1/"],
+  ])("refuses %s even when an allowlisted name resolves to it", async (address, url) => {
+    configureOutbound({ allowHosts: ["gitlab.internal.example"], allowHttp: true });
+    const resolver = address.includes(".google.") ? at("10.0.0.5") : at(address);
+    expect(await checkOutboundUrl("https://gitlab.internal.example/", resolver)).toBe(
+      address.includes(".google.") ? null : "address-not-public",
+    );
+    expect(await checkOutboundUrl(url, resolver)).toBe("address-not-public");
+  });
+
+  it("refuses an invalid allowlist entry without repeating it", () => {
+    expect(() => configureOutbound({ allowHosts: ["https://secret.example/x"] })).toThrow(
+      /^config\.outbound\.allowHosts: an entry has a scheme/u,
+    );
+    expect(() => configureOutbound({ allowHosts: ["https://secret.example/x"] })).not.toThrow(
+      /secret/u,
+    );
   });
 });
 
@@ -150,13 +201,36 @@ describe("guardedFetch", () => {
 
   it("refuses a redirect to a private address", async () => {
     const port = await listen((_req, res) => {
-      res.writeHead(302, { location: "http://169.254.169.254/latest" });
+      res.writeHead(302, { location: "https://169.254.169.254/latest" });
       res.end();
     });
     configureOutbound({ allowHosts: ["hook.example"], allowHttp: true });
     await expect(
       guardedFetch(`http://hook.example:${port}/`, init(), (host) =>
         host === "hook.example" ? at("127.0.0.1")(host) : at("169.254.169.254")(host),
+      ),
+    ).rejects.toMatchObject({ reason: "address-not-public" });
+  });
+
+  it("refuses an allowlisted host's redirect to a private address that is not listed", async () => {
+    const port = await listen((_req, res) => {
+      res.writeHead(302, { location: `http://other.internal:${port}/` });
+      res.end();
+    });
+    configureOutbound({ allowHosts: ["gitlab.internal"], allowHttp: true });
+    await expect(
+      guardedFetch(`http://gitlab.internal:${port}/`, init(), (host) =>
+        host === "gitlab.internal" ? at("127.0.0.1")(host) : at("10.0.0.9")(host),
+      ),
+    ).rejects.toMatchObject({ reason: "scheme-not-https" });
+    // Over https the same hop fails on its address.
+    const secure = await listen((_req, res) => {
+      res.writeHead(302, { location: "https://other.internal/" });
+      res.end();
+    });
+    await expect(
+      guardedFetch(`http://gitlab.internal:${secure}/`, init(), (host) =>
+        host === "gitlab.internal" ? at("127.0.0.1")(host) : at("10.0.0.9")(host),
       ),
     ).rejects.toMatchObject({ reason: "address-not-public" });
   });
@@ -204,7 +278,7 @@ describe("guardedFetch", () => {
           res.end();
           return;
         }
-        res.end(String(req.headers["authorization"]));
+        res.end(String(req.headers.authorization));
       });
       configureOutbound({ allowHosts: ["a.example"], allowHttp: true });
       const response = await guardedFetch(

@@ -279,6 +279,19 @@ async function migrateIndexes(run: MigrationRunner, logger?: Logger): Promise<vo
 async function migrateLegacyColumns(run: MigrationRunner): Promise<void> {
   await dropColumnIfExists(run, "webhooks", "secret");
   await migrateCommentsTable(run);
+  await dropGitLinkConnectionKey(run);
+}
+
+/** A configured git connection has no row, so a link to one cannot reference `git_connections` (#1543). */
+async function dropGitLinkConnectionKey(run: MigrationRunner): Promise<void> {
+  const rows = await run(
+    "SELECT 1 FROM information_schema.table_constraints WHERE constraint_schema = DATABASE() AND table_name = 'git_repository_links' AND constraint_name = 'fk_git_repository_links_connection_id' AND constraint_type = 'FOREIGN KEY' LIMIT 1",
+  );
+  if (rows.length > 0) {
+    await run(
+      "ALTER TABLE git_repository_links DROP FOREIGN KEY fk_git_repository_links_connection_id",
+    );
+  }
 }
 
 async function ensureForeignKeys(run: MigrationRunner): Promise<void> {

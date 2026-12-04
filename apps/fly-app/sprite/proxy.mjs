@@ -2,9 +2,11 @@
 //
 // The Playwright server has no authentication of its own, and a Sprite's URL routes to one
 // port, so this proxy is what the internet reaches: it forwards a connection to the local
-// Playwright server only when the request carries the shared secret in `x-storyshelf-secret`,
-// and answers everything else with 401 before the upstream sees a byte. The secret is read from
-// the environment or a file, compared in constant time, and never logged.
+// Playwright server only when the request carries the shared secret, as `Authorization: Bearer
+// <secret>` (what the server image's generic `SHELF_REMOTE_BROWSER_TOKEN` sends) or in the older
+// `x-storyshelf-secret` header, and answers everything else with 401 before the upstream sees a
+// byte. The secret is read from the environment or a file, compared in constant time, never
+// logged, and never forwarded.
 //
 //   SPRITE_BROWSER_SECRET or SPRITE_BROWSER_SECRET_FILE   the shared secret (at least 16 chars)
 //   PORT (default 8080)                                    where the Sprite's URL points
@@ -16,6 +18,8 @@ import { connect } from "node:net";
 
 /** The header the client sends the shared secret in. */
 export const SECRET_HEADER = "x-storyshelf-secret";
+/** The standard header the secret may also arrive in, as `Bearer <secret>`. */
+export const AUTHORIZATION_HEADER = "authorization";
 /** A secret shorter than this is refused at start-up: it would not survive a guessing attack. */
 export const MIN_SECRET_LENGTH = 16;
 
@@ -29,6 +33,14 @@ export function secretMatches(secret, given) {
   return timingSafeEqual(digest(secret), digest(given));
 }
 
+/** Whether the request carries the secret in either accepted header (both are always compared). */
+export function requestAuthorized(secret, headers) {
+  const bearer = /^Bearer +(?<secret>.+)$/iu.exec(headers[AUTHORIZATION_HEADER] ?? "")?.[1];
+  const viaBearer = secretMatches(secret, bearer);
+  const viaHeader = secretMatches(secret, headers[SECRET_HEADER]);
+  return viaBearer || viaHeader;
+}
+
 /**
  * The proxy as an `http.Server` (not yet listening).
  *
@@ -40,7 +52,7 @@ export function createProxy(options) {
     throw new Error(`The browser secret must be at least ${MIN_SECRET_LENGTH} characters`);
   }
   const server = createServer((request, response) => {
-    if (!secretMatches(secret, request.headers[SECRET_HEADER])) {
+    if (!requestAuthorized(secret, request.headers)) {
       response.writeHead(401, { "content-type": "text/plain" }).end("unauthorized\n");
     } else if (request.url === "/healthz") {
       probe(upstreamHost, upstreamPort, (up) => {
@@ -53,7 +65,7 @@ export function createProxy(options) {
     }
   });
   server.on("upgrade", (request, socket, head) => {
-    if (!secretMatches(secret, request.headers[SECRET_HEADER])) {
+    if (!requestAuthorized(secret, request.headers)) {
       refuse(socket, "401 Unauthorized");
       return;
     }
@@ -105,7 +117,7 @@ function bridge(request, head, socket, { upstreamPort, upstreamHost }) {
 }
 
 /**
- * The upgrade request as the upstream should see it: the client's own, minus the secret, and with
+ * The upgrade request as the upstream should see it: the client's own, minus the secret (in either header), and with
  * the upstream's own address as `Host`. Playwright's server answers 403 to a request whose `Host`
  * is the Sprite's public name (it guards against DNS rebinding), so the client's must not reach it.
  */
@@ -114,7 +126,7 @@ function upgradeRequest(request, host) {
   for (let index = 0; index < request.rawHeaders.length; index += 2) {
     const name = request.rawHeaders[index];
     const lower = name.toLowerCase();
-    if (lower !== SECRET_HEADER && lower !== "host") {
+    if (lower !== SECRET_HEADER && lower !== AUTHORIZATION_HEADER && lower !== "host") {
       text += `${name}: ${request.rawHeaders[index + 1]}\r\n`;
     }
   }

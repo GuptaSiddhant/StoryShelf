@@ -1,5 +1,5 @@
 import type { ContainerClient } from "@azure/storage-blob";
-import { Readable } from "node:stream";
+import type { Readable } from "node:stream";
 
 /** Not-found guards and stream/collect helpers for Azure blob I/O. */
 

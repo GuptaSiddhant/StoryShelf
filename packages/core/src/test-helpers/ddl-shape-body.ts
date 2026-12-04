@@ -38,12 +38,16 @@ export function normaliseCheck(sqlText: string): string {
 export function foreignKeyDetail(text: string): { columns: string[]; detail: string } {
   const fk = FOREIGN_KEY.exec(text)?.groups;
   const ref = REFERENCES.exec(fk?.["rest"] ?? text)?.groups;
-  const action = ON_DELETE.exec(ref?.["actions"] ?? "")?.groups?.["action"] ?? "no action";
-  const target = `${unquote(ref?.["table"] ?? "")}(${identList(ref?.["column"] ?? "").join(",")})`;
   return {
     columns: fk ? identList(fk["columns"] ?? "") : [],
-    detail: `${target} on delete ${action.toLowerCase()}`,
+    detail: referenceDetail(ref),
   };
+}
+
+function referenceDetail(ref: Record<string, string | undefined> | undefined): string {
+  const action = ON_DELETE.exec(ref?.["actions"] ?? "")?.groups?.["action"] ?? "no action";
+  const target = `${unquote(ref?.["table"] ?? "")}(${identList(ref?.["column"] ?? "").join(",")})`;
+  return `${target} on delete ${action.toLowerCase()}`;
 }
 
 function columnType(rest: string, dialect: ShapeDialect): string {

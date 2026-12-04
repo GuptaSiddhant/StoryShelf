@@ -1,7 +1,8 @@
 /**
- * Live S3 storage test — strictly real cloud, no fakes or emulators.
+ * Live S3 storage test: a real cloud under `LIVE_CLOUD=1`, or the emulated tier under
+ * `EMULATED_CLOUD=1` (#1143; `AWS_ENDPOINT_URL` names the emulator, required). Never an injected fake.
  *
- * Gated on `LIVE_CLOUD=1` so hermetic `turbo test` never touches AWS.
+ * Gated so hermetic `turbo test` never touches AWS or an emulator.
  * Bucket is pre-provisioned (manually or via `terraform apply` from
  * `deploy/terraform/aws`); this suite only owns keys under
  * a unique per-run prefix and deletes them afterwards.
@@ -17,7 +18,18 @@ import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createS3Storage } from "./index.ts";
 
-const LIVE = process.env["LIVE_CLOUD"] === "1";
+// `LIVE_CLOUD` is strictly real providers; `EMULATED_CLOUD` is the emulated tier (docs/testing.md).
+const LIVE = process.env["LIVE_CLOUD"] === "1" || process.env["EMULATED_CLOUD"] === "1";
+
+// The emulated tier must reach an emulator, never the real service (#1143).
+function assertEmulatorEndpoint(): void {
+  const emulatedOnly = process.env["EMULATED_CLOUD"] === "1" && process.env["LIVE_CLOUD"] !== "1";
+  if (emulatedOnly && !process.env["AWS_ENDPOINT_URL"]) {
+    throw new Error(
+      "EMULATED_CLOUD=1 requires AWS_ENDPOINT_URL; without it the suite would reach real AWS.",
+    );
+  }
+}
 
 function liveBucket(): string {
   const bucket = process.env["S3_BUCKET"];
@@ -36,7 +48,7 @@ function runPrefix(): string {
   return `live/${run}/${randomUUID()}`;
 }
 
-describe.skipIf(!LIVE)("s3 live (real AWS, gated on LIVE_CLOUD=1)", () => {
+describe.skipIf(!LIVE)("s3 live (LIVE_CLOUD=1 or EMULATED_CLOUD=1)", () => {
   const prefix = runPrefix();
   let storage: StorageAdapter;
 
@@ -48,6 +60,7 @@ describe.skipIf(!LIVE)("s3 live (real AWS, gated on LIVE_CLOUD=1)", () => {
   }
 
   beforeAll(async () => {
+    assertEmulatorEndpoint();
     storage = createS3Storage({ bucket: liveBucket(), prefix, region: liveRegion() });
     await expect(storage.lifecycle?.health()).resolves.toEqual({ ok: true });
   });

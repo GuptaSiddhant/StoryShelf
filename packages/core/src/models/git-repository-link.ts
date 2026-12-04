@@ -13,6 +13,7 @@ import type { GitRepositoryLinkRow, GitRepositoryLinkState } from "../schema/git
 import type { NotificationChannelRow } from "../schema/notification.ts";
 import { ulid } from "../utils/ulid.ts";
 import { col } from "./columns.ts";
+import { GitConnectionNotFoundError } from "./git-connection-not-found-error.ts";
 import { channelHoldsKey, linkKeyOf, sameLinkKey, type LinkKey } from "./git-link-key.ts";
 import { GitLinkStateError } from "./git-link-state-error.ts";
 import { GitRepositoryTakenError } from "./git-repository-taken-error.ts";
@@ -91,12 +92,28 @@ export function newLinkRow(
   };
 }
 
+/** What {@link GitRepositoryLinkModel.create} needs to know a connection exists. */
+export interface GitConnectionLookup {
+  get(id: string): Promise<unknown>;
+}
+
 /** Data operations for repository links. */
 export class GitRepositoryLinkModel {
   readonly #db: DatabaseAdapter;
   readonly #tables: GitRepositoryLinkTables;
+  readonly #connections: GitConnectionLookup | undefined;
 
-  constructor(db: DatabaseAdapter, tables?: GitRepositoryLinkTables) {
+  /**
+   * `connections` is the model that knows configured and stored connections: `create` refuses a
+   * link to a connection it does not find. There is no database key for this, because a
+   * configured connection has no row (#1543).
+   */
+  constructor(
+    db: DatabaseAdapter,
+    tables?: GitRepositoryLinkTables,
+    connections?: GitConnectionLookup,
+  ) {
+    this.#connections = connections;
     this.#db = db;
     this.#tables = tables ?? {
       gitRepositoryLinks: db.tables.gitRepositoryLinks,
@@ -109,12 +126,16 @@ export class GitRepositoryLinkModel {
    * admin assigns up front). Uniqueness is (host, repository, prefix) over the links and the
    * remaining per-project git channels (decision 3), which the unique index alone cannot see; the
    * index settles two requests racing past the check.
+   * @throws GitConnectionNotFoundError when the connection is neither configured nor stored.
    * @throws GitRepositoryTakenError when either already holds it.
    */
   async create(
     input: GitRepositoryLinkInput,
     approved?: { approvedBy: string | null },
   ): Promise<GitRepositoryLinkRow> {
+    if (this.#connections && (await this.#connections.get(input.connectionId)) === null) {
+      throw new GitConnectionNotFoundError(input.connectionId);
+    }
     const key = linkKeyOf(input);
     await this.#assertFree(key, null);
     try {

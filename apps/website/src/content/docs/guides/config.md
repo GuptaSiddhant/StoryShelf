@@ -126,10 +126,51 @@ createShelfApp({ database, storage, testing: { runner, compare: { threads: 2 }, 
 
 `config.outbound` controls the URLs project admins configure (webhooks, Slack and Teams, GitLab hosts and the GitHub Enterprise Server API base). By default they must be `https` and resolve only to public addresses.
 
-- `allowHosts` (array of exact hostnames, no wildcards) lets those hosts resolve to private addresses and use plain `http`, for example `["gitlab.internal.example", "ghes.internal.example"]`. This is the setting to change when a project admin sees "URL refused" for a self-hosted git host on a private network.
-- `allowHttp` (boolean, default `false`) allows plain `http` for any host. Use it for local development only; it does not lift the address check.
+| Option       | Variable                     | What it does                                                                                                                                                           |
+| ------------ | ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `allowHosts` | `SHELF_OUTBOUND_ALLOW_HOSTS` | Exact hosts, or `host:port`, that may resolve to private addresses. The variable is comma-separated, for example `gitlab.internal.example,jira.internal.example:8443`. |
+| `allowHttp`  | `SHELF_OUTBOUND_ALLOW_HTTP`  | `true` lets the hosts in `allowHosts` use plain `http`. Default `false`.                                                                                               |
+
+- An entry is an exact host name, an IP address or `host:port` (an IPv6 address with a port goes in brackets: `[fd00::5]:8443`). A host without a port matches every port; `host:port` matches that port only. Wildcards, schemes (`https://`), paths, credentials and CIDR ranges are refused at startup. The error names the bad entry, not the whole value.
+- A cloud metadata service is never reachable, even when listed: `169.254.169.254` (and the rest of `169.254.0.0/16`), `fd00:ec2::254`, `100.100.100.200` and `metadata.google.internal`. Listing one refuses startup, and a listed name that resolves to one is refused on every request.
+- Plain `http` needs both settings: `allowHttp` opens no host by itself, and a listed host stays on `https` until `allowHttp` is `true`. Every other host stays on `https`. Before this release `allowHttp` allowed `http` for every host; `serve` now warns at startup when it is on and no host is listed.
+- A redirect is checked again on every hop, so a listed host cannot redirect to a private address that is not listed.
+- An explicit `config.outbound` in the instance's code options wins; the variables are then ignored, with a warning, but still checked. `storyshelf-server serve` logs the effective list once at startup (`outbound allow-list`), as host names only.
+
+This is the setting to change when a project admin sees "URL refused" for a self-hosted git host on a private network. Each entry widens what project-set URLs can reach, so list only the hosts projects need.
 
 See [Security](/guides/security/#urls-that-projects-set).
+
+### Operator limits as environment variables
+
+Limits operators tune are `ShelfConfig` options, and each has a `SHELF_*` variable so the Docker image, the Fly app and the Terraform modules can set them without code. `storyshelf-server` reads them for every instance it runs. An option set in the instance's code wins over its variable (the variable is then ignored, with a warning, but still checked), and a bad value refuses startup, naming the variable and never its value. `serve` logs which variables it applied, by name only.
+
+| Option                             | Variable                            | What it does                                                                                                   |
+| ---------------------------------- | ----------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `purgeTtlDays`                     | `SHELF_PURGE_TTL_DAYS`              | Days after which the daily sweep purges finished builds. Unset leaves the build purge off.                      |
+| `branchTtlDays`                    | `SHELF_BRANCH_TTL_DAYS`             | Days a branch's baselines are kept (default 30). `off` keeps them.                                              |
+| `insightsTtlDays`                  | `SHELF_INSIGHTS_TTL_DAYS`           | Days insight rows are kept (default 180). `off` keeps them.                                                     |
+| `aiUsageTtlDays`                   | `SHELF_AI_USAGE_TTL_DAYS`           | Days AI usage rows are kept (default 400). `off` keeps them.                                                    |
+| `expiredAuthTtlDays`               | `SHELF_EXPIRED_AUTH_TTL_DAYS`       | Days after expiry that session and verification rows are deleted (default 7). `off` keeps them.                 |
+| `maxUploadBytes`                   | `SHELF_MAX_UPLOAD_BYTES`            | Largest upload, in bytes or with a unit such as `500MB`.                                                        |
+| `maxUnzippedBytes`                 | `SHELF_MAX_UNZIPPED_BYTES`          | Most bytes an uploaded zip may expand to (default 2 GiB), same units.                                           |
+| `maxZipEntries`                    | `SHELF_MAX_ZIP_ENTRIES`             | Most entries an uploaded zip may hold (default 50000).                                                          |
+| `supersedeOnCreate`                | `SHELF_SUPERSEDE_ON_CREATE`         | `true` cancels in-flight builds that a new build supersedes, for projects with that on. Default `false`.        |
+| `captureAssets.cacheMaxAgeSeconds` | `SHELF_CAPTURE_ASSET_CACHE_SECONDS` | Browser-private freshness of signed capture assets, `0` to `3600` seconds. Default `0` (`no-store`).            |
+| `viewports`                        | `SHELF_DEFAULT_VIEWPORTS`           | Default viewports, `name:WIDTHxHEIGHT` comma-separated, for example `desktop:1280x800,mobile:375x667`.          |
+| `serverTiming`                     | `SHELF_SERVER_TIMING`               | `true` sends a `Server-Timing` header (total, database and storage time) on every response. Default `false`.     |
+
+Sizes accept a plain byte count or a number with a unit: `KB`, `MB`, `GB`, `TB` are powers of 1000 and `KiB`, `MiB`, `GiB`, `TiB` powers of 1024 (`2GiB`, `1.5GB`). The Terraform modules take the limits above through `operator_settings`, except `SHELF_SERVER_TIMING`.
+
+#### AI insights in the image
+
+The product image builds AI insights (ADR 0016) from the environment. They are **off** unless the provider's own `ANTHROPIC_API_KEY` is set; StoryShelf only checks that it is set and never reads, logs or echoes it. It must be a Console API key (`sk-ant-api…`); a Claude subscription or Claude Code OAuth token is not supported. With the key set the image has one `default` profile, text only (no screenshot is sent) and with thinking off. These variables tune it; a bad value refuses startup, naming the variable, even while AI is off. Nothing is enabled for a project by itself: a site admin picks the profile under Project settings → AI. Set the key only with sign-in on, because without it any visitor could spend the budget.
+
+| Variable                              | What it does                                                    |
+| ------------------------------------- | --------------------------------------------------------------- |
+| `SHELF_AI_MODEL`                      | The Anthropic model id. Default `claude-haiku-5-5`.             |
+| `SHELF_AI_DAILY_TOKENS`               | Tokens AI may spend a day across projects. Default `100000`.    |
+| `SHELF_AI_CALLS_PER_PROJECT_PER_HOUR` | AI calls one project may make in an hour. Default `5`.          |
 
 ### Image engine
 
@@ -141,7 +182,7 @@ Links built in the background (commit statuses, notification emails, and the [si
 
 1. `publicBaseUrl` (`SHELF_PUBLIC_BASE_URL` in the scaffolds), when set.
 2. The platform's own address, read from its environment: Heroku (`HEROKU_APP_DEFAULT_DOMAIN_NAME`, needs the `runtime-dyno-metadata` Labs feature), Railway (`RAILWAY_PUBLIC_DOMAIN`), Vercel (`VERCEL_PROJECT_PRODUCTION_URL`, `VERCEL_URL`), Netlify (`URL`), Render (`RENDER_EXTERNAL_URL`), Fly.io (`FLY_APP_NAME`), Azure App Service (`WEBSITE_HOSTNAME`), Azure Container Apps (`CONTAINER_APP_NAME` with `CONTAINER_APP_ENV_DNS_SUFFIX`) and DigitalOcean App Platform (`APP_URL`). Cloud Run, AWS App Runner, Lambda function URLs and Cloudflare Workers publish none. This is the platform's domain, a working fallback but the wrong link behind a custom domain.
-3. The address a site admin confirmed on **System**. The page reports the `location.origin` it was opened with and the server stores the first one it hears in `site_settings`, but that address stays **unconfirmed** and unused until the admin presses **Confirm** (or types another address and saves it) in **System → Public origin**; the page then says "Public origin detected, not confirmed. Confirm it to enable notifications and signed Storybook URLs". An admin can also forget it. With authentication off there is no admin, so nothing is learnt.
+3. The address a site admin confirmed on **System → Server**. The page reports the `location.origin` it was opened with and the server stores the first one it hears in `site_settings`, but that address stays **unconfirmed** and unused until the admin presses **Confirm** (or types another address and saves it) in **System → Public origin**; the page then says "Public origin detected, not confirmed. Confirm it to enable notifications and signed Storybook URLs". An admin can also forget it. With authentication off there is no admin, so nothing is learnt.
 
 So a first deploy needs no redeploy to learn its URL: open **System** once and confirm the address. While nothing is confirmed, **notifications are paused**: no commit status, pull-request comment, chat, email or log message is sent (every one carries a link), no channel is marked as failing, and **System**, the project's notification settings and your profile say "Notifications are paused until a public URL is set". Once an admin confirms an origin, the builds still pending or in review are shown again; with `SHELF_PUBLIC_BASE_URL` set at start-up the git statuses and pull-request comments of those builds (the newest 25 per project) are requested again once the server is ready, and chat, email and alerts resume with the next state change. Capture targets that reach the Storybook by URL stay unavailable.
 

@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import type { StateNotifierProvider } from "../adapters/notifier/provider.ts";
 import { gitLogNotifier } from "../integrations/git/log.ts";
+import type { Logger } from "../logger.ts";
 import { BuildModel } from "../models/build.ts";
 import { NotificationChannelModel } from "../models/notification-channel.ts";
 import { ProjectModel } from "../models/project.ts";
@@ -106,7 +107,7 @@ describe("defaultBranchStanding", () => {
   it("fails closed when the git host cannot answer, and logs why without the token", async () => {
     const host = hostSaying("github", down);
     const warn = vi.fn();
-    const logger = { warn, info: vi.fn() } as unknown as import("../logger.ts").Logger;
+    const logger = { warn, info: vi.fn() } as unknown as Logger;
     const { db, project, build } = await world({ channels: [{ provider: "github" }] });
     expect(
       await defaultBranchStanding(

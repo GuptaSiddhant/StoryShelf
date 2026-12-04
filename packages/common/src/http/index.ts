@@ -18,4 +18,10 @@ export {
   type OutboundReason,
   type OutboundResolver,
 } from "./outbound.ts";
+export {
+  isMetadataHost,
+  parseOutboundHost,
+  type OutboundHostEntry,
+  type OutboundHostParse,
+} from "./outbound-hosts.ts";
 export { guardedFetch, overrideGuardedNetwork, type GuardedInit } from "./outbound-fetch.ts";

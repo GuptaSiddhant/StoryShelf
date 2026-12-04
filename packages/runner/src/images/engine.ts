@@ -1,3 +1,4 @@
+import type PixelmatchDefault from "pixelmatch";
 import type { ImageCodec, RgbaImage } from "./codec.ts";
 import { loadCodec } from "./codecs.ts";
 import type { DiffOptions, DiffResult } from "./options.ts";
@@ -166,10 +167,10 @@ async function compareRegions(
   return { diffPixels, diffImage: await codec.encode(overlay) };
 }
 
-let pixelmatchModule: Promise<typeof import("pixelmatch").default> | undefined;
+let pixelmatchModule: Promise<typeof PixelmatchDefault> | undefined;
 
 /** `pixelmatch`, imported on first comparison and cached; a failed import is not cached. */
-export async function loadPixelmatch(): Promise<typeof import("pixelmatch").default> {
+export async function loadPixelmatch(): Promise<typeof PixelmatchDefault> {
   pixelmatchModule ??= importPeer("pixelmatch", async () => (await import("pixelmatch")).default);
   try {
     return await pixelmatchModule;

@@ -409,13 +409,16 @@ describe("repository link requests", () => {
     });
   });
 
-  it("breaks the approved links of a removed connection", async () => {
+  it("refuses to remove a connection that still has links, and removes it once they are gone", async () => {
     const { browser, link, db } = await seedLink();
     const links = new GitRepositoryLinkModel(db);
     await links.approve(link.id, { hostRepositoryId: "4242" }, "u1");
-    const removed = await browser.post(`/admin/git/connections/${link.connectionId}/remove`, {});
-    expect(removed.status).toBe(302);
-    expect(await links.get(link.id)).toMatchObject({ state: "broken" });
+    const refused = await browser.post(`/admin/git/connections/${link.connectionId}/remove`, {});
+    expect(refused.status).toBe(302);
+    expect(await links.get(link.id)).toMatchObject({ state: "approved" });
+    expect(await new GitConnectionModel(db, SECRET).list()).toHaveLength(1);
+    await links.remove(link.id);
+    await browser.post(`/admin/git/connections/${link.connectionId}/remove`, {});
     expect(await new GitConnectionModel(db, SECRET).list()).toEqual([]);
   });
 });

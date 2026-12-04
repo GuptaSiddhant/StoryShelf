@@ -10,19 +10,30 @@
  * Needs the built `dist/` of the app, cli, core, @storyshelf/db/sqlite and runner
  * (`nubx turbo build`), a built `fixtures/storybook-10` and Chromium; it is not part of `turbo verify`.
  *
- *   nub run bench [-- --runs 3] [--out results.json]
+ *   nub run bench [-- --runs 3] [--out results.json] [--large] [--switch-stories]
+ *
+ * `--large` runs it on the generated Storybook of `scripts/bench/large-fixture.mjs` instead
+ * (341 stories and 3 tests; built into `.tmp/bench-large/` on first use and cached by the generator's hash,
+ * #1545). The method for reading two such runs is in docs/testing.md.
  */
 import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { root } from "./harness.mjs";
+import { ensureLargeFixture } from "./large-fixture.mjs";
 import { render } from "./report.mjs";
-import { FIXTURE, runOnce } from "./run.mjs";
+import { DEFAULT_FIXTURE, runOnce } from "./run.mjs";
 import { medianOf } from "./stats.mjs";
 
 const args = process.argv.slice(2);
 const flag = (name, fallback) => (args.includes(name) ? args[args.indexOf(name) + 1] : fallback);
 const runs = Number(flag("--runs", 3));
 const out = flag("--out", undefined);
+// ADR 0052's speed gate: the same bench with the project's story switching on.
+const switchStories = args.includes("--switch-stories");
+
+const large = args.includes("--large");
+const generated = large ? ensureLargeFixture() : undefined;
+const FIXTURE = generated?.dir ?? DEFAULT_FIXTURE;
 
 if (!existsSync(join(FIXTURE, "index.json"))) {
   console.error(
@@ -37,15 +48,21 @@ const samples = [];
 for (let at = 0; at <= runs; at += 1) {
   const label = at === 0 ? "warm-up (dropped)" : `run ${at}/${runs}`;
   console.error(`bench: ${label}`);
-  const result = await runOnce(join(scratch, `data-${at}`), scratch);
+  const result = await runOnce(join(scratch, `data-${at}`), scratch, {
+    switchStories,
+    fixture: FIXTURE,
+  });
   if (at > 0) samples.push(result);
 }
 rmSync(scratch, { recursive: true, force: true });
 
 const summary = {
-  fixture: "fixtures/storybook-10",
+  fixture: large
+    ? `generated large Storybook (${generated.hash.slice(0, 12)})`
+    : "fixtures/storybook-10",
   runs,
   concurrency: { pages: 2, jobs: 1 },
+  switchStories,
   node: process.version,
   ...medianOf(samples),
 };

@@ -1,4 +1,12 @@
-import type { ShelfOptions } from "@storyshelf/core/config";
+import {
+  OUTBOUND_ALLOW_HOSTS_ENV,
+  OUTBOUND_ALLOW_HTTP_ENV,
+  outboundLogFields,
+  resolveOperatorConfig,
+  resolveOutboundConfig,
+  type ShelfOptions,
+} from "@storyshelf/core/config";
+import { createShelfLogger } from "@storyshelf/core/logger";
 import { readFile } from "node:fs/promises";
 import { access } from "node:fs/promises";
 import { join, resolve } from "node:path";
@@ -134,9 +142,79 @@ export async function buildInstance(
   mode: ShelfAppMode,
   env: InstanceEnv,
 ): Promise<BuiltInstance> {
-  const options = await loaded.instance.factory(env);
+  const options = withEnvSettings(await loaded.instance.factory(env), env, mode);
   if (appsConstructed() !== loaded.appsBefore) {
     throw new Error(`${loaded.entry} constructed an app besides the bin's. ${CONTRACT}`);
   }
   return { ...loaded, options, app: createShelfApp(options, { mode }) };
+}
+
+/**
+ * The boot log of the outbound policy: the list as host names, a warning when code options hide
+ * the variables, and one when `allowHttp` is on with nothing listed (it then opens no host, which
+ * an instance upgraded from a release where it opened every host needs to say).
+ */
+function logOutbound(
+  logger: NonNullable<ShelfOptions["logger"]>,
+  resolution: ReturnType<typeof resolveOutboundConfig>,
+): void {
+  const fields = outboundLogFields(resolution.outbound);
+  if (resolution.envIgnored) {
+    logger.warn(
+      { ignored: [OUTBOUND_ALLOW_HOSTS_ENV, OUTBOUND_ALLOW_HTTP_ENV] },
+      "config.outbound is set in code options; the outbound variables are ignored",
+    );
+  }
+  if (fields.allowHttp && fields.allowHosts.length === 0) {
+    logger.warn(
+      { source: resolution.source },
+      "outbound allowHttp is on but no host is allow-listed, so it has no effect: plain http applies only to hosts in outbound.allowHosts (SHELF_OUTBOUND_ALLOW_HOSTS)",
+    );
+  }
+  logger.info({ ...fields, source: resolution.source }, "outbound allow-list");
+}
+
+/** The boot log of the operator limits: which came from the environment, which code options hid. */
+function logOperator(
+  logger: NonNullable<ShelfOptions["logger"]>,
+  resolution: ReturnType<typeof resolveOperatorConfig>,
+): void {
+  if (resolution.envIgnored.length > 0) {
+    logger.warn(
+      { ignored: resolution.envIgnored },
+      "these settings are set in code options; the variables are ignored",
+    );
+  }
+  if (resolution.fromEnv.length > 0) {
+    logger.info({ settings: resolution.fromEnv }, "operator settings read from the environment");
+  }
+}
+
+/**
+ * The one env-to-config step of every entry point (the bin runs it for `storyshelf-server`, so the
+ * Docker image, the Fly app and scaffolded servers share it): the operator's outbound allow-list
+ * (#1515) and limits (#1529: retention, upload limits, viewports). An explicit option in code wins
+ * over its variable; a bad value refuses boot in every command, naming the setting. `serve` logs
+ * what the environment set, as setting names only.
+ */
+export function withEnvSettings(
+  options: ShelfOptions,
+  env: InstanceEnv,
+  mode: ShelfAppMode,
+): ShelfOptions {
+  const resolution = resolveOutboundConfig(env, options.config?.outbound);
+  const operator = resolveOperatorConfig(env, options.config);
+  if (mode === "serve") {
+    const logger = options.logger ?? createShelfLogger();
+    logOutbound(logger, resolution);
+    logOperator(logger, operator);
+  }
+  if (operator.fromEnv.length === 0 && resolution.source !== "env") {
+    return options;
+  }
+  const config =
+    resolution.source === "env"
+      ? { ...operator.config, outbound: resolution.outbound }
+      : operator.config;
+  return { ...options, config };
 }

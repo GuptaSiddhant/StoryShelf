@@ -4,9 +4,17 @@
  * The Fly dry run (`.github/workflows/fly-dry-run.yml`, `e2e: true`) has already booted the
  * production image with password sign-in, a confirmed `SHELF_PUBLIC_BASE_URL` and the read-only demo
  * account, and run `apps/fly-app/seed.sh`. The demo seeds no project of its own (#1275), so this spec
- * creates one with the admin token, uploads a baseline and one changed build, signs in, reviews it
- * with the keyboard, checks the private build stays private and opens its Storybook, signs in as the
- * demo account and checks it is read-only, and runs axe on every app page visited.
+ * creates one with the admin token, uploads a baseline and one changed build, signs in, links the
+ * project to a stub GitLab on the runner, reviews the build with the keyboard, checks that the stub
+ * received the `success` status for the build's commit, checks the private build stays private and
+ * opens its Storybook, signs in as the demo account and checks it is read-only, and runs axe on
+ * every app page visited.
+ *
+ * The stub is reached from the container as `host.docker.internal`, a private address, so the
+ * status arrives only through the operator allow-list (`SHELF_OUTBOUND_ALLOW_HOSTS` and
+ * `SHELF_OUTBOUND_ALLOW_HTTP`, #1515), which the workflow sets. The workflow also declares the stub
+ * as the environment's GitLab connection (`SHELF_GITLAB_*`), so the link is to a configured
+ * connection, which has no database row (#1543).
  *
  * Every wait is on API state (`vi.waitFor`) or a DOM state; there are no sleeps and no retries.
  */
@@ -18,6 +26,7 @@ import {
 } from "@storyshelf/runner/a11y";
 import { execFile } from "node:child_process";
 import { cp, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { promisify } from "node:util";
@@ -50,6 +59,107 @@ const CHANGED_STORY = "components-button--secondary";
 /** Poll interval for API state: the API allows 100 requests a minute per client (shared). */
 const POLL_MS = 2000;
 const PATCHED_BACKGROUND = "rgb(253, 224, 71)";
+/** The stub GitLab: the port the container reaches it on, and the token it expects. */
+const GITLAB_PORT = Number(env["E2E_GITLAB_PORT"] ?? "8929");
+const GITLAB_TOKEN = env["E2E_GITLAB_TOKEN"] ?? "";
+/** The repository the project links to, and the id the stub gives it. */
+const GITLAB_PATH = "acme/e2e";
+const GITLAB_PROJECT_ID = 4242;
+
+/** A commit status the stub received. */
+interface PostedStatus {
+  sha: string;
+  state: string;
+  context: string;
+}
+
+/** A JSON answer from the stub GitLab. */
+function answer(res: ServerResponse, status: number, body: unknown): void {
+  res.writeHead(status, { "content-type": "application/json" });
+  res.end(JSON.stringify(body));
+}
+
+/**
+ * The few GitLab endpoints a link uses: the token probe, the project lookup that approves it, and
+ * commit statuses, which it records. Anything else answers 404 and is listed in `seen` for the failure message.
+ */
+function startGitLabStub(): Promise<{
+  server: Server;
+  statuses: PostedStatus[];
+  seen: string[];
+}> {
+  const statuses: PostedStatus[] = [];
+  const seen: string[] = [];
+  const project = { id: GITLAB_PROJECT_ID, path_with_namespace: GITLAB_PATH };
+  const projectPaths = new Set([
+    `/api/v4/projects/${encodeURIComponent(GITLAB_PATH)}`,
+    `/api/v4/projects/${GITLAB_PROJECT_ID}`,
+  ]);
+  const statusPath = /^\/api\/v4\/projects\/[^/]+\/statuses\/(?<sha>[^/?]+)$/u;
+  const recordStatus = async (
+    req: IncomingMessage,
+    res: ServerResponse,
+    sha: string,
+  ): Promise<void> => {
+    let text = "";
+    for await (const chunk of req) text += String(chunk);
+    const body = JSON.parse(text) as { state?: string; context?: string; name?: string };
+    const context = body.context ?? body.name ?? "";
+    statuses.push({ sha: decodeURIComponent(sha), state: body.state ?? "", context });
+    return answer(res, 201, { id: statuses.length, ...body });
+  };
+  const handle = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
+    const path = (req.url ?? "").split("?")[0] ?? "";
+    seen.push(`${req.method} ${path}`);
+    if (req.headers["private-token"] !== GITLAB_TOKEN) return answer(res, 401, {});
+    if (req.method === "GET" && projectPaths.has(path)) return answer(res, 200, project);
+    // The System page's health probe.
+    if (req.method === "GET" && path === "/api/v4/personal_access_tokens/self") {
+      return answer(res, 200, { active: true, revoked: false });
+    }
+    const sha = statusPath.exec(path)?.groups?.["sha"];
+    if (req.method === "POST" && sha !== undefined) return await recordStatus(req, res, sha);
+    return answer(res, 404, { message: "404 Not Found" });
+  };
+  const server = createServer((req, res) => {
+    handle(req, res).catch(() => answer(res, 500, {}));
+  });
+  return new Promise((resolveStub, reject) => {
+    server.once("error", reject);
+    // Every interface: the container reaches the runner through the Docker bridge.
+    server.listen(GITLAB_PORT, "0.0.0.0", () => resolveStub({ server, statuses, seen }));
+  });
+}
+
+/** POST a form with the page's own session (same origin, so only the server's rules can refuse). */
+async function postForm(
+  page: Page,
+  path: string,
+  body: string,
+): Promise<{ status: number; text: string }> {
+  return await page.evaluate(
+    async ([url, data]) => {
+      const response = await fetch(url as string, {
+        method: "POST",
+        headers: { "content-type": "application/x-www-form-urlencoded" },
+        body: data as string,
+      });
+      return { status: response.status, text: await response.text() };
+    },
+    [`${BASE}${path}`, body] as const,
+  );
+}
+
+/** The CSRF token the page at `path` carries for this session. */
+async function csrfOf(page: Page, path: string): Promise<string> {
+  await page.goto(`${BASE}${path}`);
+  const token = /name="csrf_token"\s+value="(?<token>[^"]+)"/u.exec(await page.content())?.groups?.[
+    "token"
+  ];
+  if (!token) throw new Error(`no csrf_token on ${path}`);
+  // Form-encoded: a signature may hold `+` or `/`.
+  return encodeURIComponent(token);
+}
 
 interface Snapshot {
   storyId: string;
@@ -169,6 +279,12 @@ describe.skipIf(!enabled)("golden path in a browser, on the Fly container", () =
   const requireSetup = (): void => {
     if (!setupDone) throw new Error("setup failed in the first test; see its error above");
   };
+  let gitlab: Awaited<ReturnType<typeof startGitLabStub>> | undefined;
+  /** What the stub received, for a failure message. */
+  const seenByStub = (): string =>
+    gitlab === undefined || gitlab.seen.length === 0 ? "nothing" : gitlab.seen.join(", ");
+  /** Set once the project's GitLab link is approved; the status assertion needs it. */
+  let linked = false;
 
   /** Run axe on the page as it is now; only serious and critical violations fail. */
   const expectAccessible = async (name: string): Promise<void> => {
@@ -180,9 +296,10 @@ describe.skipIf(!enabled)("golden path in a browser, on the Fly container", () =
 
   beforeAll(async () => {
     expect(
-      SHELF_ADMIN_TOKEN && EMAIL && PASSWORD,
-      "SHELF_ADMIN_TOKEN, E2E_EMAIL, E2E_PASSWORD",
+      SHELF_ADMIN_TOKEN && EMAIL && PASSWORD && GITLAB_TOKEN,
+      "SHELF_ADMIN_TOKEN, E2E_EMAIL, E2E_PASSWORD, E2E_GITLAB_TOKEN",
     ).toBeTruthy();
+    gitlab = await startGitLabStub();
     scratch = await mkdtemp(join(tmpdir(), "storyshelf-e2e-"));
     browser = await chromium.launch();
     context = await browser.newContext();
@@ -199,6 +316,7 @@ describe.skipIf(!enabled)("golden path in a browser, on the Fly container", () =
     await context?.tracing.stop(failed ? { path: join(TRACE_DIR, "trace.zip") } : {});
     await context?.close();
     await browser?.close();
+    gitlab?.server.close();
     await rm(scratch, { recursive: true, force: true });
   });
 
@@ -222,6 +340,33 @@ describe.skipIf(!enabled)("golden path in a browser, on the Fly container", () =
     await expectAccessible("sign-in");
     await page.getByRole("button", { name: "Sign in", exact: true }).click();
     await page.waitForURL(`${BASE}/`);
+  }, 60_000);
+
+  it("links the project to the stub GitLab, approved at once", async () => {
+    requireSetup();
+    // The stub GitLab is the container's env-declared connection (`SHELF_GITLAB_*`). The operator
+    // switch approves a link a project admin requests once the host covers the repository.
+    const csrf = await csrfOf(page, "/admin/git");
+    const saved = await postForm(
+      page,
+      "/admin/git/settings",
+      `anyRepository=on&csrf_token=${csrf}`,
+    );
+    expect(saved.status, `/admin/git/settings: ${saved.text.slice(0, 300)}`).toBeLessThan(400);
+    const repository = encodeURIComponent(GITLAB_PATH);
+    const created = await postForm(
+      page,
+      `/projects/${SLUG}/settings/git`,
+      `repository=${repository}&prefix=&csrf_token=${csrf}`,
+    );
+    expect(created.status, `link request: ${created.text.slice(0, 300)}`).toBeLessThan(400);
+    // The server says how it went in its flash cookie: approved at once, or only requested.
+    const cookie = (await context.cookies(BASE)).find((one) => one.name === "storyshelf_flash");
+    expect(
+      decodeURIComponent(cookie?.value ?? ""),
+      `the link was not approved at once; the stub saw: ${seenByStub()}`,
+    ).toContain("Repository linked");
+    linked = true;
   }, 60_000);
 
   it("reviews the changed build: count, comparison, approve with the keyboard", async () => {
@@ -252,6 +397,22 @@ describe.skipIf(!enabled)("golden path in a browser, on the Fly container", () =
     );
     expect((await api<BuildBody>(`/projects/${SLUG}/builds/${buildId}`)).status).toBe("approved");
   }, 120_000);
+
+  it("posts the success status for the build's commit to the stub, through the allow-list", async () => {
+    requireSetup();
+    if (!linked) throw new Error("the GitLab link was not set up; see the link test's error above");
+    // The stub is plain http on a private address: only the allow-list lets the status through.
+    await vi.waitFor(
+      () => {
+        const forSha = (gitlab?.statuses ?? []).filter((status) => status.sha === sha);
+        expect(
+          forSha.map((status) => `${status.context}=${status.state}`),
+          `statuses for ${sha}; the stub saw: ${seenByStub()}`,
+        ).toContainEqual(expect.stringMatching(/\/testing=success$/u));
+      },
+      { timeout: 60_000, interval: 1000 },
+    );
+  }, 90_000);
 
   it("keeps a private build private, and opens its Storybook once signed in", async () => {
     requireSetup();
@@ -340,7 +501,8 @@ describe.skipIf(!enabled)("golden path in a browser, on the Fly container", () =
           [`${BASE}${path}`, body, headers] as const,
         );
       await view.goto(`${BASE}/profile`);
-      const csrf = (await view.content()).match(/name="csrf_token"\s+value="([^"]+)"/u)?.[1] ?? "";
+      const csrf =
+        (await view.content()).match(/name="csrf_token"\s+value="(?<token>[^"]+)"/u)?.[1] ?? "";
       expect(await write("/profile", `name=Changed&csrf_token=${csrf}`)).toBe(403);
       expect(await write(`/api/v1/projects/${DEMO_SLUG}/builds/none/comments`, "body=hi")).toBe(
         403,

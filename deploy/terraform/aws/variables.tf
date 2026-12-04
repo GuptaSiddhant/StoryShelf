@@ -303,3 +303,28 @@ variable "remote_browser_max_connections" {
     error_message = "remote_browser_max_connections must be a whole number of at least 0."
   }
 }
+
+variable "operator_settings" {
+  description = "Optional limits the image reads as SHELF_* variables, keyed by variable name: SHELF_PURGE_TTL_DAYS, SHELF_BRANCH_TTL_DAYS, SHELF_INSIGHTS_TTL_DAYS, SHELF_AI_USAGE_TTL_DAYS, SHELF_EXPIRED_AUTH_TTL_DAYS (a day count, or off for all but the first), SHELF_MAX_UPLOAD_BYTES, SHELF_MAX_UNZIPPED_BYTES (bytes, or with a unit such as 500MB), SHELF_MAX_ZIP_ENTRIES, SHELF_SUPERSEDE_ON_CREATE (true or false), SHELF_CAPTURE_ASSET_CACHE_SECONDS, SHELF_DEFAULT_VIEWPORTS (desktop:1280x800,mobile:375x667). An unset key keeps the image's default; the image refuses to start on a bad value, naming the setting."
+  type        = map(string)
+  default     = {}
+
+  validation {
+    condition = alltrue([
+      for key in keys(var.operator_settings) : contains([
+        "SHELF_PURGE_TTL_DAYS",
+        "SHELF_BRANCH_TTL_DAYS",
+        "SHELF_INSIGHTS_TTL_DAYS",
+        "SHELF_AI_USAGE_TTL_DAYS",
+        "SHELF_EXPIRED_AUTH_TTL_DAYS",
+        "SHELF_MAX_UPLOAD_BYTES",
+        "SHELF_MAX_UNZIPPED_BYTES",
+        "SHELF_MAX_ZIP_ENTRIES",
+        "SHELF_SUPERSEDE_ON_CREATE",
+        "SHELF_CAPTURE_ASSET_CACHE_SECONDS",
+        "SHELF_DEFAULT_VIEWPORTS",
+      ], key)
+    ])
+    error_message = "operator_settings accepts only the SHELF_* limits listed in its description."
+  }
+}

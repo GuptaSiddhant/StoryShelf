@@ -168,7 +168,9 @@ async function requestLink(
     requestedBy: store.user?.id,
   };
   if (store.buildState === undefined) {
-    return await new GitRepositoryLinkModel(store.db).create(input);
+    return await new GitRepositoryLinkModel(store.db, undefined, gitConnectionModel(store)).create(
+      input,
+    );
   }
   return await requestRepositoryLink(
     {

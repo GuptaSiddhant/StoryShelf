@@ -121,8 +121,8 @@ closeDialog` (plus a refresh) or `HX-Redirect`; 400/409/422 re-render inside the
   (`{ label, href? }[]`) to `DocumentLayout`, ending with the current
   page. The top bar renders `[project picker] › ancestors…` and _drops_ the
   current page — its heading names it, so never show a title in both places
-  (on phones only the parent shows, as `‹ Parent`, and the project picker shrinks to its icon, keeping its chevron when there are several projects). Account, theme and collapse live in the sidebar footer.
-- **Chrome lives in `shell/`** (`sidebar`, `topbar`, `bare`, boot and
+  (on phones only the parent shows, as `‹ Parent`, and the project picker shrinks to its icon, keeping its chevron when there are several projects). Account and theme live in the top bar's account menu.
+- **Chrome lives in `shell/`** (`topbar`, `bare`, boot and
   client scripts, `document.tsx`, `csrf-field.tsx`), not in `ui/`: `ui/` is presentational and
   never imports `store.ts`, `routers/`, `middleware/`, `pages/` or core models (the consistency
   test fails if it does). A component that needs a URL or a token takes it as a prop. `DocumentLayout` takes `layout="default" | "wide" |

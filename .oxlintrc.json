@@ -133,6 +133,35 @@
   },
   "overrides": [
     {
+      "files": [
+        "packages/affected/**",
+        "packages/ai/**",
+        "packages/auth/**",
+        "packages/cli/**",
+        "packages/common/**",
+        "packages/core/**",
+        "packages/create-storyshelf/**",
+        "packages/db/**",
+        "packages/mcp/**",
+        "packages/observability/**",
+        "packages/runner/**",
+        "packages/storage/**",
+        "packages/storybook-addon/**",
+        "apps/dev-server/**",
+        "apps/fly-app/**",
+        "apps/server-image/**"
+      ],
+      "rules": {
+        "typescript/switch-exhaustiveness-check": "error",
+        "typescript/only-throw-error": "error",
+        "typescript/dot-notation": ["error", { "allowIndexSignaturePropertyAccess": true }],
+        "eslint/max-depth": ["error", { "max": 3 }],
+        "eslint/complexity": ["error", { "max": 15 }],
+        "eslint/prefer-named-capture-group": "error",
+        "typescript/consistent-type-imports": "error"
+      }
+    },
+    {
       "files": ["**/*.tsx"],
       "rules": {
         "typescript/promise-function-async": "allow"
@@ -171,16 +200,11 @@
     },
     {
       "files": [
-        "packages/core/src/capture/orchestrator.ts",
-        "packages/core/src/capture/pipeline.ts",
         "packages/app/src/pages/build-detail.tsx",
         "packages/app/src/pages/settings-members.tsx",
         "packages/app/src/pages/settings-tests.tsx",
         "packages/app/src/pages/settings-tokens.tsx",
-        "packages/app/src/pages/settings-webhooks.tsx",
-        "packages/app/src/routers/builds.handlers.ts",
-        "packages/app/src/routers/builds.ts",
-        "packages/app/src/routers/ui.ts"
+        "packages/app/src/pages/settings-webhooks.tsx"
       ],
       "rules": {
         "max-lines-per-function": "allow",

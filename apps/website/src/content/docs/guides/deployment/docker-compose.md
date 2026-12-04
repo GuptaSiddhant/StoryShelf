@@ -73,7 +73,7 @@ Everything comes from the environment:
 ```yaml
 services:
   storyshelf:
-    image: ghcr.io/guptasiddhant/storyshelf:latest
+    image: ghcr.io/guptasiddhant/storyshelf:<version> # pin a version in production
     ports:
       - "3000:3000"
     volumes:
@@ -97,13 +97,13 @@ Captures run in the background after an upload. Run the container on a host that
 
 ## Published Storybook subdomains
 
-Opt in to per-project subdomains by setting `PUBLISHED_BASE_DOMAIN` and adding a wildcard DNS record + TLS cert:
+The image does not offer subdomain hosting: it reads only `SHELF_STORYBOOK_HOSTING` (`trusted` or `sandboxed`), and has no environment variable for a base domain. Per-project subdomains need a server you assemble yourself, with `storybookHosting: { mode: "subdomain", baseDomain }` in its config (see [Deployment](/guides/deployment/#published-storybook-subdomains)); setting the legacy `publishedBaseDomain` together with `storybookHosting` stops boot (ADR 0051). That setup also needs a wildcard DNS record + TLS cert:
 
 ```txt
 *.stories.example.com  →  your.server
 ```
 
-Then `https://<slug>.stories.example.com` serves the latest published Storybook, and `https://<buildId>.<slug>.stories.example.com` serves a specific build.
+Then `https://<lowercase-build-id>.stories.example.com` serves one build (one DNS label under the base domain, so the single wildcard record and certificate cover it), and `https://<slug>.stories.example.com` redirects to the project on the portal (ADR 0051).
 
 ## Auth
 

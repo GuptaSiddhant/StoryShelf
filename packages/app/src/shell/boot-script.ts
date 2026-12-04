@@ -32,15 +32,13 @@ export const THEME_BOOT_SCRIPT = `(function(){
 })();`;
 
 /**
- * Runs in `<head>` before first paint so the saved theme and sidebar state
- * apply without a flash. Exposes cookie helpers to the client script.
+ * Runs in `<head>` before first paint so the saved theme
+ * applies without a flash. Exposes cookie helpers to the client script.
  */
-export function bootScript(sidebarDefault?: "rail"): string {
-  const buildPage = sidebarDefault === "rail";
+export function bootScript(): string {
   return `
   (function(){
     var themeCookie='storyshelf_theme';
-    var sidebarCookie='storyshelf_sidebar${buildPage ? "_build" : ""}';
     function readCookie(name){
       var parts=document.cookie.split('; ');
       for(var i=0;i<parts.length;i++){
@@ -56,18 +54,12 @@ export function bootScript(sidebarDefault?: "rail"): string {
       var ok=value==='light'||value==='dark'||value==='system';
       document.documentElement.setAttribute('data-theme',ok?value:'system');
     }
-    function applySidebar(value){
-      if(value==='rail'){ document.documentElement.setAttribute('data-sidebar','rail'); }
-      else { document.documentElement.removeAttribute('data-sidebar'); }
-    }
     var theme=readCookie(themeCookie);
     if(theme){ applyTheme(theme); }
-    var savedSidebar=readCookie(sidebarCookie);
-    applySidebar(savedSidebar===null&&${buildPage} ? 'rail' : savedSidebar);
     ${SERVICE_WORKER_REGISTRATION}
     window.__storyshelfShell={
-      readCookie:readCookie,writeCookie:writeCookie,applyTheme:applyTheme,applySidebar:applySidebar,
-      themeCookie:themeCookie,sidebarCookie:sidebarCookie
+      readCookie:readCookie,writeCookie:writeCookie,applyTheme:applyTheme,
+      themeCookie:themeCookie
     };
   })();
   `.trim();

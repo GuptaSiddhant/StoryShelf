@@ -1,5 +1,6 @@
 /** The real `child_process.fork` behind {@link ChildProcessHandle}. */
 import type { ChildProcess } from "node:child_process";
+import type * as NodeChildProcessModule from "node:child_process";
 import type { ChildProcessHandle } from "./channel.ts";
 import type { ParentMessage } from "./protocol.ts";
 
@@ -12,10 +13,13 @@ export const CAPTURE_RETRIES_ENV = "SHELF_CAPTURE_RETRIES";
 /** Environment variable carrying the parent's `testing.shardSize` to the child, which plans big builds with it. */
 export const CAPTURE_SHARD_SIZE_ENV = "SHELF_CAPTURE_SHARD_SIZE";
 
+/** Environment variable set to `1` when the parent's operator vetoed story switching (ADR 0052). */
+export const CAPTURE_SWITCH_STORIES_VETO_ENV = "SHELF_SWITCH_STORIES_VETO";
+
 /** Grace between SIGTERM and SIGKILL when the parent stops a child. */
 const KILL_ESCALATION_MS = 30_000;
 
-type ChildProcessModule = typeof import("node:child_process");
+type ChildProcessModule = typeof NodeChildProcessModule;
 
 /** `node:child_process`, or undefined where the runtime has none (edge, browsers). Loaded synchronously. */
 function childProcessModule(): ChildProcessModule | undefined {

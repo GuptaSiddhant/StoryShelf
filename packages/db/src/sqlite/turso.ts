@@ -1,4 +1,5 @@
 import type { Client } from "@libsql/client";
+import type { createClient } from "@libsql/client";
 import type { DatabaseAdapter } from "@storyshelf/core/adapter/database";
 import { gatedMigration, sqlSchemaLevelStore } from "@storyshelf/core/adapter/database";
 import type { Logger } from "@storyshelf/core/logger";
@@ -16,6 +17,7 @@ import { CAPTURE_JOB_BACKFILL } from "./capture-job-backfill.ts";
 import { commentsRebuildStatements } from "./comments-rebuild.ts";
 import { DDL, IDENTITY_STATEMENTS, tableColumns } from "./ddl.ts";
 import { createDrizzleAdapter } from "./drizzle-factory.ts";
+import { gitLinksRebuildStatements, hasGitConnectionKey } from "./git-links-rebuild.ts";
 import {
   execUnlessAsync,
   isDuplicateColumn,
@@ -30,7 +32,7 @@ import { parseTableInfo } from "./table-info.ts";
 declare const __PKG_VERSION__: string | undefined;
 
 type LibsqlClient = Client;
-type CreateClient = typeof import("@libsql/client").createClient;
+type CreateClient = typeof createClient;
 type Construct = (client: LibsqlClient) => unknown;
 
 // `driver-core` exports `construct` at runtime but omits it from its typings.
@@ -176,7 +178,7 @@ async function runMigrations(client: LibsqlClient, logger: Logger | undefined): 
     WEBHOOK_SECRET_DROP,
     isMissingColumn,
   );
-  await migrateCommentsTable(client);
+  await migrateTables(client);
 }
 
 /** Add any DDL column missing from a volume created before it shipped. */
@@ -208,6 +210,23 @@ async function ensureColumns(client: LibsqlClient, ddl: string): Promise<void> {
 function isMissing(column: string, existing: Set<string>): boolean {
   const [name] = column.split(/\s+/u);
   return name !== undefined && !existing.has(name);
+}
+
+async function migrateTables(client: LibsqlClient): Promise<void> {
+  await migrateCommentsTable(client);
+  await migrateGitLinksTable(client);
+}
+
+/** Rebuild `git_repository_links` without its foreign key to `git_connections` (#1543); a write `batch` is one transaction. */
+async function migrateGitLinksTable(client: LibsqlClient): Promise<void> {
+  const result = await client.execute(
+    "SELECT sql FROM sqlite_master WHERE type='table' AND name='git_repository_links'",
+  );
+  const sql = (result.rows[0] as unknown as { sql: string } | undefined)?.sql;
+  if (!hasGitConnectionKey(sql)) {
+    return;
+  }
+  await client.batch(gitLinksRebuildStatements(), "write");
 }
 
 async function migrateCommentsTable(client: LibsqlClient): Promise<void> {

@@ -7,12 +7,7 @@ import {
 } from "@storyshelf/app";
 import { createShelfAuth, ensurePasswordAdmin } from "@storyshelf/auth";
 import { parseReadOnlyAccounts } from "@storyshelf/core/auth";
-import {
-  parseTrustProxy,
-  readSetting,
-  type ShelfConfig,
-  type ShelfOptions,
-} from "@storyshelf/core/config";
+import { readSetting, type ShelfConfig, type ShelfOptions } from "@storyshelf/core/config";
 import {
   createEmailNotifier,
   gitFromEnv,
@@ -33,7 +28,7 @@ import { createCaptureRunner } from "@storyshelf/runner";
  * `SHELF_DATABASE_POOL_MAX`, `SHELF_DATABASE_CA` / `SHELF_DATABASE_CA_FILE`, `SHELF_S3_BUCKET`, `SHELF_GCS_BUCKET` or Azure Blob (`SHELF_AZURE_CONTAINER` is required, with either
  * `SHELF_AZURE_ACCOUNT` [+ `AZURE_CLIENT_ID`] or `SHELF_AZURE_CONNECTION_STRING`) for one object store (local storage on `/data` when none is set),
  * `SHELF_SECRET` (`SHELF_SECRET_PREVIOUS` and `SHELF_SECRET_MIGRATE` to rotate it), `SHELF_PUBLIC_BASE_URL`, `SHELF_ADMIN_PASSWORD`,
- * `SHELF_ADMIN_EMAIL`, `SHELF_SMTP_*`, `SHELF_VAPID_*` (web push, ADR 0048), the server's git connections (`SHELF_GITHUB_APP_ID` +
+ * `SHELF_ADMIN_EMAIL`, `SHELF_PURGE_TTL_DAYS` (scheduled build purge, off unless set) and the other operator limits `SHELF_BRANCH_TTL_DAYS`, `SHELF_INSIGHTS_TTL_DAYS`, `SHELF_AI_USAGE_TTL_DAYS`, `SHELF_EXPIRED_AUTH_TTL_DAYS`, `SHELF_MAX_UPLOAD_BYTES`, `SHELF_MAX_UNZIPPED_BYTES`, `SHELF_MAX_ZIP_ENTRIES`, `SHELF_SUPERSEDE_ON_CREATE`, `SHELF_CAPTURE_ASSET_CACHE_SECONDS`, `SHELF_DEFAULT_VIEWPORTS` and `SHELF_SERVER_TIMING` (read by `storyshelf-server` through `resolveOperatorConfig`, #1529, #1548), AI insights (`SHELF_AI_MODEL`, `SHELF_AI_DAILY_TOKENS`, `SHELF_AI_CALLS_PER_PROJECT_PER_HOUR`, read through `resolveAiSettings`; on only when the provider's own `ANTHROPIC_API_KEY` is set), `SHELF_TRUST_PROXY` (`fly` by default on Fly), `SHELF_BRAND_NAME`, `SHELF_LOGO_URL`, `SHELF_AUTH_*` (sign-in text), `SHELF_SMTP_*`, `SHELF_VAPID_*` (web push, ADR 0048), the server's git connections (`SHELF_GITHUB_APP_ID` +
  * `SHELF_GITHUB_APP_PRIVATE_KEY[_FILE]`, `SHELF_GITHUB_API_URL`, `SHELF_GITLAB_HOST`,
  * `SHELF_GITLAB_TOKEN[_FILE]` + `SHELF_GITLAB_TOKEN_EXPIRES`, `SHELF_GIT_CONFIG_FILE`; ADR 0054),
  * `SHELF_SHUTDOWN_GRACE_SECONDS` (bound of the SIGTERM drain, a few seconds below the platform's stop timeout),
@@ -44,6 +39,7 @@ import { createCaptureRunner } from "@storyshelf/runner";
  * missing or short secret stops the server. Bundled by rolldown (`rolldown.config.ts`).
  */
 import { mkdirSync } from "node:fs";
+import { aiFromEnv } from "./ai.ts";
 import {
   authFromEnv,
   browsersFromEnv,
@@ -55,6 +51,7 @@ import {
   storageFromEnv,
   storybookHostingFromEnv,
 } from "./env.ts";
+import { trustProxyFromEnv, uiFromEnv } from "./settings.ts";
 
 const hostname = "0.0.0.0";
 
@@ -86,6 +83,13 @@ function browsersOf(env: Env, logger: Logger): ReturnType<typeof browsersFromEnv
   const remotes = browsers.filter((browser) => typeof browser !== "string");
   logger.info({ remoteBrowsers: remotes.map((browser) => browser.name) }, "remote browsers");
   return browsers;
+}
+
+/** AI insights from the environment (#1548): off without `ANTHROPIC_API_KEY`; the key is never logged. */
+async function openAi(env: Env, logger: Logger): Promise<ShelfOptions["ai"]> {
+  const { ai, log } = await aiFromEnv(env);
+  logger.info(log, "ai insights");
+  return ai;
 }
 
 /** Git connections from the environment (ADR 0054, decision 9): the key and token are never logged. */
@@ -130,7 +134,7 @@ function authOf({ env, database, emailSender, logger, baseURL }: AuthParts): She
 
 function configOf(env: Env, dataDir: string): ShelfConfig {
   const storybookHosting = storybookHostingFromEnv(env);
-  const trustProxy = parseTrustProxy(readSetting(env, "SHELF_TRUST_PROXY"));
+  const trustProxy = trustProxyFromEnv(env);
   return {
     secret: nonEmpty(readSetting(env, "SHELF_SECRET")),
     // Rotation (guides/deployment/secret-rotation): the old key decrypts until credentials move.
@@ -187,9 +191,11 @@ async function imageOptions(env: Env): Promise<ShelfOptions> {
       ? { testing: { runner: createCaptureRunner({ browsers: browsersOf(env, logger) }) } }
       : {}),
     design: integrations.design,
+    ai: await openAi(env, logger),
     git: openGit(env, logger),
     notifications: notificationsOf(env, integrations, emailSender),
     ...(auth ? { auth } : {}),
+    ui: uiFromEnv(env),
     logger,
     observability,
     config,

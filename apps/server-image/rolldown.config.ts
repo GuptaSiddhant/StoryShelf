@@ -6,7 +6,7 @@ import { defineConfig } from "rolldown";
 // `sharp` is the optional native image engine: it must resolve at runtime, never be inlined.
 // `pg` (the rds-iam preset) stays external too: inlined, its `pg-pool` resolves to the ESM entry and
 // `pg`'s CommonJS `require` gets a module namespace instead of the class (`Class extends value #<Object>`).
-const EXTERNAL = /^(pino(\/|$)|pg(\/|$)|playwright(-core)?(\/|$)|sharp(\/|$))/u;
+const EXTERNAL = /^(?:pino(?:\/|$)|pg(?:\/|$)|playwright(?:-core)?(?:\/|$)|sharp(?:\/|$))/u;
 
 const root = resolve(import.meta.dirname ?? ".", "../..");
 

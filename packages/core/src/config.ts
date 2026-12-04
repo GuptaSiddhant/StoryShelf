@@ -1,3 +1,4 @@
+import { parseOutboundHost } from "@storyshelf/common/http";
 import type { Logger } from "pino";
 import { z } from "zod";
 import type { CaptureRunner } from "./adapters/capture-runner.ts";
@@ -9,6 +10,14 @@ import type { NotifierProvider } from "./adapters/notifier/provider.ts";
 import type { StorageAdapter } from "./adapters/storage.ts";
 import type { Ai } from "./ai.ts";
 import type { Auth } from "./auth.ts";
+import {
+  optionAt,
+  parsedOperatorSettings,
+  setOption,
+  type OperatorSection,
+  type OperatorSetting,
+} from "./config-env.ts";
+import { readSetting, type SettingsEnv } from "./env-settings/index.ts";
 import type { IntegrationStatus } from "./integrations/availability.ts";
 import type { ShelfGitOptions } from "./integrations/git/connections/types.ts";
 import type { VapidConfig } from "./integrations/push/types.ts";
@@ -19,6 +28,8 @@ import {
   type StorybookHostingConfig,
 } from "./storybook-hosting.ts";
 
+export { OPERATOR_SETTINGS, parseByteSize, parseViewports } from "./config-env.ts";
+export type { OperatorSection, OperatorSetting, OperatorSettingKind } from "./config-env.ts";
 export type { StorybookHostingConfig, StorybookHostingMode } from "./storybook-hosting.ts";
 export {
   assertPortalOutsideContentHosts,
@@ -164,12 +175,212 @@ export interface CaptureAssetsConfig {
 /** Policy for URLs a project configured (webhooks, chat, GitLab hosts). */
 export interface OutboundConfig {
   /**
-   * Exact hostnames (no wildcards) that project URLs may reach even when they are private
-   * addresses or plain `http`, for example a self-hosted GitLab on a private network.
+   * Exact hostnames, or `host:port`, that project URLs may reach even when they resolve to private
+   * addresses, for example a self-hosted GitLab on a private network. No wildcards, schemes, paths
+   * or CIDR ranges. A cloud metadata host is refused even when listed. `SHELF_OUTBOUND_ALLOW_HOSTS`.
    */
   allowHosts?: string[];
-  /** Allow plain `http` for any host. For local development only. */
+  /**
+   * Allow plain `http` for the hosts in `allowHosts` only; every other host stays `https`.
+   * `SHELF_OUTBOUND_ALLOW_HTTP`.
+   */
   allowHttp?: boolean;
+}
+
+/** The operator's outbound allow-list variable: comma-separated exact hosts or `host:port`. */
+export const OUTBOUND_ALLOW_HOSTS_ENV = "SHELF_OUTBOUND_ALLOW_HOSTS";
+/** `true` lets the allow-listed hosts use plain `http`. */
+export const OUTBOUND_ALLOW_HTTP_ENV = "SHELF_OUTBOUND_ALLOW_HTTP";
+
+/** Characters that start a credential, query or fragment, any of which may carry a secret. */
+const SECRET_BEARING = /[@?#]/u;
+
+/** How an entry is named in a refusal: quoted, unless it may hold a secret (then its position). */
+function entryLabel(entry: string, index: number): string {
+  return SECRET_BEARING.test(entry) || entry.length > 100 ? `entry ${index + 1}` : `"${entry}"`;
+}
+
+function allowHostsFromEnv(env: SettingsEnv): string[] | undefined {
+  const raw = readSetting(env, OUTBOUND_ALLOW_HOSTS_ENV)?.trim() ?? "";
+  if (raw === "") {
+    return undefined;
+  }
+  return raw.split(",").map((part, index) => {
+    const entry = part.trim();
+    const parsed = parseOutboundHost(entry);
+    if (!parsed.ok) {
+      throw new TypeError(
+        `${OUTBOUND_ALLOW_HOSTS_ENV}: ${entryLabel(entry, index)} ${parsed.problem}`,
+      );
+    }
+    return entry.toLowerCase();
+  });
+}
+
+function allowHttpFromEnv(env: SettingsEnv): boolean | undefined {
+  const raw = readSetting(env, OUTBOUND_ALLOW_HTTP_ENV)?.trim() ?? "";
+  if (raw === "") {
+    return undefined;
+  }
+  if (raw !== "true" && raw !== "false") {
+    throw new TypeError(`${OUTBOUND_ALLOW_HTTP_ENV} must be true or false`);
+  }
+  return raw === "true";
+}
+
+/**
+ * `config.outbound` from `SHELF_OUTBOUND_ALLOW_HOSTS` and `SHELF_OUTBOUND_ALLOW_HTTP`; undefined
+ * when neither is set. Every entry is parsed strictly (`parseOutboundHost`).
+ * @throws {TypeError} Naming the variable and the bad entry, never the whole value.
+ */
+export function outboundFromEnv(env: SettingsEnv): OutboundConfig | undefined {
+  const allowHosts = allowHostsFromEnv(env);
+  const allowHttp = allowHttpFromEnv(env);
+  if (allowHosts === undefined && allowHttp === undefined) {
+    return undefined;
+  }
+  return {
+    ...(allowHosts === undefined ? {} : { allowHosts }),
+    ...(allowHttp === undefined ? {} : { allowHttp }),
+  };
+}
+
+/** Which outbound policy applies, and where it came from. */
+export interface OutboundResolution {
+  outbound: OutboundConfig | undefined;
+  source: "options" | "env" | "none";
+  /** The variables are set but code options won. */
+  envIgnored: boolean;
+}
+
+/**
+ * The outbound policy of an instance: an explicit `config.outbound` in code options wins over the
+ * environment. The variables are validated either way, so a bad entry refuses boot even when unused.
+ */
+export function resolveOutboundConfig(
+  env: SettingsEnv,
+  fromOptions?: OutboundConfig,
+): OutboundResolution {
+  const fromEnv = outboundFromEnv(env);
+  if (fromOptions !== undefined) {
+    return { outbound: fromOptions, source: "options", envIgnored: fromEnv !== undefined };
+  }
+  return { outbound: fromEnv, source: fromEnv === undefined ? "none" : "env", envIgnored: false };
+}
+
+/** Where each operator setting's effective value came from, and which variables code options hid. */
+export interface OperatorResolution {
+  /** `config` with the variables' values filled in where code options left an option unset. */
+  config: ShelfConfig;
+  /** Settings whose value came from the environment. */
+  fromEnv: string[];
+  /** Settings that are set but whose option code options already hold. */
+  envIgnored: string[];
+}
+
+/** The AI insights settings an instance builds its `Ai` from (`SHELF_AI_*`, #1548). */
+export interface AiSettings {
+  /** The Anthropic model id. */
+  model?: string;
+  /** Tokens AI may spend a day, across projects. */
+  dailyTokens?: number;
+  /** AI calls one project may make in an hour. */
+  callsPerProjectPerHour?: number;
+}
+
+const aiSettingsSchema = z
+  .object({
+    model: z.string().min(1).optional(),
+    dailyTokens: z.number().int().positive().optional(),
+    callsPerProjectPerHour: z.number().int().positive().optional(),
+  })
+  .strict();
+
+/** The schema of a section's options (looked up on use: `shelfConfigSchema` is declared below). */
+function schemaOf(section: OperatorSection): z.ZodType {
+  return section === "ai" ? aiSettingsSchema : shelfConfigSchema;
+}
+
+/** Validate one parsed value against the option's own schema, naming the setting on failure. */
+function checkOperatorValue(setting: OperatorSetting, value: unknown): void {
+  const candidate: Record<string, unknown> = {};
+  setOption(candidate, setting.option, value);
+  const result = schemaOf(setting.section ?? "config").safeParse(candidate);
+  if (!result.success) {
+    const issue = result.error.issues[0];
+    const detail = issue?.message ?? "invalid";
+    throw new TypeError(`${setting.name} is not valid for ${setting.option}: ${detail}`);
+  }
+}
+
+/** The shared env-to-options step of one section: an explicit option wins, even `null`. */
+function resolveSection(
+  env: SettingsEnv,
+  section: OperatorSection,
+  fromOptions: object,
+): { options: Record<string, unknown>; fromEnv: string[]; envIgnored: string[] } {
+  const options: Record<string, unknown> = { ...fromOptions };
+  const fromEnv: string[] = [];
+  const envIgnored: string[] = [];
+  for (const [setting, value] of parsedOperatorSettings(env, section)) {
+    checkOperatorValue(setting, value);
+    if (optionAt(fromOptions, setting.option) === undefined) {
+      setOption(options, setting.option, value, true);
+      fromEnv.push(setting.name);
+    } else {
+      envIgnored.push(setting.name);
+    }
+  }
+  return { options, fromEnv, envIgnored };
+}
+
+/**
+ * The operator limits of an instance (#1529): each `SHELF_*` setting of {@link OPERATOR_SETTINGS}
+ * fills its `ShelfConfig` option unless code options already set it (an explicit option wins, even
+ * `null`). A bad value refuses boot, naming the setting and never echoing the value, whether or not
+ * an option hides it. Extends the {@link resolveOutboundConfig} pattern. `SHELF_SERVER_TIMING` is
+ * one of them (#1548); the `SHELF_AI_*` rows belong to {@link resolveAiSettings}.
+ * @throws {TypeError} Naming the setting.
+ */
+export function resolveOperatorConfig(
+  env: SettingsEnv,
+  fromOptions: ShelfConfig = {},
+): OperatorResolution {
+  const { options, fromEnv, envIgnored } = resolveSection(env, "config", fromOptions);
+  return { config: options, fromEnv, envIgnored };
+}
+
+/** What {@link resolveAiSettings} read. */
+export interface AiSettingsResolution {
+  settings: AiSettings;
+  fromEnv: string[];
+  envIgnored: string[];
+}
+
+/**
+ * The `SHELF_AI_*` settings (#1548), through the same registry and rules as
+ * {@link resolveOperatorConfig}: code options win, a bad value throws naming the setting. It reads
+ * no provider key; whether AI is on is the caller's check of `ANTHROPIC_API_KEY`.
+ * @throws {TypeError} Naming the setting.
+ */
+export function resolveAiSettings(
+  env: SettingsEnv,
+  fromOptions: AiSettings = {},
+): AiSettingsResolution {
+  const { options, fromEnv, envIgnored } = resolveSection(env, "ai", fromOptions);
+  return { settings: options, fromEnv, envIgnored };
+}
+
+/** The boot log's view of a policy: host names only (no ports, schemes or addresses). */
+export function outboundLogFields(outbound?: OutboundConfig): {
+  allowHosts: string[];
+  allowHttp: boolean;
+} {
+  const hosts = (outbound?.allowHosts ?? []).flatMap((raw) => {
+    const parsed = parseOutboundHost(raw);
+    return parsed.ok ? [parsed.entry.host] : [];
+  });
+  return { allowHosts: [...new Set(hosts)], allowHttp: outbound?.allowHttp === true };
 }
 
 /**
@@ -406,7 +617,10 @@ export const shelfConfigSchema: z.ZodType<ShelfConfig> = z
             z
               .string()
               .min(1)
-              .regex(/^[^*\s/]+$/u, "exact hosts only, no wildcards"),
+              .refine(
+                (entry) => parseOutboundHost(entry).ok,
+                "an exact host or host:port: no wildcard, scheme, path, CIDR range or metadata host",
+              ),
           )
           .optional(),
         allowHttp: z.boolean().optional(),
