@@ -316,7 +316,7 @@ export function reportOutcome(result: WaitOutcome): number {
 
 /** Parse `--timeout`: `90`, `90s`, `30m` or `2h`; a bare number is seconds. */
 export function parseTimeout(value: string | number): number {
-  const match = /^(\d+)(s|m|h)?$/u.exec(String(value).trim());
+  const match = /^(?<amount>\d+)(?<unit>s|m|h)?$/u.exec(String(value).trim());
   if (match?.[1] === undefined || Number(match[1]) <= 0) {
     throw new Error(`--timeout "${String(value)}" is not a duration: use 90, 90s, 30m or 2h`);
   }

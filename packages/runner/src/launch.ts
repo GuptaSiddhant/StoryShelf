@@ -2,6 +2,7 @@ import { TargetLaunchError, type BrowserName } from "@storyshelf/core/adapter/ca
 /** Starting a local engine, and telling a browser that would not start from one that crashed. */
 import { errorText } from "@storyshelf/core/utils";
 import type { Browser } from "playwright-core";
+import type * as PlaywrightCoreModule from "playwright-core";
 import type { LocalTarget } from "./targets.ts";
 
 /**
@@ -42,17 +43,17 @@ export async function launchLocal(entry: LocalTarget): Promise<Browser> {
   }
 }
 
-let loaded: Promise<typeof import("playwright-core")> | undefined;
+let loaded: Promise<typeof PlaywrightCoreModule> | undefined;
 
 /** Load Playwright once, however many renders ask at the same time. */
-export async function loadPlaywright(): Promise<typeof import("playwright-core")> {
+export async function loadPlaywright(): Promise<typeof PlaywrightCoreModule> {
   loaded ??= import("playwright-core");
   return await loaded;
 }
 
 function launcherOf(
   engine: BrowserName,
-  playwright: typeof import("playwright-core"),
+  playwright: typeof PlaywrightCoreModule,
 ): (channel: string | undefined) => Promise<Browser> {
   if (engine === "firefox") {
     return async () => await playwright.firefox.launch(HOST_OWNS_SIGNALS);

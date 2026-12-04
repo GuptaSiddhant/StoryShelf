@@ -480,7 +480,7 @@ function reachable(entry: string): Map<string, string> {
     if (seen.has(file)) continue;
     const source = readFileSync(join(here, file), "utf8");
     seen.set(file, source);
-    for (const match of source.matchAll(/from "\.\/([\w-]+\.ts)"/gu)) {
+    for (const match of source.matchAll(/from "\.\/(?<file>[\w-]+\.ts)"/gu)) {
       if (match[1] !== undefined) queue.push(match[1]);
     }
   }

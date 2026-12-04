@@ -1,6 +1,8 @@
 /** Human text for a build state and the comment marker shared by GitHub and GitLab. */
 import type { NotifierState } from "../../adapters/notifier/index.ts";
 
+const FAILED_DESCRIPTION = "Visual changes detected or tests failed";
+
 /** Short description shown beside a commit status. */
 export function describeState(state: NotifierState): string {
   switch (state) {
@@ -13,8 +15,11 @@ export function describeState(state: NotifierState): string {
     case "cancelled": {
       return "Cancelled";
     }
+    case "failure": {
+      return FAILED_DESCRIPTION;
+    }
     default: {
-      return "Visual changes detected or tests failed";
+      return FAILED_DESCRIPTION;
     }
   }
 }
@@ -31,7 +36,7 @@ export function buildMarker(buildId: string): string {
 
 /** The build id a comment body names, or undefined for a comment without the marker. */
 export function commentBuildId(body: string): string | undefined {
-  return /<!-- storyshelf:build=([^\s]+) -->/u.exec(body)?.[1];
+  return /<!-- storyshelf:build=(?<buildId>[^\s]+) -->/u.exec(body)?.[1];
 }
 
 /**

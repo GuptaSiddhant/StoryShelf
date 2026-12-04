@@ -1,3 +1,4 @@
+import type * as RdsSignerModule from "@aws-sdk/rds-signer";
 /**
  * RDS / Aurora Postgres preset using short-lived IAM authentication tokens.
  *
@@ -97,7 +98,7 @@ function rethrowScrubbed(error: unknown): never {
 }
 
 async function loadSigner(options: RdsIamDatabaseOptions): Promise<RdsTokenSigner> {
-  let module: typeof import("@aws-sdk/rds-signer");
+  let module: typeof RdsSignerModule;
   try {
     module = await import("@aws-sdk/rds-signer");
   } catch {

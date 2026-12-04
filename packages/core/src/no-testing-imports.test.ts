@@ -34,7 +34,7 @@ const TESTING = ["capture/", "diff/", "insights/"];
 const ALLOWED: string[] = [];
 
 const IMPORT =
-  /(?:\b(?:import|export)\b[^"';]*?\bfrom\s*|\bimport\s*\(\s*|\bimport\s+)["'](\.{1,2}\/[^"']*)["']/gu;
+  /(?:\b(?:import|export)\b[^"';]*?\bfrom\s*|\bimport\s*\(\s*|\bimport\s+)["'](?<path>\.{1,2}\/[^"']*)["']/gu;
 
 function sourceFiles(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {

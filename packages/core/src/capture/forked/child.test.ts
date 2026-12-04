@@ -2,6 +2,8 @@ import { EventEmitter } from "node:events";
 import { describe, expect, it, vi } from "vitest";
 import { makeDatabase } from "../../test-helpers/fake-database.ts";
 import { pngImageEngine } from "../../test-helpers/png-image-engine.ts";
+import type * as DispatchModule from "../dispatch.ts";
+import type { ChildHost } from "./child.ts";
 import {
   CAPTURE_RETRIES_ENV,
   CAPTURE_SHARD_SIZE_ENV,
@@ -19,7 +21,7 @@ const dispatch = vi.hoisted(() => ({
   repeated: [] as ((event: { repeated: number; attempt?: number; limit?: number }) => void)[],
 }));
 vi.mock("../dispatch.ts", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("../dispatch.ts")>();
+  const actual = await importOriginal<typeof DispatchModule>();
   return {
     ...actual,
     createDispatchJob: (deps: {
@@ -38,7 +40,7 @@ vi.mock("../dispatch.ts", async (importOriginal) => {
 });
 
 const { runCaptureChild } = await import("./child.ts");
-type Host = import("./child.ts").ChildHost;
+type Host = ChildHost;
 
 /** A promise the test opens by hand, to hold a run mid-pass. */
 function gate(): { promise: Promise<null>; open: () => void } {

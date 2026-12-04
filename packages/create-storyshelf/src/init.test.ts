@@ -13,9 +13,10 @@ vi.mock("prompts", () => ({
 import prompts from "prompts";
 import { runInit } from "./init.ts";
 import { defaultAnswers } from "./init/prompts.ts";
+import type * as ManifestModule from "./manifest.ts";
 
 vi.mock("./manifest.ts", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("./manifest.ts")>()),
+  ...(await importOriginal<typeof ManifestModule>()),
   // Pin the version so a release does not churn the snapshots; the peer ranges stay the manifest's.
   ownVersion: () => "0.3.2",
 }));

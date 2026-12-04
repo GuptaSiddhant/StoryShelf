@@ -31,7 +31,7 @@ describe("runMigrations: an existing run_a11y", () => {
     const touching = queries.filter(
       (sql) => sql.includes("run_a11y") || sql.includes("a11y_violations"),
     );
-    expect(touching.filter((sql) => /^(ALTER|UPDATE)/u.test(sql))).toEqual([]);
+    expect(touching.filter((sql) => /^(?:ALTER|UPDATE)/u.test(sql))).toEqual([]);
   });
 });
 

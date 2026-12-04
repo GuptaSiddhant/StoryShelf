@@ -15,12 +15,12 @@ vi.mock("prompts", () => ({
 
 // The runner is read from the environment (npm_config_user_agent); pin it so the output is the same everywhere.
 vi.mock("./runner.ts", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("./runner.ts")>()),
+  ...(await importOriginal<typeof RunnerModule>()),
   detectPackageRunner: async (): Promise<"npm"> => await Promise.resolve("npm"),
 }));
 
 vi.mock("./output.ts", async (importOriginal) => {
-  const original = await importOriginal<typeof import("./output.ts")>();
+  const original = await importOriginal<typeof OutputModule>();
   // A fixed clock and a non-terminal reporter, whatever the terminal, `CI` and `NO_COLOR` are.
   return {
     ...original,
@@ -31,9 +31,12 @@ vi.mock("./output.ts", async (importOriginal) => {
 
 import prompts from "prompts";
 import { runInit } from "./init.ts";
+import type * as ManifestModule from "./manifest.ts";
+import type * as OutputModule from "./output.ts";
+import type * as RunnerModule from "./runner.ts";
 
 vi.mock("./manifest.ts", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("./manifest.ts")>()),
+  ...(await importOriginal<typeof ManifestModule>()),
   // Pin the version so a release does not churn the snapshots; the peer ranges stay the manifest's.
   ownVersion: () => "0.3.2",
 }));

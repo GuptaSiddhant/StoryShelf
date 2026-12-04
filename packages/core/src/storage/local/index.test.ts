@@ -1,4 +1,5 @@
 import { mkdtemp, readdir, rm } from "node:fs/promises";
+import type * as PromisesModule from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Readable } from "node:stream";
@@ -15,7 +16,7 @@ function sorted(values: readonly string[]): string[] {
 const torn = vi.hoisted(() => ({ next: false }));
 
 vi.mock("node:fs/promises", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("node:fs/promises")>();
+  const actual = await importOriginal<typeof PromisesModule>();
   return {
     ...actual,
     writeFile: async (...args: Parameters<typeof actual.writeFile>) => {
