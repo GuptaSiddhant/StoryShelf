@@ -12,6 +12,8 @@ import {
   Form,
 } from "../ui/components.tsx";
 
+type Rendered = ReturnType<typeof Card>;
+
 /** Tests settings tab: play execution, Storybook 10 test runs, accessibility checks, play timeout. */
 export function renderSettingsTests(
   project: Project,
@@ -42,98 +44,120 @@ export function renderSettingsTests(
           and is reported as passed or failed on the build. A failing test fails the build like a
           failing <code>play</code> function. Storybook 8 and 9 builds have none.
         </Meta>
-        <Form
-          method="post"
-          action={`/projects/${project.slug}/settings/tests`}
-          hx-post={`/projects/${project.slug}/settings/tests`}
-          hx-target="body"
-          hx-swap="outerHTML"
-        >
-          {csrfField()}
-          <CheckField
-            label="Enable interaction tests (play)"
-            name="executePlay"
-            value="true"
-            checked={project.executePlay ? true : undefined}
-            disabled={!isAdmin}
-            hint="When enabled, failing play blocks the build (failed). Flaky stories show warnings but status stays successful."
-          />
-          <CheckField
-            label="Run Storybook tests (.test())"
-            name="runTests"
-            value="true"
-            checked={project.runTests === true ? true : undefined}
-            disabled={!isAdmin}
-            hint="Off by default, because it changes what a build contains. When enabled, each .test() entry runs once on the primary browser and a failing test fails the build (flaky stories excepted)."
-          />
-          <CheckField
-            label="Accessibility checks (axe)"
-            name="runA11y"
-            value="true"
-            checked={project.runA11y === false ? undefined : true}
-            disabled={!isAdmin}
-            hint="On by default. Each story is scanned with axe-core (WCAG A/AA and best-practice rules). Violations are shown on the snapshot in review and never block the build."
-          />
-          <CheckField
-            label="Detect unstable renders"
-            name="detectUnstable"
-            value="true"
-            checked={project.detectUnstable === false ? undefined : true}
-            disabled={!isAdmin}
-            hint="On by default. A snapshot that differs from its baseline is rendered once more; if the two renders differ, it is flagged as a likely flaky story. It stays a change to review and never changes the build status. Costs one extra render per changed snapshot."
-          />
-          <CheckField
-            label="Verify default-branch builds with the git host"
-            name="requireVerifiedDefault"
-            value="true"
-            checked={project.requireVerifiedDefault === false ? undefined : true}
-            disabled={!isAdmin}
-            hint={`On by default. A build that names ${project.gitDefaultBranch} auto-approves and moves the default-branch baselines only after a git channel confirms the commit is on ${project.gitDefaultBranch}. Turn it off only for a project with no git host: its default-branch builds then count unverified, and anyone with an upload token can move the baselines.`}
-          />
-          <Field
-            label="Play timeout (ms)"
-            name="playTimeoutMs"
-            type="number"
-            min="1000"
-            max="30000"
-            step="1000"
-            value={String(project.playTimeoutMs)}
-            disabled={!isAdmin}
-            hint="Timeout for each play function (1000–30000 ms, default 10000)."
-          />
-          {isAdmin ? (
-            <FormActions>
-              <Button variant="primary" type="submit">
-                Save changes
-              </Button>
-            </FormActions>
-          ) : (
-            <Meta>You need admin access to edit settings.</Meta>
-          )}
-        </Form>
+        <TestsForm project={project} isAdmin={isAdmin} />
       </Card>
-      <Card>
-        <SectionTitle>How to mark stories</SectionTitle>
-        <Meta as="pre">
-          {`// Disable snapshot entirely (skip capture + play)
+      <HowToMarkCard />
+    </div>
+  );
+}
+
+function TestsForm(props: { project: Project; isAdmin: boolean }): Rendered {
+  const { project, isAdmin } = props;
+  return (
+    <Form
+      method="post"
+      action={`/projects/${project.slug}/settings/tests`}
+      hx-post={`/projects/${project.slug}/settings/tests`}
+      hx-target="body"
+      hx-swap="outerHTML"
+    >
+      {csrfField()}
+      <TestChecks project={project} isAdmin={isAdmin} />
+      <Field
+        label="Play timeout (ms)"
+        name="playTimeoutMs"
+        type="number"
+        min="1000"
+        max="30000"
+        step="1000"
+        value={String(project.playTimeoutMs)}
+        disabled={!isAdmin}
+        hint="Timeout for each play function (1000–30000 ms, default 10000)."
+      />
+      {isAdmin ? (
+        <FormActions>
+          <Button variant="primary" type="submit">
+            Save changes
+          </Button>
+        </FormActions>
+      ) : (
+        <Meta>You need admin access to edit settings.</Meta>
+      )}
+    </Form>
+  );
+}
+
+function HowToMarkCard(): Rendered {
+  return (
+    <Card>
+      <SectionTitle>How to mark stories</SectionTitle>
+      <Meta as="pre">
+        {`// Disable snapshot entirely (skip capture + play)
 export const Hidden: Story = {
-  parameters: { storyshelf: { disableSnapshot: true } }
+parameters: { storyshelf: { disableSnapshot: true } }
 };
 // Mark as flaky (non-blocking, shows warning)
 export const Flaky: Story = {
-  tags: ['flaky-test'],
-  play: async ({canvasElement}) => { /* ... */ }
+tags: ['flaky-test'],
+play: async ({canvasElement}) => { /* ... */ }
 };
 // or via parameters (both keys work, storyshelf wins)
 export const Flaky2: Story = {
-  parameters: { chromatic: { flakyTest: true } }
+parameters: { chromatic: { flakyTest: true } }
 };`}
-        </Meta>
-        <Meta>
-          Tags are story-level and case-insensitive (<code>flaky-test</code>). Whole story is
-          non-blocking when flaky. GitHub status stays <code>success</code> with a warning comment.
-        </Meta>
-      </Card>
-    </div>
+      </Meta>
+      <Meta>
+        Tags are story-level and case-insensitive (<code>flaky-test</code>). Whole story is
+        non-blocking when flaky. GitHub status stays <code>success</code> with a warning comment.
+      </Meta>
+    </Card>
+  );
+}
+
+function TestChecks(props: { project: Project; isAdmin: boolean }): Rendered {
+  const { project, isAdmin } = props;
+  return (
+    <>
+      <CheckField
+        label="Enable interaction tests (play)"
+        name="executePlay"
+        value="true"
+        checked={project.executePlay ? true : undefined}
+        disabled={!isAdmin}
+        hint="When enabled, failing play blocks the build (failed). Flaky stories show warnings but status stays successful."
+      />
+      <CheckField
+        label="Run Storybook tests (.test())"
+        name="runTests"
+        value="true"
+        checked={project.runTests === true ? true : undefined}
+        disabled={!isAdmin}
+        hint="Off by default, because it changes what a build contains. When enabled, each .test() entry runs once on the primary browser and a failing test fails the build (flaky stories excepted)."
+      />
+      <CheckField
+        label="Accessibility checks (axe)"
+        name="runA11y"
+        value="true"
+        checked={project.runA11y === false ? undefined : true}
+        disabled={!isAdmin}
+        hint="On by default. Each story is scanned with axe-core (WCAG A/AA and best-practice rules). Violations are shown on the snapshot in review and never block the build."
+      />
+      <CheckField
+        label="Detect unstable renders"
+        name="detectUnstable"
+        value="true"
+        checked={project.detectUnstable === false ? undefined : true}
+        disabled={!isAdmin}
+        hint="On by default. A snapshot that differs from its baseline is rendered once more; if the two renders differ, it is flagged as a likely flaky story. It stays a change to review and never changes the build status. Costs one extra render per changed snapshot."
+      />
+      <CheckField
+        label="Verify default-branch builds with the git host"
+        name="requireVerifiedDefault"
+        value="true"
+        checked={project.requireVerifiedDefault === false ? undefined : true}
+        disabled={!isAdmin}
+        hint={`On by default. A build that names ${project.gitDefaultBranch} auto-approves and moves the default-branch baselines only after a git channel confirms the commit is on ${project.gitDefaultBranch}. Turn it off only for a project with no git host: its default-branch builds then count unverified, and anyone with an upload token can move the baselines.`}
+      />
+    </>
   );
 }
