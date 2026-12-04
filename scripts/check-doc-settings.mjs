@@ -26,7 +26,12 @@ const CODE_PATH = /^(?:packages\/[^/]+\/src\/|apps\/[^/]+\/|deploy\/|\.github\/e
 const CODE_EXTENSION = /\.(?:ts|tsx|mjs|js|tf|tftpl|sh)$/u;
 /** Renamed settings are never read; they live in this file only so boot can refuse them. */
 const RENAMES_FILE = "packages/common/src/settings/renames.ts";
-const CODE_READ = /(?:["'`]|\benv\.)(?<name>SHELF_[A-Z0-9]+(?:_[A-Z0-9]+)*)(?:["'`]|\b)/gu;
+const NAME_PATTERN = "SHELF_[A-Z0-9]+(?:_[A-Z0-9]+)*";
+/** A string that is exactly a name (the closing quote follows it), or `env.NAME`. */
+const CODE_READ = new RegExp(
+  `(?:["'\`](?<quoted>${NAME_PATTERN})["'\`]|\\benv\\.(?<member>${NAME_PATTERN})\\b)`,
+  "gu",
+);
 const SHELF_NAME = /\bSHELF_[A-Z0-9]+(?:_[A-Z0-9]+)*\b(?!_?\*)/gu;
 const BARE_NAME = /(?<![\w/.-])([A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+)(?![\w-])/gu;
 const SNIPPET_NAME =
@@ -113,7 +118,7 @@ function namesReadByCode(files) {
       continue;
     }
     for (const match of withoutComments(path, readText(path)).matchAll(CODE_READ)) {
-      known.add(match.groups.name);
+      known.add(match.groups.quoted ?? match.groups.member);
     }
   }
   return known;
