@@ -7,7 +7,12 @@ import {
 } from "@storyshelf/app";
 import { createShelfAuth, ensurePasswordAdmin } from "@storyshelf/auth";
 import { parseReadOnlyAccounts } from "@storyshelf/core/auth";
-import { readSetting, type ShelfConfig, type ShelfOptions } from "@storyshelf/core/config";
+import {
+  envNameOf,
+  readSetting,
+  type ShelfConfig,
+  type ShelfOptions,
+} from "@storyshelf/core/config";
 import {
   createEmailNotifier,
   gitFromEnv,
@@ -124,11 +129,11 @@ function authOf({ env, database, emailSender, logger, baseURL }: AuthParts): She
     baseURL,
     passkeys: {},
     emailSender,
-    fromEmail: readSetting(env, "SHELF_SMTP_FROM"),
+    fromEmail: readSetting(env, envNameOf("notifications.smtp.from")),
     onAuthSystemEvent: createAuthSystemHook(),
     logger,
     // Shared accounts that sign in and read but never write (#1274), comma-separated emails.
-    readOnlyAccounts: parseReadOnlyAccounts(env["SHELF_READ_ONLY_ACCOUNTS"]),
+    readOnlyAccounts: parseReadOnlyAccounts(env[envNameOf("auth.readOnlyAccounts")]),
   }).adapter;
 }
 
@@ -136,12 +141,12 @@ function configOf(env: Env, dataDir: string): ShelfConfig {
   const storybookHosting = storybookHostingFromEnv(env);
   const trustProxy = trustProxyFromEnv(env);
   return {
-    secret: nonEmpty(readSetting(env, "SHELF_SECRET")),
+    secret: nonEmpty(readSetting(env, envNameOf("secret"))),
     // Rotation (guides/deployment/secret-rotation): the old key decrypts until credentials move.
-    previousSecret: nonEmpty(readSetting(env, "SHELF_SECRET_PREVIOUS")),
+    previousSecret: nonEmpty(readSetting(env, envNameOf("previousSecret"))),
     migrateCredentialsOnBoot: readSetting(env, "SHELF_SECRET_MIGRATE") === "true",
-    adminToken: readSetting(env, "SHELF_ADMIN_TOKEN"),
-    publicBaseUrl: nonEmpty(readSetting(env, "SHELF_PUBLIC_BASE_URL")),
+    adminToken: readSetting(env, envNameOf("adminToken")),
+    publicBaseUrl: nonEmpty(readSetting(env, envNameOf("publicBaseUrl"))),
     ...(storybookHosting === undefined ? {} : { storybookHosting }),
     ...(trustProxy === undefined ? {} : { trustProxy }),
     scratchDir: dataDir,
@@ -164,7 +169,9 @@ function notificationsOf(
         emailSender
           ? builtIn.map((provider) =>
               provider.metadata.kind === "email"
-                ? createEmailNotifier(emailSender, { from: readSetting(env, "SHELF_SMTP_FROM") })
+                ? createEmailNotifier(emailSender, {
+                    from: readSetting(env, envNameOf("notifications.smtp.from")),
+                  })
                 : provider,
             )
           : builtIn,
@@ -174,7 +181,7 @@ function notificationsOf(
 
 /** The image's options: everything comes from `env` (the bin's `process.env`, `.env` already loaded). */
 async function imageOptions(env: Env): Promise<ShelfOptions> {
-  const dataDir = readSetting(env, "SHELF_DATA_DIR") ?? "/data";
+  const dataDir = readSetting(env, envNameOf("dataDir")) ?? "/data";
   const config = configOf(env, dataDir);
   const observability = await initObservabilityFromEnv();
   const logger = createShelfLogger({ mixin: otelLogMixin });
