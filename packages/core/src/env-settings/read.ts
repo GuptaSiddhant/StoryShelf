@@ -5,9 +5,13 @@ export {
   oldNamesAllowedFields,
   readS3Bucket,
   readSetting,
+  refuseRemovedSettings,
   refuseRenamedSettings,
+  removedSettingsIn,
+  RemovedSettingError,
   renamedSettingsIn,
   RenamedSettingError,
+  type SettingRemoval,
   type SettingRename,
   type SettingsEnv,
 } from "@storyshelf/common/settings";

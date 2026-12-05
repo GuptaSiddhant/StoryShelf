@@ -1,0 +1,7 @@
+// The `-hosting` image's own config file, baked at /app/config/storyshelf.server.jsonc (ADR 0056).
+// This variant has no browser, so capture is off; hosting and review still work. A file of your own
+// (mounted there, or named by SHELF_SERVER_CONFIG / SHELF_SERVER_CONFIG_JSON) replaces this one, and
+// capture stays off without it: the image turns capture on only where a browser is installed.
+{
+  "capture": { "enabled": false },
+}

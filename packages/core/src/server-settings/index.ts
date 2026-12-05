@@ -43,6 +43,7 @@ export { isServerConfigError, ServerConfigError } from "./file-errors.ts";
 export { parseServerConfigText } from "./file-parse.ts";
 export { validateServerConfig, type ServerConfigFile } from "./file-validate.ts";
 export { envConflicts, fileValue, type ConfigEnv } from "./file-sources.ts";
+export { migrateEnvironment, type ServerConfigMigration } from "./migrate.ts";
 export {
   displayValue,
   effectiveSettings,

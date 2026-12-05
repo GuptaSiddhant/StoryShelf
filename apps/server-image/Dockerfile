@@ -1,6 +1,8 @@
 # syntax=docker/dockerfile:1
 # StoryShelf product image (#887): `ghcr.io/guptasiddhant/storyshelf:<version>` (with Chromium) and
 # `:<version>-hosting` (no browser, capture off). release.yml builds and pushes both on a stable release.
+# Settings come from storyshelf.server.jsonc (ADR 0056): mount it at /app/config/storyshelf.server.jsonc
+# or pass SHELF_SERVER_CONFIG / SHELF_SERVER_CONFIG_JSON; the environment keeps the secrets.
 # Build context MUST be the repo root:
 #   docker build -f apps/server-image/Dockerfile .                       # with Chromium (target `full`, the last stage)
 #   docker build -f apps/server-image/Dockerfile --target hosting .      # hosting only
@@ -88,21 +90,23 @@ COPY --from=builder /app/apps/server-image/package.json ./package.json
 # (package.json#storyshelf.server) from /app.
 RUN printf '#!/bin/sh\nexec node /app/dist/bin.mjs "$@"\n' > /usr/local/bin/storyshelf-server \
     && chmod +x /usr/local/bin/storyshelf-server
-# `node` (uid 1000) owns the data volume: SQLite, local storage and scratch space.
+# `node` (uid 1000) owns the data volume: SQLite, local storage and scratch space. `/data` is the
+# image's default `dataDir`, a code default rather than a baked setting, so a user's file can move it.
 RUN mkdir -p /data && chown node:node /data
 ENV NODE_ENV=production \
-    PORT=3000 \
-    SHELF_DATA_DIR=/data
+    PORT=3000
 EXPOSE 3000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
   CMD node -e "fetch('http://127.0.0.1:'+(process.env.PORT||3000)+'/api/v1/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
 ENTRYPOINT ["tini", "--"]
 CMD ["storyshelf-server", "serve"]
 
-# Hosting only: no browser, so capture is off (`SHELF_CAPTURE=off`). Hosting and review still work.
+# Hosting only: no browser, so capture is off. The baked file says so (`capture.enabled: false`); a
+# user's own file replaces it, and capture still stays off because `playwright-core` is not installed
+# here (`hasCaptureBrowser`), while `capture.enabled: true` refuses to boot. Hosting and review work.
 FROM base AS hosting
 COPY --from=hosting-deps /app/node_modules ./node_modules
-ENV SHELF_CAPTURE=off
+COPY apps/server-image/config/hosting.server.jsonc /app/config/storyshelf.server.jsonc
 USER node
 VOLUME /data
 

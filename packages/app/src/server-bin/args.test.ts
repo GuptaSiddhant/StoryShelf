@@ -80,7 +80,7 @@ describe("parseServerArgs: config", () => {
   it("needs a known action, and keeps --name and --role to invite", () => {
     expect(parseServerArgs(["config"])).toEqual({
       kind: "error",
-      message: "config needs an action: print",
+      message: "config needs an action: print, migrate",
     });
     expect(parseServerArgs(["config", "show"])).toMatchObject({ kind: "error" });
     expect(parseServerArgs(["config", "print", "extra"])).toMatchObject({ kind: "error" });

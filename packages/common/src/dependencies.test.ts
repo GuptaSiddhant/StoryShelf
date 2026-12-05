@@ -9,7 +9,8 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 const SRC = import.meta.dirname;
-const IMPORT = /\b(?:from|import)\s*\(?\s*["'](?<specifier>[^"']+)["']/gu;
+// `from` needs a space before the quote, so a key path ending in `.from"` (renames.ts) is no import.
+const IMPORT = /(?<![.\w])(?:from\s+|import\s*\(?\s*)["'](?<specifier>[^"']+)["']/gu;
 
 function sourceFiles(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {

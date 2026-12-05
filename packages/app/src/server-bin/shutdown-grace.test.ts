@@ -20,4 +20,10 @@ describe("shutdownGraceMs", () => {
       );
     }
   });
+
+  it("takes shutdownGraceSeconds from the config file first, including 0", () => {
+    expect(shutdownGraceMs({}, { shutdownGraceSeconds: 25 })).toBe(25_000);
+    expect(shutdownGraceMs({ FLY_APP_NAME: "x" }, { shutdownGraceSeconds: 0 })).toBe(0);
+    expect(shutdownGraceMs({ FLY_APP_NAME: "x" }, {})).toBe(3000);
+  });
 });
