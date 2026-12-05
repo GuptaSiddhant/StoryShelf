@@ -1,15 +1,23 @@
-import type { ShelfOptions } from "@storyshelf/core/config";
+import type { ServerConfigFile, ShelfOptions } from "@storyshelf/core/config";
 
 /** The environment a factory reads: `process.env` once the bin has loaded `.env`. */
 export type InstanceEnv = Readonly<Record<string, string | undefined>>;
 
-/** Builds the options of an instance. May throw (a missing setting): `doctor` reports it. */
-export type ShelfInstanceFactory = (env: InstanceEnv) => ShelfOptions | Promise<ShelfOptions>;
+/**
+ * Builds the options of an instance. May throw (a missing setting): `doctor` reports it. `file` is the
+ * validated `storyshelf.server.jsonc` (ADR 0056, decision 6), empty when there is none; a factory may
+ * read it and override it in code. A one-argument factory keeps working.
+ */
+export type ShelfInstanceFactory = (
+  env: InstanceEnv,
+  file: ServerConfigFile,
+) => ShelfOptions | Promise<ShelfOptions>;
 
-/** What `afterSetup` receives: the options the factory returned and the environment. */
+/** What `afterSetup` receives: the options the factory returned, the environment and the file. */
 export interface ShelfInstanceContext {
   options: ShelfOptions;
   env: InstanceEnv;
+  file: ServerConfigFile;
 }
 
 /** Hooks of an instance definition. */
@@ -36,7 +44,7 @@ export interface ShelfInstance extends ShelfInstanceHooks {
  * calls the factory and creates the app for the command it runs (`serve`, `migrate` or a tool).
  *
  * ```ts
- * export default defineShelfInstance(async (env) => ({ database, storage, config: { ... } }));
+ * export default defineShelfInstance(async (env, file) => ({ database, storage, config: { ... } }));
  * ```
  */
 export function defineShelfInstance(

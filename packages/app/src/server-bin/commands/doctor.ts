@@ -1,7 +1,9 @@
 import { decideMigration, readSchemaRelease } from "@storyshelf/core/adapter/database";
 import { readSetting } from "@storyshelf/core/config";
+import type { LoadedServerConfig } from "@storyshelf/core/config";
 import { packageVersion } from "../../package-version.ts";
 import { buildInstance, loadInstance, type BuiltInstance } from "../instance.ts";
+import { configCheck } from "./config-check.ts";
 import type { CommandContext } from "./context.ts";
 import { peerChecks } from "./peer-checks.ts";
 
@@ -86,13 +88,26 @@ export async function schemaCheck(built: BuiltInstance, own = packageVersion()):
   };
 }
 
+/** The factory is not run on a config file that refuses boot: `serve` would not run it either. */
+const NOT_BUILT: Check = {
+  status: "warn",
+  message: "The instance factory was not run, because the config file refuses boot",
+};
+
+/** The module, the config file's check (listed after it), then the factory and the app. */
 async function instanceChecks(
   ctx: CommandContext,
+  fileCheck: Check,
+  config: LoadedServerConfig | undefined,
 ): Promise<{ checks: Check[]; built?: BuiltInstance }> {
   const loaded = await loadInstance(ctx.flags.dir ?? process.cwd(), ctx.flags.entry);
-  const checks: Check[] = [{ status: "pass", message: `Instance module loaded (${loaded.entry})` }];
+  const checks: Check[] = [
+    { status: "pass", message: `Instance module loaded (${loaded.entry})` },
+    fileCheck,
+  ];
+  if (config === undefined) return { checks: [...checks, NOT_BUILT] };
   try {
-    const built = await buildInstance(loaded, "tool", ctx.env);
+    const built = await buildInstance(loaded, "tool", ctx.env, config);
     checks.push({ status: "pass", message: "The instance factory built its options and the app" });
     return { checks, built };
   } catch (error) {
@@ -116,16 +131,17 @@ async function builtChecks(built: BuiltInstance, env: NodeJS.ProcessEnv): Promis
 
 /**
  * `doctor`: the installed `@storyshelf/*` packages and their peers (read before the instance module is
- * imported, so a missing peer is named rather than a stack trace), the instance module, its factory,
- * the schema level and the settings. A `tool`: it never
+ * imported, so a missing peer is named rather than a stack trace), the config file (the validation
+ * `serve` runs, ADR 0056), the instance module, its factory, the schema level and the settings. A `tool`: it never
  * migrates, sets an adapter up or starts a consumer, so it is safe on a running instance. Exits 1 on
  * a failed check.
  */
 export async function doctor(ctx: CommandContext): Promise<number> {
   const installed = peerChecks(ctx.flags.dir ?? process.cwd());
+  const { config, ...fileCheck } = await configCheck(ctx);
   let checks: Check[];
   try {
-    const found = await instanceChecks(ctx);
+    const found = await instanceChecks(ctx, fileCheck, config);
     const rest = found.built
       ? await builtChecks(found.built, ctx.env)
       : settingChecks(ctx.env, undefined);
@@ -134,6 +150,7 @@ export async function doctor(ctx: CommandContext): Promise<number> {
     checks = [
       ...installed,
       { status: "fail", message: (error as Error).message },
+      fileCheck,
       ...settingChecks(ctx.env, undefined),
     ];
   }
