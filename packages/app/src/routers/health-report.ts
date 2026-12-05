@@ -84,7 +84,7 @@ function aiTarget(sources: AdapterSetupSources): ProbeTarget | undefined {
     return undefined;
   }
   return {
-    metadata: { category: "ai", kind: "ai", name: "AI", version: "" },
+    metadata: { category: "ai", kind: "ai", name: "AI", version: ai.version?.() ?? "" },
     lifecycle: { health: async () => await ai.health() },
   };
 }

@@ -54,3 +54,15 @@ describe("createAi", () => {
     ).toContain("p:m");
   });
 });
+
+describe("version and describeProfiles", () => {
+  it("expose the package version and the profiles read-only", () => {
+    const ai = createAi({
+      profiles: {
+        a: { defaultModel: { specificationVersion: "v3", provider: "p", modelId: "m" } as never },
+      },
+    });
+    expect(ai.version?.()).toBe("0.0.0");
+    expect(ai.describeProfiles?.()).toEqual([{ name: "a", model: "p:m", images: "off" }]);
+  });
+});

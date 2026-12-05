@@ -103,6 +103,29 @@ describe("settings pages show secrets only to an admin (#1473)", () => {
     },
   );
 
+  it.each(["view", "dev", "siteviewer"])(
+    "leaves the Design tab out for %s and answers 404 at its URL",
+    async (who) => {
+      const { app } = await boot();
+      const general = await (
+        await app.request(`/projects/${SLUG}/settings/general`, { headers: as(who) })
+      ).text();
+      expect(general).not.toContain(`href="/projects/${SLUG}/settings/design"`);
+      const direct = await app.request(`/projects/${SLUG}/settings/design`, { headers: as(who) });
+      expect(direct.status).toBe(404);
+    },
+  );
+
+  it("lists the Design tab for an admin and serves it", async () => {
+    const { app } = await boot();
+    const general = await (
+      await app.request(`/projects/${SLUG}/settings/general`, { headers: as("boss") })
+    ).text();
+    expect(general).toContain(`href="/projects/${SLUG}/settings/design"`);
+    const direct = await app.request(`/projects/${SLUG}/settings/design`, { headers: as("boss") });
+    expect(direct.status).toBe(200);
+  });
+
   it("still shows a viewer the roster and the labels, which it may read", async () => {
     const { app } = await boot();
     const access = await (
@@ -134,9 +157,13 @@ describe("settings pages show secrets only to an admin (#1473)", () => {
         await app.request(`/projects/${SLUG}/settings/access`, { headers: as(who) })
       ).text();
       expect(html).toContain('id="tokens"');
-      expect(html).toContain('id="webhooks"');
+      expect(html).not.toContain('id="webhooks"');
       expect(html).toContain(TOKEN_NAME);
-      expect(html).toContain("https://hooks.slack.com/…/1234");
+      const review = await (
+        await app.request(`/projects/${SLUG}/settings/review`, { headers: as(who) })
+      ).text();
+      expect(review).toContain('id="webhooks"');
+      expect(review).toContain("https://hooks.slack.com/…/1234");
       expect(html).not.toContain("SECRETPATH");
       expect(html).not.toContain("T000");
     },

@@ -99,7 +99,7 @@ function figmaApi(handler: (url: string) => Response): ReturnType<typeof vi.spyO
 describe("design settings", () => {
   it("manages design files, component mappings and the write-only token", async () => {
     const { app, design, credentials } = await seed();
-    const page = await (await app.request("/projects/app/settings/capture")).text();
+    const page = await (await app.request("/projects/app/settings/design")).text();
     expect(page).toContain("Design files");
     expect(page).toContain("No design files linked");
     expect(page).toContain("Component mapping");
@@ -123,7 +123,7 @@ describe("design settings", () => {
       "/projects/app/settings/design/figma/token",
       post({ token: "figd_secret_value" }),
     );
-    const withToken = await (await app.request("/projects/app/settings/capture")).text();
+    const withToken = await (await app.request("/projects/app/settings/design")).text();
     expect(withToken).toContain("Not used yet");
     expect(withToken).not.toContain("figd_secret_value");
     expect(await credentials.get("p1", "figma")).toBe("figd_secret_value");
@@ -449,7 +449,7 @@ describe("design hardening", () => {
     apiWith({ "1:2": { document: { name: "Button" } } });
     await reviewHtml(app);
     expect((await credentials.info("p1", "figma"))?.status).toBe("ok");
-    const page = await (await app.request("/projects/app/settings/capture")).text();
+    const page = await (await app.request("/projects/app/settings/design")).text();
     expect(page).toMatch(/Rotate within (?:9|10) days/u);
   });
 
@@ -587,7 +587,7 @@ async function bare() {
 describe("without a design provider", () => {
   it("shows a site admin one line in place of the Design section, and no design actions anywhere", async () => {
     const { app } = await bare();
-    const settings = await (await app.request("/projects/app/settings/capture")).text();
+    const settings = await (await app.request("/projects/app/settings/design")).text();
     expect(settings).toContain("Design tools are not offered to projects on this server");
     expect(settings).toContain("Figma (Turned off by the operator)");
     expect(settings).not.toContain("Component mapping");

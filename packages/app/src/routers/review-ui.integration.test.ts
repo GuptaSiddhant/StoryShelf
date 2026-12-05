@@ -602,7 +602,7 @@ describe("the build page without testing", () => {
 });
 
 describe("the build page with testing", () => {
-  it("keeps the changeset and the verdict in the details, below a status with nothing to compare", async () => {
+  it("keeps the verdict with the header, above a status with nothing to compare, and the changeset in the details", async () => {
     const booted = await boot({ testing: true });
     const id = await publish(booted, "feature/z");
     const html = await (await booted.page("alice", `/builds/${id}/diff`)).text();
@@ -610,8 +610,9 @@ describe("the build page with testing", () => {
     const empty = html.indexOf("Waiting for a capture worker");
     const verdict = html.indexOf("Approve build");
     expect(empty).toBeGreaterThan(-1);
+    expect(verdict).toBeGreaterThan(-1);
+    expect(verdict).toBeLessThan(empty);
     expect(changes).toBeGreaterThan(empty);
-    expect(verdict).toBeGreaterThan(changes);
     expect(html).toContain("a verdict is a sign-off");
   });
 

@@ -77,14 +77,15 @@ describe("hosting-only navigation", () => {
     for (const hidden of ['id="thresholds"', 'id="tests"', 'id="capture"', 'id="ai"']) {
       expect(html).not.toContain(hidden);
     }
-    expect(html).toContain('id="design"');
+    const design = await (await hosting.request(`/projects/${slug}/settings/design`)).text();
+    expect(design).toContain('id="design"');
     expect((await hosting.request(`/projects/${slug}/settings/insights`)).status).toBe(404);
     expect((await hosting.request(`/projects/${slug}/jobs?partial=queue`)).status).toBe(404);
     await hosting.lifecycle.teardown();
 
     const testing = boot(db, true);
     const full = await (await testing.request(`/projects/${slug}/settings/capture`)).text();
-    for (const shown of ['id="thresholds"', 'id="tests"', 'id="capture"', 'id="design"']) {
+    for (const shown of ['id="thresholds"', 'id="tests"', 'id="capture"']) {
       expect(full).toContain(shown);
     }
     expect((await testing.request(`/projects/${slug}/settings/insights`)).status).toBe(200);

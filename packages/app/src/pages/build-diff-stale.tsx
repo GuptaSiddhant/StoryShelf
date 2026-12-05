@@ -1,7 +1,10 @@
 import type { Build } from "@storyshelf/core/schema";
 import type { Project } from "@storyshelf/core/schema";
+import { createUrlBuilder } from "@storyshelf/core/urls";
 import type { HtmlEscapedString } from "hono/utils/html";
 import { Alert, Button, HStack, Meta, VStack } from "../ui/components.tsx";
+const urls = createUrlBuilder("/");
+
 /** Props for the build-level notice about diffs computed against an outdated baseline. */
 export interface StaleBaselineNoticeProps {
   project: Project;
@@ -18,7 +21,7 @@ export function StaleBaselineNotice(
   props: StaleBaselineNoticeProps,
 ): HtmlEscapedString | Promise<HtmlEscapedString> {
   const { project, build, staleCount, canReview } = props;
-  const base = `/api/v1/projects/${project.slug}/builds/${build.id}`;
+  const url = urls.buildRediff(project.slug, build.id);
   return (
     <Alert tone="warning" title="Baseline changed since this build was captured">
       <VStack>
@@ -29,12 +32,7 @@ export function StaleBaselineNotice(
         </span>
         {canReview ? (
           <HStack>
-            <form
-              method="post"
-              action={`${base}/rediff`}
-              hx-post={`${base}/rediff`}
-              hx-target="body"
-            >
+            <form method="post" action={url} hx-post={url} hx-target="body">
               <Button variant="primary" size="sm" type="submit">
                 Re-diff against current baselines
               </Button>
@@ -55,7 +53,7 @@ export function StaleBaselineLine(
   props: StaleBaselineNoticeProps,
 ): HtmlEscapedString | Promise<HtmlEscapedString> {
   const { project, build, staleCount, canReview } = props;
-  const url = `/api/v1/projects/${project.slug}/builds/${build.id}/rediff`;
+  const url = urls.buildRediff(project.slug, build.id);
   return (
     <Alert tone="warning">
       <HStack justify="between">

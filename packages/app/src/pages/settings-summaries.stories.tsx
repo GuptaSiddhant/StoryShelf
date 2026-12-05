@@ -146,7 +146,7 @@ const accessWebhooks = [
   },
 ];
 
-/** Access with members, group mappings, tokens and webhooks listed. */
+/** Access with members, group mappings and tokens listed. */
 export const AccessList = pageStory(() =>
   page("access", {
     members: accessMembers,
@@ -160,8 +160,15 @@ export const AccessList = pageStory(() =>
       },
     ],
     tokens: accessTokens,
-    webhooks: accessWebhooks,
   }),
+);
+
+/** Webhooks sit on Review & notifications beside the channels and git links, with their delivery log. */
+export const ReviewWebhooks = pageStory(() => page("review", { webhooks: accessWebhooks }));
+
+/** A member who is not an admin sees no Webhooks section on Review & notifications. */
+export const ReviewWebhooksNotAdmin = pageStory(() =>
+  page("review", { isAdmin: false, webhooks: accessWebhooks }),
 );
 
 /** Token hygiene: creator, age, last use, and the "Not used in 90 days" badge on a stale token. */
