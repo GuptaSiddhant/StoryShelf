@@ -135,14 +135,15 @@ describe("the Jobs section", () => {
     expect(anonymous.headers.get("location")).toContain("/login");
   });
 
-  it("answers 400 for a page that is not a whole number from 1 to 10000", async () => {
+  it("answers 400 for a page that is not a whole number of 1 or more", async () => {
     const app = await boot({ testing: true, auth: false });
     const statuses = await Promise.all(
-      ["abc", "0", "-1", "1e308", "2.5", "10001"].map(
+      ["abc", "0", "-1", "1e308", "2.5", "99999999999999999999"].map(
         async (page) => (await app.request(`/admin/jobs?page=${page}`)).status,
       ),
     );
     expect(statuses).toEqual([400, 400, 400, 400, 400, 400]);
     expect((await app.request("/admin/jobs?page=1")).status).toBe(200);
+    expect((await app.request("/admin/jobs?page=10001")).status).toBe(200);
   });
 });

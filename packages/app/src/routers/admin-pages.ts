@@ -9,7 +9,7 @@ import {
 } from "@storyshelf/core/models";
 import { createUrlBuilder } from "@storyshelf/core/urls";
 import { describeCaptureHost } from "@storyshelf/core/utils";
-import { adminJobsView, jobsSummary } from "../admin-jobs-data.ts";
+import { adminJobsView, EXHAUSTED_PAGE_SIZE, jobsSummary } from "../admin-jobs-data.ts";
 import type { ShelfRouter } from "../app-types.ts";
 import { loadCredentialProbe, reencryptWithCurrent } from "../credentials.ts";
 import { gitChannelCount } from "../git-channels-admin.ts";
@@ -141,7 +141,7 @@ function registerJobsPage(app: ShelfRouter): void {
     const { db, config, leaseSeconds } = getStore();
     const page = jobsPage(c.req.query("page"));
     if (page === "invalid") {
-      return c.json({ error: "page must be a whole number from 1 to 10000" }, 400);
+      return c.json({ error: "page must be a whole number of 1 or more" }, 400);
     }
     c.header("Cache-Control", "no-store");
     return c.html(
@@ -155,13 +155,16 @@ function registerJobsPage(app: ShelfRouter): void {
   });
 }
 
-/** The `page` query of the Jobs tab: absent is the top of the list, else a whole number from 1 to 10000. */
+/** The last page whose row offset is still a safe integer, so a Next link never points at a refused page. */
+const MAX_JOBS_PAGE = Math.floor(Number.MAX_SAFE_INTEGER / EXHAUSTED_PAGE_SIZE);
+
+/** The `page` query of the Jobs tab: absent is the top of the list, else a whole number from 1 up. */
 function jobsPage(raw: string | undefined): number | null | "invalid" {
   if (raw === undefined) {
     return null;
   }
   const parsed = Number(raw);
-  return /^\d+$/u.test(raw) && parsed >= 1 && parsed <= 10_000 ? parsed : "invalid";
+  return /^\d+$/u.test(raw) && parsed >= 1 && parsed <= MAX_JOBS_PAGE ? parsed : "invalid";
 }
 
 function reencryptMessage(result: { reencrypted: number; failed: number }): string {

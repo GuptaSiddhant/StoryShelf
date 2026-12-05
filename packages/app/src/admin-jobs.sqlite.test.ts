@@ -52,4 +52,14 @@ describe("the Jobs queries on real SQLite", () => {
     );
     expect(await jobsSummary(db, NOW, 300)).toMatchObject({ queued: 1, warn: false });
   });
+
+  it("uses the configured lease: a two-minute-old job warns on 60 s but not on the default", async () => {
+    const db = await realDatabase();
+    await new CaptureJobModel(db).create(
+      { id: "q", kind: "capture", maxAttempts: 2 },
+      minutesAgo(2),
+    );
+    expect((await jobsSummary(db, NOW, 60)).warn).toBe(true);
+    expect((await jobsSummary(db, NOW)).warn).toBe(false);
+  });
 });
