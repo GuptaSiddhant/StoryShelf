@@ -239,3 +239,20 @@ h1#_top,
 :root[data-theme="dark"] .mermaid .edgeLabel p {
   color: #f4f4f5 !important;
 }
+
+/* Changelog: each release is a collapsed <details> whose summary holds the version heading.
+   The heading's anchor link would nest a link inside the summary control, so it is hidden here. */
+.changelog-release > summary {
+  cursor: pointer;
+}
+.changelog-release > summary .sl-anchor-link {
+  display: none;
+}
+.changelog-release > summary h2 {
+  display: inline;
+  margin: 0;
+  font-size: var(--sl-text-xl);
+}
+.changelog-release {
+  margin-block: 0.75rem;
+}

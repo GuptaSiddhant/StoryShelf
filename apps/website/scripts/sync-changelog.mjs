@@ -3,13 +3,14 @@
 // before every build and dev server start so it never drifts from the source.
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { collapseReleases } from "./changelog-details.mjs";
 
 const here = import.meta.dirname;
 const source = join(here, "..", "..", "..", "CHANGELOG.md");
 const target = join(here, "..", "src", "content", "docs", "changelog.md");
 
 // Drop the top-level "# Changelog" heading: the page title comes from frontmatter.
-const body = readFileSync(source, "utf8").replace(/^# Changelog\s*\n/u, "");
+const body = collapseReleases(readFileSync(source, "utf8").replace(/^# Changelog\s*\n/u, ""));
 const page = `---
 title: Changelog
 description: What changed in each StoryShelf release.
