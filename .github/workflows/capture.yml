@@ -59,4 +59,15 @@ jobs:
           # not survive `nubx turbo`).
           FIXTURE_DIR: ${{ github.workspace }}/fixtures/${{ matrix.fixture }}
           RUN_INTEGRATION: "1"
+          # The switching gate writes both PNGs of every difference here (#1605).
+          SHELF_GATE_ARTIFACTS_DIR: ${{ github.workspace }}/.tmp/gate-evidence
         run: nub run test:integration
+
+      - name: Upload switching-gate evidence
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gate-evidence-${{ matrix.fixture }}
+          path: .tmp/gate-evidence/
+          if-no-files-found: ignore
+          retention-days: 7

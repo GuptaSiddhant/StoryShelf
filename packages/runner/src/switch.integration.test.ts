@@ -2,6 +2,7 @@ import type { RenderedSnapshot, StoryEntry } from "@storyshelf/core/adapter/capt
 import { StorybookAdapter } from "@storyshelf/core/adapter/capture-runner";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { createCaptureRunner } from "./capture-runner.ts";
+import { evidenceDir, logLinesFor, writeMismatch, type GateCapture } from "./gate-evidence.ts";
 import { ensureFixtureBuilt } from "./integration-harness.ts";
 
 /**
@@ -10,6 +11,9 @@ import { ensureFixtureBuilt } from "./integration-harness.ts";
  * three runs, one in reverse story order and one with a different page count, the deliberately
  * leaking stories included. Decision 5's second pass is not involved: the runner is called
  * directly, so a leak would show as a difference here instead of being repaired.
+ *
+ * Every difference, here and in the fresh/fresh check, leaves both PNGs and each capture's
+ * metadata in `SHELF_GATE_ARTIFACTS_DIR` (default `.tmp/gate-evidence`); CI uploads it (#1605).
  */
 const viewports = [
   { name: "desktop", width: 800, height: 600 },
@@ -26,7 +30,7 @@ const logger = () => ({
   },
 });
 
-type Shots = Map<string, Buffer>;
+type Shots = Map<string, GateCapture>;
 
 const keyOf = (capture: RenderedSnapshot): string =>
   JSON.stringify([capture.story.id, capture.viewportName]);
@@ -67,19 +71,49 @@ async function render(options: {
   );
   if (summary) process.stdout.write(`  ${JSON.stringify(summary[0])}\n`);
   return {
-    shots: new Map(result.captures.map((capture) => [keyOf(capture), capture.screenshot])),
+    shots: new Map(
+      result.captures.map((capture) => [keyOf(capture), { capture, logs: linesOf(log, capture) }]),
+    ),
     switched: result.captures.filter((capture) => capture.switched).length,
     ms,
   };
 }
 
-function differences(shots: Shots): string[] {
+/** What the runner logged about a capture's story (settle warnings, session ends). */
+function linesOf(log: ReturnType<typeof logger>, capture: RenderedSnapshot): unknown[] {
+  const calls = [log.warn, log.info, log.error].flatMap((fn) => fn.mock.calls as unknown[][]);
+  return logLinesFor(calls, capture.story.id);
+}
+
+/**
+ * The keys whose capture in `shots` is missing or differs from the one in `base`, checked over
+ * `keys`; each one leaves its evidence under `label`.
+ */
+async function mismatches(
+  label: string,
+  base: Shots,
+  shots: Shots,
+  keys: Iterable<string> = base.keys(),
+): Promise<string[]> {
   const out: string[] = [];
-  for (const [key, expected] of fresh) {
+  for (const key of keys) {
+    const expected = base.get(key);
     const got = shots.get(key);
-    if (!got || !got.equals(expected)) out.push(key);
+    if (expected && got?.capture.screenshot.equals(expected.capture.screenshot)) continue;
+    out.push(key);
+    // oxlint-disable-next-line eslint/no-await-in-loop -- a handful of files, only on a failure
+    if (expected) await dump(label, key, expected, got);
   }
   return out;
+}
+
+async function dump(label: string, key: string, expected: GateCapture, got?: GateCapture) {
+  const written = await writeMismatch(evidenceDir(), label, key, expected, got);
+  process.stdout.write(`  mismatch ${key}: evidence in ${written.join(", ")}\n`);
+}
+
+async function differences(label: string, shots: Shots): Promise<string[]> {
+  return await mismatches(label, fresh, shots);
 }
 
 describe.skipIf(process.env["RUN_INTEGRATION"] !== "1")("story switching gate (ADR 0052)", () => {
@@ -92,11 +126,9 @@ describe.skipIf(process.env["RUN_INTEGRATION"] !== "1")("story switching gate (A
     const second = await render({ switching: false, concurrency: 2 });
     fresh = first.shots;
     // The gate means nothing if a fresh page is not reproducible on its own.
-    expect(
-      [...second.shots.keys()].filter(
-        (key) => !second.shots.get(key)?.equals(fresh.get(key) ?? Buffer.alloc(0)),
-      ),
-    ).toEqual([]);
+    expect(await mismatches("fresh-vs-fresh", fresh, second.shots, second.shots.keys())).toEqual(
+      [],
+    );
     process.stdout.write(`fresh pages: ${String(first.ms)} ms, ${String(fresh.size)} snapshots\n`);
   }, 600_000);
 
@@ -111,7 +143,7 @@ describe.skipIf(process.env["RUN_INTEGRATION"] !== "1")("story switching gate (A
       process.stdout.write(
         `switched run ${String(run)}: ${String(result.ms)} ms, ${String(result.switched)} switched\n`,
       );
-      expect(differences(result.shots)).toEqual([]);
+      expect(await differences(`run-${String(run)}`, result.shots)).toEqual([]);
       expect(result.switched).toBeGreaterThan(0);
     },
     600_000,
@@ -126,7 +158,7 @@ describe.skipIf(process.env["RUN_INTEGRATION"] !== "1")("story switching gate (A
     process.stdout.write(
       `reverse order: ${String(result.ms)} ms, ${String(result.switched)} switched\n`,
     );
-    expect(differences(result.shots)).toEqual([]);
+    expect(await differences("reverse-order", result.shots)).toEqual([]);
   }, 600_000);
 
   it("a different page count: byte-identical", async () => {
@@ -134,7 +166,7 @@ describe.skipIf(process.env["RUN_INTEGRATION"] !== "1")("story switching gate (A
     process.stdout.write(
       `three pages: ${String(result.ms)} ms, ${String(result.switched)} switched\n`,
     );
-    expect(differences(result.shots)).toEqual([]);
+    expect(await differences("three-pages", result.shots)).toEqual([]);
   }, 600_000);
 
   it("one page: the longest sessions, byte-identical", async () => {
@@ -142,6 +174,6 @@ describe.skipIf(process.env["RUN_INTEGRATION"] !== "1")("story switching gate (A
     process.stdout.write(
       `one page: ${String(result.ms)} ms, ${String(result.switched)} switched\n`,
     );
-    expect(differences(result.shots)).toEqual([]);
+    expect(await differences("one-page", result.shots)).toEqual([]);
   }, 600_000);
 });
