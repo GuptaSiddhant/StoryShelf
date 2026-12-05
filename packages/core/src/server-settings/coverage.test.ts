@@ -10,7 +10,7 @@ import { describe, expect, it } from "vitest";
 import { isSettingsCode, settingNameReads } from "../../../../scripts/setting-names.mjs";
 import { OPERATOR_SETTINGS } from "../config-env.ts";
 import { NON_CONFIG_NAMES } from "./non-config.ts";
-import { REGISTRY_ENV_NAMES, SERVER_SETTINGS } from "./registry.ts";
+import { FILE_SETTINGS, REGISTRY_ENV_NAMES, SERVER_SETTINGS } from "./registry.ts";
 
 const ROOT = join(import.meta.dirname, "../../../..");
 /** The registry names every setting: its own files prove nothing about what code reads. */
@@ -25,8 +25,15 @@ const NOT_SCANNED = new Set([
   "SHELF_ROLE",
   "SHELF_BENCH_CORE_ENTRY",
 ]);
-/** The operator limits are read through the registry itself (`parsedOperatorSettings`). */
-const READ_BY_REGISTRY = new Set<string>(OPERATOR_SETTINGS.map(({ name }) => name));
+/**
+ * The operator limits are read through the registry itself (`parsedOperatorSettings`), and every
+ * non-secret name through it too by `config migrate` (`migrateEnvironment`), which turns them into
+ * the file the image reads instead (ADR 0056, decision 7).
+ */
+const READ_BY_REGISTRY = new Set<string>([
+  ...OPERATOR_SETTINGS.map(({ name }) => name),
+  ...FILE_SETTINGS.flatMap((setting) => setting.env),
+]);
 
 function trackedFiles(): string[] {
   return execFileSync("git", ["ls-files", "-z"], { cwd: ROOT, encoding: "utf8" })
@@ -61,9 +68,8 @@ describe("server settings coverage", () => {
   it("scans the server's code", () => {
     expect(READS.get("SHELF_SMTP_HOST")).toContain("packages/core/src/integrations/email/smtp.ts");
     expect(READS.size).toBeGreaterThan(50);
-    // The image takes its names from the registry (`envNameOf`).
-    expect(READ.has("SHELF_REMOTE_BROWSER_NAME")).toBe(true);
-    expect(READS.has("SHELF_REMOTE_BROWSER_NAME")).toBe(false);
+    // The image takes its secrets' names from the registry (`envNameOf`).
+    expect(namesReadThroughRegistry().has("SHELF_REMOTE_BROWSER_TOKEN")).toBe(true);
   });
 
   it("knows every SHELF_* name the code reads", () => {

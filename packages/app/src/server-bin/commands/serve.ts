@@ -30,7 +30,7 @@ export async function serve(
   const { app, options, config } = await buildInstance(loaded, "serve", env);
   // Set with SHELF_ALLOW_OLD_NAMES=1 (the bin already refused otherwise): logged once, names only.
   const ignoredOldNames = refuseRenamedSettings(env);
-  const graceMs = shutdownGraceMs(env);
+  const graceMs = shutdownGraceMs(env, config.file);
   const server = await startServer({
     app,
     port: portOf(flags, env),

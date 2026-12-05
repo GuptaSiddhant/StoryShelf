@@ -18,13 +18,18 @@ Commands:
                   member|viewer|admin; default member). The link is not stored or logged anywhere else.
   config print    Print the effective configuration, each value with its source (file, env or
                   default): secrets as set/unset, URLs as their origin only
+  config migrate  Print the storyshelf.server.jsonc the current environment stands for, then the
+                  secret variables that stay in the environment (names only, never values)
 
 purge, check-storage and doctor never migrate and start no job consumer, timer or replay; config
-print loads no instance module at all.
+print and config migrate load no instance module at all.
 
 Configuration: storyshelf.server.jsonc, found through SHELF_SERVER_CONFIG_JSON (its content), then
 SHELF_SERVER_CONFIG (its path), then /app/config/storyshelf.server.jsonc, then the file beside the
 project's package.json. No file is valid. A key the file sets must not also be set by its variable.
+The stock image reads every non-secret setting from the file only: it refuses to start while a
+moved variable is set (SHELF_ALLOW_OLD_NAMES does not apply). config migrate prints the file on
+stdout: storyshelf-server config migrate > storyshelf.server.jsonc
 
 Options:
   --dir <dir>     Instance project directory (default: the current directory)

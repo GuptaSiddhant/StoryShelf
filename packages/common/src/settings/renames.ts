@@ -76,6 +76,107 @@ export const RENAMED_SETTINGS = {
   SHELF_SKIP_UNCHANGED: ["STORYSHELF_SKIP_UNCHANGED"],
 } as const satisfies Readonly<Record<`SHELF_${string}`, readonly string[]>>;
 
+/**
+ * The server settings that moved to `storyshelf.server.jsonc` (ADR 0056, decision 7): each removed
+ * `SHELF_*` name with the key path it moved to. The stock image refuses to boot while one is set
+ * (`refuseRemovedSettings`), naming the key, and `SHELF_ALLOW_OLD_NAMES=1` does **not** apply to them:
+ * an ignored security setting (`SHELF_STORYBOOK_HOSTING=sandboxed`) would otherwise fall back to its
+ * default unnoticed. `storyshelf-server config migrate` turns a set of them into the file.
+ *
+ * Secrets, platform values, the file's location and the break-glass switches stay in the environment
+ * and are not here. The registry (`@storyshelf/core/config`, `SERVER_SETTINGS`) is the source of this
+ * list; a core test keeps the two identical. The Fly demo, the dev server and `create-storyshelf`
+ * projects still read some of these names until their own cut-over (ADR 0056, plan steps 4–5).
+ */
+export const REMOVED_SETTINGS = {
+  SHELF_PUBLIC_BASE_URL: "publicBaseUrl",
+  SHELF_DATA_DIR: "dataDir",
+  SHELF_TRUST_PROXY: "trustProxy",
+  SHELF_SHUTDOWN_GRACE_SECONDS: "shutdownGraceSeconds",
+  SHELF_STORYBOOK_HOSTING: "storybookHosting.mode",
+  SHELF_OUTBOUND_ALLOW_HOSTS: "outbound.allowHosts",
+  SHELF_OUTBOUND_ALLOW_HTTP: "outbound.allowHttp",
+  SHELF_OTEL_ENABLED: "observability.enabled",
+  SHELF_OTEL_METRICS_INTERVAL_MS: "observability.metricsIntervalMs",
+  SHELF_DATABASE_POOL_MAX: "database.poolMax",
+  SHELF_DATABASE_CA: "database.ca",
+  SHELF_DATABASE_CA_FILE: "database.caFile",
+  SHELF_DATABASE_IAM_HOST: "database.host",
+  SHELF_DATABASE_IAM_USER: "database.user",
+  SHELF_DATABASE_IAM_NAME: "database.name",
+  SHELF_DATABASE_IAM_REGION: "database.region",
+  SHELF_DATABASE_IAM_PORT: "database.port",
+  SHELF_S3_BUCKET: "storage.bucket",
+  SHELF_GCS_BUCKET: "storage.bucket",
+  SHELF_AZURE_ACCOUNT: "storage.account",
+  SHELF_AZURE_CONTAINER: "storage.container",
+  SHELF_AUTH: "auth.mode",
+  SHELF_ADMIN_EMAIL: "auth.admin.email",
+  SHELF_READ_ONLY_ACCOUNTS: "auth.readOnlyAccounts",
+  SHELF_OIDC_ISSUER: "auth.oidc.issuer",
+  SHELF_OIDC_CLIENT_ID: "auth.oidc.clientId",
+  SHELF_BRAND_NAME: "branding.name",
+  SHELF_LOGO_URL: "branding.logoUrl",
+  SHELF_AUTH_TITLE: "branding.signIn.title",
+  SHELF_AUTH_SUBTITLE: "branding.signIn.subtitle",
+  SHELF_AUTH_PASSWORD_LABEL: "branding.signIn.passwordLabel",
+  SHELF_AUTH_PASSWORD_PLACEHOLDER: "branding.signIn.passwordPlaceholder",
+  SHELF_AUTH_SUBMIT_LABEL: "branding.signIn.submitLabel",
+  SHELF_AUTH_SSO_LABEL: "branding.signIn.ssoLabelTemplate",
+  SHELF_AUTH_HELP_TEXT: "branding.signIn.helpText",
+  SHELF_AUTH_FOOTER_TEXT: "branding.signIn.footerText",
+  SHELF_AUTH_PUBLIC_LINK_URL: "branding.signIn.publicLink.href",
+  SHELF_AUTH_PUBLIC_LINK_LABEL: "branding.signIn.publicLink.label",
+  SHELF_CAPTURE: "capture.enabled",
+  SHELF_CAPTURE_CONCURRENCY: "capture.concurrency",
+  SHELF_NAVIGATION_TIMEOUT_MS: "capture.navigationTimeoutMs",
+  SHELF_BROWSER_RECYCLE_EVERY: "capture.recycleBrowserEvery",
+  SHELF_REUSE_PAGES: "capture.reusePages",
+  SHELF_IMAGE_ENGINE: "imageEngine.kind",
+  SHELF_DIFF_WORKERS: "imageEngine.diffWorkers",
+  SHELF_REMOTE_BROWSER_PROTOCOL: "remoteBrowsers[].protocol",
+  SHELF_REMOTE_BROWSER_REACH: "remoteBrowsers[].reach",
+  SHELF_REMOTE_BROWSER_NAME: "remoteBrowsers[].name",
+  SHELF_REMOTE_BROWSER_ENGINES: "remoteBrowsers[].engines",
+  SHELF_REMOTE_BROWSER_SESSIONS: "remoteBrowsers[].sessions",
+  SHELF_REMOTE_BROWSER_MAX_CONNECTIONS: "remoteBrowsers[].maxConnections",
+  SHELF_PURGE_TTL_DAYS: "retention.purgeTtlDays",
+  SHELF_BRANCH_TTL_DAYS: "retention.branchTtlDays",
+  SHELF_INSIGHTS_TTL_DAYS: "retention.insightsTtlDays",
+  SHELF_AI_USAGE_TTL_DAYS: "retention.aiUsageTtlDays",
+  SHELF_EXPIRED_AUTH_TTL_DAYS: "retention.expiredAuthTtlDays",
+  SHELF_MAX_UPLOAD_BYTES: "uploads.maxBytes",
+  SHELF_MAX_UNZIPPED_BYTES: "uploads.maxUnzippedBytes",
+  SHELF_MAX_ZIP_ENTRIES: "uploads.maxZipEntries",
+  SHELF_SUPERSEDE_ON_CREATE: "builds.supersedeOnCreate",
+  SHELF_CAPTURE_ASSET_CACHE_SECONDS: "capture.assetCacheSeconds",
+  SHELF_DEFAULT_VIEWPORTS: "capture.viewports",
+  SHELF_SERVER_TIMING: "serverTiming",
+  SHELF_AI_MODEL: "ai.model",
+  SHELF_AI_DAILY_TOKENS: "ai.dailyTokens",
+  SHELF_AI_CALLS_PER_PROJECT_PER_HOUR: "ai.callsPerProjectPerHour",
+  SHELF_SMTP_HOST: "notifications.smtp.host",
+  SHELF_SMTP_PORT: "notifications.smtp.port",
+  SHELF_SMTP_SECURE: "notifications.smtp.secure",
+  SHELF_SMTP_USER: "notifications.smtp.user",
+  SHELF_SMTP_FROM: "notifications.smtp.from",
+  SHELF_SES_REGION: "notifications.ses.region",
+  SHELF_SES_SMTP_USER: "notifications.ses.user",
+  SHELF_SES_FROM: "notifications.ses.from",
+  SHELF_VAPID_PUBLIC_KEY: "notifications.vapid.publicKey",
+  SHELF_VAPID_SUBJECT: "notifications.vapid.subject",
+  SHELF_INTEGRATIONS_DISABLED: "integrations.disabled",
+  SHELF_FIGMA_CLIENT_ID: "design.figma.clientId",
+  SHELF_GITHUB_APP_ID: "git.github.appId",
+  SHELF_GITHUB_API_URL: "git.github.apiUrl",
+  SHELF_GITLAB_HOST: "git.gitlab.host",
+  SHELF_GITLAB_TOKEN_EXPIRES: "git.gitlab.tokenExpires",
+  SHELF_GIT_CONFIG_FILE: "git.configFile",
+} as const satisfies Readonly<Record<`SHELF_${string}`, string>>;
+
+/** A `SHELF_*` name that moved to the server config file. */
+export type RemovedSetting = keyof typeof REMOVED_SETTINGS;
+
 /** A `SHELF_*` name that replaced old names. */
 export type RenamedSetting = keyof typeof RENAMED_SETTINGS;
 

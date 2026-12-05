@@ -540,8 +540,10 @@ jobs:
         run: |
           set -e
           for variant in storyshelf:ci storyshelf:ci-hosting; do
-            # No sign-in on purpose: the image refuses to start without SHELF_ADMIN_PASSWORD unless told.
-            docker run -d --name smoke -p 3000:3000 -e SHELF_AUTH=none "$variant"
+            # No sign-in on purpose: the image refuses to start without SHELF_ADMIN_PASSWORD unless the
+            # config file says auth.mode none (ADR 0056: the image reads its settings from the file).
+            docker run -d --name smoke -p 3000:3000 \
+              -e SHELF_SERVER_CONFIG_JSON='{ "auth": { "mode": "none" } }' "$variant"
             if ! SMOKE_BASE_URL=http://127.0.0.1:3000 bash scripts/smoke.sh; then
               docker logs smoke
               exit 1
@@ -572,8 +574,9 @@ jobs:
         if: steps.filter.outputs.run == 'true'
         run: |
           set -e
-          docker run -d --name capture-sharp -p 3000:3000 -e SHELF_AUTH=none -e SHELF_ADMIN_TOKEN=ci-admin-token \
-            -e SHELF_IMAGE_ENGINE=sharp storyshelf:ci
+          docker run -d --name capture-sharp -p 3000:3000 -e SHELF_ADMIN_TOKEN=ci-admin-token \
+            -e SHELF_SERVER_CONFIG_JSON='{ "auth": { "mode": "none" }, "imageEngine": { "kind": "sharp" } }' \
+            storyshelf:ci
           for _ in $(seq 1 30); do curl -fsS http://127.0.0.1:3000/api/v1/health >/dev/null && break; sleep 2; done
           if ! SMOKE_BASE_URL=http://127.0.0.1:3000 SMOKE_ADMIN_TOKEN=ci-admin-token SMOKE_CONTAINER=capture-sharp \
             SMOKE_IMAGE_ENGINE=sharp SMOKE_BUILD_DIR=fixtures/storybook-10/storybook-static bash scripts/smoke-capture.sh; then
@@ -586,8 +589,8 @@ jobs:
         if: steps.filter.outputs.run == 'true'
         run: |
           set -e
-          docker run -d --name capture-pngjs -p 3000:3000 -e SHELF_AUTH=none -e SHELF_ADMIN_TOKEN=ci-admin-token \
-            storyshelf:ci
+          docker run -d --name capture-pngjs -p 3000:3000 -e SHELF_ADMIN_TOKEN=ci-admin-token \
+            -e SHELF_SERVER_CONFIG_JSON='{ "auth": { "mode": "none" } }' storyshelf:ci
           for _ in $(seq 1 30); do curl -fsS http://127.0.0.1:3000/api/v1/health >/dev/null && break; sleep 2; done
           if ! SMOKE_BASE_URL=http://127.0.0.1:3000 SMOKE_ADMIN_TOKEN=ci-admin-token SMOKE_CONTAINER=capture-pngjs \
             SMOKE_IMAGE_ENGINE=pngjs SMOKE_BUILD_DIR=fixtures/storybook-10/storybook-static bash scripts/smoke-capture.sh; then
@@ -606,11 +609,10 @@ jobs:
           set -e
           # No sign-in on purpose, as in the smoke above: the image refuses to start without
           # SHELF_ADMIN_PASSWORD unless told, and that check runs before the database connection.
-          docker run -d --name iam -e SHELF_AUTH=none \
-            -e AWS_ACCESS_KEY_ID=x -e AWS_SECRET_ACCESS_KEY=y \
-            -e SHELF_DATABASE_IAM_HOST=127.0.0.1 -e SHELF_DATABASE_IAM_PORT=1 \
-            -e SHELF_DATABASE_IAM_USER=shelf -e SHELF_DATABASE_IAM_NAME=shelf -e SHELF_DATABASE_IAM_REGION=us-east-1 \
-            storyshelf:ci
+          iam='{ "auth": { "mode": "none" }, "database": { "kind": "postgres-rds-iam", "host": "127.0.0.1",
+            "port": 1, "user": "shelf", "name": "shelf", "region": "us-east-1" } }'
+          docker run -d --name iam -e AWS_ACCESS_KEY_ID=x -e AWS_SECRET_ACCESS_KEY=y \
+            -e SHELF_SERVER_CONFIG_JSON="$iam" storyshelf:ci
           for _ in $(seq 1 30); do
             docker logs iam > iam.log 2>&1 || true
             if grep -q 'ECONNREFUSED\|ERR_MODULE_NOT_FOUND' iam.log; then break; fi

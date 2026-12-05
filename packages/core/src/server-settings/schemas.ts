@@ -29,6 +29,14 @@ export const viewport = z.strictObject({
   height: positiveInt,
 });
 
+/** Viewports with unique names: two of one name would share a capture's identity, and one would be lost. */
+export const viewports = z
+  .array(viewport)
+  .min(1)
+  .refine((list) => new Set(list.map(({ name }) => name)).size === list.length, {
+    message: "viewport names must be unique",
+  });
+
 /** The browser engines a capture target runs. */
 export const browserEngine = z.enum(["chromium", "firefox", "webkit", "chrome"]);
 

@@ -170,8 +170,13 @@ jobs:
           docker volume create demo-data
           if [ "$FILLED" = true ]; then
             # Releases before 0.15.0 read the names from before #1308; 0.15.0 and later read only
-            # the `SHELF_*` names and refuse the old ones.
-            if [ "$(echo "${PREV#v}" | awk -F. '{ print ($1 == 0 && $2 < 15) }')" = 1 ]; then
+            # the `SHELF_*` names and refuse the old ones. An official image labelled
+            # `org.storyshelf.settings=file` reads storyshelf.server.jsonc and refuses those names too.
+            settings=$(docker inspect -f '{{ index .Config.Labels "org.storyshelf.settings" }}' demo-prev)
+            if [ "$settings" = file ]; then
+              docker run -d --name prev -p 3000:3000 -v demo-data:/data -e SHELF_SECRET="$DRY_RUN_SECRET" \
+                -e PORT=3000 -e SHELF_SERVER_CONFIG_JSON='{ "auth": { "mode": "none" } }' demo-prev
+            elif [ "$(echo "${PREV#v}" | awk -F. '{ print ($1 == 0 && $2 < 15) }')" = 1 ]; then
               docker run -d --name prev -p 3000:3000 -v demo-data:/data -e SECRET="$DRY_RUN_SECRET" \
                 -e PORT=3000 -e DATA_DIR=/data demo-prev
             else
@@ -181,10 +186,11 @@ jobs:
             wait_healthy prev
             docker stop prev && docker rm prev
           fi
-          # SHELF_AUTH=none: the official image refuses to start without SHELF_ADMIN_PASSWORD unless told.
-          # The new names (#1308): the next image has no aliases and refuses to boot on the old ones,
-          # so an operator renames the variables before upgrading (the upgrading guide's table).
+          # auth.mode none: the official image refuses to start without SHELF_ADMIN_PASSWORD unless told.
+          # The next image reads its settings from storyshelf.server.jsonc (ADR 0056) and refuses the
+          # moved variables, so an operator runs `storyshelf-server config migrate` before upgrading.
+          # `/data` is the default data directory of both the official and the Fly image.
           docker run -d --name next -p 3000:3000 -v demo-data:/data -e SHELF_SECRET="$DRY_RUN_SECRET" \
-            -e PORT=3000 -e SHELF_DATA_DIR=/data -e SHELF_AUTH=none demo-next
+            -e PORT=3000 -e SHELF_SERVER_CONFIG_JSON='{ "auth": { "mode": "none" } }' demo-next
           wait_healthy next
           docker stop next

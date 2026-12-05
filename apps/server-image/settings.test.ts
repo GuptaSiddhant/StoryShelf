@@ -1,58 +1,78 @@
 import { describe, expect, it } from "vitest";
-import { trustProxyFromEnv, uiFromEnv } from "./settings.ts";
+import { aiSettingsFrom, operatorConfigFrom, trustProxyFrom, uiFrom } from "./settings.ts";
 
-describe("trustProxyFromEnv", () => {
-  it("trusts Fly-Client-IP on Fly when nothing is declared", () => {
-    expect(trustProxyFromEnv({ FLY_APP_NAME: "storyshelf" })).toBe("fly");
+describe("trustProxyFrom", () => {
+  it("trusts Fly-Client-IP on Fly when the file leaves it out, and nothing elsewhere", () => {
+    expect(trustProxyFrom({}, { FLY_APP_NAME: "storyshelf" })).toBe("fly");
+    expect(trustProxyFrom({}, {})).toBeUndefined();
+    expect(trustProxyFrom({}, { FLY_APP_NAME: "" })).toBeUndefined();
   });
 
-  it("trusts nothing off Fly", () => {
-    expect(trustProxyFromEnv({})).toBeUndefined();
-    expect(trustProxyFromEnv({ FLY_APP_NAME: "" })).toBeUndefined();
-  });
-
-  it("lets SHELF_TRUST_PROXY decide, including false on Fly", () => {
-    expect(trustProxyFromEnv({ FLY_APP_NAME: "x", SHELF_TRUST_PROXY: "false" })).toBeUndefined();
-    expect(trustProxyFromEnv({ FLY_APP_NAME: "x", SHELF_TRUST_PROXY: "2" })).toBe(2);
-    expect(trustProxyFromEnv({ SHELF_TRUST_PROXY: "fly" })).toBe("fly");
+  it("lets trustProxy decide, false opting out on Fly too", () => {
+    expect(trustProxyFrom({ trustProxy: false }, { FLY_APP_NAME: "x" })).toBeUndefined();
+    expect(trustProxyFrom({ trustProxy: 2 }, { FLY_APP_NAME: "x" })).toBe(2);
+    expect(trustProxyFrom({ trustProxy: ["10.0.0.0/8"] }, {})).toEqual(["10.0.0.0/8"]);
   });
 });
 
-describe("uiFromEnv", () => {
+describe("uiFrom", () => {
   it("is undefined while no brand or sign-in text is set", () => {
-    expect(uiFromEnv({})).toBeUndefined();
-    expect(uiFromEnv({ SHELF_BRAND_NAME: "", SHELF_AUTH_HELP_TEXT: "" })).toBeUndefined();
+    expect(uiFrom({})).toBeUndefined();
+    expect(uiFrom({ branding: { signIn: {} } })).toBeUndefined();
   });
 
-  it("reads the brand and the sign-in text", () => {
+  it("reads the brand and the sign-in text, and only the text without a brand", () => {
     expect(
-      uiFromEnv({
-        SHELF_BRAND_NAME: "Demo",
-        SHELF_LOGO_URL: "/logo.svg",
-        SHELF_AUTH_TITLE: "Welcome",
-        SHELF_AUTH_HELP_TEXT: "Sign in as the demo user.",
+      uiFrom({
+        branding: {
+          name: "Demo",
+          logoUrl: "/logo.svg",
+          signIn: { title: "Welcome", helpText: "Hi" },
+        },
       }),
-    ).toEqual({
-      name: "Demo",
-      logo: "/logo.svg",
-      auth: { title: "Welcome", helpText: "Sign in as the demo user." },
+    ).toEqual({ name: "Demo", logo: "/logo.svg", auth: { title: "Welcome", helpText: "Hi" } });
+    expect(uiFrom({ branding: { signIn: { helpText: "Hi" } } })).toEqual({
+      auth: { helpText: "Hi" },
     });
   });
 
-  it("carries only the sign-in text when there is no brand", () => {
-    expect(uiFromEnv({ SHELF_AUTH_HELP_TEXT: "Hi" })).toEqual({ auth: { helpText: "Hi" } });
-  });
-
   it("adds the public link, with a default label", () => {
-    expect(uiFromEnv({ SHELF_AUTH_PUBLIC_LINK_URL: "https://x.test" })?.auth?.publicLink).toEqual({
+    expect(
+      uiFrom({ branding: { signIn: { publicLink: { href: "https://x.test" } } } })?.auth
+        ?.publicLink,
+    ).toEqual({
       href: "https://x.test",
       label: "Browse without an account",
     });
     expect(
-      uiFromEnv({
-        SHELF_AUTH_PUBLIC_LINK_URL: "https://x.test",
-        SHELF_AUTH_PUBLIC_LINK_LABEL: "Look",
-      })?.auth?.publicLink?.label,
+      uiFrom({ branding: { signIn: { publicLink: { href: "/demo/", label: "Look" } } } })?.auth
+        ?.publicLink?.label,
     ).toBe("Look");
+  });
+});
+
+describe("operatorConfigFrom and aiSettingsFrom", () => {
+  it("put each operator limit the file sets at its option, the file holding option values", () => {
+    const file = {
+      retention: { purgeTtlDays: 30, branchTtlDays: null },
+      uploads: { maxBytes: 500_000_000 },
+      capture: { assetCacheSeconds: 60, viewports: [{ name: "d", width: 1, height: 2 }] },
+      builds: { supersedeOnCreate: true },
+      serverTiming: true,
+      outbound: { allowHosts: ["gitlab.internal"], allowHttp: true },
+      ai: { model: "claude-sonnet-5-5", dailyTokens: 5 },
+    };
+    expect(operatorConfigFrom(file)).toEqual({
+      purgeTtlDays: 30,
+      branchTtlDays: null,
+      maxUploadBytes: 500_000_000,
+      captureAssets: { cacheMaxAgeSeconds: 60 },
+      viewports: [{ name: "d", width: 1, height: 2 }],
+      supersedeOnCreate: true,
+      serverTiming: true,
+      outbound: { allowHosts: ["gitlab.internal"], allowHttp: true },
+    });
+    expect(aiSettingsFrom(file)).toEqual({ model: "claude-sonnet-5-5", dailyTokens: 5 });
+    expect(operatorConfigFrom({})).toEqual({});
   });
 });

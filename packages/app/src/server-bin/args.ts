@@ -34,12 +34,12 @@ export interface ServerFlags {
   role?: string;
   /** `invite`: the address to invite. */
   email?: string;
-  /** `config`: what to do with the configuration (`print`). */
+  /** `config`: what to do with the configuration (`print` or `migrate`). */
   action?: ConfigAction;
 }
 
 /** The `config` actions. */
-export const CONFIG_ACTIONS = ["print"] as const;
+export const CONFIG_ACTIONS = ["print", "migrate"] as const;
 
 /** One of {@link CONFIG_ACTIONS}. */
 export type ConfigAction = (typeof CONFIG_ACTIONS)[number];
