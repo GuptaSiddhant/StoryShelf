@@ -96,6 +96,7 @@ export {
   projects,
   pushSubscriptions,
   schemaMeta,
+  shelfDefaults,
   siteSettings,
   snapshots,
   tokens,

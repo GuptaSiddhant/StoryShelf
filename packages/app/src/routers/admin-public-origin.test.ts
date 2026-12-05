@@ -13,6 +13,7 @@ import {
 } from "@storyshelf/core/test-helpers";
 import { pino } from "pino";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import type * as GitStatusModule from "../git-status.ts";
 import { requestOpenBuildStatesNow } from "../git-status.ts";
 import { createShelfApp } from "../index.tsx";
 import { stubAuth } from "../stub-auth.ts";
@@ -20,7 +21,7 @@ import { stubAuth } from "../stub-auth.ts";
 // The replay entrypoint is spied on (it still runs), so a test can ask whether it was called
 // without waiting for what it would do.
 vi.mock("../git-status.ts", async (original) => {
-  const real = await original<typeof import("../git-status.ts")>();
+  const real = await original<typeof GitStatusModule>();
   return { ...real, requestOpenBuildStatesNow: vi.fn(real.requestOpenBuildStatesNow) };
 });
 
@@ -55,7 +56,7 @@ async function seedApp(options: {
 
 async function csrfFrom(app: Awaited<ReturnType<typeof seedApp>>): Promise<string> {
   const html = await (await app.request("/admin/server")).text();
-  return /name="csrf-token" content="([^"]+)"/u.exec(html)?.[1] ?? "";
+  return /name="csrf-token" content="(?<value>[^"]+)"/u.exec(html)?.[1] ?? "";
 }
 
 /** The toast queued by the response's flash cookie, if any. */

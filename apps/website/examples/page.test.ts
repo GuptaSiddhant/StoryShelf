@@ -5,7 +5,7 @@ const page = readFileSync(
   new URL("../src/content/docs/guides/custom-adapters.md", import.meta.url),
   "utf8",
 );
-const blocks = [...page.matchAll(/^```ts title="([^"]+)"\n([\s\S]*?)\n```$/gmu)];
+const blocks = [...page.matchAll(/^```ts title="(?<title>[^"]+)"\n(?<code>[\s\S]*?)\n```$/gmu)];
 
 describe("custom adapters guide", () => {
   it("shows every example file", () => {

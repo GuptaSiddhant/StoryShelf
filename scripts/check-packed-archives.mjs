@@ -58,6 +58,30 @@ export function hasSourceCondition(value) {
 }
 
 /**
+ * Problems of the files a manifest points at: `exports`, `bin`, `main`, `module` and `types`.
+ *
+ * @param {Record<string, any>} manifest The packed package.json.
+ * @param {Set<string>} present Normalised paths in the tarball.
+ * @returns {string[]} One line per target that is not in the tarball.
+ */
+function missingTargets(manifest, present) {
+  const has = (target) => present.has(normalize(target));
+  const bins =
+    typeof manifest.bin === "string" ? { [manifest.name]: manifest.bin } : (manifest.bin ?? {});
+  return [
+    ...exportTargets(manifest.exports, "exports")
+      .filter(({ target }) => !has(target))
+      .map(({ where, target }) => `exports ${where} -> ${target} is not in the tarball`),
+    ...Object.entries(bins)
+      .filter(([, target]) => !has(target))
+      .map(([name, target]) => `bin ${name} -> ${target} is not in the tarball`),
+    ...["main", "module", "types"]
+      .filter((field) => isFileTarget(manifest[field]) && !has(manifest[field]))
+      .map((field) => `${field} -> ${manifest[field]} is not in the tarball`),
+  ];
+}
+
+/**
  * Problems of one packed package.
  *
  * @param {Record<string, any>} manifest The packed package.json.
@@ -66,28 +90,11 @@ export function hasSourceCondition(value) {
  */
 export function checkArchive(manifest, files) {
   const present = new Set([...files].map((file) => normalize(file)));
-  const has = (target) => present.has(normalize(target));
   const problems = [];
   if (hasSourceCondition(manifest.exports)) {
     problems.push('exports carry a "source" condition (it points at src/, which is not packed)');
   }
-  for (const { where, target } of exportTargets(manifest.exports, "exports")) {
-    if (!has(target)) {
-      problems.push(`exports ${where} -> ${target} is not in the tarball`);
-    }
-  }
-  const bins =
-    typeof manifest.bin === "string" ? { [manifest.name]: manifest.bin } : (manifest.bin ?? {});
-  for (const [name, target] of Object.entries(bins)) {
-    if (!has(target)) {
-      problems.push(`bin ${name} -> ${target} is not in the tarball`);
-    }
-  }
-  for (const field of ["main", "module", "types"]) {
-    if (isFileTarget(manifest[field]) && !has(manifest[field])) {
-      problems.push(`${field} -> ${manifest[field]} is not in the tarball`);
-    }
-  }
+  problems.push(...missingTargets(manifest, present));
   for (const subpath of REQUIRED_EXPORTS[manifest.name] ?? []) {
     if (
       !manifest.exports ||

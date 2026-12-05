@@ -32,7 +32,7 @@ import { buildLabels, labelTypes } from "./label.ts";
 import { notificationChannels, notificationSubscriptions, webhooks } from "./notification.ts";
 import { projectGroupMappings, projectLinks, projectMembers, projects } from "./project.ts";
 import { pushSubscriptions } from "./push.ts";
-import { schemaMeta, siteSettings } from "./settings.ts";
+import { schemaMeta, shelfDefaults, siteSettings } from "./settings.ts";
 import { baselines, comments, snapshots } from "./snapshot.ts";
 import { users } from "./user.ts";
 
@@ -76,6 +76,7 @@ export {
   projects,
   pushSubscriptions,
   schemaMeta,
+  shelfDefaults,
   siteSettings,
   snapshots,
   tokens,
@@ -101,6 +102,7 @@ export const NEUTRAL_TABLES = [
   buildDeletions,
   buildContentReleases,
   siteSettings,
+  shelfDefaults,
   schemaMeta,
   tokens,
   userInviteTokens,

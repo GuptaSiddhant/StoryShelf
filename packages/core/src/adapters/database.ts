@@ -65,6 +65,7 @@ export interface Tables {
   buildComponents: Table;
   buildReviews: Table;
   siteSettings: Table;
+  shelfDefaults: Table;
   schemaMeta: Table;
   snapshots: Table;
   baselines: Table;

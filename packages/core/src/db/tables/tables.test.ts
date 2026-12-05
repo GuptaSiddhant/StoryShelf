@@ -24,6 +24,7 @@ import type { ProjectGroupMapping } from "../../schema/project-group-mapping.ts"
 import type { Project } from "../../schema/project.ts";
 import type { PushSubscriptionRow } from "../../schema/push.ts";
 import type { SchemaMeta } from "../../schema/schema-meta.ts";
+import type { ShelfDefaultsRow } from "../../schema/shelf-defaults.ts";
 import type { SiteSetting } from "../../schema/site-setting.ts";
 import type { Snapshot } from "../../schema/snapshot.ts";
 import type { Token } from "../../schema/token.ts";
@@ -60,6 +61,7 @@ import type {
   deliveryLog,
   pushSubscriptions,
   schemaMeta,
+  shelfDefaults,
   siteSettings,
   snapshots,
   tokens,
@@ -82,6 +84,7 @@ describe("spike tables", () => {
   });
 
   it("match the core settings, token, connection and webhook rows exactly", () => {
+    expectTypeOf<InferRow<typeof shelfDefaults>>().toEqualTypeOf<ShelfDefaultsRow>();
     expectTypeOf<InferRow<typeof siteSettings>>().toEqualTypeOf<SiteSetting>();
     expectTypeOf<InferRow<typeof schemaMeta>>().toEqualTypeOf<SchemaMeta>();
     expectTypeOf<InferRow<typeof tokens>>().toEqualTypeOf<Token>();

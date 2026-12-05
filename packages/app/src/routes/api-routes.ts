@@ -51,6 +51,8 @@ export const API_ROUTE_CLASSES: Readonly<Record<string, RouteClass>> = {
   "DELETE /api/v1/admin/notification-channels/:channelId": "hosting",
   "GET /api/v1/health": "hosting",
   "POST /api/v1/health": "hosting",
+  "GET /api/v1/admin/defaults": "hosting",
+  "PUT /api/v1/admin/defaults": "hosting",
   "POST /api/v1/admin/credentials/reencrypt": "hosting",
   "POST /api/v1/admin/check-storage": "hosting",
   "POST /api/v1/admin/purge": "hosting",

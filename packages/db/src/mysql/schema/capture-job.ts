@@ -40,6 +40,7 @@ export const captureJobs = mysqlTable(
     index("capture_jobs_job_id_idx").on(table.jobId),
     index("capture_jobs_build_id_idx").on(table.buildId),
     index("capture_jobs_entry_created_idx").on(table.entry, table.createdAt),
+    index("capture_jobs_entry_status_finished_idx").on(table.entry, table.status, table.finishedAt),
     uniqueIndex("capture_jobs_active_key_idx").on(table.activeKey),
   ],
 );

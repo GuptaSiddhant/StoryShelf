@@ -46,6 +46,7 @@ import { projectGroupMappings as projectGroupMappingsTable } from "./project-gro
 import { projects as projectsTable } from "./project.ts";
 import { pushSubscriptions as pushSubscriptionsTable } from "./push.ts";
 import { schemaMeta as schemaMetaTable } from "./schema-meta.ts";
+import { shelfDefaults as shelfDefaultsTable } from "./shelf-defaults.ts";
 import { siteSettings as siteSettingsTable } from "./site-setting.ts";
 import { snapshots as snapshotsTable } from "./snapshot.ts";
 import { tokens as tokensTable } from "./token.ts";
@@ -63,6 +64,7 @@ export { captureJobs } from "./capture-job.ts";
 export { buildComponents } from "./build-component.ts";
 export { buildReviews } from "./build-review.ts";
 export { schemaMeta } from "./schema-meta.ts";
+export { shelfDefaults } from "./shelf-defaults.ts";
 export { siteSettings } from "./site-setting.ts";
 export { captureShards } from "./capture-shard.ts";
 export { baselines } from "./baseline.ts";
@@ -141,6 +143,7 @@ export const schema: {
   buildComponents: AnyPgTable;
   buildReviews: AnyPgTable;
   siteSettings: AnyPgTable;
+  shelfDefaults: AnyPgTable;
   schemaMeta: AnyPgTable;
   snapshots: AnyPgTable;
   baselines: AnyPgTable;
@@ -179,6 +182,7 @@ export const schema: {
   buildComponents: buildComponentsTable,
   buildReviews: buildReviewsTable,
   siteSettings: siteSettingsTable,
+  shelfDefaults: shelfDefaultsTable,
   schemaMeta: schemaMetaTable,
   snapshots: snapshotsTable,
   baselines: baselinesTable,

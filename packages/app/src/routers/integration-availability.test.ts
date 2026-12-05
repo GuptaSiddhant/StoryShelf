@@ -18,7 +18,7 @@ const users = { pa: projectAdmin, sa: siteAdmin };
 
 const auth = stubAuth(null, {
   check: async (request: Request) => {
-    const match = /storyshelf_session=(pa|sa)/u.exec(request.headers.get("cookie") ?? "");
+    const match = /storyshelf_session=(?<value>pa|sa)/u.exec(request.headers.get("cookie") ?? "");
     return match?.[1] === "pa" || match?.[1] === "sa" ? users[match[1]] : null;
   },
 });

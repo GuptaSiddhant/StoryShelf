@@ -299,11 +299,46 @@ const AccountForms: FC<{ displayName: string; isLocal: boolean; readOnly: boolea
     </>
   );
 
+/** The identity card: avatar, name, email, role, provider and sign-in dates. */
+const IdentityCard: FC<{
+  user: ProfilePageState["user"];
+  dbUser: ProfilePageState["dbUser"];
+  displayName: string;
+  provider: string;
+}> = ({ user, dbUser, displayName, provider }) => {
+  const avatar = safeImageUrl(user.avatarUrl);
+  return (
+    <Card>
+      <VStack>
+        <HStack>
+          {avatar ? (
+            <img class={profileAvatar} src={avatar} alt="" width="64" height="64" />
+          ) : (
+            <Avatar name={user.name} size="xl" />
+          )}
+          <VStack>
+            <div class={profileName}>{displayName}</div>
+            <div class={profileMeta}>{user.email}</div>
+            <HStack>
+              <Badge>{statusLabel(user.role)}</Badge>
+              <Badge>{statusLabel(`via ${provider}`)}</Badge>
+            </HStack>
+          </VStack>
+        </HStack>
+        <div class={profileMeta}>
+          Member since{" "}
+          {dbUser?.createdAt ? <Time value={dbUser.createdAt} format="date" /> : <Absent />} · Last
+          login {dbUser?.lastLoginAt ? <Time value={dbUser.lastLoginAt} /> : <Absent />}
+        </div>
+      </VStack>
+    </Card>
+  );
+};
+
 /** Personal profile page (editable display name, password for local accounts). */
 // oxlint-disable-next-line eslint/max-lines-per-function -- profile page composes several sections, cohesive
 export function renderProfilePage(state: ProfilePageState): RenderedContent {
   const { user, dbUser, memberships, subscribedSlugs, error, isLocal, security } = state;
-  const avatar = safeImageUrl(user.avatarUrl);
   const displayName = dbUser?.displayNameOverride ?? user.name;
   const provider = dbUser?.authProvider ?? user.providerId ?? "oidc";
   // A read-only shared account (#1274) sees its profile but none of the controls that change it.
@@ -317,30 +352,7 @@ export function renderProfilePage(state: ProfilePageState): RenderedContent {
         </Alert>
       ) : null}
 
-      <Card>
-        <VStack>
-          <HStack>
-            {avatar ? (
-              <img class={profileAvatar} src={avatar} alt="" width="64" height="64" />
-            ) : (
-              <Avatar name={user.name} size="xl" />
-            )}
-            <VStack>
-              <div class={profileName}>{displayName}</div>
-              <div class={profileMeta}>{user.email}</div>
-              <HStack>
-                <Badge>{statusLabel(user.role)}</Badge>
-                <Badge>{statusLabel(`via ${provider}`)}</Badge>
-              </HStack>
-            </VStack>
-          </HStack>
-          <div class={profileMeta}>
-            Member since{" "}
-            {dbUser?.createdAt ? <Time value={dbUser.createdAt} format="date" /> : <Absent />} ·
-            Last login {dbUser?.lastLoginAt ? <Time value={dbUser.lastLoginAt} /> : <Absent />}
-          </div>
-        </VStack>
-      </Card>
+      <IdentityCard user={user} dbUser={dbUser} displayName={displayName} provider={provider} />
 
       <AccountForms displayName={displayName} isLocal={isLocal === true} readOnly={readOnly} />
 

@@ -171,6 +171,22 @@ export {
   type DeliveryTarget,
 } from "./delivery-log.ts";
 export { ProjectModel, type ProjectCreateInput } from "./project.ts";
+export type { ProjectCreateOptions, ProjectSettingsInput } from "./project-create-values.ts";
+export {
+  browsersSchema,
+  captureTargetSchema,
+  modesAllowlistSchema,
+  playTimeoutMsSchema,
+  reviewApprovalsSchema,
+  storybookUrlTtlSchema,
+  viewportsSchema,
+} from "./project-fields.ts";
+export {
+  ShelfDefaultsModel,
+  ShelfDefaultsSchema,
+  type ShelfDefaults,
+  type ShelfDefaultsTables,
+} from "./shelf-defaults.ts";
 export { ProjectGroupMappingModel } from "./project-group-mapping.ts";
 export { SnapshotModel, type SnapshotCreateInput, type SnapshotSummary } from "./snapshot.ts";
 export { TokenModel } from "./token.ts";

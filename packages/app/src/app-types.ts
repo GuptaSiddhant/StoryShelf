@@ -1,11 +1,11 @@
-import { OpenAPIHono } from "@hono/zod-openapi";
+import type { OpenAPIHono } from "@hono/zod-openapi";
 import type { CaptureQueue } from "@storyshelf/core/adapter/capture-queue";
 import type { DatabaseAdapter } from "@storyshelf/core/adapter/database";
 import type { NotifierProvider } from "@storyshelf/core/adapter/notifier";
 import type { AdapterSetupResult } from "@storyshelf/core/adapter/setup";
 import type { StorageAdapter } from "@storyshelf/core/adapter/storage";
 import type { ShelfConfig, UIConfig } from "@storyshelf/core/config";
-import { createShelfLogger, type Logger } from "@storyshelf/core/logger";
+import type { createShelfLogger, Logger } from "@storyshelf/core/logger";
 import type { AuthUser } from "@storyshelf/core/types";
 
 /** Per-request shelf context (adapters, config, user, capture queue). */

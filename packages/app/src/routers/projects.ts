@@ -8,6 +8,7 @@ import type { Context } from "hono";
 import { HTTPException } from "hono/http-exception";
 import type { ShelfRouter } from "../app-types.ts";
 import { visibleProjects } from "../project-visibility.ts";
+import { createProjectWithDefaults } from "../shelf-defaults.ts";
 import { getStore } from "../store.ts";
 import { assertTargetsSelectable } from "../targets.ts";
 import { toProjectPatch } from "./capture-config.ts";
@@ -136,8 +137,7 @@ export function registerProjects(app: ShelfRouter): void {
   app.openapi(createProjectRoute, async (c) => {
     requireSiteAdmin(c);
     const body = c.req.valid("json");
-    const projects = new ProjectModel(getStore().db);
-    const project = await projects.create(body);
+    const project = await createProjectWithDefaults(body);
     await new LabelModel(getStore().db).seedFor(project.id);
     const creator = getStore().user;
     if (creator) {

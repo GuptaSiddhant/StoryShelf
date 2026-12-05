@@ -20,7 +20,7 @@ function app(): Hono {
 }
 
 function decode(setCookieHeader: string | null): { message: string; tone: string } {
-  const value = /storyshelf_flash=([^;]+)/u.exec(setCookieHeader ?? "")?.[1] ?? "";
+  const value = /storyshelf_flash=(?<value>[^;]+)/u.exec(setCookieHeader ?? "")?.[1] ?? "";
   return JSON.parse(decodeURIComponent(value));
 }
 

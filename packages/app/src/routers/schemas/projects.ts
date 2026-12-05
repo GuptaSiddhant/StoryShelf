@@ -1,31 +1,11 @@
 /** Project schemas, and the field helpers only they use. */
 import { z } from "@hono/zod-openapi";
-import { BROWSER_NAMES, TARGET_NAME_PATTERN } from "@storyshelf/core/adapter/capture-runner";
-import { storybookUrlTtlOverrideError } from "@storyshelf/core/utils";
-
-/** A capture target: an engine (`chromium`) or a remote one, `<engine>@<name>` (ADR 0007). */
-const captureTargetSchema = z
-  .string()
-  .regex(
-    new RegExp(
-      `^(?:${BROWSER_NAMES.join("|")})(?:@${TARGET_NAME_PATTERN.source.slice(1, -1)})?$`,
-      "u",
-    ),
-    "Expected an engine (chromium, firefox, webkit, chrome) or <engine>@<name>",
-  );
-
-const reviewApprovalsSchema = z.number().int().min(1).max(20);
-
-/** Seconds a signed Storybook URL stays valid (ADR 0007, decision 5). */
-const storybookUrlTtlSchema = z
-  .number()
-  .int()
-  .superRefine((seconds, ctx) => {
-    const message = storybookUrlTtlOverrideError(seconds);
-    if (message !== undefined) {
-      ctx.addIssue({ code: "custom", message });
-    }
-  });
+import {
+  captureTargetSchema,
+  playTimeoutMsSchema,
+  reviewApprovalsSchema,
+  storybookUrlTtlSchema,
+} from "@storyshelf/core/models";
 
 const storybookMetaSchema = z.record(z.string(), z.unknown()).nullable().optional();
 
@@ -80,7 +60,7 @@ export const projectCreateSchema = z
     gitDefaultBranch: z.string().optional(),
     storybookMeta: storybookMetaSchema,
     executePlay: z.boolean().optional(),
-    playTimeoutMs: z.number().int().min(1000).max(30_000).optional(),
+    playTimeoutMs: playTimeoutMsSchema.optional(),
     /** Axe accessibility checks during capture; on when omitted. */
     runA11y: z.boolean().optional(),
     /** Run Storybook 10 `.test()` entries as interaction tests during capture; off when omitted. */
@@ -105,7 +85,7 @@ export const projectUpdateSchema = z
     publicBranchRegex: z.string().nullable().optional(),
     storybookMeta: storybookMetaSchema,
     executePlay: z.boolean().optional(),
-    playTimeoutMs: z.number().int().min(1000).max(30_000).optional(),
+    playTimeoutMs: playTimeoutMsSchema.optional(),
     /** Turn axe accessibility checks during capture on or off (admins). */
     runA11y: z.boolean().optional(),
     /** Turn the Storybook 10 `.test()` runs on or off (admins). */

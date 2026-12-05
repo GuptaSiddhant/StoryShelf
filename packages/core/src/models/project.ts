@@ -6,6 +6,11 @@ import { isReservedLabel, isUlidShape } from "../content-hosts.ts";
 import type { Project } from "../schema/project.ts";
 import { slugify, ulid } from "../utils/ulid.ts";
 import { col } from "./columns.ts";
+import {
+  settingsForCreate,
+  type ProjectCreateOptions,
+  type ProjectSettingsInput,
+} from "./project-create-values.ts";
 
 /** Tables required by {@link ProjectModel}. */
 export interface ProjectTables {
@@ -30,9 +35,11 @@ export class ProjectModel {
    * Create a project with a unique slug.
    *
    * @param input - Project creation input.
+   * @param options - The shelf defaults to copy (ADR 0055): explicit input, then the default, then
+   *   the database default.
    * @returns The created project.
    */
-  async create(input: ProjectCreateInput): Promise<Project> {
+  async create(input: ProjectCreateInput, options: ProjectCreateOptions = {}): Promise<Project> {
     const now = new Date().toISOString();
     const slug = await this.uniqueSlug(input.name);
     return (await this.db.insert(this.tables.projects, {
@@ -42,18 +49,8 @@ export class ProjectModel {
       gitRepository: input.gitRepository,
       gitDefaultBranch: input.gitDefaultBranch ?? "main",
       storybookMeta: input.storybookMeta ? JSON.stringify(input.storybookMeta) : null,
-      ...(input.executePlay === undefined ? {} : { executePlay: input.executePlay }),
-      ...(input.runA11y === undefined ? {} : { runA11y: input.runA11y }),
-      ...(input.runTests === undefined ? {} : { runTests: input.runTests }),
       ...(input.switchStories === undefined ? {} : { switchStories: input.switchStories }),
-      ...(input.detectUnstable === undefined ? {} : { detectUnstable: input.detectUnstable }),
-      ...(input.playTimeoutMs === undefined ? {} : { playTimeoutMs: input.playTimeoutMs }),
-      ...(input.reviewEnabled === undefined ? {} : { reviewEnabled: input.reviewEnabled }),
-      ...(input.reviewApprovals === undefined ? {} : { reviewApprovals: input.reviewApprovals }),
-      ...(input.cancelSuperseded === undefined ? {} : { cancelSuperseded: input.cancelSuperseded }),
-      ...(input.requireVerifiedDefault === undefined
-        ? {}
-        : { requireVerifiedDefault: input.requireVerifiedDefault }),
+      ...(await settingsForCreate(input, options)),
       createdAt: now,
       updatedAt: now,
     })) as unknown as Project;
@@ -134,28 +131,11 @@ export class ProjectModel {
 }
 
 /** Input for creating a project. */
-export interface ProjectCreateInput {
+export interface ProjectCreateInput extends ProjectSettingsInput {
   name: string;
   gitRepository?: string;
   gitDefaultBranch?: string;
   storybookMeta?: unknown;
-  /** Run Storybook `play` functions during capture (opt-in; default false). */
-  executePlay?: boolean;
-  /** Run axe accessibility checks during capture (column default true when omitted). */
-  runA11y?: boolean;
-  /** Run Storybook 10 `.test()` entries as interaction tests (column default false when omitted). */
-  runTests?: boolean;
   /** Switch stories inside one loaded page (column default false when omitted; ADR 0052). */
   switchStories?: boolean;
-  detectUnstable?: boolean;
-  /** Per-story play timeout in milliseconds (column default applies when omitted). */
-  playTimeoutMs?: number;
-  /** Review switch (column default true when omitted; ADR 0013, decision 1). */
-  reviewEnabled?: boolean;
-  /** Approvals a build needs with `testing` off (column default 1 when omitted). */
-  reviewApprovals?: number;
-  /** Cancel superseded builds (column default true when omitted; ADR 0045). */
-  cancelSuperseded?: boolean;
-  /** A default-branch claim needs a git channel's confirmation (column default true when omitted). */
-  requireVerifiedDefault?: boolean;
 }

@@ -1,4 +1,4 @@
-import { createShelfLogger } from "@storyshelf/core/logger";
+import type { createShelfLogger } from "@storyshelf/core/logger";
 import { MemberModel } from "@storyshelf/core/models";
 import { createTestProject, makeDatabase, makeStorage } from "@storyshelf/core/test-helpers";
 import type { AuthUser } from "@storyshelf/core/types";
@@ -35,7 +35,7 @@ async function seed(role: AuthUser["role"], config: Record<string, unknown> = {}
 
 async function csrf(app: Awaited<ReturnType<typeof seed>>["app"]): Promise<string> {
   const html = await (await app.request("/admin/invites/new")).text();
-  return /name="csrf-token" content="([^"]+)"/u.exec(html)?.[1] ?? "";
+  return /name="csrf-token" content="(?<value>[^"]+)"/u.exec(html)?.[1] ?? "";
 }
 
 function post(app: Awaited<ReturnType<typeof seed>>["app"], token: string, email: string) {
@@ -124,7 +124,7 @@ async function refusal(role: AuthUser["role"]): Promise<string> {
   const project = await createTestProject(db, db.tables);
   await new MemberModel(db).set(project.id, "u1", "admin");
   const page = await (await app.request(`/projects/${project.slug}/settings/access`)).text();
-  const token = /name="csrf-token" content="([^"]+)"/u.exec(page)?.[1] ?? "";
+  const token = /name="csrf-token" content="(?<value>[^"]+)"/u.exec(page)?.[1] ?? "";
   const response = await app.request(`/projects/${project.slug}/settings/members`, {
     method: "POST",
     headers: { "content-type": "application/x-www-form-urlencoded" },

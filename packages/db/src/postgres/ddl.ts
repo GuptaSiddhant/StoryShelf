@@ -159,6 +159,7 @@ CREATE INDEX IF NOT EXISTS capture_jobs_poll_idx ON capture_jobs (kind, visible_
 CREATE INDEX IF NOT EXISTS capture_jobs_job_id_idx ON capture_jobs (job_id);
 CREATE INDEX IF NOT EXISTS capture_jobs_build_id_idx ON capture_jobs (build_id);
 CREATE INDEX IF NOT EXISTS capture_jobs_entry_created_idx ON capture_jobs (entry, created_at);
+CREATE INDEX IF NOT EXISTS capture_jobs_entry_status_finished_idx ON capture_jobs (entry, status, finished_at);
 CREATE TABLE IF NOT EXISTS schema_meta (
   id TEXT PRIMARY KEY,
   version TEXT NOT NULL,
@@ -170,6 +171,12 @@ CREATE TABLE IF NOT EXISTS site_settings (
   updated_by TEXT,
   created_at TIMESTAMPTZ NOT NULL,
   updated_at TIMESTAMPTZ NOT NULL
+);
+CREATE TABLE IF NOT EXISTS shelf_defaults (
+  id TEXT PRIMARY KEY,
+  settings TEXT NOT NULL,
+  updated_at TIMESTAMPTZ NOT NULL,
+  updated_by TEXT
 );
 CREATE TABLE IF NOT EXISTS build_components (
   id TEXT PRIMARY KEY,

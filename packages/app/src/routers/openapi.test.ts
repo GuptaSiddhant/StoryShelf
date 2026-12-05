@@ -145,16 +145,20 @@ describe("OpenAPI spec", () => {
     };
     const allowed = new Set(["#/components/schemas/Error", "#/components/schemas/BaselineChanged"]);
     const stray: string[] = [];
-    for (const [path, operations] of Object.entries(doc.paths)) {
-      for (const [method, operation] of Object.entries(operations)) {
-        for (const [status, response] of Object.entries(operation.responses ?? {})) {
-          const refs = Object.values(response.content ?? {}).map(
-            (media) => media.schema?.$ref ?? "",
-          );
-          if (/^[45]/u.test(status) && (refs.length !== 1 || !allowed.has(refs[0] ?? ""))) {
-            stray.push(`${method.toUpperCase()} ${path} ${status}`);
-          }
-        }
+    const entries = Object.entries(doc.paths).flatMap(([path, operations]) =>
+      Object.entries(operations).flatMap(([method, operation]) =>
+        Object.entries(operation.responses ?? {}).map(([status, response]) => ({
+          path,
+          method,
+          status,
+          response,
+        })),
+      ),
+    );
+    for (const { path, method, status, response } of entries) {
+      const refs = Object.values(response.content ?? {}).map((media) => media.schema?.$ref ?? "");
+      if (/^[45]/u.test(status) && (refs.length !== 1 || !allowed.has(refs[0] ?? ""))) {
+        stray.push(`${method.toUpperCase()} ${path} ${status}`);
       }
     }
     expect(stray).toEqual([]);
