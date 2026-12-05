@@ -4,7 +4,7 @@ import type { Auth } from "@storyshelf/core/auth";
 import type { ShelfConfig } from "@storyshelf/core/config";
 import type { Logger } from "@storyshelf/core/logger";
 /* oxlint-disable typescript/promise-function-async -- interval helpers return promise factories */
-import { ProjectModel } from "@storyshelf/core/models";
+import { ProjectModel, recordPurgeRun } from "@storyshelf/core/models";
 import {
   Retention,
   purgeAiData,
@@ -237,6 +237,16 @@ async function sweepBuilds(context: SweepContext, ttlDays: number): Promise<void
     ),
   );
   const removedBuilds = results.reduce((sum, result) => sum + result.removedBuilds, 0);
+  await finishSweep(context, removedBuilds, ttlDays);
+}
+
+/** Remember the run for the Storage tab, and log it when it removed anything. */
+async function finishSweep(
+  context: SweepContext,
+  removedBuilds: number,
+  ttlDays: number,
+): Promise<void> {
+  await recordPurgeRun(context.db, { trigger: "scheduled", removedBuilds });
   if (removedBuilds > 0) {
     context.logger.info({ removedBuilds, ttlDays }, "scheduled build purge complete");
   }

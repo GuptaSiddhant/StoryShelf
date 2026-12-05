@@ -8,6 +8,7 @@ import {
   ProjectModel,
   UserDirectoryModel,
 } from "@storyshelf/core/models";
+import { Retention } from "@storyshelf/core/retention";
 import { createUrlBuilder } from "@storyshelf/core/urls";
 import { describeCaptureHost } from "@storyshelf/core/utils";
 import {
@@ -17,6 +18,7 @@ import {
 } from "../admin-deliveries-data.ts";
 import { adminJobsView, EXHAUSTED_PAGE_SIZE, jobsSummary } from "../admin-jobs-data.ts";
 import { adminPeopleView, peopleFilter, peoplePage } from "../admin-people-data.ts";
+import { adminStorageView, PROJECTS_PAGE_SIZE, storageSummary } from "../admin-storage-data.ts";
 import type { ShelfRouter } from "../app-types.ts";
 import { loadCredentialProbe, reencryptWithCurrent } from "../credentials.ts";
 import { gitChannelCount } from "../git-channels-admin.ts";
@@ -30,6 +32,7 @@ import { renderAdminDeliveriesPage } from "../pages/admin-deliveries.tsx";
 import { renderAdminJobsPage } from "../pages/admin-jobs.tsx";
 import { renderAdminOverviewPage } from "../pages/admin-overview.tsx";
 import { renderAdminPeoplePage } from "../pages/admin-people.tsx";
+import { renderAdminStoragePage } from "../pages/admin-storage.tsx";
 import type { IntegrationsView } from "../pages/admin-system-integrations.tsx";
 import {
   renderAdminCapturePage,
@@ -90,6 +93,7 @@ async function systemData(deps: AdminPageDeps, auth?: Auth): Promise<AdminSystem
     capture: capturesHere === true ? describeCaptureHost(captureConcurrency) : null,
     gitChannels: { count: await gitChannelCount(), release: GIT_CHANNELS_STOP_RELEASE },
     jobs: testing ? await jobsSummary(db, new Date(), leaseSeconds) : undefined,
+    storage: await storageSummary(db),
     deliveries: await deliveriesSummary(db, new Date()),
     people: authEnabled ? await new UserDirectoryModel(db).counts(new Date()) : undefined,
   };
@@ -119,6 +123,7 @@ export function registerAdminPages(app: ShelfRouter, deps: AdminPageDeps, auth?:
   });
 
   registerJobsPage(app);
+  registerStoragePage(app);
   registerDeliveriesPage(app);
   registerPeoplePage(app, auth);
 
@@ -222,6 +227,37 @@ function jobsPage(
   }
   const parsed = Number(raw);
   return /^\d+$/u.test(raw) && parsed >= 1 && parsed <= maxPage(pageSize) ? parsed : "invalid";
+}
+
+/** `GET /admin/storage`: no `page` shows the heaviest projects, `?page=N` pages through all of them. */
+function registerStoragePage(app: ShelfRouter): void {
+  app.get("/admin/storage", async (c) => {
+    requireSiteAdmin(c);
+    const page = jobsPage(c.req.query("page"), PROJECTS_PAGE_SIZE);
+    if (page === "invalid") {
+      return c.json({ error: "page must be a whole number of 1 or more" }, 400);
+    }
+    c.header("Cache-Control", "no-store");
+    return c.html(renderAdminStoragePage(await storageView(page)));
+  });
+}
+
+/** The Storage tab's data: the retention preview reuses the purge's own selection. */
+async function storageView(page: number | null): ReturnType<typeof adminStorageView> {
+  const { db, config, storage, logger, testing } = getStore();
+  const tables = {
+    builds: db.tables.builds,
+    buildLabels: db.tables.buildLabels,
+    baselines: db.tables.baselines,
+  };
+  const blocked = !db.buildReferenceLifecycle && (testing || db.retentionPause);
+  return await adminStorageView(db, new Retention(db, storage, tables, logger), page, {
+    purgeTtlDays: config.purgeTtlDays,
+    branchTtlDays: config.branchTtlDays,
+    unavailable: blocked
+      ? "This database cannot yet retain builds safely, so purge is off. See Server."
+      : null,
+  });
 }
 
 function reencryptMessage(result: { reencrypted: number; failed: number }): string {

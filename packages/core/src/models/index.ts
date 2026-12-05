@@ -251,6 +251,18 @@ export {
 export { GitConnectionInUseError } from "./git-connection-in-use-error.ts";
 export { GitConnectionNotFoundError } from "./git-connection-not-found-error.ts";
 export { ManagedGitConnectionError } from "./managed-git-connection-error.ts";
+export {
+  lastPurgeRun,
+  recordPurgeRun,
+  projectRowCounts,
+  projectStorageRows,
+  storageTotals,
+  sumStorage,
+  type LastPurge,
+  type ProjectRowCounts,
+  type ProjectStorageRow,
+  type StorageTotals,
+} from "./storage-usage.ts";
 export { SiteSettingsModel, type SiteSettingsTables } from "./site-settings.ts";
 export {
   GIT_SETUP_STATE_TTL_MS,
