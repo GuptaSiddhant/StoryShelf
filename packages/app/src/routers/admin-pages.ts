@@ -27,6 +27,7 @@ import {
 } from "../pages/admin-system.tsx";
 import { getStore } from "../store.ts";
 import { runnerTargets, unreachableTargets } from "../targets.ts";
+import { registerAdminDefaultsPage } from "./admin-defaults-page.ts";
 import { flash } from "./flash.ts";
 import { collectHealthReport } from "./health-report.ts";
 import { collectStatusRows } from "./health-status.ts";
@@ -111,6 +112,8 @@ export function registerAdminPages(app: ShelfRouter, deps: AdminPageDeps, auth?:
     c.header("Cache-Control", "no-store");
     return c.html(renderAdminAiPage(await buildUsageReport(aiDeps)));
   });
+
+  registerAdminDefaultsPage(app);
 
   app.post("/admin/credentials/reencrypt", async (c) => {
     requireSiteAdmin(c);
