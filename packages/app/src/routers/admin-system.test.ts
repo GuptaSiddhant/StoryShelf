@@ -244,3 +244,24 @@ describe("admin system page: default-branch verification (#910)", () => {
     expect(html).not.toContain('href="/projects/verified/settings/tests"');
   });
 });
+
+describe("admin overview tiles", () => {
+  it("offers the Capture tile with testing and hides it without", async () => {
+    const { db } = makeDatabase();
+    const { storage } = makeStorage();
+    const withTesting = createShelfApp({
+      database: db,
+      storage,
+      logger: silentLogger,
+      testing: { runner: inProcessRunner() },
+    });
+    await withTesting.lifecycle.setup();
+    expect(await (await withTesting.request("/admin")).text()).toContain("Open Capture");
+
+    const hosting = createShelfApp({ database: db, storage, logger: silentLogger });
+    await hosting.lifecycle.setup();
+    const html = await (await hosting.request("/admin")).text();
+    expect(html).toContain("Open Server");
+    expect(html).not.toContain("Open Capture");
+  });
+});

@@ -76,3 +76,9 @@ export const IntegrationsTurnedOffChannels = pageStory(() =>
     }),
   ),
 );
+
+export const OriginNotConfirmed = pageStory(() =>
+  renderAdminOverviewPage(
+    adminData({ publicOrigin: { resolved: null, stored: null, learns: true } }),
+  ),
+);
