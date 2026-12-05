@@ -218,6 +218,11 @@ const tabsLinkActive = css`
   border-bottom-color: var(--accent);
 `;
 
+/** A link that shows the external-link icon opens in a new tab, without opener or referrer. */
+export function externalLinkAttrs(icon: string | undefined): { target?: string; rel?: string } {
+  return icon === "external-link" ? { target: "_blank", rel: "noopener noreferrer" } : {};
+}
+
 /** Button or link styled as a button (renders an anchor when `href` is set). */
 export const Button: FC<{
   variant?: ButtonVariant;
@@ -248,7 +253,13 @@ export const Button: FC<{
   );
   if (href) {
     return (
-      <a class={cls} href={href} aria-disabled={disabled ? "true" : undefined} {...rest}>
+      <a
+        class={cls}
+        href={href}
+        aria-disabled={disabled ? "true" : undefined}
+        {...rest}
+        {...externalLinkAttrs(icon)}
+      >
         {content}
       </a>
     );

@@ -222,6 +222,12 @@ describe("build url", () => {
     expect(urls.build("app", "B1")).toBe("https://shelf.example.com/projects/app/builds/B1/diff");
     expect(urls.build("app", "B1")).toBe(urls.buildDiff("app", "B1"));
   });
+
+  it("builds the re-diff API route", () => {
+    expect(urls.buildRediff("app", "B1")).toBe(
+      "https://shelf.example.com/api/v1/projects/app/builds/B1/rediff",
+    );
+  });
 });
 
 describe("storybook entry links", () => {

@@ -53,6 +53,18 @@ function reachesAppState(specifier: string): boolean {
   );
 }
 
+/** The opening tags of raw anchors whose body shows the external-link icon. */
+function rawExternalLinks(source: string): string[] {
+  return [...source.matchAll(/<a\s[^>]*>(?:(?!<\/a>)[\s\S])*?name="external-link"/gu)].map(
+    (match) => match[0],
+  );
+}
+
+/** Whether an anchor opens in a new tab without an opener or referrer. */
+function opensInNewTab(tag: string): boolean {
+  return /target="_blank"/u.test(tag) && /rel="noopener noreferrer"/u.test(tag);
+}
+
 const PAGE_UI_IMPORTS = /^\.\.\/ui\/(?:components\.tsx|css\.ts|styles\/review(?:-[a-z]+)?\.ts)$/u;
 const PAGE_SHELL_IMPORTS =
   /^\.\.\/shell\/(?:document|csrf-field|form-page|preview-document)\.tsx$/u;
@@ -300,6 +312,22 @@ describe("ui-building-blocks contract", () => {
       .filter(({ source }) => hasNestedCard(source))
       .map(({ file }) => file);
     expect(nested).toEqual([]);
+  });
+
+  it("opens every raw link that shows the external-link icon in a new tab", async () => {
+    const found = [...(await pageSources()), ...(await uiSources())]
+      .filter(({ file }) => !/\.(?:test|stories)\.tsx?$/u.test(file))
+      .filter(({ source }) => rawExternalLinks(source).some((tag) => !opensInNewTab(tag)))
+      .map(({ file }) => file);
+    expect(found).toEqual([]);
+  });
+
+  it("recognises a raw external-link anchor that stays in the tab", () => {
+    const bad = '<a href={url}><Icon name="external-link" /> Open</a>';
+    const good =
+      '<a href={url} target="_blank" rel="noopener noreferrer"><Icon name="external-link" /></a>';
+    expect(rawExternalLinks(bad).map((tag) => opensInNewTab(tag))).toEqual([false]);
+    expect(rawExternalLinks(good).map((tag) => opensInNewTab(tag))).toEqual([true]);
   });
 
   it("has no <details> or <summary> in pages/ (Disclosure and Dropdown own them)", async () => {
