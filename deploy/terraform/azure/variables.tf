@@ -74,14 +74,8 @@ variable "max_instances" {
   }
 }
 
-variable "database_pool_size" {
-  description = "Most database connections each copy opens (SHELF_DATABASE_POOL_MAX). Keep max_instances x this below the database's connection limit."
-  type        = number
-  default     = 10
-}
-
 variable "shutdown_grace_seconds" {
-  description = "How long a stopping copy drains running captures before it hands them back to the queue (SHELF_SHUTDOWN_GRACE_SECONDS). The container's termination grace is this plus 10 seconds."
+  description = "How long a stopping copy drains running captures before it hands them back to the queue (config.shutdownGraceSeconds, set from this). The container's termination grace is this plus 10 seconds."
   type        = number
   default     = 30
 
@@ -150,83 +144,84 @@ variable "tags" {
   default     = {}
 }
 
-# Git connections (ADR 0054, decision 9). The App ID is plain configuration; the private key and the
+# Git connections (ADR 0054, decision 9). The App ID, API URL, host and token expiry are `config.git`; the private key and the
 # GitLab token are Key Vault secrets you create outside Terraform (az keyvault secret set), so their
 # values never enter configuration or state. The app's identity reads only this stack's vault, so put
 # them there or grant the identity Key Vault Secrets User on yours. Empty keeps a connection off.
-variable "github_app_id" {
-  description = "GitHub App ID of the server's git connection, passed as SHELF_GITHUB_APP_ID. Empty leaves it off."
-  type        = string
-  default     = ""
-}
-
 variable "github_app_private_key_secret_id" {
-  description = "Versionless Key Vault secret id holding the GitHub App private key (PEM), passed as SHELF_GITHUB_APP_PRIVATE_KEY. Set with github_app_id."
+  description = "Versionless Key Vault secret id holding the GitHub App private key (PEM), passed as SHELF_GITHUB_APP_PRIVATE_KEY. Set with config.git.github.appId."
   type        = string
   default     = ""
 
   validation {
-    condition     = (var.github_app_id == "") == (var.github_app_private_key_secret_id == "")
-    error_message = "Set both github_app_id and github_app_private_key_secret_id, or neither."
+    condition     = (try(var.config.git.github.appId, "") == "") == (var.github_app_private_key_secret_id == "")
+    error_message = "Set both config.git.github.appId and github_app_private_key_secret_id, or neither."
   }
-}
-
-variable "github_api_url" {
-  description = "GitHub Enterprise Server API base (https://ghe.example.com/api/v3), passed as SHELF_GITHUB_API_URL. Empty means github.com."
-  type        = string
-  default     = ""
 }
 
 variable "gitlab_token_secret_id" {
-  description = "Versionless Key Vault secret id holding a GitLab group or project access token (api scope), passed as SHELF_GITLAB_TOKEN. Empty leaves GitLab off."
-  type        = string
-  default     = ""
-}
-
-variable "gitlab_token_expires" {
-  description = "Expiry of the GitLab token (YYYY-MM-DD), passed as SHELF_GITLAB_TOKEN_EXPIRES; the System page warns 30 days before. Set with gitlab_token_secret_id."
+  description = "Versionless Key Vault secret id holding a GitLab group or project access token (api scope), passed as SHELF_GITLAB_TOKEN. Empty leaves GitLab off. Set with config.git.gitlab.tokenExpires."
   type        = string
   default     = ""
 
   validation {
-    condition     = (var.gitlab_token_secret_id == "") == (var.gitlab_token_expires == "")
-    error_message = "Set both gitlab_token_secret_id and gitlab_token_expires, or neither."
+    condition     = (var.gitlab_token_secret_id == "") == (try(var.config.git.gitlab.tokenExpires, "") == "")
+    error_message = "Set both config.git.gitlab.tokenExpires and gitlab_token_secret_id, or neither."
   }
 }
 
-variable "gitlab_host" {
-  description = "GitLab base URL, passed as SHELF_GITLAB_HOST. Empty means https://gitlab.com."
-  type        = string
-  default     = ""
-}
-
-variable "admin_email" {
-  description = "Email of the local admin login created from the generated SHELF_ADMIN_PASSWORD (SHELF_ADMIN_EMAIL)."
-  type        = string
-  default     = "admin@example.com"
-}
-
-variable "operator_settings" {
-  description = "Optional limits the image reads as SHELF_* variables, keyed by variable name: SHELF_PURGE_TTL_DAYS, SHELF_BRANCH_TTL_DAYS, SHELF_INSIGHTS_TTL_DAYS, SHELF_AI_USAGE_TTL_DAYS, SHELF_EXPIRED_AUTH_TTL_DAYS (a day count, or off for all but the first), SHELF_MAX_UPLOAD_BYTES, SHELF_MAX_UNZIPPED_BYTES (bytes, or with a unit such as 500MB), SHELF_MAX_ZIP_ENTRIES, SHELF_SUPERSEDE_ON_CREATE (true or false), SHELF_CAPTURE_ASSET_CACHE_SECONDS, SHELF_DEFAULT_VIEWPORTS (desktop:1280x800,mobile:375x667). An unset key keeps the image's default; the image refuses to start on a bad value, naming the setting."
-  type        = map(string)
+variable "config" {
+  description = <<-EOT
+    The server's settings, as one object: the content of `storyshelf.server.jsonc` (ADR 0056), passed to
+    the container as SHELF_SERVER_CONFIG_JSON. Keys follow https://storyshelf.dev/schema/server/ (the
+    repository's config/storyshelf.server.schema.json), for example
+    `{ retention = { purgeTtlDays = 30 }, capture = { concurrency = 2 } }`. The image validates it at
+    boot and refuses an unknown key. The module sets `publicBaseUrl`, `trustProxy`, `shutdownGraceSeconds`,
+    `storage` and `database` from its own resources when you do not (the last three always win).
+    Secrets never go here: a key named like a secret (password, secret, token, privateKey) is refused.
+  EOT
+  type        = any
   default     = {}
 
   validation {
-    condition = alltrue([
-      for key in keys(var.operator_settings) : contains([
-        "SHELF_PURGE_TTL_DAYS",
-        "SHELF_BRANCH_TTL_DAYS",
-        "SHELF_INSIGHTS_TTL_DAYS",
-        "SHELF_AI_USAGE_TTL_DAYS",
-        "SHELF_EXPIRED_AUTH_TTL_DAYS",
-        "SHELF_MAX_UPLOAD_BYTES",
-        "SHELF_MAX_UNZIPPED_BYTES",
-        "SHELF_MAX_ZIP_ENTRIES",
-        "SHELF_SUPERSEDE_ON_CREATE",
-        "SHELF_CAPTURE_ASSET_CACHE_SECONDS",
-        "SHELF_DEFAULT_VIEWPORTS",
+    condition     = can(keys(var.config))
+    error_message = "config must be an object."
+  }
+
+  validation {
+    condition = !can(keys(var.config)) || alltrue([
+      for key in keys(var.config) : contains([
+        "$schema",
+        "publicBaseUrl",
+        "dataDir",
+        "trustProxy",
+        "shutdownGraceSeconds",
+        "storybookHosting",
+        "outbound",
+        "observability",
+        "database",
+        "storage",
+        "auth",
+        "branding",
+        "capture",
+        "imageEngine",
+        "remoteBrowsers",
+        "retention",
+        "uploads",
+        "builds",
+        "serverTiming",
+        "ai",
+        "notifications",
+        "integrations",
+        "design",
+        "git",
       ], key)
     ])
-    error_message = "operator_settings accepts only the SHELF_* limits listed in its description."
+    error_message = "config has a key the server does not read. See config/storyshelf.server.schema.json for the keys."
+  }
+
+  validation {
+    condition     = !can(regex("(?i)(password|secret|token|privatekey)\"\\s*:", jsonencode(var.config)))
+    error_message = "config must not hold a secret: a key ending in password, secret, token or privateKey is refused. Use the module's secret variables."
   }
 }

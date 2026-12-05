@@ -53,19 +53,15 @@ The database has no public endpoint: only the VNet reaches it.
 | `image_repository`                                             | `ghcr.io/guptasiddhant/storyshelf`        | Registry path, for a mirror                                                                                                   |
 | `cpu` / `memory`                                               | `2` / `4Gi`                               | Capture renders in the container: do not go much lower                                                                        |
 | `min_instances` / `max_instances`                              | `1` / `1`                                 | Identical copies; at least 1 (see "Capture, scaling and shutdown")                                                            |
-| `database_pool_size`                                           | `10`                                      | Connections per copy: `max_instances` x this must fit the database                                                            |
 | `shutdown_grace_seconds`                                       | `30`                                      | See "Capture, scaling and shutdown"                                                                                           |
-| `operator_settings`                                            | `{}`                                      | Optional `SHELF_*` limits by variable name; see "Operator settings"                                                           |
+| `config` | `{}` | The server's settings as one object, passed as `SHELF_SERVER_CONFIG_JSON` (see "Server settings") |
 | `existing_database_url_secret_id`                              | `""`                                      | A Postgres URL in Key Vault; no database is created                                                                           |
 | `database_sku_name` / `database_storage_mb`                    | `B_Standard_B1ms` / `32768`               | Created database only                                                                                                         |
 | `deletion_protection`                                          | `true`                                    | Delete lock on the database, purge protection on the vault                                                                    |
 | `database_init_image`                                          | ECR Public `postgres:16-alpine` by digest | Image of the `db-init` init container (needs `psql` 16+); it receives the administrator's password, so pin a mirror by digest |
 | `playwright_workspace_endpoint_secret_id` / `_token_secret_id` | `""`                                      | Optional Azure Playwright Workspace (secret references, both or none)                                                         |
-| `github_app_id` / `github_app_private_key_secret_id`           | `""`                                      | Server-wide GitHub App connection (both or none; see "Git connections")                                                       |
-| `github_api_url`                                               | `""`                                      | GitHub Enterprise Server API base; empty means github.com                                                                     |
-| `gitlab_token_secret_id` / `gitlab_token_expires`              | `""`                                      | Server-wide GitLab connection (both or none)                                                                                  |
-| `gitlab_host`                                                  | `""`                                      | GitLab base URL; empty means gitlab.com                                                                                       |
-| `admin_email`                                                  | `admin@example.com`                       | Local admin login email (`SHELF_ADMIN_EMAIL`)                                                                                 |
+| `github_app_private_key_secret_id` | `""` | GitHub App private key secret; set with `config.git.github.appId` (see "Git connections") |
+| `gitlab_token_secret_id` | `""` | GitLab token secret; set with `config.git.gitlab.tokenExpires` |
 | `log_retention_days`                                           | `30`                                      | Log Analytics retention                                                                                                       |
 | `tags`                                                         | `{}`                                      | Added to every taggable resource                                                                                              |
 
@@ -89,7 +85,7 @@ managed identity. No output carries a value.
 - **Sign-in.** The image turns sign-in on from `SHELF_ADMIN_PASSWORD` and `SHELF_SECRET`, and the module always
   sets both, so the app never boots open. Read the password with
   `az keyvault secret show --vault-name "$(terraform output -raw key_vault_name)" --name SHELF-ADMIN-PASSWORD --query value -o tsv`
-  and sign in as `admin@example.com` (or `admin_email`).
+  and sign in as `admin@example.com` (or `config.auth.admin.email`).
 - **`SHELF-OIDC-CLIENT-SECRET`** is an operator step. Terraform writes `change-me` once and never
   overwrites it:
 
@@ -115,8 +111,8 @@ User` for `identity_principal_id` on that vault; the module does not grant it.
 
 ## Blob access
 
-Blob access uses the app's managed identity, not the account key. The image gets `SHELF_AZURE_ACCOUNT`,
-`SHELF_AZURE_CONTAINER` and `AZURE_CLIENT_ID`, and `@storyshelf/storage/azure` signs in with
+Blob access uses the app's managed identity, not the account key. The config file carries `storage.account` and
+`storage.container`; the image also gets `AZURE_CLIENT_ID`, and `@storyshelf/storage/azure` signs in with
 `DefaultAzureCredential` (the user-assigned identity, by client id), which holds `Storage Blob Data
 Contributor` on the container. No connection string or account key is stored in Key Vault or passed to
 the app.
@@ -150,14 +146,14 @@ needs an account that allows shared keys, so it does not work against this modul
   concurrent requests. `min_instances` is at least 1: the capture and notify consumers poll in the
   background, and Container Apps stops a scaled-to-zero app until a request arrives.
 - **Shutdown.** On a new revision the app gets SIGTERM and drains running captures for
-  `shutdown_grace_seconds` (`SHELF_SHUTDOWN_GRACE_SECONDS`), then hands the rest back to the queue. The
+  `shutdown_grace_seconds` (`shutdownGraceSeconds` in the config file), then hands the rest back to the queue. The
   container's termination grace is the grace plus 10 seconds, so it is never killed mid-drain.
 
 ## Git connections
 
 Optional, for merge gates and pull-request comments without anyone pasting a key (ADR 0054). Create
 the GitHub App's private key, or a GitLab group or project access token (`api` scope), as a
-Key Vault secret yourself, then pass its reference. Terraform holds only the reference, so the key
+Key Vault secret yourself, then pass its reference, and put the App ID, API URL, GitLab host and token expiry in `config.git` (`github.appId`, `github.apiUrl`, `gitlab.host`, `gitlab.tokenExpires`). Terraform holds only the reference, so the key
 and the token never enter configuration or state; the app reads them as
 `SHELF_GITHUB_APP_PRIVATE_KEY` and `SHELF_GITLAB_TOKEN`. The app's identity reads only this stack's vault (`Key Vault Secrets User`), so create them there, or grant the identity that role on your own vault. A half-set connection fails the plan,
 and the image refuses to boot on one too, naming the variable and never its value. Rotating a key is
@@ -167,46 +163,44 @@ a new secret version and a new revision.
 az keyvault secret set --vault-name "$(terraform output -raw key_vault_name)" --name GITHUB-APP-PRIVATE-KEY --file app.private-key.pem
 ```
 
-## Operator settings
+## Server settings (`config`)
 
-`operator_settings` is a map of `SHELF_*` variables the image reads (#1529), for limits that are otherwise
-code options. Only the keys you set reach the container; an unset key keeps the image's default, and the
-image refuses to start on a bad value, naming the setting. Other keys are rejected by the plan.
+Every non-secret server setting is one `config` object: the content of the image's
+`storyshelf.server.jsonc` (ADR 0056). The module serializes it with `jsonencode` and passes it to the
+container as `SHELF_SERVER_CONFIG_JSON`, so a change is a reviewable diff of your Terraform. Keys are
+the file's own; `config/storyshelf.server.schema.json` lists them, and the image refuses to start on an
+unknown key or a bad value, naming the key path and never the value. The plan rejects an unknown
+top-level key and any key named like a secret (`password`, `secret`, `token`, `privateKey`).
 
 ```hcl
-operator_settings = {
-  SHELF_PURGE_TTL_DAYS    = "30"
-  SHELF_BRANCH_TTL_DAYS   = "off"
-  SHELF_MAX_UPLOAD_BYTES  = "500MB"
-  SHELF_DEFAULT_VIEWPORTS = "desktop:1280x800,mobile:375x667"
+config = {
+  retention = { purgeTtlDays = 30, branchTtlDays = null } # null keeps baselines
+  uploads   = { maxBytes = 524288000 }
+  capture = {
+    concurrency = 2
+    viewports   = [{ name = "desktop", width = 1280, height = 800 }, { name = "mobile", width = 375, height = 667 }]
+  }
+  auth = { admin = { email = "admin@example.com" } }
 }
 ```
 
-| Key | Meaning |
-| --- | --- |
-| `SHELF_PURGE_TTL_DAYS` | Days after which the daily sweep purges finished builds (off while unset) |
-| `SHELF_BRANCH_TTL_DAYS`, `SHELF_INSIGHTS_TTL_DAYS`, `SHELF_AI_USAGE_TTL_DAYS`, `SHELF_EXPIRED_AUTH_TTL_DAYS` | Retention in days; `off` keeps the rows |
-| `SHELF_MAX_UPLOAD_BYTES`, `SHELF_MAX_UNZIPPED_BYTES` | Upload and expanded-zip limits, in bytes or with a unit (`500MB`, `2GiB`) |
-| `SHELF_MAX_ZIP_ENTRIES` | Most entries in an uploaded zip |
-| `SHELF_SUPERSEDE_ON_CREATE` | `true` cancels in-flight builds a new build supersedes |
-| `SHELF_CAPTURE_ASSET_CACHE_SECONDS` | Browser-private freshness of signed capture assets (0-3600) |
-| `SHELF_DEFAULT_VIEWPORTS` | `name:WIDTHxHEIGHT`, comma-separated |
+The module fills in `publicBaseUrl` (the Container App's URL), `trustProxy` (1), `shutdownGraceSeconds`, `storage` and `database` from its own resources: a `database` you set is merged beneath the module's (`poolMax` defaults to 10: `max_instances` x it must fit the database's limit).
+
+Secrets never go in `config`; they stay in the cloud's secret store and reach the container as
+environment variables (the table below).
 
 ## Image contract
 
 | Variable                                                                                         | Source                          | Status |
 | ------------------------------------------------------------------------------------------------ | ------------------------------- | ------ |
-| `SHELF_PUBLIC_BASE_URL`, `SHELF_TRUST_PROXY`, `SHELF_SHUTDOWN_GRACE_SECONDS`                     | module                          | read   |
-| The `SHELF_*` keys of `operator_settings`                                                        | `operator_settings` (optional)  | read   |
+| `SHELF_SERVER_CONFIG_JSON`: `publicBaseUrl`, `trustProxy`, `shutdownGraceSeconds`, `storage`, `database`, and your `config` | module, `config`                | read   |
 | `SHELF_SECRET`, `SHELF_ADMIN_PASSWORD`, `SHELF_ADMIN_TOKEN`, `SHELF_OIDC_CLIENT_SECRET`          | Key Vault                       | read   |
-| `SHELF_ADMIN_EMAIL`                                                                              | `admin_email`                   | read   |
-| `DATABASE_URL`, `SHELF_DATABASE_POOL_MAX`                                                        | Key Vault, `database_pool_size` | read   |
+| `DATABASE_URL`                                                                                   | Key Vault                       | read   |
 | `PLAYWRIGHT_SERVICE_URL`, `PLAYWRIGHT_SERVICE_ACCESS_TOKEN`                                      | Key Vault references (optional) | read   |
-| `SHELF_AZURE_ACCOUNT`, `SHELF_AZURE_CONTAINER`, `AZURE_CLIENT_ID`                                | the module                      | read   |
-| `SHELF_GITHUB_APP_ID`, `SHELF_GITHUB_API_URL`, `SHELF_GITLAB_HOST`, `SHELF_GITLAB_TOKEN_EXPIRES` | git inputs (optional)           | read   |
+| `AZURE_CLIENT_ID`                                                                                | the module                      | read   |
 | `SHELF_GITHUB_APP_PRIVATE_KEY`, `SHELF_GITLAB_TOKEN`                                             | Key Vault references (optional) | read   |
 
-The image stores uploads in the Blob container when `SHELF_AZURE_ACCOUNT` is set (managed identity),
+The image stores uploads in the Blob container when `storage.kind` is `azure` and `storage.account` is set (managed identity),
 or `SHELF_AZURE_CONNECTION_STRING` for a host without one. Setting more than one storage backend refuses to
 boot. The module's live apply stays behind the repository variable `LIVE_AZURE_MODULE_APPLY`: it is
 billed, so the owner turns it on. No live Azure run has confirmed this path yet; the adapter is tested

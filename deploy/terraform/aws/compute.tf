@@ -9,13 +9,27 @@ locals {
   # keeps the target draining for the grace, so no request lands on a copy that is shutting down.
   stop_timeout = var.shutdown_grace_seconds + 10
 
-  database_environment = local.create_database ? [
-    { name = "SHELF_DATABASE_IAM_HOST", value = aws_db_instance.main[0].address },
-    { name = "SHELF_DATABASE_IAM_PORT", value = tostring(aws_db_instance.main[0].port) },
-    { name = "SHELF_DATABASE_IAM_USER", value = local.database_user },
-    { name = "SHELF_DATABASE_IAM_NAME", value = local.database_name },
-    { name = "SHELF_DATABASE_IAM_REGION", value = var.region },
-  ] : []
+  # The module owns the database block when it creates the database (RDS with IAM sign-in); the
+  # operator's own `config.database` keys (poolMax, ca, ...) are merged beneath it.
+  database_config = local.create_database ? {
+    kind   = "postgres-rds-iam"
+    host   = aws_db_instance.main[0].address
+    port   = aws_db_instance.main[0].port
+    user   = local.database_user
+    name   = local.database_name
+    region = var.region
+  } : {}
+
+  # One config file for the image (ADR 0056): the operator's `config` object, with the keys this
+  # module derives from its own resources laid over it. Secrets never go in it; they are the
+  # `secrets` references of the task definition.
+  server_config = merge(var.config, {
+    publicBaseUrl        = try(var.config.publicBaseUrl, local.public_base_url)
+    trustProxy           = try(var.config.trustProxy, 1)
+    shutdownGraceSeconds = var.shutdown_grace_seconds
+    storage              = { kind = "s3", bucket = aws_s3_bucket.storybook.id }
+    database             = merge({ poolMax = 10 }, try(var.config.database, {}), local.database_config)
+  })
 
   database_secrets = local.create_database ? [] : [
     { name = "DATABASE_URL", valueFrom = var.existing_database_url_secret_arn },
@@ -65,36 +79,16 @@ locals {
     }
   }] : []
 
-  # Git connections (ADR 0054): each is on only when its reference is set. The key and the token
-  # reach the task as secret references (the execution role reads them), never as plain values.
-  git_environment = concat(
-    var.github_app_id == "" ? [] : [{ name = "SHELF_GITHUB_APP_ID", value = var.github_app_id }],
-    var.github_api_url == "" ? [] : [{ name = "SHELF_GITHUB_API_URL", value = var.github_api_url }],
-    var.gitlab_token_expires == "" ? [] : [{ name = "SHELF_GITLAB_TOKEN_EXPIRES", value = var.gitlab_token_expires }],
-    var.gitlab_host == "" ? [] : [{ name = "SHELF_GITLAB_HOST", value = var.gitlab_host }],
-  )
-
-  # Operator limits (#1529): only the keys the operator set reach the task.
-  operator_environment = [for name, value in var.operator_settings : { name = name, value = value }]
-
+  # Git connections (ADR 0054): the App ID and hosts are `config.git`; the key and the token reach
+  # the task as secret references (the execution role reads them), never as plain values.
   git_secrets = concat(
     var.github_app_private_key_secret_arn == "" ? [] : [{ name = "SHELF_GITHUB_APP_PRIVATE_KEY", valueFrom = var.github_app_private_key_secret_arn }],
     var.gitlab_token_secret_arn == "" ? [] : [{ name = "SHELF_GITLAB_TOKEN", valueFrom = var.gitlab_token_secret_arn }],
   )
 
   # Remote browsers (ADR 0050): on only with an endpoint. The endpoint and the token are secret
-  # references; protocol and reach are declared, never inferred.
+  # references; the entry itself (protocol, reach, engines, ...) is `config.remoteBrowsers`.
   remote_browser_on = var.remote_browser_endpoint_secret_arn != ""
-
-  remote_browser_environment = local.remote_browser_on ? concat(
-    [
-      { name = "SHELF_REMOTE_BROWSER_PROTOCOL", value = var.remote_browser_protocol },
-      { name = "SHELF_REMOTE_BROWSER_REACH", value = var.remote_browser_reach },
-    ],
-    var.remote_browser_engines == "" ? [] : [{ name = "SHELF_REMOTE_BROWSER_ENGINES", value = var.remote_browser_engines }],
-    var.remote_browser_sessions == 0 ? [] : [{ name = "SHELF_REMOTE_BROWSER_SESSIONS", value = tostring(var.remote_browser_sessions) }],
-    var.remote_browser_max_connections == 0 ? [] : [{ name = "SHELF_REMOTE_BROWSER_MAX_CONNECTIONS", value = tostring(var.remote_browser_max_connections) }],
-  ) : []
 
   remote_browser_secrets = local.remote_browser_on ? concat(
     [{ name = "SHELF_REMOTE_BROWSER_ENDPOINT", valueFrom = var.remote_browser_endpoint_secret_arn }],
@@ -211,15 +205,10 @@ resource "aws_ecs_task_definition" "app" {
     dependsOn    = local.create_database ? [{ containerName = "db-init", condition = "SUCCESS" }] : []
     stopTimeout  = local.stop_timeout
     portMappings = [{ containerPort = 3000, protocol = "tcp" }]
-    environment = concat([
-      { name = "SHELF_S3_BUCKET", value = aws_s3_bucket.storybook.id },
+    environment = [
       { name = "AWS_REGION", value = var.region },
-      { name = "SHELF_PUBLIC_BASE_URL", value = local.public_base_url },
-      { name = "SHELF_TRUST_PROXY", value = "1" },
-      { name = "SHELF_SHUTDOWN_GRACE_SECONDS", value = tostring(var.shutdown_grace_seconds) },
-      { name = "SHELF_DATABASE_POOL_MAX", value = tostring(var.database_pool_size) },
-      { name = "SHELF_ADMIN_EMAIL", value = var.admin_email },
-    ], local.database_environment, local.git_environment, local.remote_browser_environment, local.operator_environment)
+      { name = "SHELF_SERVER_CONFIG_JSON", value = jsonencode(local.server_config) },
+    ]
     secrets = concat([
       { name = "SHELF_SECRET", valueFrom = aws_secretsmanager_secret.shelf_secret.arn },
       { name = "SHELF_ADMIN_PASSWORD", valueFrom = aws_secretsmanager_secret.auth_password.arn },

@@ -52,7 +52,6 @@ function envSteps(answers: Answers): string[] {
 
 const EXPORT_HINT: Record<string, string> = {
   SHELF_SECRET: `"$(openssl rand -hex 32)"   # keep and reuse it`,
-  SHELF_PUBLIC_BASE_URL: `http://localhost:3000`,
   SHELF_ADMIN_PASSWORD: `...   # the admin's password, 12+ characters`,
 };
 

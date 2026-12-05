@@ -123,7 +123,6 @@ describe.skipIf(!enabled)("scaffolded server project", () => {
       env: {
         ...process.env,
         PORT: String(port),
-        SHELF_DATA_DIR: join(dir, "data"),
         SHELF_SECRET: "smoke-test-secret-smoke-test-secret",
       },
       stdio: ["ignore", "pipe", "pipe"],

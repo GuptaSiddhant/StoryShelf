@@ -33,7 +33,8 @@ describe("generateServer", () => {
 
   it("always declares dataDir: it is the capture scratch directory", () => {
     const code = server({ database: "postgres", storage: "s3" });
-    expect(code).toContain('const dataDir = process.env.SHELF_DATA_DIR || "./data";');
+    expect(code).toContain('const dataDir = (file["dataDir"] as string | undefined) ?? "./data";');
+    expect(code).toContain("async (_env, file) => {");
     expect(code).toContain("scratchDir: dataDir,");
   });
 
@@ -57,7 +58,7 @@ describe("generateServer", () => {
 
   it("runs the password admin from the afterSetup hook, which only serve runs", () => {
     const code = server({ auth: "password" });
-    expect(code).toContain("afterSetup: async ({ options }) => {");
+    expect(code).toContain("afterSetup: async ({ options, file }) => {");
     expect(code).toContain("await ensurePasswordAdmin(options.database, {");
     expect(code.indexOf("return {")).toBeLessThan(code.indexOf("afterSetup"));
     expect(server({ auth: "none" })).not.toContain("afterSetup");
@@ -137,14 +138,19 @@ describe("generateServer", () => {
 
   it("stops with one line when a required variable is unset (local accounts)", () => {
     const code = server({ auth: "password" });
-    expect(code).toContain('["SHELF_SECRET", "SHELF_PUBLIC_BASE_URL", "SHELF_ADMIN_PASSWORD"]');
+    expect(code).toContain('["SHELF_SECRET", "SHELF_ADMIN_PASSWORD"]');
+    expect(code).toContain("Set publicBaseUrl in storyshelf.server.jsonc before starting");
     expect(code).toContain("throw new Error(`Set ${missing.join");
     expect(code.indexOf("throw new Error(`Set")).toBeLessThan(code.indexOf("return {"));
   });
 
-  it("passes SHELF_PUBLIC_BASE_URL and the admin token into config", () => {
-    const code = server({ auth: "none" });
-    expect(code).toContain("publicBaseUrl: process.env.SHELF_PUBLIC_BASE_URL || undefined");
+  it("passes the file's publicBaseUrl and the admin token into config", () => {
+    const code = server({ auth: "password" });
+    expect(code).toContain('const publicBaseUrl = file["publicBaseUrl"] as string | undefined;');
+    expect(code).toContain("    publicBaseUrl,");
+    expect(code).toContain("baseURL: publicBaseUrl!,");
+    expect(code).not.toContain("SHELF_PUBLIC_BASE_URL");
+    expect(code).not.toContain("SHELF_DATA_DIR");
     expect(code).toContain("adminToken: process.env.SHELF_ADMIN_TOKEN || undefined");
     expect(code).not.toContain("process.exit(1)");
   });

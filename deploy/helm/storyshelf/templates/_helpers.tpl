@@ -84,77 +84,42 @@ app.kubernetes.io/managed-by: {{ .Release.Service }}
 {{- end -}}
 
 {{/*
-The option path of every setting `config` accepts, and the variable the image reads for it. The paths
-are the ShelfConfig option names, so the same map can render into a config file later.
+The server config file (ADR 0056) as JSON: what the chart derives from its own structural values, with
+`config` laid over it (an explicit `config` key wins). Secrets are never in it; they are env references
+to `existingSecret`. The hosting image has no browser, so capture is switched off in its file.
 */}}
-{{- define "storyshelf.settingNames" -}}
-trustProxy: SHELF_TRUST_PROXY
-publicBaseUrl: SHELF_PUBLIC_BASE_URL
-purgeTtlDays: SHELF_PURGE_TTL_DAYS
-branchTtlDays: SHELF_BRANCH_TTL_DAYS
-insightsTtlDays: SHELF_INSIGHTS_TTL_DAYS
-aiUsageTtlDays: SHELF_AI_USAGE_TTL_DAYS
-expiredAuthTtlDays: SHELF_EXPIRED_AUTH_TTL_DAYS
-maxUploadBytes: SHELF_MAX_UPLOAD_BYTES
-maxUnzippedBytes: SHELF_MAX_UNZIPPED_BYTES
-maxZipEntries: SHELF_MAX_ZIP_ENTRIES
-supersedeOnCreate: SHELF_SUPERSEDE_ON_CREATE
-serverTiming: SHELF_SERVER_TIMING
-viewports: SHELF_DEFAULT_VIEWPORTS
-captureAssets.cacheMaxAgeSeconds: SHELF_CAPTURE_ASSET_CACHE_SECONDS
-storybookHosting.mode: SHELF_STORYBOOK_HOSTING
-ai.model: SHELF_AI_MODEL
-ai.dailyTokens: SHELF_AI_DAILY_TOKENS
-ai.callsPerProjectPerHour: SHELF_AI_CALLS_PER_PROJECT_PER_HOUR
+{{- define "storyshelf.serverConfig" -}}
+{{- $os := .Values.external.objectStorage -}}
+{{- $derived := dict "shutdownGraceSeconds" (int .Values.shutdownGraceSeconds) -}}
+{{- if .Values.ingress.enabled -}}
+{{- $_ := set $derived "publicBaseUrl" (printf "%s://%s" (ternary "https" "http" .Values.ingress.tls.enabled) .Values.ingress.host) -}}
 {{- end -}}
-
-{{/* One value as the text the image parses: whole numbers without an exponent, viewports as name:WxH. */}}
-{{- define "storyshelf.settingText" -}}
-{{- if kindIs "slice" . -}}
-{{- $parts := list -}}
-{{- range . -}}{{- $parts = append $parts (printf "%s:%dx%d" .name (int .width) (int .height)) -}}{{- end -}}
-{{- join "," $parts -}}
-{{- else if kindIs "float64" . -}}
-{{- int64 . -}}
-{{- else -}}
-{{- . -}}
+{{- if eq .Values.auth.mode "none" -}}
+{{- $_ := set $derived "auth" (dict "mode" "none") -}}
+{{- else if .Values.auth.adminEmail -}}
+{{- $_ := set $derived "auth" (dict "admin" (dict "email" .Values.auth.adminEmail)) -}}
+{{- end -}}
+{{- if eq .Values.variant "hosting" -}}
+{{- $_ := set $derived "capture" (dict "enabled" false) -}}
+{{- end -}}
+{{- if eq .Values.storage.mode "external" -}}
+{{- $database := dict -}}
+{{- with .Values.external.database.poolMax -}}{{- $_ := set $database "poolMax" (int .) -}}{{- end -}}
+{{- if .Values.external.database.ca.existingSecret -}}
+{{- $_ := set $database "caFile" (printf "/etc/storyshelf/database-ca/%s" .Values.external.database.ca.key) -}}
+{{- end -}}
+{{- if $database -}}{{- $_ := set $derived "database" $database -}}{{- end -}}
+{{- if $os.s3.bucket -}}
+{{- $_ := set $derived "storage" (dict "kind" "s3" "bucket" $os.s3.bucket) -}}
+{{- else if $os.gcs.bucket -}}
+{{- $_ := set $derived "storage" (dict "kind" "gcs" "bucket" $os.gcs.bucket) -}}
+{{- else if $os.azure.container -}}
+{{- $storage := dict "kind" "azure" "container" $os.azure.container -}}
+{{- with $os.azure.account -}}{{- $_ := set $storage "account" . -}}{{- end -}}
+{{- $_ := set $derived "storage" $storage -}}
 {{- end -}}
 {{- end -}}
-
-{{/*
-`config` as container env, in option-path order. The map is at most two levels deep (the schema says
-so); a path with no variable fails, naming the path.
-*/}}
-{{- define "storyshelf.configEnv" -}}
-{{- $names := include "storyshelf.settingNames" . | fromYaml -}}
-{{- $config := .Values.config | deepCopy -}}
-{{- if and (not $config.publicBaseUrl) .Values.ingress.enabled -}}
-{{- $_ := set $config "publicBaseUrl" (printf "%s://%s" (ternary "https" "http" .Values.ingress.tls.enabled) .Values.ingress.host) -}}
-{{- end -}}
-{{- range $key, $value := $config -}}
-{{- if kindIs "map" $value -}}
-{{- range $child, $leaf := $value -}}
-{{- $path := printf "%s.%s" $key $child -}}
-{{- include "storyshelf.configEntry" (dict "path" $path "names" $names "value" $leaf) -}}
-{{- end -}}
-{{- else -}}
-{{- include "storyshelf.configEntry" (dict "path" $key "names" $names "value" $value) -}}
-{{- end -}}
-{{- end -}}
-{{- end -}}
-
-{{- define "storyshelf.configEntry" -}}
-{{- $name := get .names .path -}}
-{{- if not $name -}}
-{{- fail (printf "config.%s is not a setting the image reads" .path) -}}
-{{- end -}}
-{{- if not (kindIs "invalid" .value) -}}
-{{- $text := include "storyshelf.settingText" .value -}}
-{{- if ne $text "" }}
-- name: {{ $name }}
-  value: {{ $text | quote }}
-{{- end -}}
-{{- end -}}
+{{- mustMergeOverwrite $derived (deepCopy .Values.config) | toPrettyJson -}}
 {{- end -}}
 
 {{/* The value of a Secret key, by reference only. */}}

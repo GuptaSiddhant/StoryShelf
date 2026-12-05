@@ -95,54 +95,12 @@ resource "azurerm_container_app" "app" {
       memory = var.memory
 
       env {
-        name  = "SHELF_PUBLIC_BASE_URL"
-        value = local.public_base_url
-      }
-      env {
-        name  = "SHELF_TRUST_PROXY"
-        value = "1"
-      }
-      env {
-        name  = "SHELF_ADMIN_EMAIL"
-        value = var.admin_email
-      }
-      env {
-        name  = "SHELF_SHUTDOWN_GRACE_SECONDS"
-        value = tostring(var.shutdown_grace_seconds)
-      }
-      env {
-        name  = "SHELF_DATABASE_POOL_MAX"
-        value = tostring(var.database_pool_size)
-      }
-      env {
-        name  = "SHELF_AZURE_ACCOUNT"
-        value = azurerm_storage_account.main.name
-      }
-      env {
-        name  = "SHELF_AZURE_CONTAINER"
-        value = azurerm_storage_container.storybook.name
+        name  = "SHELF_SERVER_CONFIG_JSON"
+        value = jsonencode(local.server_config)
       }
       env {
         name  = "AZURE_CLIENT_ID"
         value = azurerm_user_assigned_identity.app.client_id
-      }
-
-      dynamic "env" {
-        for_each = var.operator_settings
-
-        content {
-          name  = env.key
-          value = env.value
-        }
-      }
-
-      dynamic "env" {
-        for_each = local.git_env
-
-        content {
-          name  = env.key
-          value = env.value
-        }
       }
 
       dynamic "env" {

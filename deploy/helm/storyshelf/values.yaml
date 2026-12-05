@@ -34,7 +34,7 @@ external:
     # `postgres://…` or `mysql://…` comes from the Secret (`secretKeys.databaseUrl`), never from here.
     poolMax: null
     # A Secret holding the PEM of the CA that signed the database certificate; mounted as a file and
-    # passed as SHELF_DATABASE_CA_FILE.
+    # rendered as `database.caFile` in the config file.
     ca:
       existingSecret: ""
       key: ca.pem
@@ -72,46 +72,40 @@ secretKeys:
   databaseUrl: DATABASE_URL # external mode
 
 auth:
-  # `password`: sign-in on (the image's default). `none`: every route is open (SHELF_AUTH=none); only
+  # `password`: sign-in on (the image's default). `none`: every route is open (`auth.mode: none` in the file); only
   # for a deployment behind your own access control.
   mode: password
   adminEmail: ""
 
-# Server settings by option path, as ShelfConfig names them. Rendered today as the `SHELF_*`
-# variables the image reads; a later config-file ADR renders the same map without a change here.
-# Only the keys below are accepted (values.schema.json); a key the image does not read is refused.
+# The server's settings: the content of `storyshelf.server.jsonc` (ADR 0056), rendered into a ConfigMap
+# that is mounted at /app/config/storyshelf.server.jsonc. Keys are the file's own (see
+# config/storyshelf.server.schema.json; values.schema.json carries the same check). The chart fills in
+# `publicBaseUrl` from `ingress.host`, `shutdownGraceSeconds`, `auth`, `database` and `storage` from its
+# own values below; a key you set here wins. Secrets never go here: they come from `existingSecret`.
 config:
   # How many proxy hops the server trusts for the client address: 1 behind one Ingress controller.
   # Without it every client shares one rate-limit count. See "Behind a reverse proxy and rate limits".
-  trustProxy: "1"
-  # The public origin for notification links. Empty: derived from `ingress.host` when the Ingress is on.
-  publicBaseUrl: ""
-  # purgeTtlDays: 30
-  # branchTtlDays: 30
-  # insightsTtlDays: 180
-  # aiUsageTtlDays: 180
-  # expiredAuthTtlDays: 30
-  # maxUploadBytes: "500MB"
-  # maxUnzippedBytes: "2GB"
-  # maxZipEntries: 100000
-  # supersedeOnCreate: true
-  # serverTiming: false
-  # viewports:
-  #   - { name: desktop, width: 1280, height: 800 }
-  # captureAssets:
-  #   cacheMaxAgeSeconds: 0
+  trustProxy: 1
+  # retention:
+  #   purgeTtlDays: 30
+  #   branchTtlDays: 30
+  # uploads:
+  #   maxBytes: 524288000
+  # capture:
+  #   viewports:
+  #     - { name: desktop, width: 1280, height: 800 }
   # storybookHosting:
-  #   mode: trusted # or sandboxed (ADR 0051)
+  #   mode: sandboxed # or trusted; subdomain needs baseDomain (ADR 0051)
   # ai:
   #   model: claude-haiku-5-5
   #   dailyTokens: 1000000
-  #   callsPerProjectPerHour: 60
 
 # The SIGTERM drain, in seconds. The pod's termination grace period is this plus 10.
 shutdownGraceSeconds: 30
 
-# Extra environment for the container, for settings the chart has no key for (SHELF_SMTP_*, remote
-# browsers, AWS_* credentials). Secret-bearing values belong in a Secret named in `extraEnvFrom`.
+# Extra environment for the container: platform values (AWS_* credentials) and the secret variables of
+# ADR 0056 (SHELF_SMTP_PASS and the like). Settings belong in `config`; secret-bearing values belong in
+# a Secret named in `extraEnvFrom`.
 extraEnv: []
 extraEnvFrom: []
 

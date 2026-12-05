@@ -98,14 +98,8 @@ variable "max_instances" {
   }
 }
 
-variable "database_pool_size" {
-  description = "Most database connections each copy opens (SHELF_DATABASE_POOL_MAX). Keep max_instances x this below the database's connection limit."
-  type        = number
-  default     = 10
-}
-
 variable "shutdown_grace_seconds" {
-  description = "How long a stopping copy drains running captures before it hands them back to the queue (SHELF_SHUTDOWN_GRACE_SECONDS). The ECS stop timeout and the load balancer deregistration delay are set from it."
+  description = "How long a stopping copy drains running captures before it hands them back to the queue (config.shutdownGraceSeconds, set from this). The ECS stop timeout and the load balancer deregistration delay are set from it."
   type        = number
   default     = 30
 
@@ -162,12 +156,6 @@ variable "enable_cognito" {
   default     = false
 }
 
-variable "admin_email" {
-  description = "Email of the local admin login created from SHELF_ADMIN_PASSWORD (SHELF_ADMIN_EMAIL)."
-  type        = string
-  default     = "admin@example.com"
-}
-
 variable "log_retention_days" {
   description = "CloudWatch log retention."
   type        = number
@@ -180,66 +168,43 @@ variable "tags" {
   default     = {}
 }
 
-# Git connections (ADR 0054, decision 9). The App ID is plain configuration; the private key and the
-# GitLab token are Secrets Manager secrets you create outside Terraform, so their values never enter
-# configuration or state. Empty keeps a connection off.
-variable "github_app_id" {
-  description = "GitHub App ID of the server's git connection, passed as SHELF_GITHUB_APP_ID. Empty leaves it off."
-  type        = string
-  default     = ""
-}
-
+# Git connections (ADR 0054, decision 9). The App ID, GitHub API URL, GitLab host and token expiry are
+# plain configuration: `config.git`. The private key and the GitLab token are Secrets Manager secrets
+# you create outside Terraform, so their values never enter configuration or state. Empty keeps a
+# connection off.
 variable "github_app_private_key_secret_arn" {
-  description = "ARN of the Secrets Manager secret holding the GitHub App private key (PEM), passed as SHELF_GITHUB_APP_PRIVATE_KEY. Set with github_app_id."
+  description = "ARN of the Secrets Manager secret holding the GitHub App private key (PEM), passed as SHELF_GITHUB_APP_PRIVATE_KEY. Set with config.git.github.appId."
   type        = string
   default     = ""
 
   validation {
-    condition     = (var.github_app_id == "") == (var.github_app_private_key_secret_arn == "")
-    error_message = "Set both github_app_id and github_app_private_key_secret_arn, or neither."
+    condition     = (try(var.config.git.github.appId, "") == "") == (var.github_app_private_key_secret_arn == "")
+    error_message = "Set both config.git.github.appId and github_app_private_key_secret_arn, or neither."
   }
-}
-
-variable "github_api_url" {
-  description = "GitHub Enterprise Server API base (https://ghe.example.com/api/v3), passed as SHELF_GITHUB_API_URL. Empty means github.com."
-  type        = string
-  default     = ""
 }
 
 variable "gitlab_token_secret_arn" {
-  description = "ARN of the Secrets Manager secret holding a GitLab group or project access token (api scope), passed as SHELF_GITLAB_TOKEN. Empty leaves GitLab off."
-  type        = string
-  default     = ""
-}
-
-variable "gitlab_token_expires" {
-  description = "Expiry of the GitLab token (YYYY-MM-DD), passed as SHELF_GITLAB_TOKEN_EXPIRES; the System page warns 30 days before. Set with gitlab_token_secret_arn."
+  description = "ARN of the Secrets Manager secret holding a GitLab group or project access token (api scope), passed as SHELF_GITLAB_TOKEN. Empty leaves GitLab off. Set with config.git.gitlab.tokenExpires."
   type        = string
   default     = ""
 
   validation {
-    condition     = (var.gitlab_token_secret_arn == "") == (var.gitlab_token_expires == "")
-    error_message = "Set both gitlab_token_secret_arn and gitlab_token_expires, or neither."
+    condition     = (var.gitlab_token_secret_arn == "") == (try(var.config.git.gitlab.tokenExpires, "") == "")
+    error_message = "Set both config.git.gitlab.tokenExpires and gitlab_token_secret_arn, or neither."
   }
 }
 
-variable "gitlab_host" {
-  description = "GitLab base URL, passed as SHELF_GITLAB_HOST. Empty means https://gitlab.com."
-  type        = string
-  default     = ""
-}
-
-# Remote browsers (ADR 0050): the image reads the SHELF_REMOTE_BROWSER_* variables. The endpoint can
-# carry a key, so both it and the token are Secrets Manager secrets you create outside Terraform:
-# their values never enter configuration or state. protocol and reach are declared, never inferred.
+# Remote browsers (ADR 0050): the entry (protocol, reach, engines, sessions, ...) is
+# `config.remoteBrowsers`. The endpoint can carry a key, so both it and the token are Secrets Manager
+# secrets you create outside Terraform: their values never enter configuration or state.
 variable "remote_browser_endpoint_secret_arn" {
-  description = "ARN of the Secrets Manager secret holding the remote browser's endpoint (ws(s)://...), passed as SHELF_REMOTE_BROWSER_ENDPOINT. Empty leaves remote browsers off (capture runs in the container). Set with remote_browser_protocol and remote_browser_reach."
+  description = "ARN of the Secrets Manager secret holding the remote browser's endpoint (ws(s)://...), passed as SHELF_REMOTE_BROWSER_ENDPOINT. Empty leaves remote browsers off (capture runs in the container). Set with a `config.remoteBrowsers` entry that declares protocol and reach."
   type        = string
   default     = ""
 
   validation {
-    condition     = var.remote_browser_endpoint_secret_arn == "" || (var.remote_browser_protocol != "" && var.remote_browser_reach != "")
-    error_message = "Set remote_browser_protocol and remote_browser_reach with remote_browser_endpoint_secret_arn."
+    condition     = var.remote_browser_endpoint_secret_arn == "" || length(try(var.config.remoteBrowsers, [])) > 0
+    error_message = "Set a config.remoteBrowsers entry (kind, protocol, reach) with remote_browser_endpoint_secret_arn."
   }
 }
 
@@ -254,77 +219,58 @@ variable "remote_browser_token_secret_arn" {
   }
 }
 
-variable "remote_browser_protocol" {
-  description = "How the runner talks to the remote browser: playwright or cdp (Chromium only), passed as SHELF_REMOTE_BROWSER_PROTOCOL. Empty with no endpoint."
-  type        = string
-  default     = ""
-
-  validation {
-    condition     = contains(["", "playwright", "cdp"], var.remote_browser_protocol)
-    error_message = "remote_browser_protocol must be playwright or cdp."
-  }
-}
-
-variable "remote_browser_reach" {
-  description = "How the remote browser reaches the Storybook: loopback (the service routes back to the host, playwright only) or url (a signed Storybook URL on the public origin), passed as SHELF_REMOTE_BROWSER_REACH. Empty with no endpoint."
-  type        = string
-  default     = ""
-
-  validation {
-    condition     = contains(["", "loopback", "url"], var.remote_browser_reach) && !(var.remote_browser_protocol == "cdp" && var.remote_browser_reach == "loopback")
-    error_message = "remote_browser_reach must be loopback or url, and loopback needs the playwright protocol."
-  }
-}
-
-variable "remote_browser_engines" {
-  description = "Comma-separated engines the service offers (chromium, firefox, webkit, chrome), passed as SHELF_REMOTE_BROWSER_ENGINES. Empty means chromium."
-  type        = string
-  default     = ""
-}
-
-variable "remote_browser_sessions" {
-  description = "Parallel pages the service's plan allows per copy, passed as SHELF_REMOTE_BROWSER_SESSIONS. 0 means the image's default (1)."
-  type        = number
-  default     = 0
-
-  validation {
-    condition     = var.remote_browser_sessions >= 0 && floor(var.remote_browser_sessions) == var.remote_browser_sessions
-    error_message = "remote_browser_sessions must be a whole number of at least 0."
-  }
-}
-
-variable "remote_browser_max_connections" {
-  description = "Most connections each copy holds to the service at once, passed as SHELF_REMOTE_BROWSER_MAX_CONNECTIONS. 0 means no cap."
-  type        = number
-  default     = 0
-
-  validation {
-    condition     = var.remote_browser_max_connections >= 0 && floor(var.remote_browser_max_connections) == var.remote_browser_max_connections
-    error_message = "remote_browser_max_connections must be a whole number of at least 0."
-  }
-}
-
-variable "operator_settings" {
-  description = "Optional limits the image reads as SHELF_* variables, keyed by variable name: SHELF_PURGE_TTL_DAYS, SHELF_BRANCH_TTL_DAYS, SHELF_INSIGHTS_TTL_DAYS, SHELF_AI_USAGE_TTL_DAYS, SHELF_EXPIRED_AUTH_TTL_DAYS (a day count, or off for all but the first), SHELF_MAX_UPLOAD_BYTES, SHELF_MAX_UNZIPPED_BYTES (bytes, or with a unit such as 500MB), SHELF_MAX_ZIP_ENTRIES, SHELF_SUPERSEDE_ON_CREATE (true or false), SHELF_CAPTURE_ASSET_CACHE_SECONDS, SHELF_DEFAULT_VIEWPORTS (desktop:1280x800,mobile:375x667). An unset key keeps the image's default; the image refuses to start on a bad value, naming the setting."
-  type        = map(string)
+variable "config" {
+  description = <<-EOT
+    The server's settings, as one object: the content of `storyshelf.server.jsonc` (ADR 0056), passed to
+    the container as SHELF_SERVER_CONFIG_JSON. Keys follow https://storyshelf.dev/schema/server/ (the
+    repository's config/storyshelf.server.schema.json), for example
+    `{ retention = { purgeTtlDays = 30 }, capture = { concurrency = 2 } }`. The image validates it at
+    boot and refuses an unknown key. The module sets `publicBaseUrl`, `trustProxy`, `shutdownGraceSeconds`,
+    `storage` and `database` from its own resources when you do not (the last three always win).
+    Secrets never go here: a key named like a secret (password, secret, token, privateKey) is refused.
+  EOT
+  type        = any
   default     = {}
 
   validation {
-    condition = alltrue([
-      for key in keys(var.operator_settings) : contains([
-        "SHELF_PURGE_TTL_DAYS",
-        "SHELF_BRANCH_TTL_DAYS",
-        "SHELF_INSIGHTS_TTL_DAYS",
-        "SHELF_AI_USAGE_TTL_DAYS",
-        "SHELF_EXPIRED_AUTH_TTL_DAYS",
-        "SHELF_MAX_UPLOAD_BYTES",
-        "SHELF_MAX_UNZIPPED_BYTES",
-        "SHELF_MAX_ZIP_ENTRIES",
-        "SHELF_SUPERSEDE_ON_CREATE",
-        "SHELF_CAPTURE_ASSET_CACHE_SECONDS",
-        "SHELF_DEFAULT_VIEWPORTS",
+    condition     = can(keys(var.config))
+    error_message = "config must be an object."
+  }
+
+  validation {
+    condition = !can(keys(var.config)) || alltrue([
+      for key in keys(var.config) : contains([
+        "$schema",
+        "publicBaseUrl",
+        "dataDir",
+        "trustProxy",
+        "shutdownGraceSeconds",
+        "storybookHosting",
+        "outbound",
+        "observability",
+        "database",
+        "storage",
+        "auth",
+        "branding",
+        "capture",
+        "imageEngine",
+        "remoteBrowsers",
+        "retention",
+        "uploads",
+        "builds",
+        "serverTiming",
+        "ai",
+        "notifications",
+        "integrations",
+        "design",
+        "git",
       ], key)
     ])
-    error_message = "operator_settings accepts only the SHELF_* limits listed in its description."
+    error_message = "config has a key the server does not read. See config/storyshelf.server.schema.json for the keys."
+  }
+
+  validation {
+    condition     = !can(regex("(?i)(password|secret|token|privatekey)\"\\s*:", jsonencode(var.config)))
+    error_message = "config must not hold a secret: a key ending in password, secret, token or privateKey is refused. Use the module's secret variables."
   }
 }

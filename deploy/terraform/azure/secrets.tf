@@ -137,11 +137,17 @@ locals {
     var.gitlab_token_secret_id == "" ? {} : { "SHELF_GITLAB_TOKEN" = "gitlab-token" },
   )
 
-  # Git connections (ADR 0054): plain values only; the key and the token are in secret_env.
-  git_env = { for name, value in {
-    SHELF_GITHUB_APP_ID        = var.github_app_id
-    SHELF_GITHUB_API_URL       = var.github_api_url
-    SHELF_GITLAB_TOKEN_EXPIRES = var.gitlab_token_expires
-    SHELF_GITLAB_HOST          = var.gitlab_host
-  } : name => value if value != "" }
+  # One config file for the image (ADR 0056): the operator's `config` object, with the keys this
+  # module derives from its own resources laid over it. Secrets never go in it; they are `secret_env`.
+  server_config = merge(var.config, {
+    publicBaseUrl        = try(var.config.publicBaseUrl, local.public_base_url)
+    trustProxy           = try(var.config.trustProxy, 1)
+    shutdownGraceSeconds = var.shutdown_grace_seconds
+    storage = {
+      kind      = "azure"
+      account   = azurerm_storage_account.main.name
+      container = azurerm_storage_container.storybook.name
+    }
+    database = merge({ poolMax = 10 }, try(var.config.database, {}))
+  })
 }

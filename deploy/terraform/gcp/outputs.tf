@@ -1,5 +1,5 @@
 output "url" {
-  description = "Public base URL of the app (public_base_url, or the service's deterministic Cloud Run URL)."
+  description = "Public base URL of the app (config.publicBaseUrl, or the service's deterministic Cloud Run URL)."
   value       = local.public_base_url
 }
 

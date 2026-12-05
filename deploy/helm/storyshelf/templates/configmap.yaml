@@ -1,0 +1,12 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "storyshelf.fullname" . }}-config
+  labels:
+    {{- include "storyshelf.labels" . | nindent 4 }}
+data:
+  # Mounted at /app/config/storyshelf.server.jsonc, the file the image reads (ADR 0056). No secret is
+  # ever rendered here: secrets reach the container as env from `existingSecret`.
+  storyshelf.server.jsonc: |
+    // Rendered by the StoryShelf Helm chart from `config` in values.yaml. Edit the values, not this file.
+    {{- include "storyshelf.serverConfig" . | nindent 4 }}
