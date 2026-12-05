@@ -7,6 +7,7 @@ import { renderComponentPage } from "../pages/component-detail.tsx";
 import { renderActiveQueue } from "../pages/compute-jobs.tsx";
 import { renderLabelDetailPage } from "../pages/label-detail.tsx";
 import { renderProjectCreatePage } from "../pages/project-create.tsx";
+import { createProjectWithDefaults } from "../shelf-defaults.ts";
 import { getStore } from "../store.ts";
 import { loadComponentPage } from "./component.handlers.ts";
 import { flash } from "./flash.ts";
@@ -47,7 +48,7 @@ async function createProject(
   values: ProjectFormValues,
 ): Promise<Response> {
   const { gitRepository, gitDefaultBranch } = values;
-  const project = await new ProjectModel(getStore().db).create({
+  const project = await createProjectWithDefaults({
     name,
     gitRepository,
     gitDefaultBranch,

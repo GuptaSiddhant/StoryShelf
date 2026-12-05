@@ -1977,6 +1977,12 @@
             "type": "number"
           }
         }
+      },
+      "ShelfDefaults": {
+        "type": "object",
+        "additionalProperties": {
+          "nullable": true
+        }
       }
     },
     "parameters": {}
@@ -7239,6 +7245,84 @@
           },
           "503": {
             "description": "Testing retention requires atomic build lifecycle support",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-storyshelf-class": "hosting"
+      }
+    },
+    "/api/v1/admin/defaults": {
+      "get": {
+        "tags": ["Admin"],
+        "summary": "Read the shelf defaults for new projects",
+        "responses": {
+          "200": {
+            "description": "The stored defaults; a missing key is not set",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShelfDefaults"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-storyshelf-class": "hosting"
+      },
+      "put": {
+        "tags": ["Admin"],
+        "summary": "Replace the shelf defaults for new projects",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": {
+                  "nullable": true
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The defaults now stored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShelfDefaults"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
             "content": {
               "application/json": {
                 "schema": {
