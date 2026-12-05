@@ -16,7 +16,7 @@ Fetch the file that fits the task:
 - `/llms-capture.txt`: CI jobs, modes, image engines, remote browsers
 - `/llms-review.txt`: approvals, merge gate, notifications, settings
 - `/llms-access.txt`: security, sign-in, roles and tokens
-- `/llms-deploy.txt`: run a server (deployment, sizing, configuration)
+- `/llms-deploy.txt`, `/llms-config.txt`: run a server, its settings
 - `/llms-cloud.txt`: AWS, Azure, GCP, backup and restore
 - `/llms-adapters.txt`: write a custom adapter
 - `/llms-ai.txt`: AI insights

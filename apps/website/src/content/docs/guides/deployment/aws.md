@@ -48,31 +48,49 @@ Or run `npx create-storyshelf --cloud aws`, which writes a `main.tf` that uses t
 
 ### Inputs
 
-| Name                                                                                  | Default                                           | Meaning                                                                                                                                |
-| ------------------------------------------------------------------------------------- | ------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
-| `name`                                                                                | required                                          | Name prefix, 2 to 20 characters                                                                                                        |
-| `image_version`                                                                       | required                                          | Release version of the image (no `v`)                                                                                                  |
-| `allowed_cidr_blocks`                                                                 | required                                          | IPv4 ranges that may reach the load balancer. `["0.0.0.0/0"]` publishes the app                                                        |
-| `region`                                                                              | `us-east-1`                                       | Must match the provider's region                                                                                                       |
-| `image_repository`                                                                    | `ghcr.io/guptasiddhant/storyshelf`                | Registry path, for a mirror                                                                                                            |
-| `domain_name`                                                                         | `""`                                              | Enables HTTPS with a Route 53 zone and an ACM certificate                                                                              |
-| `allow_http`                                                                          | `false`                                           | Plain HTTP when there is no domain. Throwaway stacks only                                                                              |
-| `vpc_id`                                                                              | `""`                                              | An existing VPC. Subnets are found by their `Tier` tag (`public`, `private`)                                                           |
-| `enable_cognito`, `saml_metadata_url`                                                 | `false`, `""`                                     | Create the Cognito pool and client (the image does not read OIDC settings yet), and its SAML federation                                |
-| `auth_email`                                                                          | `admin@example.com`                               | The local admin's sign-in email                                                                                                        |
-| `task_cpu`, `task_memory`                                                             | `2048`, `4096`                                    | Capture renders in the container, so do not go much lower                                                                              |
-| `min_instances`, `max_instances`                                                      | `1`, `1`                                          | Identical copies, scaled on CPU. See [Running several instances](/guides/deployment/#running-several-instances)                        |
-| `database_pool_size`                                                                  | `10`                                              | Connections per copy. `max_instances` × this must fit the database's limit                                                             |
-| `remote_browser_endpoint_secret_arn`, `remote_browser_token_secret_arn`               | `""`                                              | Optional [remote browser](/guides/remote-browsers/#from-the-environment-the-product-image) as secret references. The token is optional |
-| `remote_browser_protocol`, `remote_browser_reach`                                     | `""`                                              | Declared with the endpoint: `playwright` or `cdp`, `loopback` or `url`                                                                 |
-| `remote_browser_engines`, `remote_browser_sessions`, `remote_browser_max_connections` | `""`, `0`, `0`                                    | Engines, parallel pages and most connections per copy (`0`: the image's default)                                                       |
-| `existing_database_url_secret_arn`                                                    | `""`                                              | A Postgres URL in Secrets Manager. No database is created                                                                              |
-| `database_instance_class`, `database_allocated_storage`                               | `db.t4g.micro`, `20`                              | Created database only (GiB)                                                                                                            |
-| `database_backup_retention_days`                                                      | `7`                                               | Automated backup retention, 1 to 35 days                                                                                               |
-| `database_init_image`                                                                 | ECR Public `postgres:16-alpine`, pinned by digest | Image of the first-boot `db-init` container (needs `psql`). It receives the master credentials, so pin a mirror by digest too          |
-| `deletion_protection`                                                                 | `true`                                            | Database protection and a final snapshot. `false` also empties the bucket on destroy                                                   |
-| `shutdown_grace_seconds`                                                              | `30`                                              | Sets `SHELF_SHUTDOWN_GRACE_SECONDS`, the ALB deregistration delay and the ECS stop timeout (see [Shutdown](#shutdown))                 |
-| `log_retention_days`, `tags`                                                          | `30`, `{}`                                        | CloudWatch retention and tags                                                                                                          |
+| Name                                                                    | Default                                           | Meaning                                                                                                                                |
+| ----------------------------------------------------------------------- | ------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `name`                                                                  | required                                          | Name prefix, 2 to 20 characters                                                                                                        |
+| `image_version`                                                         | required                                          | Release version of the image (no `v`)                                                                                                  |
+| `allowed_cidr_blocks`                                                   | required                                          | IPv4 ranges that may reach the load balancer. `["0.0.0.0/0"]` publishes the app                                                        |
+| `region`                                                                | `us-east-1`                                       | Must match the provider's region                                                                                                       |
+| `image_repository`                                                      | `ghcr.io/guptasiddhant/storyshelf`                | Registry path, for a mirror                                                                                                            |
+| `domain_name`                                                           | `""`                                              | Enables HTTPS with a Route 53 zone and an ACM certificate                                                                              |
+| `allow_http`                                                            | `false`                                           | Plain HTTP when there is no domain. Throwaway stacks only                                                                              |
+| `vpc_id`                                                                | `""`                                              | An existing VPC. Subnets are found by their `Tier` tag (`public`, `private`)                                                           |
+| `enable_cognito`, `saml_metadata_url`                                   | `false`, `""`                                     | Create the Cognito pool and client (the image does not read OIDC settings yet), and its SAML federation                                |
+| `task_cpu`, `task_memory`                                               | `2048`, `4096`                                    | Capture renders in the container, so do not go much lower                                                                              |
+| `min_instances`, `max_instances`                                        | `1`, `1`                                          | Identical copies, scaled on CPU. See [Running several instances](/guides/deployment/#running-several-instances)                        |
+| `remote_browser_endpoint_secret_arn`, `remote_browser_token_secret_arn` | `""`                                              | Optional [remote browser](/guides/remote-browsers/#from-the-config-file-the-product-image) as secret references. The token is optional |
+| `existing_database_url_secret_arn`                                      | `""`                                              | A Postgres URL in Secrets Manager. No database is created                                                                              |
+| `database_instance_class`, `database_allocated_storage`                 | `db.t4g.micro`, `20`                              | Created database only (GiB)                                                                                                            |
+| `database_backup_retention_days`                                        | `7`                                               | Automated backup retention, 1 to 35 days                                                                                               |
+| `database_init_image`                                                   | ECR Public `postgres:16-alpine`, pinned by digest | Image of the first-boot `db-init` container (needs `psql`). It receives the master credentials, so pin a mirror by digest too          |
+| `deletion_protection`                                                   | `true`                                            | Database protection and a final snapshot. `false` also empties the bucket on destroy                                                   |
+| `shutdown_grace_seconds`                                                | `30`                                              | Sets `shutdownGraceSeconds` in the config, the ALB deregistration delay and the ECS stop timeout (see [Shutdown](#shutdown))           |
+| `config`                                                                | `{}`                                              | The server's settings as one object, passed as `SHELF_SERVER_CONFIG_JSON` (see [Server settings](#server-settings-config))             |
+| `log_retention_days`, `tags`                                            | `30`, `{}`                                        | CloudWatch retention and tags                                                                                                          |
+
+### Server settings (`config`)
+
+Every non-secret server setting is one `config` object: the content of the image's [`storyshelf.server.jsonc`](/guides/config/#the-config-file) (ADR 0056) as HCL. The module serializes it with `jsonencode` and passes it to the container as `SHELF_SERVER_CONFIG_JSON`, so a change is a reviewable diff of your Terraform. The keys are the file's own ([configuration reference](/guides/config-reference/)); the plan rejects an unknown top-level key and any key named like a secret, and the image refuses to start on a bad value, naming the key path and never the value.
+
+```hcl
+module "storyshelf" {
+  # ...
+  config = {
+    retention = { purgeTtlDays = 30, branchTtlDays = null } # null keeps baselines
+    uploads   = { maxBytes = 524288000 }
+    capture = {
+      concurrency = 2
+      viewports   = [{ name = "desktop", width = 1280, height = 800 }]
+    }
+    storybookHosting = { mode = "sandboxed" }
+  }
+}
+```
+
+The module fills in `publicBaseUrl` (the load balancer or `domain_name`), `trustProxy`, `shutdownGraceSeconds`, `storage` and `database` from its own resources; a `database` you set is merged beneath the module's (`poolMax` defaults to 10: `max_instances` × it must fit the database's limit). Secrets never go in `config`: they stay in Secrets Manager and reach the container as environment variables.
 
 ### Outputs
 
@@ -97,10 +115,10 @@ The separate execution role (ECS itself, before the app starts) has `AmazonECSTa
 
 ## Database and sign-in
 
-- **IAM authentication.** The app connects through the `@storyshelf/db/postgres/rds-iam` preset with a short-lived token from its task role, so there is no database password for the app to read or rotate. The server certificate is **always verified**, against the Amazon RDS root certificates the image bundles (set `SHELF_DATABASE_CA` or `SHELF_DATABASE_CA_FILE` for an RDS Proxy or a custom domain). There is no setting that encrypts without verifying. See [Verify the database certificate](/guides/deployment/cloud/#verify-the-database-certificate).
+- **IAM authentication.** The app connects through the `@storyshelf/db/postgres/rds-iam` preset with a short-lived token from its task role, so there is no database password for the app to read or rotate. The server certificate is **always verified**, against the Amazon RDS root certificates the image bundles (set `config.database.ca` or `config.database.caFile` for an RDS Proxy or a custom domain). There is no setting that encrypts without verifying. See [Verify the database certificate](/guides/deployment/cloud/#verify-the-database-certificate).
 - **No first-boot operator step.** RDS cannot grant `rds_iam`, so each task first runs a `db-init` container. It logs in as the master user with the RDS-managed secret, then idempotently creates the app user `shelf`, grants it `rds_iam` and gives it rights on the database. The app container starts only after `db-init` succeeds; its output is in the log group under the `db-init` stream prefix. Only `shelf` is IAM-only: the master user keeps its password in `db_master_secret_arn` for administration from inside the VPC.
 - **Unverified.** The `db-init` step is checked by `terraform validate` only and has not yet run against a real RDS (tracked in #1096). The nightly `module-apply` live run is off until the owner enables it.
-- **Sign-in.** The module always sets `SHELF_ADMIN_PASSWORD` and `SHELF_SECRET`, so the app never starts open. Read the password with `aws secretsmanager get-secret-value --secret-id "$(terraform output -raw auth_password_secret_arn)"` and sign in as `admin@example.com` (or `auth_email`). Cognito is off by default (`enable_cognito = false`) because the image does not read OIDC settings yet; with it on, `SHELF_OIDC_CLIENT_SECRET` is an operator step (Terraform writes `change-me` once, never overwrites it).
+- **Sign-in.** The module always sets `SHELF_ADMIN_PASSWORD` and `SHELF_SECRET` (the admin's email is `config.auth.admin.email`), so the app never starts open. Read the password with `aws secretsmanager get-secret-value --secret-id "$(terraform output -raw auth_password_secret_arn)"` and sign in as `admin@example.com` (or `auth_email`). Cognito is off by default (`enable_cognito = false`) because the image does not read OIDC settings yet; with it on, `SHELF_OIDC_CLIENT_SECRET` is an operator step (Terraform writes `change-me` once, never overwrites it).
 - **State holds secrets.** `SHELF_SECRET`, `SHELF_ADMIN_PASSWORD` and `SHELF_ADMIN_TOKEN` are generated by Terraform and their values are in its state, so keep the state in an encrypted backend that few people can read.
 
 ## Domain and TLS
@@ -120,7 +138,7 @@ Capture and publishing run in the background, so the service keeps `min_instance
 
 ### Shutdown
 
-On a deploy ECS sends SIGTERM, and the app drains running captures for `SHELF_SHUTDOWN_GRACE_SECONDS`, then hands the rest back to the queue. The module sets the variable from `shutdown_grace_seconds` (30), the ALB deregistration delay to the same value, and the ECS `stopTimeout` to the grace plus 10 seconds (Fargate allows at most 120), so the container is not killed mid-drain.
+On a deploy ECS sends SIGTERM, and the app drains running captures for `shutdownGraceSeconds`, then hands the rest back to the queue. The module sets the key from `shutdown_grace_seconds` (30), the ALB deregistration delay to the same value, and the ECS `stopTimeout` to the grace plus 10 seconds (Fargate allows at most 120), so the container is not killed mid-drain.
 
 ## Sizing and cost
 
@@ -137,18 +155,15 @@ For a small team (a few projects, a few builds a day) the defaults are the start
 If your team won't use the module, you need three things:
 
 1. **The image.** `ghcr.io/guptasiddhant/storyshelf:<version>` (`amd64` and `arm64`). It listens on port 3000 and bundles Chromium. Use at least 2 vCPU and 4 GB for capture; the `-hosting` variant has no browser.
-2. **The environment.** This is what the module passes:
+2. **The settings.** One `storyshelf.server.jsonc` (mount it at `/app/config/storyshelf.server.jsonc`, or pass its content as `SHELF_SERVER_CONFIG_JSON`). The module fills `publicBaseUrl` (the public `https://` origin), `trustProxy` (`1` behind a load balancer), `shutdownGraceSeconds` (below your platform's stop timeout), `storage` (`kind: s3`, the bucket) and `database` (`kind: postgres-rds-iam` with the host, user, name and region, or `postgres` with `poolMax` and `caFile`). **The environment** keeps what is not a setting:
 
-   | Variable                                     | Value                                                                                                                                                                                          |
-   | -------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-   | `SHELF_S3_BUCKET`, `AWS_REGION`              | The bucket and its region. Credentials come from the task role                                                                                                                                 |
-   | `SHELF_PUBLIC_BASE_URL`, `SHELF_TRUST_PROXY` | The public `https://` origin, and `1` behind a load balancer                                                                                                                                   |
-   | `SHELF_SECRET`                               | At least 32 random characters, the same on every copy (a secret reference)                                                                                                                     |
-   | `SHELF_ADMIN_PASSWORD`, `SHELF_ADMIN_TOKEN`  | Admin sign-in and API token (secret references)                                                                                                                                                |
-   | `DATABASE_URL`                               | A Postgres URL (`?sslmode=verify-full` with `SHELF_DATABASE_CA_FILE` to verify the certificate), **or** the four `SHELF_DATABASE_IAM_HOST`, `_USER`, `_NAME`, `_REGION` for IAM authentication |
-   | `SHELF_REMOTE_BROWSER_*`                     | Optional remote browser: the endpoint and token as secret references, the rest declared (see [Remote browsers](/guides/remote-browsers/#from-the-environment-the-product-image))               |
-   | `SHELF_DATABASE_POOL_MAX`                    | Connections per copy                                                                                                                                                                           |
-   | `SHELF_SHUTDOWN_GRACE_SECONDS`               | Drain time on SIGTERM. Keep it below your platform's stop timeout                                                                                                                              |
+   | Variable                                    | Value                                                                                                                                                                     |
+   | ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+   | `AWS_REGION`                                | The bucket's region. Credentials come from the task role                                                                                                                  |
+   | `SHELF_SECRET`                              | At least 32 random characters, the same on every copy (a secret reference)                                                                                                |
+   | `SHELF_ADMIN_PASSWORD`, `SHELF_ADMIN_TOKEN` | Admin sign-in and API token (secret references)                                                                                                                           |
+   | `DATABASE_URL`                              | With a password login only: a Postgres URL (`?sslmode=verify-full` with `database.caFile` to verify the certificate). IAM authentication needs none                       |
+   | `SHELF_REMOTE_BROWSER_ENDPOINT`, `_TOKEN`   | Optional remote browser: the endpoint and token as secret references; the rest is the `remoteBrowsers` list in the file (see [Remote browsers](/guides/remote-browsers/)) |
 
 3. **The permissions** in the section above, attached to the task's own role. Never put access keys in environment files.
 

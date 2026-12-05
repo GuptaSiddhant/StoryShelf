@@ -31,12 +31,12 @@ Start a server (Docker; sign-in is on, and these three values are required):
 ```sh
 # Generate SHELF_SECRET once and keep it: the data volume needs the same value on every run.
 export SHELF_SECRET="$(openssl rand -hex 32)"
-export SHELF_PUBLIC_BASE_URL=http://localhost:3000
 # Choose a private admin password (at least 12 characters); it is not echoed.
 printf 'Admin password: '; stty -echo; read -r SHELF_ADMIN_PASSWORD; stty echo; echo
 export SHELF_ADMIN_PASSWORD
 docker run -p 127.0.0.1:3000:3000 -v storyshelf:/data \
-  -e SHELF_SECRET -e SHELF_PUBLIC_BASE_URL -e SHELF_ADMIN_PASSWORD \
+  -e SHELF_SECRET -e SHELF_ADMIN_PASSWORD \
+  -e SHELF_SERVER_CONFIG_JSON='{"publicBaseUrl":"http://localhost:3000"}' \
   ghcr.io/guptasiddhant/storyshelf
 ```
 
@@ -53,9 +53,9 @@ Then get a first build:
 
 4. Open the build, approve it as the baseline, and upload again: the second build is compared with it.
 
-Prefer Node.js over Docker? `npx create-storyshelf` scaffolds a server (local accounts by default) with a `.env.example` and a README; it needs the same three values. The full walkthrough, for both paths, is the [getting-started guide](https://storyshelf.js.org/guides/getting-started/).
+Prefer Node.js over Docker? `npx create-storyshelf` scaffolds a server (local accounts by default) with a `.env.example` and a README; it needs the same secrets, and keeps the rest in a `storyshelf.server.jsonc`. The full walkthrough, for both paths, is the [getting-started guide](https://storyshelf.js.org/guides/getting-started/).
 
-SQLite and local storage live on the `/data` volume, and capture uses the image's bundled Chromium. Each stable release publishes the image for `amd64` and `arm64` (`:<version>`, `:latest`, and `-hosting` variants without a browser); see the [Docker guide](https://storyshelf.js.org/guides/deployment/docker-compose/) for Postgres, S3 and Compose. `SHELF_AUTH=none` (instead of `SHELF_ADMIN_PASSWORD`) runs without sign-in; the image never turns sign-in off because a variable is missing.
+SQLite and local storage live on the `/data` volume, and capture uses the image's bundled Chromium. Each stable release publishes the image for `amd64` and `arm64` (`:<version>`, `:latest`, and `-hosting` variants without a browser); see the [Docker guide](https://storyshelf.js.org/guides/deployment/docker-compose/) for Postgres, S3 and Compose. `"auth": { "mode": "none" }` in the config file (instead of `SHELF_ADMIN_PASSWORD`) runs without sign-in; the image never turns sign-in off because a variable is missing.
 For AWS, GCP and Azure, and the list of supported targets, see the [deployment guide](https://storyshelf.js.org/guides/deployment/#supported-targets).
 
 ## StoryShelf vs Chromatic

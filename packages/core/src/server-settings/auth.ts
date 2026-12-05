@@ -34,8 +34,7 @@ export const AUTH_ROWS = [
   {
     key: "auth.readOnlyAccounts",
     schema: z.array(z.email()),
-    description:
-      "Emails of shared accounts that sign in and read but never write (comma-separated in the environment).",
+    description: "Emails of shared accounts that sign in and read but never write.",
     example: ["demo@example.com"],
     secret: false,
     env: ["SHELF_READ_ONLY_ACCOUNTS"],

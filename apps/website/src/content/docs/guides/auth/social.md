@@ -11,7 +11,7 @@ import { createShelfAuth, githubPreset, googlePreset } from "@storyshelf/auth";
 const shelf = createShelfAuth({
   db: database,
   secret: process.env.SHELF_SECRET!,
-  baseURL: process.env.SHELF_PUBLIC_BASE_URL!,
+  baseURL: file.publicBaseUrl!,
   social: [
     githubPreset({ clientId: "...", clientSecret: "{env:GITHUB_CLIENT_SECRET}" }),
     googlePreset({ clientId: "...", clientSecret: "{env:GOOGLE_CLIENT_SECRET}" }),

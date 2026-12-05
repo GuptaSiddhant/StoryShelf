@@ -21,20 +21,20 @@ Push needs a VAPID key pair (RFC 8292) and a contact address. Without both keys 
    const { publicKey, privateKey } = generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
    const pub = publicKey.export({ format: 'jwk' });
    const raw = Buffer.concat([Buffer.from([4]), Buffer.from(pub.x, 'base64url'), Buffer.from(pub.y, 'base64url')]);
-   console.log('SHELF_VAPID_PUBLIC_KEY=' + raw.toString('base64url'));
+   console.log('notifications.vapid.publicKey: ' + raw.toString('base64url'));
    console.log('SHELF_VAPID_PRIVATE_KEY=' + privateKey.export({ format: 'jwk' }).d);
    "
    ```
 
    The public key is an uncompressed P-256 point and the private key is its 32-byte scalar, both base64url.
 
-2. **Set three variables:**
+2. **Set the three settings:** two in `storyshelf.server.jsonc`, the private key in the environment.
 
-   | Variable                  | Value                                                                                         |
-   | ------------------------- | --------------------------------------------------------------------------------------------- |
-   | `SHELF_VAPID_PUBLIC_KEY`  | the public key (safe to expose)                                                               |
-   | `SHELF_VAPID_PRIVATE_KEY` | the private key (a secret)                                                                    |
-   | `SHELF_VAPID_SUBJECT`     | a contact the push services can reach, `mailto:ops@example.com` or `https://…`; always needed |
+   | Setting                         | Value                                                                                         |
+   | ------------------------------- | --------------------------------------------------------------------------------------------- |
+   | `notifications.vapid.publicKey` | the public key (safe to expose)                                                               |
+   | `SHELF_VAPID_PRIVATE_KEY` (env) | the private key (a secret)                                                                    |
+   | `notifications.vapid.subject`   | a contact the push services can reach, `mailto:ops@example.com` or `https://…`; always needed |
 
    With both keys set and no subject the server refuses to start. A pair that does not match is detected at boot: push stays off and one error line says why.
 

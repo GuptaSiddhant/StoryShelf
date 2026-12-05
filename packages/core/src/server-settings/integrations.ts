@@ -119,8 +119,7 @@ export const PUSH_AND_DESIGN_ROWS = [
   {
     key: "integrations.disabled",
     schema: stringList,
-    description:
-      "Built-in integration kinds not offered (`slack`, `teams`, `figma`, …; comma-separated in the environment).",
+    description: "Built-in integration kinds not offered (`slack`, `teams`, `figma`, …).",
     example: ["teams", "figma"],
     secret: false,
     env: ["SHELF_INTEGRATIONS_DISABLED"],

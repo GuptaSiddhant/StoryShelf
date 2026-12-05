@@ -3,6 +3,20 @@ title: Deployment
 description: Deploy StoryShelf with Docker, subdomains, and auth.
 ---
 
+## One config file
+
+Every non-secret server setting lives in one file, `storyshelf.server.jsonc` (ADR 0056): JSON with comments, so it is data you can review in git, with a [JSON Schema](/guides/config/#the-config-file) for editor completion. The environment keeps four kinds of value: secrets (`SHELF_SECRET`, `SHELF_ADMIN_PASSWORD`, …), values the platform injects (`PORT`, `DATABASE_URL`, `AWS_*`), the file's location (`SHELF_SERVER_CONFIG`, `SHELF_SERVER_CONFIG_JSON`) and a few break-glass switches (`SHELF_LOG_LEVEL`, `SHELF_SECRET_MIGRATE`, `SHELF_ALLOW_SERVERLESS`). Each surface delivers the same file:
+
+| Surface                             | How the file arrives                                                                                                                               |
+| ----------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Docker, Compose                     | A bind mount or volume at `/app/config/storyshelf.server.jsonc` ([Docker Compose](/guides/deployment/docker-compose/#settings))                    |
+| Kubernetes                          | The Helm chart's `config` value, rendered into a ConfigMap and mounted at that path ([Kubernetes](/guides/deployment/kubernetes/#server-settings)) |
+| AWS, GCP, Azure                     | The Terraform module's `config` object, passed as `SHELF_SERVER_CONFIG_JSON` ([AWS](/guides/deployment/aws/#server-settings-config))               |
+| Fly, Render, Railway and other PaaS | A mounted file where the platform has one (Fly `[[files]]`), or the content in `SHELF_SERVER_CONFIG_JSON`                                          |
+| `npm create storyshelf` project     | `storyshelf.server.jsonc` beside `package.json`, read by `defineShelfInstance(async (env, file) => options)`                                       |
+
+`storyshelf-server doctor` checks the file and the settings without starting anything, and `storyshelf-server config print` shows the effective configuration with each value's source (file, environment or default); secrets show only as `set` or `unset` and URLs as their origin. Every key is in the [configuration reference](/guides/config-reference/). Coming from the environment variables of an earlier release? See [Upgrading](/guides/upgrading/#settings-move-to-storyshelfserverjsonc).
+
 ## Docker Compose
 
 Generate the secret once, keep it, and pass it to Compose from the shell or an `.env` file (Compose does not evaluate `$(…)` inside `environment:`):
@@ -19,23 +33,29 @@ services:
       - "3000:3000"
     volumes:
       - storyshelf-data:/data
+      - ./storyshelf.server.jsonc:/app/config/storyshelf.server.jsonc:ro
     environment:
       - SHELF_SECRET=${SHELF_SECRET:?set SHELF_SECRET to at least 32 random characters}
-      - SHELF_CAPTURE_CONCURRENCY=2
-      - SHELF_PURGE_TTL_DAYS=30
-      - SHELF_BRANCH_TTL_DAYS=30 # days a branch's baselines are kept after its last build
       # Auth (see /guides/auth/): local admin or SSO example
       # - SHELF_ADMIN_PASSWORD=a-long-admin-password   # ≥ 12 chars (local admin, via invite flow)
-      # - SHELF_OIDC_ISSUER=https://keycloak.example.com/realms/myteam
-      # - SHELF_OIDC_CLIENT_ID=storyshelf
-      # - SHELF_OIDC_CLIENT_SECRET=secret
+      # - SHELF_OIDC_CLIENT_SECRET=secret              # the issuer and client id are auth.oidc in the file
 volumes:
   storyshelf-data:
 ```
 
+```jsonc
+// storyshelf.server.jsonc, beside the Compose file
+{
+  "$schema": "https://storyshelf.dev/schema/server/0.19.json",
+  "capture": { "concurrency": 2 },
+  "retention": { "purgeTtlDays": 30, "branchTtlDays": 30 }, // days a branch's baselines are kept after its last build
+  // "auth": { "oidc": { "issuer": "https://keycloak.example.com/realms/myteam", "clientId": "storyshelf" } },
+}
+```
+
 ## Published Storybook subdomains
 
-Opt in to per-project subdomains with `storybookHosting: { mode: "subdomain", baseDomain }` in the server config (there is no environment variable for the base domain; the image's `SHELF_STORYBOOK_HOSTING` takes only `trusted` or `sandboxed`), and add a wildcard DNS record + TLS cert. The legacy `publishedBaseDomain` key still exists, but setting it together with `storybookHosting` stops boot, so use `storybookHosting` only (ADR 0051):
+Opt in to per-project subdomains with `"storybookHosting": { "mode": "subdomain", "baseDomain": "stories.example.com" }` in the config file, and add a wildcard DNS record + TLS cert. The legacy `publishedBaseDomain` option of `createShelfApp` still exists, but setting it together with `storybookHosting` stops boot, so use `storybookHosting` only (ADR 0051):
 
 ```txt
 *.stories.example.com  →  your.server
@@ -65,18 +85,18 @@ Playwright's separate `staticCompression: true` option covers only its temporary
 
 ## Auth
 
-- **Local accounts** — invite-only email/password via the auth engine (`SHELF_ADMIN_PASSWORD` bootstraps the admin).
+- **Local accounts** — invite-only email/password via the auth engine (`SHELF_ADMIN_PASSWORD` bootstraps the admin; `auth.admin.email` is its email).
 - **Social / enterprise SSO** — GitHub, Google, Entra, Keycloak, Okta, Auth0, SAML (see [Auth](/guides/auth/)).
 - **None** — for VPN-protected deployments.
 
 ## Behind a reverse proxy and rate limits
 
-The server counts requests per client address. Behind a load balancer or reverse proxy, every request arrives from the proxy's address unless you tell the server which proxy to trust, so all clients share one count and one busy reviewer or CI run can lock out the rest with `429`. Set `SHELF_TRUST_PROXY` (or `trustProxy` in the server config) to what sits in front of the server:
+The server counts requests per client address. Behind a load balancer or reverse proxy, every request arrives from the proxy's address unless you tell the server which proxy to trust, so all clients share one count and one busy reviewer or CI run can lock out the rest with `429`. Set `trustProxy` in the config file (or the `trustProxy` option in code) to what sits in front of the server:
 
 - a number: trust that many proxy hops, counted from the server (`1` for one load balancer);
-- a comma-separated list of IPs or CIDRs: trust forwarded headers only from those peers;
+- a list of IPs or CIDRs: trust forwarded headers only from those peers;
 - `fly`: read `Fly-Client-IP` on Fly.io;
-- unset, empty or `0`: use the socket's address and ignore forwarded headers (the default).
+- unset or `false`: use the socket's address and ignore forwarded headers (the default).
 
 A forwarded header from a peer that is not trusted is never read, so set this only for proxies you run. The per-minute limits, per client address:
 
@@ -140,9 +160,9 @@ The GCP and Azure modules ([GCP](/guides/deployment/gcp/), [Azure](/guides/deplo
 
 ### Shutdown
 
-A deploy or a scale-down sends SIGTERM. The server stops accepting requests, lets the ones in flight finish, stops taking jobs and drains running captures, then hands the rest back to the queue, so a restart does not cost an attempt. `SHELF_SHUTDOWN_GRACE_SECONDS` bounds the whole shutdown, and the process exits when it ends; unset, the bound is 30 seconds (3 on Fly). Keep the value below the platform's stop window, because a process killed anyway loses its lease and counts an attempt. A server you write yourself gets the same shutdown from [`startServer`](/packages/app/#node-host) (`shutdownTimeoutMs`):
+A deploy or a scale-down sends SIGTERM. The server stops accepting requests, lets the ones in flight finish, stops taking jobs and drains running captures, then hands the rest back to the queue, so a restart does not cost an attempt. `shutdownGraceSeconds` (a config file key) bounds the whole shutdown, and the process exits when it ends; unset, the bound is 30 seconds (3 on Fly). Keep the value below the platform's stop window, because a process killed anyway loses its lease and counts an attempt. A server you write yourself gets the same shutdown from [`startServer`](/packages/app/#node-host) (`shutdownTimeoutMs`):
 
-| Platform             | SIGTERM window                                                            | `SHELF_SHUTDOWN_GRACE_SECONDS`                               |
+| Platform             | SIGTERM window                                                            | `shutdownGraceSeconds`                                       |
 | -------------------- | ------------------------------------------------------------------------- | ------------------------------------------------------------ |
 | AWS ECS Fargate      | `stopTimeout`, up to 120 seconds                                          | The module sets 30, and `stopTimeout` to the grace plus 10   |
 | Google Cloud Run     | 10 seconds, not configurable                                              | 1 to 8, default 8 (the process exits when the shutdown ends) |
@@ -158,13 +178,13 @@ Tigris is an S3-compatible object store that Fly provisions with `fly storage cr
 import { createS3Storage } from "@storyshelf/storage/s3";
 
 const storage = createS3Storage({
-  bucket: process.env.SHELF_S3_BUCKET!,
+  bucket: process.env.S3_BUCKET!,
   endpoint: process.env.AWS_ENDPOINT_URL_S3, // https://t3.storage.dev
   region: process.env.AWS_REGION ?? "auto",
 });
 ```
 
-Credentials come from the SDK's default chain, so `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` stay Fly secrets and are never passed in code. See `apps/fly-app` in the repository for the demo's wiring, including how it falls back to the volume when no bucket is set and a one-time copy of existing objects.
+The stock image needs no code: Fly sets `BUCKET_NAME` and `AWS_ENDPOINT_URL_S3` for a Tigris bucket and the image uses it as S3, or set `"storage": { "kind": "s3", "bucket": "…" }` in the config file. Credentials come from the SDK's default chain, so `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` stay Fly secrets and are never passed in code. See `apps/fly-app` in the repository for the demo's wiring, including how it falls back to the volume when no bucket is set and a one-time copy of existing objects.
 
 ## CDN in front of published builds
 
@@ -207,14 +227,14 @@ Several instances can share one database and one storage adapter. Some state is 
 - the manifest cache (a bounded cache per storage adapter) and the catalog cache (`catalog.json` by build id): a cold instance reads storage once; the entries are immutable, so this never causes a stale answer;
 - the rate-limit buckets: a client's count lives in the instance it reaches;
 - the remote-browser connection limiter (`maxConnections`), and the page limit of each capture run (it is set per run and the adaptive controller is per run, so every instance renders its own runs' pages);
-- the capture consumer: each instance runs its own, so `SHELF_CAPTURE_CONCURRENCY` applies per instance.
+- the capture consumer: each instance runs its own, so `capture.concurrency` applies per instance.
 
 What this means for configured limits with N instances:
 
 | Limit                                           | Total across N instances                                                                               |
 | ----------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
 | `/api/v1/*`, sign-in and signed-URL rate limits | up to N × the configured count for one client, when a load balancer spreads that client over instances |
-| `SHELF_CAPTURE_CONCURRENCY`                     | N × the value captures run at once; each capture drives a browser                                      |
+| `capture.concurrency`                           | N × the value captures run at once; each capture drives a browser                                      |
 | remote-browser `maxConnections`                 | N × the value connections to a remote service; divide a provider's session limit by N                  |
 | pages rendered at once by capture runs          | N × the page count of one run: each instance runs its own jobs                                         |
 | AI token budget                                 | not multiplied: it is counted from the database                                                        |
@@ -232,11 +252,11 @@ Capture drives Chromium, which dominates memory use. Each open page costs roughl
 | Setting                                                                        | Default                                                       | What it controls                                                 |
 | ------------------------------------------------------------------------------ | ------------------------------------------------------------- | ---------------------------------------------------------------- |
 | `testing.concurrency`                                                          | auto: 2 builds on hosts with ≥ 2 CPUs and ≥ 3 GB, otherwise 1 | Builds captured at the same time (each launches its own browser) |
-| `createCaptureRunner({ concurrency })` / `SHELF_CAPTURE_CONCURRENCY`           | auto (see below)                                              | Pages rendering at once within one build                         |
-| `createCaptureRunner({ navigationTimeoutMs })` / `SHELF_NAVIGATION_TIMEOUT_MS` | auto: 30 s, 60 s under 2 CPUs, 90 s under 1 CPU               | Per-page navigation and action timeout                           |
+| `createCaptureRunner({ concurrency })` / `capture.concurrency`                 | auto (see below)                                              | Pages rendering at once within one build                         |
+| `createCaptureRunner({ navigationTimeoutMs })` / `capture.navigationTimeoutMs` | auto: 30 s, 60 s under 2 CPUs, 90 s under 1 CPU               | Per-page navigation and action timeout                           |
 
-| `createCaptureRunner({ reusePages })` / `SHELF_REUSE_PAGES` | on | Reuse a pool of reset pages instead of opening one per capture; `false` or `0` opens a fresh page each time |
-| `createCaptureRunner({ recycleBrowserEvery })` / `SHELF_BROWSER_RECYCLE_EVERY` | `150` (`0` disables) | Captures between browser restarts |
+| `createCaptureRunner({ reusePages })` / `capture.reusePages` | on | Reuse a pool of reset pages instead of opening one per capture; `false` or `0` opens a fresh page each time |
+| `createCaptureRunner({ recycleBrowserEvery })` / `capture.recycleBrowserEvery` | `150` (`0` disables) | Captures between browser restarts |
 
 The defaults are sized from the CPU and memory the process can actually use, including container limits (cgroup CPU quota and memory limit), so a 0.5 vCPU / 1 GB container on a big host is treated as 0.5 / 1 GB. Pages at once is the smaller of the CPU count (rounded up), `(memory − 512 MB) / 300 MB`, and 4, with a minimum of 1. In practice:
 
@@ -251,7 +271,7 @@ More pages than CPUs does not make capture faster: the pages compete for the sam
 
 Screenshots are written to storage as each one is captured instead of being held until the whole build has rendered, so memory use no longer grows with the number of stories.
 
-Captures reuse a small pool of pages by default. Each page runs in its own browser context and is reset between captures (cookies, local and session storage and IndexedDB cleared, blank document), a page is resized when the viewport changes, and a page that failed a capture is thrown away rather than reused. Set `reusePages: false` (or `SHELF_REUSE_PAGES=0`) to open a fresh page per capture, for example if a story leaks state outside those resets and affects the next one. Reuse mostly saves page startup time, which matters most on slower hosts.
+Captures reuse a small pool of pages by default. Each page runs in its own browser context and is reset between captures (cookies, local and session storage and IndexedDB cleared, blank document), a page is resized when the viewport changes, and a page that failed a capture is thrown away rather than reused. Set `reusePages: false` (or `capture.reusePages: false` in the config file) to open a fresh page per capture, for example if a story leaks state outside those resets and affects the next one. Reuse mostly saves page startup time, which matters most on slower hosts.
 
 Chromium grows slowly over a long run, so a local browser is closed and relaunched every 150 captures. A connected remote target is instead disconnected and reconnected, never sent `Browser.close`, so sibling clients and the provider machine survive. The restart happens between batches, after in-flight pages finish, so no capture is interrupted. At the start of every render the runner logs a `capture sizing` line with the detected `cpus` and `memoryMb` and the resulting `pages`, `navigationTimeoutMs` and `recycleBrowserEvery`; check it first if a host behaves differently from the table.
 
@@ -267,16 +287,16 @@ If builds still run out of memory, lower the runner concurrency first, then add 
 
 These targets are documented and tested in CI or nightly ([ADR 0050](https://github.com/GuptaSiddhant/StoryShelf/blob/main/docs/adr/0050-cloud-deployment.md), decision 5).
 
-| Target                      | What runs                                        | Status                                                                         |
-| --------------------------- | ------------------------------------------------ | ------------------------------------------------------------------------------ |
-| Docker or Compose           | The full product, with capture                   | Supported. See [Docker Compose](/guides/deployment/docker-compose/).           |
-| Fly                         | The full product, with capture                   | Supported.                                                                     |
-| AWS ECS Fargate             | The full product, with capture                   | Supported. See [AWS](/guides/deployment/aws/).                                 |
-| GCP Cloud Run               | The full product, with capture                   | Supported. See [GCP](/guides/deployment/gcp/).                                 |
-| Azure Container Apps        | The full product, with capture                   | Supported. See [Azure](/guides/deployment/azure/).                             |
-| Vercel, Netlify, AWS Lambda | The app **without capture** (hosting and review) | Supported. A runner is refused on Lambda and warned on Vercel and Netlify.     |
-| Kubernetes (a Helm chart)   | The full product, with capture                   | Supported. See [Kubernetes](/guides/deployment/kubernetes/).                   |
-| Cloudflare Workers          |                                                  | **Not supported yet.** It waits on the blockers reported in #396.              |
+| Target                      | What runs                                        | Status                                                                     |
+| --------------------------- | ------------------------------------------------ | -------------------------------------------------------------------------- |
+| Docker or Compose           | The full product, with capture                   | Supported. See [Docker Compose](/guides/deployment/docker-compose/).       |
+| Fly                         | The full product, with capture                   | Supported.                                                                 |
+| AWS ECS Fargate             | The full product, with capture                   | Supported. See [AWS](/guides/deployment/aws/).                             |
+| GCP Cloud Run               | The full product, with capture                   | Supported. See [GCP](/guides/deployment/gcp/).                             |
+| Azure Container Apps        | The full product, with capture                   | Supported. See [Azure](/guides/deployment/azure/).                         |
+| Vercel, Netlify, AWS Lambda | The app **without capture** (hosting and review) | Supported. A runner is refused on Lambda and warned on Vercel and Netlify. |
+| Kubernetes (a Helm chart)   | The full product, with capture                   | Supported. See [Kubernetes](/guides/deployment/kubernetes/).               |
+| Cloudflare Workers          |                                                  | **Not supported yet.** It waits on the blockers reported in #396.          |
 
 The three clouds each have a versioned Terraform module in `deploy/terraform/` that deploys the published image on one container service with a managed Postgres, a storage bucket and a secret store. Each page also lists the exact permissions and the environment to copy if your team won't use the module.
 

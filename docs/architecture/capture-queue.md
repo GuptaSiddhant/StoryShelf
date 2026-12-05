@@ -70,7 +70,7 @@ its running attempt, so a superseded holder writes nothing, and a job whose canc
 `cancelled` instead. The stop resolves by `graceMs` even when a hand-back or ack stalls. The app passes the grace through
 `lifecycle.teardown({ graceMs })`; on Node, `startServer` (`@storyshelf/app/node`) calls it with what
 its `shutdownTimeoutMs` leaves after requests in flight, less a reserve for closing adapters. The hosts
-pass `SHELF_SHUTDOWN_GRACE_SECONDS` as that timeout, to be set a few seconds below the platform's stop
+pass `shutdownGraceSeconds` (the config file key) as that timeout, to be set a few seconds below the platform's stop
 timeout (the Fly host defaults to 3 s, under Fly's 5 s); unset, `startServer`'s default is 30 s. Called
 without `graceMs`, `teardown()` waits for every job. The runners launch browsers with `handleSIGINT`/`handleSIGTERM`/`handleSIGHUP` off, so the signal does not close a browser under a capture that is still draining (each render closes its own). Optional `metrics` hooks report each job's outcome and the
 queue's depth and oldest waiting job (a sample costs one read; off unless `queueSample` is given).
