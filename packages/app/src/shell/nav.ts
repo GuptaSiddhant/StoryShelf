@@ -32,6 +32,7 @@ export interface NavUrls {
   projects(): string;
   library(slug: string): string;
   buildsList(slug: string): string;
+  jobs(slug: string): string;
   settings(slug: string): string;
   settingsTab(slug: string, tab: string): string;
 }
@@ -46,9 +47,9 @@ export function currentTab(nav: NavConfig | undefined): ProjectTabKey | null {
 
 /**
  * The project's tab row: Builds (with the number waiting for a verdict), Library, Activity and
- * Settings. Activity is the project's jobs, which live on the Insights settings tab until the
- * settings restructure. The tab is offered only when that page exists (`showActivity`:
- * the jobs list needs testing on), so it never links to a 404.
+ * Settings. Activity is the project's own page (the queue, recent builds, capture trends and
+ * baseline coverage). The tab is offered only when that page exists (`showActivity`: it needs
+ * testing on), so it never links to a 404.
  */
 export function projectTabs(
   urls: NavUrls,
@@ -66,7 +67,7 @@ export function projectTabs(
       ...(toReview > 0 ? { toReview } : {}),
     },
     { key: "library", label: "Library", href: urls.library(slug) },
-    { key: "activity", label: "Activity", href: urls.settingsTab(slug, "insights") },
+    { key: "activity", label: "Activity", href: urls.jobs(slug) },
     { key: "settings", label: "Settings", href: urls.settings(slug) },
   ];
   return tabs

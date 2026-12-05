@@ -6,10 +6,8 @@ import {
   Alert,
   Badge,
   Button,
-  Card,
-  HStack,
+  Disclosure,
   Meta,
-  SectionTitle,
   VStack,
   statusLabel,
   RelativeTime,
@@ -82,7 +80,17 @@ export interface HealthPanelProps {
   data: HealthPanelData;
 }
 
-/** Project health digest (advisory) with a generate/refresh button for approvers and admins. */
+/** Whether a digest exists to read (done, failed or on its way): the panel opens on one. */
+function hasFinding(latest: HealthPanelData["latest"]): boolean {
+  return latest !== null && latest !== undefined;
+}
+
+/**
+ * Project health digest (advisory) with a generate/refresh button for approvers and admins. It is
+ * a `Disclosure`, open when there is a digest to read and collapsed otherwise. While a digest is
+ * being written the panel polls, but only through a filter that holds while it is collapsed, so a
+ * collapsed panel makes no request.
+ */
 export function HealthPanel(
   props: HealthPanelProps,
 ): HtmlEscapedString | Promise<HtmlEscapedString> {
@@ -91,18 +99,24 @@ export function HealthPanel(
   const latest = data.latest;
   const inFlight = latest?.status === "pending" || latest?.status === "running";
   const poll = inFlight
-    ? { "hx-get": `${base}/panel`, "hx-trigger": "load delay:3s", "hx-swap": "outerHTML" }
+    ? {
+        "hx-get": `${base}/panel`,
+        "hx-trigger": "every 3s [document.querySelector('#health-panel details')?.open]",
+        "hx-swap": "outerHTML",
+      }
     : {};
+  const title = (
+    <>
+      <span>Project health (AI, last {HEALTH_UI_WINDOW})</span>
+      {latest?.status === "done" ? (
+        <Badge tone={healthTone(latest.verdict)}>{statusLabel(latest.verdict ?? "")}</Badge>
+      ) : null}
+      {inFlight ? <Badge tone="info">Generating…</Badge> : null}
+    </>
+  );
   return (
     <div id="health-panel" {...poll}>
-      <Card>
-        <HStack>
-          <SectionTitle>Project health (AI, last {HEALTH_UI_WINDOW})</SectionTitle>
-          {latest?.status === "done" ? (
-            <Badge tone={healthTone(latest.verdict)}>{statusLabel(latest.verdict ?? "")}</Badge>
-          ) : null}
-          {inFlight ? <Badge tone="info">Generating…</Badge> : null}
-        </HStack>
+      <Disclosure title={title} open={hasFinding(latest)}>
         <VStack>
           <HealthBody latest={latest} />
           {data.canGenerate && !inFlight ? (
@@ -121,7 +135,7 @@ export function HealthPanel(
             </form>
           ) : null}
         </VStack>
-      </Card>
+      </Disclosure>
     </div>
   );
 }

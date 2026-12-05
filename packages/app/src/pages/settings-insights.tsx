@@ -4,7 +4,6 @@ import type { HealthPanelData } from "../insights/health-panel.ts";
 import { Card, EmptyState, HStack, Meta, SectionTitle, Stat, VStack } from "../ui/components.tsx";
 import type { A11ySummary } from "./a11y-violations.tsx";
 import { a11ySummaryNote } from "./a11y-violations.tsx";
-import { JobsSection, type QueueView } from "./compute-jobs.tsx";
 import { HealthSlot } from "./health-panel.tsx";
 import { InheritedRatioCard } from "./inherited-ratio-card.tsx";
 import {
@@ -20,14 +19,12 @@ type Rendered = HtmlEscapedString | Promise<HtmlEscapedString>;
 export interface SettingsInsightsData {
   /** Every build of the project, newest first. */
   builds: Build[];
-  /** Captures run here (testing on): the numbers and the jobs list need it. */
+  /** Captures run here (testing on): the numbers need it. */
   testing: boolean;
   /** The AI health digest, or null when AI is off for the project. */
   health: HealthPanelData | null;
   /** The newest build that was captured here, with the numbers measured on it. */
   latest: { build: Build; timings: CaptureTimings | null; a11y: A11ySummary } | null;
-  queue: QueueView[];
-  canRetry: boolean;
   /** What the published content weighs, or null when the database cannot say (or on another tab). */
   storage: StorageUsageView | null;
 }
@@ -124,24 +121,14 @@ function CaptureNumbers(props: { data: SettingsInsightsData }): Rendered {
   );
 }
 
-/** Insights tab: the operator numbers (capture reuse, timings, a11y), the AI health digest and the jobs list. */
+/** Insights tab: the operator numbers (capture reuse, timings, a11y), and the AI health digest. The jobs live on the Activity page. */
 export function renderSettingsInsights(project: Project, data: SettingsInsightsData): unknown {
   return (
     <VStack>
       <h2 class="visually-hidden">Insights</h2>
       <HealthSlot project={project} data={data.health} />
       {data.storage ? <StorageCard storage={data.storage} /> : null}
-      {data.testing ? (
-        <>
-          <CaptureNumbers data={data} />
-          <JobsSection
-            project={project}
-            builds={data.builds}
-            queue={data.queue}
-            canRetry={data.canRetry}
-          />
-        </>
-      ) : null}
+      {data.testing ? <CaptureNumbers data={data} /> : null}
     </VStack>
   );
 }

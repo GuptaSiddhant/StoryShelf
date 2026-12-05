@@ -150,7 +150,7 @@ function sectionShown(section: SettingsSection, data: ProjectSettingsData): bool
   return section !== "ai" || data.ai?.available === true;
 }
 
-/** Whether the Insights tab has anything to show: capture numbers and jobs need testing, the digest needs AI. */
+/** Whether the Insights tab has anything to show: capture numbers need testing, the digest needs AI. */
 export function insightsShown(insights: SettingsInsightsData | undefined): boolean {
   return insights !== undefined && (insights.testing || insights.health !== null);
 }
@@ -259,7 +259,6 @@ export function renderProjectSettingsPage(
       title={`${project.name} · ${TAB_LABELS[activeTab]}`}
       nav={{
         active: "settings",
-        ...(activeTab === "insights" ? { tab: "activity" as const } : {}),
         projectSlug: project.slug,
         projectName: project.name,
         trail: activeTab === "general" ? [] : [{ label: TAB_LABELS[activeTab] }],
