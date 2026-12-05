@@ -65,3 +65,39 @@ describe("poll probe on SQLite", () => {
     expect(details).not.toMatch(/TEMP B-TREE/u);
   });
 });
+
+describe("Jobs tab queries on SQLite", () => {
+  const plan = async (query: ReturnType<typeof sql>): Promise<string> => {
+    const db = await freshDatabase();
+    return JSON.stringify(await db.all<unknown>(query));
+  };
+
+  it("counts jobs that ran out of retries through capture_jobs_entry_status_finished_idx", async () => {
+    const details = await plan(sql`
+      EXPLAIN QUERY PLAN
+      SELECT count(*) FROM capture_jobs
+      WHERE entry = 'job' AND kind IN ('capture', 'publish') AND status = 'failed'
+        AND finished_at >= '2026-01-01T00:00:00.000Z' AND attempt >= max_attempts`);
+    expect(details).toMatch(/USING (?:COVERING )?INDEX capture_jobs_entry_status_finished_idx/u);
+  });
+
+  it("lists them newest first from the same index without a sort", async () => {
+    const details = await plan(sql`
+      EXPLAIN QUERY PLAN
+      SELECT * FROM capture_jobs
+      WHERE entry = 'job' AND kind IN ('capture', 'publish') AND status = 'failed'
+        AND finished_at >= '2026-01-01T00:00:00.000Z' AND attempt >= max_attempts
+      ORDER BY finished_at DESC LIMIT 10 OFFSET 0`);
+    expect(details).toMatch(/USING (?:COVERING )?INDEX capture_jobs_entry_status_finished_idx/u);
+    expect(details).not.toMatch(/TEMP B-TREE/u);
+  });
+
+  it("counts expired leases through the same index", async () => {
+    const details = await plan(sql`
+      EXPLAIN QUERY PLAN
+      SELECT count(*) FROM capture_jobs
+      WHERE entry = 'attempt' AND kind IN ('capture', 'publish') AND status = 'expired'
+        AND finished_at >= '2026-01-01T00:00:00.000Z'`);
+    expect(details).toMatch(/USING (?:COVERING )?INDEX capture_jobs_entry_status_finished_idx/u);
+  });
+});
