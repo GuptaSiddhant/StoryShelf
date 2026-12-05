@@ -19,7 +19,7 @@ import {
   formatRelative,
   type SummaryItem,
 } from "../ui/components.tsx";
-import { DeliveryLog, hostOfTarget, type DeliveryView } from "./delivery-log.tsx";
+import { DeliveryLog, type DeliveryView } from "./delivery-log.tsx";
 
 /** Where a link stands, as the project sees it. */
 export type SettingsGitLinkState = "pending" | "approved" | "refused" | "broken";
@@ -43,6 +43,8 @@ export interface SettingsGitLink {
   outputs: StateOutputs;
   /** Whether the connection may post the pull-request comment (its ceiling). */
   commentAllowed: boolean;
+  /** Host of the connection's API: where deliveries are sent (not the repository's web host). */
+  apiHost: string;
   /** Its last delivery attempts, newest first. */
   deliveries: DeliveryView[];
 }
@@ -162,7 +164,7 @@ function itemOf(project: Project, link: SettingsGitLink, isAdmin: boolean): Summ
     details: (
       <>
         {linkDetails(link)}
-        <DeliveryLog label={link.repository} host={hostOfTarget(link.url)} rows={link.deliveries} />
+        <DeliveryLog label={link.repository} host={link.apiHost} rows={link.deliveries} />
       </>
     ),
     actions: linkActions(project, link, isAdmin),

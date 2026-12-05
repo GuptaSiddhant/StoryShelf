@@ -65,10 +65,13 @@ export const DeliveryLog: FC<{
   /** The target's host, shown above the table; null shows nothing. */
   host: string | null;
   rows: DeliveryView[];
-}> = ({ label, host, rows }) => {
+  /** Expanded: for stories, which show a fixed state. Production leaves it collapsed. */
+  open?: boolean;
+}> = ({ label, host, rows, open = false }) => {
   return (
     <Disclosure
       variant="inline"
+      open={open}
       title="Recent deliveries"
       hint={rows.length === 0 ? "none yet" : String(rows.length)}
     >

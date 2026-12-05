@@ -65,6 +65,7 @@ function viewOf(
     lastDeliveredAt: link.lastDeliveredAt,
     outputs: linkOutputsOf(link),
     commentAllowed: connection === undefined ? false : postsComments(connection),
+    apiHost: link.host,
     deliveries: [...deliveries],
   };
 }

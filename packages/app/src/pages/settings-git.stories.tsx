@@ -25,6 +25,7 @@ const base: SettingsGitLink = {
   lastDeliveredAt: "2026-01-15T08:00:00.000Z",
   outputs: { storybook: true, comment: "always", annotations: true },
   commentAllowed: true,
+  apiHost: "api.github.com",
   deliveries: [],
 };
 

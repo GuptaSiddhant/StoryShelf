@@ -13,6 +13,7 @@ const link: SettingsGitLink = {
   lastDeliveredAt: null,
   outputs: { storybook: true, comment: "always", annotations: true },
   commentAllowed: true,
+  apiHost: "api.github.com",
   deliveries: [],
 };
 
