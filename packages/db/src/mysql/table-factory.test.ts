@@ -206,6 +206,9 @@ describe("MySQL table factory (spike #800)", () => {
     expectTypeOf(mysqlTableOf(ns.pushSubscriptions, resolve).$inferSelect).toEqualTypeOf<
       typeof schema.pushSubscriptions.$inferSelect
     >();
+    expectTypeOf(mysqlTableOf(ns.deliveryLog, resolve).$inferSelect).toEqualTypeOf<
+      typeof schema.deliveryLog.$inferSelect
+    >();
   });
 
   it("maps json<T> to TEXT that parses on read", async () => {

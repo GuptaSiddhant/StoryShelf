@@ -14,6 +14,7 @@ import type { CaptureShard } from "../../schema/capture-shard.ts";
 import type { Comment } from "../../schema/comment.ts";
 import type { UserConnection } from "../../schema/connection.ts";
 import type { ContentUse } from "../../schema/content-use.ts";
+import type { DeliveryLogRow } from "../../schema/delivery-log.ts";
 import type { DesignCredential, DesignLink, DesignNode } from "../../schema/design.ts";
 import type { GitConnectionRow, GitRepositoryLinkRow } from "../../schema/git-connection.ts";
 import type { AiBudgetAlertRow, AiUsageRow, InsightRow } from "../../schema/insight.ts";
@@ -57,6 +58,7 @@ import type {
   projectLinks,
   projectMembers,
   projects,
+  deliveryLog,
   pushSubscriptions,
   schemaMeta,
   shelfDefaults,
@@ -134,6 +136,10 @@ describe("spike tables", () => {
     expectTypeOf<InferRow<typeof pushSubscriptions>>().toEqualTypeOf<PushSubscriptionRow>();
   });
 
+  it("match the core delivery log row exactly", () => {
+    expectTypeOf<InferRow<typeof deliveryLog>>().toEqualTypeOf<DeliveryLogRow>();
+  });
+
   it("match the core insight and AI usage rows apart from kind and status", () => {
     // `InsightRow` narrows `kind` and `status`, and `AiUsageRow` narrows `status`; the Drizzle
     // schemas read them as `string`.
@@ -186,6 +192,6 @@ describe("spike tables", () => {
     expect(names.indexOf("capture_attempts")).toBeLessThan(names.indexOf("capture_logs"));
     expect(names.indexOf("snapshots")).toBeLessThan(names.indexOf("comments"));
     expect(names.indexOf("users")).toBeLessThan(names.indexOf("push_subscriptions"));
-    expect(new Set(names).size).toBe(47);
+    expect(new Set(names).size).toBe(48);
   });
 });

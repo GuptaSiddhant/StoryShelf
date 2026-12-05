@@ -17,6 +17,7 @@ import {
   builds,
 } from "./build.ts";
 import { captureAttempts, captureJobs, captureLogs, captureShards } from "./capture.ts";
+import { deliveryLog } from "./delivery-log.ts";
 import {
   aiBudgetAlerts,
   aiUsage,
@@ -83,6 +84,7 @@ export {
   userInviteTokens,
   users,
   webhooks,
+  deliveryLog,
 };
 
 /** Every neutral table, parents before children, for `buildAll`. */
@@ -128,6 +130,7 @@ export const NEUTRAL_TABLES = [
   gitConnections,
   gitRepositoryLinks,
   pushSubscriptions,
+  deliveryLog,
   authUser,
   authSession,
   authAccount,

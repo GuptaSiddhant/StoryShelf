@@ -527,6 +527,18 @@ const pushSubscriptions = defineTable("push_subscriptions", {
   failureCount: "failure_count",
 });
 
+const deliveryLog = defineTable("delivery_log", {
+  id: "id",
+  projectId: "project_id",
+  targetKind: "target_kind",
+  targetId: "target_id",
+  event: "event",
+  outcome: "outcome",
+  httpStatus: "http_status",
+  error: "error",
+  createdAt: "created_at",
+});
+
 const contentUses = defineTable("content_uses", {
   projectId: "project_id",
   buildId: "build_id",
@@ -607,6 +619,7 @@ export const fakeSchema: Tables = {
   notificationChannels,
   notificationSubscriptions,
   pushSubscriptions,
+  deliveryLog,
   contentUses,
   gitConnections,
   gitRepositoryLinks,

@@ -201,6 +201,9 @@ describe("SQLite table factory (spike #800)", () => {
     expectTypeOf(sqliteTableOf(ns.pushSubscriptions, resolve).$inferSelect).toEqualTypeOf<
       typeof schema.pushSubscriptions.$inferSelect
     >();
+    expectTypeOf(sqliteTableOf(ns.deliveryLog, resolve).$inferSelect).toEqualTypeOf<
+      typeof schema.deliveryLog.$inferSelect
+    >();
   });
 
   it("maps json<T> to TEXT that parses on read", async () => {

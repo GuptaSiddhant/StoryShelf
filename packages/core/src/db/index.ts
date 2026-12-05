@@ -85,6 +85,7 @@ export {
   captureShards,
   comments,
   contentUses,
+  deliveryLog,
   labelTypes,
   NEUTRAL_TABLES,
   notificationChannels,

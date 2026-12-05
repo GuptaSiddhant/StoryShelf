@@ -86,6 +86,7 @@ export interface Tables {
   notificationChannels: Table;
   notificationSubscriptions: Table;
   pushSubscriptions: Table;
+  deliveryLog: Table;
   users: Table;
   userInviteTokens: Table;
   projectMembers: Table;

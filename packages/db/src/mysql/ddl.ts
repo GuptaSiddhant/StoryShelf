@@ -489,6 +489,20 @@ CREATE TABLE IF NOT EXISTS push_subscriptions (
   failure_count INTEGER NOT NULL DEFAULT 0,
   CONSTRAINT fk_push_subscriptions_user_id FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 );
+CREATE TABLE IF NOT EXISTS delivery_log (
+  id VARCHAR(64) PRIMARY KEY,
+  project_id VARCHAR(64) NOT NULL,
+  target_kind VARCHAR(32) NOT NULL,
+  target_id VARCHAR(64) NOT NULL,
+  event VARCHAR(128) NOT NULL,
+  outcome VARCHAR(32) NOT NULL,
+  http_status INTEGER,
+  error TEXT,
+  created_at DATETIME(3) NOT NULL,
+  CONSTRAINT fk_delivery_log_project_id FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE
+);
+CREATE INDEX delivery_log_target_idx ON delivery_log (project_id, target_kind, target_id, created_at);
+CREATE INDEX delivery_log_created_idx ON delivery_log (created_at);
 CREATE TABLE IF NOT EXISTS insights (
   id VARCHAR(64) PRIMARY KEY,
   project_id VARCHAR(64) NOT NULL,
