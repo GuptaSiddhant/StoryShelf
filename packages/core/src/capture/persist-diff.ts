@@ -85,7 +85,7 @@ export async function persistMigration(
 
 /** The capture's bytes when the renderer returned them (empty once the orchestrator stored them). */
 export function capturedBytes(capture: RenderedSnapshot): { current?: Buffer } {
-  return !capture.storedPath && capture.screenshot?.length > 0
+  return !capture.storedPath && capture.screenshot.length > 0
     ? { current: capture.screenshot }
     : {};
 }

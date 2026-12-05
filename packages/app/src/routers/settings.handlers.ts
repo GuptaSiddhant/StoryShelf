@@ -49,11 +49,12 @@ import {
   type SettingsSection,
   type SettingsTab,
 } from "../pages/settings-tabs.ts";
+import type { TokenSummary } from "../pages/settings-tokens.tsx";
 import type { SettingsWebhook } from "../pages/settings-webhooks.tsx";
 import { filterVisible } from "../project-visibility.ts";
 import { getStore } from "../store.ts";
 import { runnerTargets } from "../targets.ts";
-import { notFound } from "./helpers.ts";
+import { notFound, tokenProjectRole } from "./helpers.ts";
 import { isSiteAdmin } from "./insights.handlers.ts";
 import { loadGitSection } from "./settings-git-data.ts";
 import { loadSettingsInsights } from "./settings-insights.ts";
@@ -64,7 +65,7 @@ export interface SettingsData {
   linkCandidates: SettingsLinkCandidate[];
   design: SettingsDesignData;
   labelTypes: LabelType[];
-  tokens: Omit<Token, "hash">[];
+  tokens: TokenSummary[];
   members: SettingsMember[];
   groupMappings: ProjectGroupMapping[];
   webhooks: SettingsWebhook[];
@@ -76,12 +77,21 @@ export interface SettingsData {
 }
 
 /** Tokens without hashes for the settings UI. */
-async function loadTokenSummaries(
-  db: DatabaseAdapter,
-  projectId: string,
-): Promise<Omit<Token, "hash">[]> {
+async function loadTokenSummaries(db: DatabaseAdapter, projectId: string): Promise<TokenSummary[]> {
   const tokensDb = await new TokenModel(db).list(projectId);
-  return tokensDb.map(({ hash: _hash, ...rest }) => rest);
+  // With no auth adapter a project token may do anything (`authorizeToken`), whatever its owner's role.
+  const roles = await Promise.all(
+    tokensDb.map(async (token) =>
+      getStore().authEnabled ? await tokenProjectRole(token, projectId) : "unrestricted",
+    ),
+  );
+  return tokensDb.map((token, index) => summarizeToken(token, roles[index] ?? null));
+}
+
+/** A token row without its hash, plus the role it acts with. */
+function summarizeToken(token: Token, role: TokenSummary["role"]): TokenSummary {
+  const { hash: _hash, ...rest } = token;
+  return Object.assign(rest, { role });
 }
 
 /** Webhook summaries for the settings UI. */
@@ -222,7 +232,7 @@ async function loadNotificationSection(
 
 /** Admin-only data (#1473): what the settings page shows only to a project or site admin. */
 interface AdminSettingsData {
-  tokens: Omit<Token, "hash">[];
+  tokens: TokenSummary[];
   webhooks: SettingsWebhook[];
   notificationChannels: SettingsNotificationChannel[];
   design: SettingsDesignData;

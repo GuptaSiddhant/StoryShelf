@@ -8,7 +8,7 @@ const STATES: Record<NotifierState, "pending" | "success" | "failed" | "canceled
   cancelled: "canceled",
 };
 
-/** Map a StoryShelf build state to a GitLab pipeline status; an unknown state is `failed`. */
+/** Map a StoryShelf build state to a GitLab pipeline status. */
 export function mapState(state: NotifierState): "pending" | "success" | "failed" | "canceled" {
-  return STATES[state] ?? "failed";
+  return STATES[state];
 }

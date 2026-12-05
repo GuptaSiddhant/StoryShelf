@@ -267,6 +267,7 @@ async function collectBody(body: unknown): Promise<Buffer> {
 function okJson(payload: unknown): Response {
   return {
     ok: true,
+    headers: new Headers(),
     status: 200,
     text: async (): Promise<string> => {
       await Promise.resolve();

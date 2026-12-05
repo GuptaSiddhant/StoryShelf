@@ -257,7 +257,7 @@ export function remoteTargetsOf(remote: RemoteBrowser): RemoteTarget[] {
 
 /** Whether a value is a remote service entry. */
 export function isRemoteBrowser(value: unknown): value is RemoteBrowser {
-  return typeof value === "object" && value !== null && (value as RemoteBrowser).kind === "remote";
+  return typeof value === "object" && value !== null && "kind" in value && value.kind === "remote";
 }
 
 /** Whether `endpoint` has a scheme `protocol` can open. */
@@ -429,18 +429,25 @@ function checkProtocol(options: RemoteOptions, support: RemoteSupport): void {
   }
 }
 
-function checkDeclared(options: RemoteOptions, support: RemoteSupport, where: string): void {
-  if (options.protocol === undefined || options.reach === undefined) {
+/** `protocol` and `reach` as JavaScript configuration may hold them: missing or misspelled. */
+interface Declared {
+  protocol?: string | undefined;
+  reach?: string | undefined;
+}
+
+function checkDeclared(options: Declared, support: RemoteSupport, where: string): void {
+  const { protocol, reach } = options;
+  if (protocol === undefined || reach === undefined) {
     throw new Error(
       `${where}: "protocol" and "reach" are required in 0.8 (declare how the runner talks to the service and whether its browser can reach this host)`,
     );
   }
-  if (!support.protocols.includes(options.protocol)) {
+  if (!support.protocols.some((spoken) => spoken === protocol)) {
     throw new Error(
-      `${where}: protocol "${options.protocol}" is not supported by this runner (it speaks ${support.protocols.join(", ")})`,
+      `${where}: protocol "${protocol}" is not supported by this runner (it speaks ${support.protocols.join(", ")})`,
     );
   }
-  if (options.reach !== "loopback" && options.reach !== "url") {
+  if (reach !== "loopback" && reach !== "url") {
     throw new Error(`${where}: reach must be "loopback" or "url"`);
   }
 }
