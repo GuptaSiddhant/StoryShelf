@@ -28,6 +28,7 @@ export type { BuildReview } from "./build-review.ts";
 export type { BuildComponent } from "./build-component.ts";
 export { SCHEMA_META_ID, type SchemaMeta } from "./schema-meta.ts";
 export type { SiteSetting } from "./site-setting.ts";
+export { SHELF_DEFAULTS_ID, type ShelfDefaultsRow } from "./shelf-defaults.ts";
 /** Git connection and project repository link rows. */
 export type {
   ConfiguredGitConnection,
@@ -60,6 +61,8 @@ export type {
 } from "./insight.ts";
 /** Notification channel and per-user subscription rows. */
 export type { NotificationChannelRow, NotificationSubscriptionRow } from "./notification.ts";
+/** One send attempt to a webhook or git link. */
+export type { DeliveryLogRow, DeliveryOutcome, DeliveryTargetKind } from "./delivery-log.ts";
 /** A device registered for web push. */
 export type { PushSubscriptionRow } from "./push.ts";
 /** Project row and its embedded Storybook metadata. */

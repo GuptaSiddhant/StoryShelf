@@ -17,6 +17,7 @@ import type { GitRepositoryLinkRow, Project } from "@storyshelf/core/schema";
 import { redactSecrets } from "@storyshelf/core/utils";
 import { gitConnectionModel } from "../git-admin.ts";
 import { proposedPrefix, webHostOf } from "../git-link-request.ts";
+import type { DeliveryView } from "../pages/delivery-log.tsx";
 import type {
   PickerRepository,
   RepositoryPicker,
@@ -24,6 +25,7 @@ import type {
   SettingsGitLink,
 } from "../pages/settings-git.tsx";
 import { getStore } from "../store.ts";
+import { loadDeliveryViews } from "./delivery-views.ts";
 
 /** The server's usable git connections (a stored row shadowed by configuration is not one). */
 export async function usableConnections(): Promise<GitConnection[]> {
@@ -46,6 +48,7 @@ function viewOf(
   project: Project,
   link: GitRepositoryLinkRow,
   connections: readonly GitConnection[],
+  deliveries: readonly DeliveryView[],
 ): SettingsGitLink {
   const connection = connections.find((candidate) => candidate.id === link.connectionId);
   return {
@@ -62,6 +65,8 @@ function viewOf(
     lastDeliveredAt: link.lastDeliveredAt,
     outputs: linkOutputsOf(link),
     commentAllowed: connection === undefined ? false : postsComments(connection),
+    apiHost: link.host,
+    deliveries: [...deliveries],
   };
 }
 
@@ -72,7 +77,13 @@ export async function loadGitSection(project: Project): Promise<SettingsGitData 
     return null;
   }
   const rows = await new GitRepositoryLinkModel(getStore().db).list(project.id);
-  const links = rows.map((row) => viewOf(project, row, connections));
+  const deliveries = await loadDeliveryViews(
+    getStore().db,
+    project.id,
+    "git-link",
+    rows.map((row) => row.id),
+  );
+  const links = rows.map((row) => viewOf(project, row, connections, deliveries.get(row.id) ?? []));
   return {
     links,
     proposedPrefix: proposedPrefix(project.slug, new Set(links.map((link) => link.prefix))),

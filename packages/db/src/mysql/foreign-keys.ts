@@ -321,6 +321,13 @@ export const FOREIGN_KEYS: ForeignKeyMigration[] = [
     parentColumn: "id",
   },
   {
+    table: "delivery_log",
+    name: "fk_delivery_log_project_id",
+    column: "project_id",
+    parent: "projects",
+    parentColumn: "id",
+  },
+  {
     table: "insights",
     name: "fk_insights_project_id",
     column: "project_id",

@@ -159,11 +159,47 @@ export {
   type PushSubscriptionInput,
   type PushSubscriptionTables,
 } from "./push-subscription.ts";
+export {
+  DELIVERY_ERROR_MAX_LENGTH,
+  DELIVERY_LOG_RETENTION_DAYS,
+  DELIVERY_PAGE_SIZE,
+  DeliveryLogModel,
+  redactDeliveryError,
+  type DeliveryPage,
+  type DeliveryRecord,
+  type DeliverySummary,
+  type DeliveryTarget,
+} from "./delivery-log.ts";
 export { ProjectModel, type ProjectCreateInput } from "./project.ts";
+export type { ProjectCreateOptions, ProjectSettingsInput } from "./project-create-values.ts";
+export {
+  browsersSchema,
+  captureTargetSchema,
+  modesAllowlistSchema,
+  playTimeoutMsSchema,
+  reviewApprovalsSchema,
+  storybookUrlTtlSchema,
+  viewportsSchema,
+} from "./project-fields.ts";
+export {
+  ShelfDefaultsModel,
+  ShelfDefaultsSchema,
+  type ShelfDefaults,
+  type ShelfDefaultsTables,
+} from "./shelf-defaults.ts";
 export { ProjectGroupMappingModel } from "./project-group-mapping.ts";
 export { SnapshotModel, type SnapshotCreateInput, type SnapshotSummary } from "./snapshot.ts";
 export { TokenModel } from "./token.ts";
 export { UserModel } from "./user.ts";
+export {
+  INACTIVE_DAYS,
+  UserDirectoryModel,
+  type DirectoryCounts,
+  type DirectoryPage,
+  type DirectoryUser,
+  type PendingInvite,
+  type UserDirectoryFilter,
+} from "./user-directory.ts";
 export { WebhookModel, type WebhookCreateInput } from "./webhook.ts";
 export {
   probeCredentials,

@@ -12,10 +12,11 @@ import { pino } from "pino";
 import { describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { createShelfApp } from "../index.tsx";
+import type * as JobQueueModule from "../job-queue.ts";
 import { stubRunner } from "../test-runner.ts";
 
 vi.mock("../job-queue.ts", async (original) => {
-  const real = await original<typeof import("../job-queue.ts")>();
+  const real = await original<typeof JobQueueModule>();
   return {
     ...real,
     // Enqueue and cancel as usual, but hand no job out: no consumer races the assertions.

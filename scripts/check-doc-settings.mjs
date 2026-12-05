@@ -23,10 +23,10 @@ const HISTORICAL = new Set([
 const OPERATOR_PAGE =
   /^(?:README\.md|apps\/website\/src\/content\/docs\/guides\/deployment(?:\.md|\/))/u;
 const SHELF_NAME = /\bSHELF_[A-Z0-9]+(?:_[A-Z0-9]+)*\b(?!_?\*)/gu;
-const BARE_NAME = /(?<![\w/.-])([A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+)(?![\w-])/gu;
+const BARE_NAME = /(?<![\w/.-])(?<value>[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+)(?![\w-])/gu;
 const SNIPPET_NAME =
   /^\s*(?:#\s*)?(?:-\s+)?(?:export\s+)?(?:-e\s+|--env\s+)?(?<name>[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+)(?:=|:\s)/u;
-const SNIPPET_FLAG = /(?:^|\s)(?:-e|--env)\s+([A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+)\b/gu;
+const SNIPPET_FLAG = /(?:^|\s)(?:-e|--env)\s+(?<value>[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+)\b/gu;
 
 /** Platform and SDK names the docs may use without StoryShelf reading them. */
 const ALLOWED_EXACT = new Set([

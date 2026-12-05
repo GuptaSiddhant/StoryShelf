@@ -17,6 +17,7 @@ import {
   builds,
 } from "./build.ts";
 import { captureAttempts, captureJobs, captureLogs, captureShards } from "./capture.ts";
+import { deliveryLog } from "./delivery-log.ts";
 import {
   aiBudgetAlerts,
   aiUsage,
@@ -31,7 +32,7 @@ import { buildLabels, labelTypes } from "./label.ts";
 import { notificationChannels, notificationSubscriptions, webhooks } from "./notification.ts";
 import { projectGroupMappings, projectLinks, projectMembers, projects } from "./project.ts";
 import { pushSubscriptions } from "./push.ts";
-import { schemaMeta, siteSettings } from "./settings.ts";
+import { schemaMeta, shelfDefaults, siteSettings } from "./settings.ts";
 import { baselines, comments, snapshots } from "./snapshot.ts";
 import { users } from "./user.ts";
 
@@ -75,6 +76,7 @@ export {
   projects,
   pushSubscriptions,
   schemaMeta,
+  shelfDefaults,
   siteSettings,
   snapshots,
   tokens,
@@ -82,6 +84,7 @@ export {
   userInviteTokens,
   users,
   webhooks,
+  deliveryLog,
 };
 
 /** Every neutral table, parents before children, for `buildAll`. */
@@ -99,6 +102,7 @@ export const NEUTRAL_TABLES = [
   buildDeletions,
   buildContentReleases,
   siteSettings,
+  shelfDefaults,
   schemaMeta,
   tokens,
   userInviteTokens,
@@ -126,6 +130,7 @@ export const NEUTRAL_TABLES = [
   gitConnections,
   gitRepositoryLinks,
   pushSubscriptions,
+  deliveryLog,
   authUser,
   authSession,
   authAccount,

@@ -229,7 +229,7 @@ describe("profile devices", () => {
     const rows = html.split("<tr").filter((row) => row.includes("Agent tok-"));
     return rows
       .filter((row) => row.includes("This device"))
-      .map((row) => /Agent (tok-\w)/u.exec(row)?.[1] ?? "");
+      .map((row) => /Agent (?<value>tok-\w)/u.exec(row)?.[1] ?? "");
   }
 
   it("marks the device whose session cookie is sent over http", async () => {

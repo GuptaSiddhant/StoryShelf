@@ -6,9 +6,12 @@ import {
   GIT_CHANNELS_STOP_RELEASE,
   NotificationChannelModel,
   ProjectModel,
+  UserDirectoryModel,
 } from "@storyshelf/core/models";
 import { createUrlBuilder } from "@storyshelf/core/urls";
 import { describeCaptureHost } from "@storyshelf/core/utils";
+import { adminJobsView, EXHAUSTED_PAGE_SIZE, jobsSummary } from "../admin-jobs-data.ts";
+import { adminPeopleView, peopleFilter, peoplePage } from "../admin-people-data.ts";
 import type { ShelfRouter } from "../app-types.ts";
 import { loadCredentialProbe, reencryptWithCurrent } from "../credentials.ts";
 import { gitChannelCount } from "../git-channels-admin.ts";
@@ -18,7 +21,9 @@ import { buildUsageReport } from "../insights/usage-report.ts";
 import { offeredKinds, unofferedIntegrations, unofferedReason } from "../integrations.ts";
 import { pausedBannerShown } from "../notifications-pause.ts";
 import { renderAdminAiPage } from "../pages/admin-ai.tsx";
+import { renderAdminJobsPage } from "../pages/admin-jobs.tsx";
 import { renderAdminOverviewPage } from "../pages/admin-overview.tsx";
+import { renderAdminPeoplePage } from "../pages/admin-people.tsx";
 import type { IntegrationsView } from "../pages/admin-system-integrations.tsx";
 import {
   renderAdminCapturePage,
@@ -27,6 +32,7 @@ import {
 } from "../pages/admin-system.tsx";
 import { getStore } from "../store.ts";
 import { runnerTargets, unreachableTargets } from "../targets.ts";
+import { registerAdminDefaultsPage } from "./admin-defaults-page.ts";
 import { flash } from "./flash.ts";
 import { collectHealthReport } from "./health-report.ts";
 import { collectStatusRows } from "./health-status.ts";
@@ -59,7 +65,8 @@ async function adminReport(
 
 /** What every System section reads: the health report, the safe config and the capture view. */
 async function systemData(deps: AdminPageDeps, auth?: Auth): Promise<AdminSystemData> {
-  const { authEnabled, config, db, capturesHere, captureConcurrency, testing } = getStore();
+  const { authEnabled, config, db, capturesHere, captureConcurrency, leaseSeconds, testing } =
+    getStore();
   const credentials = await loadCredentialProbe(db, config);
   const report = await adminReport(deps, credentials);
   const authMethods = auth?.loginMethods().map((method) => method.label);
@@ -76,6 +83,8 @@ async function systemData(deps: AdminPageDeps, auth?: Auth): Promise<AdminSystem
     // Only a host that runs capture jobs (one with `testing`) is sized here.
     capture: capturesHere === true ? describeCaptureHost(captureConcurrency) : null,
     gitChannels: { count: await gitChannelCount(), release: GIT_CHANNELS_STOP_RELEASE },
+    jobs: testing ? await jobsSummary(db, new Date(), leaseSeconds) : undefined,
+    people: authEnabled ? await new UserDirectoryModel(db).counts(new Date()) : undefined,
   };
 }
 
@@ -102,6 +111,9 @@ export function registerAdminPages(app: ShelfRouter, deps: AdminPageDeps, auth?:
     return c.html(renderAdminCapturePage(data));
   });
 
+  registerJobsPage(app);
+  registerPeoplePage(app, auth);
+
   app.get("/admin/ai", async (c) => {
     requireSiteAdmin(c);
     const aiDeps = insightDepsFromStore();
@@ -111,6 +123,8 @@ export function registerAdminPages(app: ShelfRouter, deps: AdminPageDeps, auth?:
     c.header("Cache-Control", "no-store");
     return c.html(renderAdminAiPage(await buildUsageReport(aiDeps)));
   });
+
+  registerAdminDefaultsPage(app);
 
   app.post("/admin/credentials/reencrypt", async (c) => {
     requireSiteAdmin(c);
@@ -123,6 +137,59 @@ export function registerAdminPages(app: ShelfRouter, deps: AdminPageDeps, auth?:
     flash(c, reencryptMessage(result), result.failed > 0 ? "warning" : "success");
     return hxRedirect(c, "/admin");
   });
+}
+
+/** `GET /admin/jobs`: no `page` shows the top of the list, `?page=N` pages through all of it. */
+function registerJobsPage(app: ShelfRouter): void {
+  app.get("/admin/jobs", async (c) => {
+    requireSiteAdmin(c);
+    const { db, config, leaseSeconds } = getStore();
+    const page = jobsPage(c.req.query("page"));
+    if (page === "invalid") {
+      return c.json({ error: "page must be a whole number of 1 or more" }, 400);
+    }
+    c.header("Cache-Control", "no-store");
+    return c.html(
+      renderAdminJobsPage(
+        await adminJobsView(db, new Date(), page, {
+          publishedBaseDomain: config.publishedBaseDomain,
+          leaseSeconds,
+        }),
+      ),
+    );
+  });
+}
+
+/** `GET /admin/people`: users and open invites; read-only, answers 404 while sign-in is off. */
+function registerPeoplePage(app: ShelfRouter, auth?: Auth): void {
+  app.get("/admin/people", async (c) => {
+    requireSiteAdmin(c);
+    const { db, authEnabled } = getStore();
+    if (!authEnabled) {
+      return c.notFound();
+    }
+    const filter = peopleFilter(c.req.query("filter"));
+    const page = peoplePage(c.req.query("page"));
+    if (filter === null || page === null) {
+      return c.json({ error: "filter or page is not valid" }, 400);
+    }
+    c.header("Cache-Control", "no-store");
+    return c.html(
+      renderAdminPeoplePage(await adminPeopleView(db, auth, new Date(), { filter, page })),
+    );
+  });
+}
+
+/** The last page whose row offset is still a safe integer, so a Next link never points at a refused page. */
+const MAX_JOBS_PAGE = Math.floor(Number.MAX_SAFE_INTEGER / EXHAUSTED_PAGE_SIZE);
+
+/** The `page` query of the Jobs tab: absent is the top of the list, else a whole number from 1 up. */
+function jobsPage(raw: string | undefined): number | null | "invalid" {
+  if (raw === undefined) {
+    return null;
+  }
+  const parsed = Number(raw);
+  return /^\d+$/u.test(raw) && parsed >= 1 && parsed <= MAX_JOBS_PAGE ? parsed : "invalid";
 }
 
 function reencryptMessage(result: { reencrypted: number; failed: number }): string {

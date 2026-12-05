@@ -26,21 +26,8 @@ const DEP_FIELDS = ["dependencies", "devDependencies", "optionalDependencies", "
 const rootPkg = JSON.parse(readFileSync(join(ROOT_DIR, "package.json"), "utf8"));
 const catalog = rootPkg?.workspaces?.catalog ?? {};
 
-let rewrote = 0;
-for (const entry of readdirSync(PACKAGES_DIR, { withFileTypes: true })) {
-  if (!entry.isDirectory()) {
-    continue;
-  }
-  const filePath = join(PACKAGES_DIR, entry.name, "package.json");
-  let pkg;
-  try {
-    pkg = JSON.parse(readFileSync(filePath, "utf8"));
-  } catch {
-    continue;
-  }
-  if (pkg.private === true || !pkg.name) {
-    continue;
-  }
+/** Rewrite the workspace and catalog requirements of one manifest in place; true when any changed. */
+function rewriteDeps(pkg) {
   let changed = false;
   for (const field of DEP_FIELDS) {
     const deps = pkg[field];
@@ -57,6 +44,25 @@ for (const entry of readdirSync(PACKAGES_DIR, { withFileTypes: true })) {
       }
     }
   }
+  return changed;
+}
+
+let rewrote = 0;
+for (const entry of readdirSync(PACKAGES_DIR, { withFileTypes: true })) {
+  if (!entry.isDirectory()) {
+    continue;
+  }
+  const filePath = join(PACKAGES_DIR, entry.name, "package.json");
+  let pkg;
+  try {
+    pkg = JSON.parse(readFileSync(filePath, "utf8"));
+  } catch {
+    continue;
+  }
+  if (pkg.private === true || !pkg.name) {
+    continue;
+  }
+  const changed = rewriteDeps(pkg);
   if (changed) {
     writeFileSync(filePath, `${JSON.stringify(pkg, null, 2)}\n`);
     console.log(`rewrote ${entry.name}`);

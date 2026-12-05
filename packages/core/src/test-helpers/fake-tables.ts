@@ -252,6 +252,13 @@ const siteSettings = defineTable("site_settings", {
   updatedAt: "updated_at",
 });
 
+const shelfDefaults = defineTable("shelf_defaults", {
+  id: "id",
+  settings: "settings",
+  updatedAt: "updated_at",
+  updatedBy: "updated_by",
+});
+
 const schemaMeta = defineTable("schema_meta", {
   id: "id",
   version: "version",
@@ -520,6 +527,18 @@ const pushSubscriptions = defineTable("push_subscriptions", {
   failureCount: "failure_count",
 });
 
+const deliveryLog = defineTable("delivery_log", {
+  id: "id",
+  projectId: "project_id",
+  targetKind: "target_kind",
+  targetId: "target_id",
+  event: "event",
+  outcome: "outcome",
+  httpStatus: "http_status",
+  error: "error",
+  createdAt: "created_at",
+});
+
 const contentUses = defineTable("content_uses", {
   projectId: "project_id",
   buildId: "build_id",
@@ -574,6 +593,7 @@ export const fakeSchema: Tables = {
   captureJobs,
   buildComponents,
   buildReviews,
+  shelfDefaults,
   siteSettings,
   schemaMeta,
   snapshots,
@@ -599,6 +619,7 @@ export const fakeSchema: Tables = {
   notificationChannels,
   notificationSubscriptions,
   pushSubscriptions,
+  deliveryLog,
   contentUses,
   gitConnections,
   gitRepositoryLinks,

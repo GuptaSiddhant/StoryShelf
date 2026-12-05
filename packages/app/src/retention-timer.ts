@@ -8,6 +8,7 @@ import { ProjectModel } from "@storyshelf/core/models";
 import {
   Retention,
   purgeAiData,
+  purgeDeliveryLog,
   reclaimBuildCopies,
   reclaimUploadZips,
   type AiRetention,
@@ -143,6 +144,9 @@ async function sweep(context: SweepContext): Promise<void> {
   });
   await stage(context, "AI data cleanup", async () => {
     await purgeAiData(db, new Date(), context.logger, context.retention);
+  });
+  await stage(context, "delivery log", async () => {
+    await purgeDeliveryLog(db, new Date(), context.logger);
   });
   await stage(context, "expired auth rows", async () => {
     await sweepExpiredAuth(context);

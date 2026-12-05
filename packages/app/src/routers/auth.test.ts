@@ -91,7 +91,9 @@ function sessionOf(response: Response): string {
 
 /** The toast message queued by the response's flash cookie, if any. */
 function flashOf(response: Response): string | undefined {
-  const raw = /storyshelf_flash=([^;]+)/u.exec(response.headers.get("set-cookie") ?? "")?.[1];
+  const raw = /storyshelf_flash=(?<value>[^;]+)/u.exec(
+    response.headers.get("set-cookie") ?? "",
+  )?.[1];
   return raw ? (JSON.parse(decodeURIComponent(raw)) as { message: string }).message : undefined;
 }
 
@@ -707,7 +709,7 @@ describe("engine profile page", () => {
 });
 
 describe("signing in to come back to a page", () => {
-  const RETURN = /name="return_to" value="([^"]*)"/u;
+  const RETURN = /name="return_to" value="(?<value>[^"]*)"/u;
   const EVIL = ["https://evil.example", "//evil.example", "/\\evil.example", "evil"];
 
   it("carries a same-site return path through every way of signing in", async () => {
@@ -792,7 +794,9 @@ describe("signing in to come back to a page", () => {
       headers: { accept: "text/html" },
     });
     expect(landing.status).toBe(404);
-    const signInHref = /href="(\/auth\/login\?return_to=[^"]+)"/u.exec(await landing.text())?.[1];
+    const signInHref = /href="(?<value>\/auth\/login\?return_to=[^"]+)"/u.exec(
+      await landing.text(),
+    )?.[1];
     expect(signInHref).toBe("/auth/login?return_to=%2Fprojects%2Fhidden%2Fstorybook");
 
     // The link opens the sign-in page, which remembers where they were going.

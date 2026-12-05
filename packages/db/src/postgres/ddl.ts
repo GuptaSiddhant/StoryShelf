@@ -159,6 +159,7 @@ CREATE INDEX IF NOT EXISTS capture_jobs_poll_idx ON capture_jobs (kind, visible_
 CREATE INDEX IF NOT EXISTS capture_jobs_job_id_idx ON capture_jobs (job_id);
 CREATE INDEX IF NOT EXISTS capture_jobs_build_id_idx ON capture_jobs (build_id);
 CREATE INDEX IF NOT EXISTS capture_jobs_entry_created_idx ON capture_jobs (entry, created_at);
+CREATE INDEX IF NOT EXISTS capture_jobs_entry_status_finished_idx ON capture_jobs (entry, status, finished_at);
 CREATE TABLE IF NOT EXISTS schema_meta (
   id TEXT PRIMARY KEY,
   version TEXT NOT NULL,
@@ -170,6 +171,12 @@ CREATE TABLE IF NOT EXISTS site_settings (
   updated_by TEXT,
   created_at TIMESTAMPTZ NOT NULL,
   updated_at TIMESTAMPTZ NOT NULL
+);
+CREATE TABLE IF NOT EXISTS shelf_defaults (
+  id TEXT PRIMARY KEY,
+  settings TEXT NOT NULL,
+  updated_at TIMESTAMPTZ NOT NULL,
+  updated_by TEXT
 );
 CREATE TABLE IF NOT EXISTS build_components (
   id TEXT PRIMARY KEY,
@@ -435,6 +442,19 @@ CREATE TABLE IF NOT EXISTS push_subscriptions (
   last_success_at TIMESTAMPTZ,
   failure_count INTEGER NOT NULL DEFAULT 0
 );
+CREATE TABLE IF NOT EXISTS delivery_log (
+  id TEXT PRIMARY KEY,
+  project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  target_kind TEXT NOT NULL,
+  target_id TEXT NOT NULL,
+  event TEXT NOT NULL,
+  outcome TEXT NOT NULL,
+  http_status INTEGER,
+  error TEXT,
+  created_at TIMESTAMPTZ NOT NULL
+);
+CREATE INDEX IF NOT EXISTS delivery_log_target_idx ON delivery_log (project_id, target_kind, target_id, created_at);
+CREATE INDEX IF NOT EXISTS delivery_log_created_idx ON delivery_log (created_at);
 CREATE TABLE IF NOT EXISTS insights (
   id TEXT PRIMARY KEY,
   project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,

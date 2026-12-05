@@ -48,6 +48,7 @@ export const captureJobs = defineTable(
       index("capture_jobs_job_id_idx", ["jobId"]),
       index("capture_jobs_build_id_idx", ["buildId"]),
       index("capture_jobs_entry_created_idx", ["entry", "createdAt"]),
+      index("capture_jobs_entry_status_finished_idx", ["entry", "status", "finishedAt"]),
       uniqueIndex("capture_jobs_active_key_idx", ["activeKey"]),
     ],
   },

@@ -66,6 +66,10 @@ export interface AdminSystemData {
   integrations?: IntegrationsView | undefined;
   /** Per-project git channels not yet moved, and the release they stop in (ADR 0054, decision 8). */
   gitChannels?: { count: number; release: string } | undefined;
+  /** Queue totals for the Overview tile (counts only); absent with testing off. */
+  jobs?: { queued: number; oldestAgeSecs: number | null; warn: boolean } | undefined;
+  /** User and invite counts for the Overview tile (counts only); absent with sign-in off. */
+  people?: { users: number; pendingInvites: number; inactive: number } | undefined;
 }
 
 /** What the deployment has paused and why: notifications (no public URL) and build retention. */

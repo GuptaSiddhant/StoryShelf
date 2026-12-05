@@ -60,7 +60,7 @@ function satisfiesComparator(version: Version, text: string): boolean {
   const base = parse(found?.["rest"] ?? "");
   if (found === undefined || base === undefined) return false;
   const order = compare(version, base);
-  switch (found["op"]) {
+  switch (found["op"] ?? "=") {
     case "^":
     case "~":
       return order >= 0 && compare(version, upperBound(base, found["op"] === "^")) < 0;

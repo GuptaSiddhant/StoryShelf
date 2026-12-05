@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { rig } from "../jobs/consumer/test-fixtures.ts";
 import type { ConsumerJob } from "../jobs/consumer/types.ts";
 import { CaptureJobModel } from "../models/capture-job.ts";
+import { DeliveryLogModel } from "../models/delivery-log.ts";
 import { approvedGitHubLink, contextsOf, GITHUB_ID, linkWorld } from "./link-world.ts";
 import {
   createNotifyEnqueuer,
@@ -117,6 +118,59 @@ describe("a link's notify job", () => {
     };
     await expect(handler.run(job, context)).rejects.toThrow("HTTP 500");
     expect(onFailed).toHaveBeenCalledWith(expect.objectContaining({ linkId: link.id }));
+  });
+
+  it("logs each attempt in the delivery log: a refusal with its HTTP status, then a delivery (#1527)", async () => {
+    const { w, link } = await queued();
+    const handler = createNotifyHandler({ deps: w.deps });
+    const job = {
+      buildId: w.build.id,
+      attempt: 1,
+      maxAttempts: 5,
+      data: { linkId: link.id },
+    } as unknown as ConsumerJob;
+    const context = {
+      logger: w.deps.logger,
+      touch: () => {},
+      signal: new AbortController().signal,
+    };
+    w.github.refuse.status = 500;
+    await expect(handler.run(job, context)).rejects.toThrow("HTTP 500");
+    w.github.refuse.status = null;
+    await handler.run(job, context);
+
+    const { rows } = await new DeliveryLogModel(w.db).deliveriesFor({
+      projectId: w.project.id,
+      targetKind: "git-link",
+      targetId: link.id,
+    });
+    expect(rows.map((row) => [row.outcome, row.httpStatus])).toEqual([
+      ["delivered", null],
+      ["failed", 500],
+    ]);
+    expect(rows[1]?.error).toContain("HTTP 500");
+  });
+
+  it("logs nothing for an attempt that was cancelled", async () => {
+    const { w, link } = await queued();
+    const handler = createNotifyHandler({ deps: w.deps });
+    const controller = new AbortController();
+    controller.abort(new Error("job deadline exceeded"));
+    const job = {
+      buildId: w.build.id,
+      attempt: 1,
+      maxAttempts: 5,
+      data: { linkId: link.id },
+    } as unknown as ConsumerJob;
+    await expect(
+      handler.run(job, { logger: w.deps.logger, touch: () => {}, signal: controller.signal }),
+    ).rejects.toThrow("job deadline exceeded");
+    const { rows } = await new DeliveryLogModel(w.db).deliveriesFor({
+      projectId: w.project.id,
+      targetKind: "git-link",
+      targetId: link.id,
+    });
+    expect(rows).toEqual([]);
   });
 });
 

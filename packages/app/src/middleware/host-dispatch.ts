@@ -28,6 +28,8 @@ export function hostDispatch() {
         return await serveContentHost(c, origins, host.buildId);
       case "alias":
         return serveAliasHost(c, origins, host.slug);
+      case "unknown":
+        return refuseHost(c);
       default:
         return refuseHost(c);
     }

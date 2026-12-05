@@ -1,5 +1,5 @@
 /** Rows of the database queue (`capture_jobs`): job rows, per-attempt claim rows, and their views. */
-import { and, asc, desc, eq, inArray, isNotNull, isNull, lt, lte } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, lt, lte } from "drizzle-orm";
 import type { Column, SQL, Table } from "drizzle-orm";
 import type { DatabaseAdapter, TxStore } from "../adapters/database.ts";
 import type {
@@ -456,6 +456,69 @@ export class CaptureJobModel {
     return rows.toSorted((a, b) => byCreation(b, a));
   }
 
+  /** Job rows of `kind` by status, counted (one indexed count per status; `kind` leads `capture_jobs_poll_idx`). */
+  async countByStatus(
+    kind: CaptureJobKind,
+    statuses: readonly CaptureJobStatus[],
+  ): Promise<number> {
+    return await this.#db.count(
+      this.#table,
+      and(jobEntries(this.#c), eq(this.#c.kind, kind), inArray(this.#c.status, [...statuses])),
+    );
+  }
+
+  /** When the oldest queued job of `kind` became claimable, or null when none is queued (index range, one row). */
+  async oldestQueuedVisibleAt(kind: CaptureJobKind): Promise<string | null> {
+    const rows = (await this.#db.list(this.#table, {
+      where: and(jobEntries(this.#c), eq(this.#c.kind, kind), eq(this.#c.status, "queued")),
+      orderBy: asc(this.#c.visibleAt),
+      limit: 1,
+    })) as unknown as CaptureJobRow[];
+    return rows[0]?.visibleAt ?? null;
+  }
+
+  /** Attempt rows of `kinds` whose lease expired since `since` (by when they expired, whatever the attempt's age: a run may last up to `maxJobSeconds`). */
+  async countExpiredAttempts(kinds: readonly CaptureJobKind[], since: string): Promise<number> {
+    return await this.#db.count(
+      this.#table,
+      allOf(
+        eq(this.#c.entry, "attempt"),
+        kindFilter(this.#c, kinds),
+        eq(this.#c.status, "expired"),
+        gte(this.#c.finishedAt, since),
+      ),
+    );
+  }
+
+  /** Where clause of {@link countExhausted} and {@link listExhausted}: failed jobs that used every attempt. */
+  #exhausted(kinds: readonly CaptureJobKind[], since: string): SQL {
+    return allOf(
+      jobEntries(this.#c),
+      kindFilter(this.#c, kinds),
+      eq(this.#c.status, "failed"),
+      gte(this.#c.finishedAt, since),
+      gte(this.#c.attempt, this.#c.maxAttempts),
+    );
+  }
+
+  /** Jobs of `kinds` that failed after using every attempt since `since`. */
+  async countExhausted(kinds: readonly CaptureJobKind[], since: string): Promise<number> {
+    return await this.#db.count(this.#table, this.#exhausted(kinds, since));
+  }
+
+  /** One page of {@link countExhausted}'s jobs, newest failure first. */
+  async listExhausted(
+    kinds: readonly CaptureJobKind[],
+    since: string,
+    page: { limit: number; offset: number },
+  ): Promise<CaptureJobRow[]> {
+    return (await this.#db.list(this.#table, {
+      where: this.#exhausted(kinds, since),
+      orderBy: desc(this.#c.finishedAt),
+      ...page,
+    })) as unknown as CaptureJobRow[];
+  }
+
   /**
    * Retention: delete finished jobs created before `before`, with their attempt rows. Returns the
    * number of jobs removed. Running and queued jobs are never touched.
@@ -537,6 +600,8 @@ interface JobColumns {
   attempt: Column;
   visibleAt: Column;
   createdAt: Column;
+  finishedAt: Column;
+  maxAttempts: Column;
 }
 
 function jobColumns(table: Table): JobColumns {
@@ -552,6 +617,8 @@ function jobColumns(table: Table): JobColumns {
     attempt: col(table, "attempt"),
     visibleAt: col(table, "visibleAt"),
     createdAt: col(table, "createdAt"),
+    finishedAt: col(table, "finishedAt"),
+    maxAttempts: col(table, "maxAttempts"),
   };
 }
 

@@ -253,7 +253,7 @@ describe("a member who is subscribed and mentioned", () => {
 
     const byUser = Object.groupBy(sent, (item) => item.to);
     const events = (user: string) =>
-      byUser[user]?.map((item) => /comment:(created|mentioned)/u.exec(item.subject)?.[0]);
+      byUser[user]?.map((item) => /comment:(?<value>created|mentioned)/u.exec(item.subject)?.[0]);
     expect(events("bob@example.com")).toEqual(["comment:mentioned"]);
     expect(events("cy@example.com")).toEqual(["comment:created"]);
   });

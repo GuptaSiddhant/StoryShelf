@@ -11,8 +11,10 @@ import type { QueueJobInput } from "../jobs/db-queue/types.ts";
  * request during a delivery earns one more pass.
  */
 import type { Logger } from "../logger.ts";
+import { DeliveryLogModel } from "../models/delivery-log.ts";
 import { GitRepositoryLinkModel } from "../models/git-repository-link.ts";
 import { NotificationChannelModel } from "../models/notification-channel.ts";
+import { HttpError } from "../utils/http.ts";
 import { sanitizeErrorText } from "../utils/redact.ts";
 import { deliverBuildState } from "./deliver.ts";
 import type { BuildStateDeps, TargetRef } from "./types.ts";
@@ -119,12 +121,47 @@ async function runAttempt(
   const target = targetOf(job) ?? { channelId: "" };
   try {
     context.signal.throwIfAborted();
-    await deliver(options.deps, { job, target }, context);
+    const result = await deliver(options.deps, { job, target }, context);
+    if (result === "delivered") await logLinkAttempt(options.deps, target, null);
   } catch (error) {
+    if (!context.signal.aborted) await logLinkAttempt(options.deps, target, error);
     if (!context.signal.aborted && isFinalAttempt(job)) {
       await surfaceFailure(options, { target, buildId: job.buildId, error }, context.signal);
     }
     throw error;
+  }
+}
+
+/** Event name of a repository link's delivery log rows: the build's state, however it changed. */
+const LINK_DELIVERY_EVENT = "build:state";
+
+/**
+ * Append one delivery log row (#1527) for an attempt that ended on a repository link; a channel has
+ * no log. The log is best effort: a failure here is logged and never changes the delivery.
+ */
+async function logLinkAttempt(
+  deps: BuildStateDeps,
+  target: TargetRef,
+  error: unknown,
+): Promise<void> {
+  if (!("linkId" in target)) return;
+  try {
+    const link = await new GitRepositoryLinkModel(deps.db).get(target.linkId);
+    if (link === null) return;
+    await new DeliveryLogModel(deps.db).recordQuietly(
+      {
+        projectId: link.projectId,
+        targetKind: "git-link",
+        targetId: link.id,
+        event: LINK_DELIVERY_EVENT,
+        outcome: error === null ? "delivered" : "failed",
+        httpStatus: error instanceof HttpError ? error.status : null,
+        error: error ?? undefined,
+      },
+      deps.logger,
+    );
+  } catch (err) {
+    deps.logger.warn({ err, linkId: target.linkId }, "could not write the delivery log");
   }
 }
 
@@ -138,7 +175,7 @@ async function deliver(
   deps: BuildStateDeps,
   what: { job: ConsumerJob; target: TargetRef },
   context: { logger: Logger; signal: AbortSignal },
-): Promise<void> {
+): Promise<"delivered" | "skipped"> {
   const { job, target } = what;
   const result = await deliverBuildState(deps, { buildId: job.buildId, ...target }, context.signal);
   context.signal.throwIfAborted();
@@ -150,6 +187,7 @@ async function deliver(
   } else {
     context.logger.info({ result }, "nothing to deliver");
   }
+  return result === "delivered" ? "delivered" : "skipped";
 }
 
 /**

@@ -110,6 +110,9 @@ describe("SQLite table factory (spike #800)", () => {
     expectTypeOf(sqliteTableOf(ns.projectLinks, resolve).$inferSelect).toEqualTypeOf<
       typeof schema.projectLinks.$inferSelect
     >();
+    expectTypeOf(sqliteTableOf(ns.shelfDefaults, resolve).$inferSelect).toEqualTypeOf<
+      typeof schema.shelfDefaults.$inferSelect
+    >();
     expectTypeOf(sqliteTableOf(ns.siteSettings, resolve).$inferSelect).toEqualTypeOf<
       typeof schema.siteSettings.$inferSelect
     >();
@@ -197,6 +200,9 @@ describe("SQLite table factory (spike #800)", () => {
     >();
     expectTypeOf(sqliteTableOf(ns.pushSubscriptions, resolve).$inferSelect).toEqualTypeOf<
       typeof schema.pushSubscriptions.$inferSelect
+    >();
+    expectTypeOf(sqliteTableOf(ns.deliveryLog, resolve).$inferSelect).toEqualTypeOf<
+      typeof schema.deliveryLog.$inferSelect
     >();
   });
 

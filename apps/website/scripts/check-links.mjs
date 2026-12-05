@@ -24,7 +24,7 @@ function getHtmlFiles(dir) {
 // Extract internal href links (starting with /, ./, or ../)
 function extractLinks(html) {
   const links = [];
-  const hrefRegex = /href\s*=\s*["']([^"']+)["']/gu;
+  const hrefRegex = /href\s*=\s*["'](?<value>[^"']+)["']/gu;
   let match;
   while ((match = hrefRegex.exec(html)) !== null) {
     const href = match[1];

@@ -65,6 +65,7 @@ export interface Tables {
   buildComponents: Table;
   buildReviews: Table;
   siteSettings: Table;
+  shelfDefaults: Table;
   schemaMeta: Table;
   snapshots: Table;
   baselines: Table;
@@ -85,6 +86,7 @@ export interface Tables {
   notificationChannels: Table;
   notificationSubscriptions: Table;
   pushSubscriptions: Table;
+  deliveryLog: Table;
   users: Table;
   userInviteTokens: Table;
   projectMembers: Table;

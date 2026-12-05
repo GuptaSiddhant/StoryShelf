@@ -14,6 +14,7 @@ import type { CaptureShard } from "../../schema/capture-shard.ts";
 import type { Comment } from "../../schema/comment.ts";
 import type { UserConnection } from "../../schema/connection.ts";
 import type { ContentUse } from "../../schema/content-use.ts";
+import type { DeliveryLogRow } from "../../schema/delivery-log.ts";
 import type { DesignCredential, DesignLink, DesignNode } from "../../schema/design.ts";
 import type { GitConnectionRow, GitRepositoryLinkRow } from "../../schema/git-connection.ts";
 import type { AiBudgetAlertRow, AiUsageRow, InsightRow } from "../../schema/insight.ts";
@@ -23,6 +24,7 @@ import type { ProjectGroupMapping } from "../../schema/project-group-mapping.ts"
 import type { Project } from "../../schema/project.ts";
 import type { PushSubscriptionRow } from "../../schema/push.ts";
 import type { SchemaMeta } from "../../schema/schema-meta.ts";
+import type { ShelfDefaultsRow } from "../../schema/shelf-defaults.ts";
 import type { SiteSetting } from "../../schema/site-setting.ts";
 import type { Snapshot } from "../../schema/snapshot.ts";
 import type { Token } from "../../schema/token.ts";
@@ -56,8 +58,10 @@ import type {
   projectLinks,
   projectMembers,
   projects,
+  deliveryLog,
   pushSubscriptions,
   schemaMeta,
+  shelfDefaults,
   siteSettings,
   snapshots,
   tokens,
@@ -80,6 +84,7 @@ describe("spike tables", () => {
   });
 
   it("match the core settings, token, connection and webhook rows exactly", () => {
+    expectTypeOf<InferRow<typeof shelfDefaults>>().toEqualTypeOf<ShelfDefaultsRow>();
     expectTypeOf<InferRow<typeof siteSettings>>().toEqualTypeOf<SiteSetting>();
     expectTypeOf<InferRow<typeof schemaMeta>>().toEqualTypeOf<SchemaMeta>();
     expectTypeOf<InferRow<typeof tokens>>().toEqualTypeOf<Token>();
@@ -129,6 +134,10 @@ describe("spike tables", () => {
 
   it("match the core push subscription row exactly", () => {
     expectTypeOf<InferRow<typeof pushSubscriptions>>().toEqualTypeOf<PushSubscriptionRow>();
+  });
+
+  it("match the core delivery log row exactly", () => {
+    expectTypeOf<InferRow<typeof deliveryLog>>().toEqualTypeOf<DeliveryLogRow>();
   });
 
   it("match the core insight and AI usage rows apart from kind and status", () => {
@@ -183,6 +192,6 @@ describe("spike tables", () => {
     expect(names.indexOf("capture_attempts")).toBeLessThan(names.indexOf("capture_logs"));
     expect(names.indexOf("snapshots")).toBeLessThan(names.indexOf("comments"));
     expect(names.indexOf("users")).toBeLessThan(names.indexOf("push_subscriptions"));
-    expect(new Set(names).size).toBe(46);
+    expect(new Set(names).size).toBe(48);
   });
 });

@@ -21,6 +21,7 @@ import { captureShards as captureShardsTable } from "./capture-shard.ts";
 import { comments as commentsTable } from "./comment.ts";
 import { userConnections as userConnectionsTable } from "./connection.ts";
 import { contentUses as contentUsesTable } from "./content-uses.ts";
+import { deliveryLog as deliveryLogTable } from "./delivery-log.ts";
 import {
   designLinks as designLinksTable,
   designCredentials as designCredentialsTable,
@@ -45,6 +46,7 @@ import { projectGroupMappings as projectGroupMappingsTable } from "./project-gro
 import { projects as projectsTable } from "./project.ts";
 import { pushSubscriptions as pushSubscriptionsTable } from "./push.ts";
 import { schemaMeta as schemaMetaTable } from "./schema-meta.ts";
+import { shelfDefaults as shelfDefaultsTable } from "./shelf-defaults.ts";
 import { siteSettings as siteSettingsTable } from "./site-setting.ts";
 import { snapshots as snapshotsTable } from "./snapshot.ts";
 import { tokens as tokensTable } from "./token.ts";
@@ -62,6 +64,7 @@ export { captureJobs } from "./capture-job.ts";
 export { buildComponents } from "./build-component.ts";
 export { buildReviews } from "./build-review.ts";
 export { schemaMeta } from "./schema-meta.ts";
+export { shelfDefaults } from "./shelf-defaults.ts";
 export { siteSettings } from "./site-setting.ts";
 export { captureShards } from "./capture-shard.ts";
 export { baselines } from "./baseline.ts";
@@ -73,6 +76,7 @@ export { userConnections } from "./connection.ts";
 export { designCredentials, designLinks, designNodes } from "./design.ts";
 export { aiBudgetAlerts, aiUsage, insights } from "./insight.ts";
 export { notificationChannels, notificationSubscriptions } from "./notification.ts";
+export { deliveryLog } from "./delivery-log.ts";
 export { pushSubscriptions } from "./push.ts";
 export { projectGroupMappings } from "./project-group-mapping.ts";
 export { projects } from "./project.ts";
@@ -137,6 +141,7 @@ export const schema: {
   buildComponents: AnySQLiteTable;
   buildReviews: AnySQLiteTable;
   siteSettings: AnySQLiteTable;
+  shelfDefaults: AnySQLiteTable;
   schemaMeta: AnySQLiteTable;
   snapshots: AnySQLiteTable;
   baselines: AnySQLiteTable;
@@ -157,6 +162,7 @@ export const schema: {
   notificationChannels: AnySQLiteTable;
   notificationSubscriptions: AnySQLiteTable;
   pushSubscriptions: AnySQLiteTable;
+  deliveryLog: AnySQLiteTable;
   users: AnySQLiteTable;
   userInviteTokens: AnySQLiteTable;
   projectMembers: AnySQLiteTable;
@@ -174,6 +180,7 @@ export const schema: {
   buildComponents: buildComponentsTable,
   buildReviews: buildReviewsTable,
   siteSettings: siteSettingsTable,
+  shelfDefaults: shelfDefaultsTable,
   schemaMeta: schemaMetaTable,
   snapshots: snapshotsTable,
   baselines: baselinesTable,
@@ -194,6 +201,7 @@ export const schema: {
   notificationChannels: notificationChannelsTable,
   notificationSubscriptions: notificationSubscriptionsTable,
   pushSubscriptions: pushSubscriptionsTable,
+  deliveryLog: deliveryLogTable,
   users: usersTable,
   userInviteTokens: userInviteTokensTable,
   projectMembers: projectMembersTable,
