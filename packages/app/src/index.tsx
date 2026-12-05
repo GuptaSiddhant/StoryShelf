@@ -10,7 +10,12 @@ import {
   resolveShelfOptions,
   sequentialTransactionsWarning,
 } from "@storyshelf/core/config";
-import type { ResolvedShelfOptions, ShelfConfig, ShelfOptions } from "@storyshelf/core/config";
+import type {
+  LoadedServerConfig,
+  ResolvedShelfOptions,
+  ShelfConfig,
+  ShelfOptions,
+} from "@storyshelf/core/config";
 import type { Logger } from "@storyshelf/core/logger";
 /**
  * StoryShelf app: compose database, storage, capture, auth, and notifier
@@ -165,6 +170,7 @@ function assembleApp(
   options: ResolvedShelfOptions,
   scoped: ResolvedShelfOptions,
   mode: ShelfAppMode,
+  serverConfig?: LoadedServerConfig,
 ): void {
   const runtime = resolveRuntime(options);
   warnOnServerless(options, runtime.logger);
@@ -189,6 +195,7 @@ function assembleApp(
       getSettled: () => cell.settled,
       bootTimeMs: Date.now(),
       version: packageVersion(),
+      serverConfig,
     },
     runtime.logger,
   );
@@ -219,7 +226,13 @@ export function createShelfApp(
   const app = new OpenAPIHono<{ Variables: ShelfContext }>({
     defaultHook: rejectInvalidRequest,
   }) as ShelfApp;
-  assembleApp(app, options, instrumentedOptions(options), appOptions.mode ?? "serve");
+  assembleApp(
+    app,
+    options,
+    instrumentedOptions(options),
+    appOptions.mode ?? "serve",
+    appOptions.serverConfig,
+  );
 
   return app;
 }

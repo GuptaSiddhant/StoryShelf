@@ -8,6 +8,7 @@
  * this module keeps the API response shape stable.
  */
 import type { AdapterSetupResult, AdapterSetupSources } from "@storyshelf/core/adapter/setup";
+import type { LoadedServerConfig } from "@storyshelf/core/config";
 import type { ShelfRouter } from "../app-types.ts";
 import { loadCredentialProbe } from "../credentials.ts";
 import { getStore, testingEnabled } from "../store.ts";
@@ -22,6 +23,8 @@ export interface HealthDeps {
   getSettled: () => AdapterSetupResult | null;
   bootTimeMs: number;
   version: string;
+  /** The loaded config file, for the admin Server tab's Configuration card. */
+  serverConfig?: LoadedServerConfig | undefined;
 }
 
 /** Liveness body: process-level only, safe for unauthenticated probes. */

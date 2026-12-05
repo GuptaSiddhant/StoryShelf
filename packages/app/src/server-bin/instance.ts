@@ -154,7 +154,12 @@ export async function buildInstance(
   if (appsConstructed() !== loaded.appsBefore) {
     throw new Error(`${loaded.entry} constructed an app besides the bin's. ${CONTRACT}`);
   }
-  return { ...loaded, options, config, app: createShelfApp(options, { mode }) };
+  return {
+    ...loaded,
+    options,
+    config,
+    app: createShelfApp(options, { mode, serverConfig: config }),
+  };
 }
 
 /**
