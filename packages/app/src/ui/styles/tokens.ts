@@ -5,8 +5,8 @@ import type { BrandTheme } from "../theme.ts";
  * scales (type, space, radius, motion), and tokens derived from the brand
  * accent/status colors so customer themes need no extra fields.
  *
- * Breakpoints (`max-width`): only these three exist. 480 px is a phone, 880 px is where the sidebar
- * becomes a drawer and grids stack, 1024 px is where the review workspace drops its side panel.
+ * Breakpoints (`max-width`): only these three exist. 480 px is a phone, 880 px is where the top bar's tabs
+ * move to their own row, a section list becomes a select and grids stack, 1024 px is where the review workspace drops its side panel.
  * `consistency.test.ts` refuses any other `@media (max-width)` outside them.
  */
 export function tokenCss(light: BrandTheme, dark: BrandTheme): string {
@@ -24,7 +24,6 @@ interface Fallbacks {
   info: string;
   muted: string;
   subtle: string;
-  sidebar: string;
   shadow: string;
   shadow2: string;
   shadow3: string;
@@ -37,7 +36,6 @@ const LIGHT_FALLBACK: Fallbacks = {
   info: "#1d5fcf",
   muted: "#f4f4f5",
   subtle: "#fafafa",
-  sidebar: "#ffffff",
   shadow: "0 1px 2px rgba(0,0,0,.04)",
   shadow2: "0 4px 12px rgba(0,0,0,.08)",
   shadow3: "0 12px 32px rgba(0,0,0,.14)",
@@ -49,7 +47,6 @@ const DARK_FALLBACK: Fallbacks = {
   info: "#4f8fff",
   muted: "#27272a",
   subtle: "#18181b",
-  sidebar: "#111113",
   shadow: "0 1px 2px rgba(0,0,0,.3)",
   shadow2: "0 4px 12px rgba(0,0,0,.4)",
   shadow3: "0 12px 32px rgba(0,0,0,.55)",
@@ -84,12 +81,17 @@ function scaleTokens(): string {
       /* Control heights: every button, input, select, filter and toolbar item is one of the two. */
       --control-sm: 32px;
       --control-md: 40px;
+      /* The touch target of navigation links (WCAG 2.2 AAA, the top bar's tabs and menus). */
+      --control-touch: 44px;
       --radius-pill: 999px;
       --ease: cubic-bezier(0.2, 0, 0, 1);
       --dur-fast: 120ms;
       --dur-base: 200ms;
-      --sidebar-width: 220px;
       --topbar-height: 52px;
+    }
+    /* Below 880 px the project tabs take a second row of the bar, so sticky offsets grow with it. */
+    @media (max-width: 880px) {
+      :root:has([data-topbar-tabs]) { --topbar-height: 96px; }
     }
     @media (prefers-reduced-motion: reduce) {
       :root { --dur-fast: 0ms; --dur-base: 0ms; }
@@ -126,8 +128,7 @@ function brandVars(theme: BrandTheme, fb: Fallbacks): string {
       --status-approved: ${theme.status.approved};
       --status-new: ${theme.status.new};
       --status-rejected: ${theme.status.rejected};
-      --status-info: ${theme.status.info ?? fb.info};
-      --sidebar-bg: ${theme.sidebarBg ?? fb.sidebar};`;
+      --status-info: ${theme.status.info ?? fb.info};`;
 }
 
 function mix(color: string, pct: string, into: string): string {

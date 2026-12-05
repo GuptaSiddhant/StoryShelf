@@ -9,6 +9,31 @@ For a visual overview, see [`architecture-diagrams.md`](./architecture-diagrams.
 
 `fixtures/storybook-{8,10,11}/` are **not** workspaces: independent `pnpm` installs with their own lockfiles, built on demand (`pnpm install && pnpm run build-storybook`). `storybook-static/` output is gitignored. Never import from fixtures; never add them to nub workspaces.
 
+## Packages and apps
+
+`docs:check` (`scripts/check-agents-refs.mjs`) fails when a `packages/*` or `apps/*` directory is missing from this list.
+
+| Directory                    | Package                       | Role                                                                                           |
+| ---------------------------- | ----------------------------- | ---------------------------------------------------------------------------------------------- |
+| `packages/core`              | `@storyshelf/core`            | Adapter interfaces, models, capture pipeline, job queue, diff, retention, publishing (no HTTP) |
+| `packages/common`            | `@storyshelf/common`          | Dependency-light shared code: settings, outbound HTTP, redaction, tracing, errors, ids         |
+| `packages/app`               | `@storyshelf/app`             | Hono app, `/api/v1`, server-rendered UI and the `storyshelf-server` bin                        |
+| `packages/db`                | `@storyshelf/db`              | SQLite, Postgres and MySQL adapters with driver and cloud presets                              |
+| `packages/storage`           | `@storyshelf/storage`         | S3, GCS, Azure and local storage adapters                                                      |
+| `packages/auth`              | `@storyshelf/auth`            | Better Auth engine and presets                                                                 |
+| `packages/runner`            | `@storyshelf/runner`          | Playwright capture runner, image codecs, remote browsers                                       |
+| `packages/affected`          | `@storyshelf/affected`        | Dependency-graph tracing that selects the stories a change affects                             |
+| `packages/observability`     | `@storyshelf/observability`   | OpenTelemetry tracing, metrics and log correlation                                             |
+| `packages/ai`                | `@storyshelf/ai`              | AI insights (build triage, project health) on the Vercel AI SDK                                |
+| `packages/mcp`               | `@storyshelf/mcp`             | MCP server over the `/api/v1` client, with the `storyshelf-mcp` bin                            |
+| `packages/storybook-addon`   | `@storyshelf/storybook-addon` | Read-only review badge for Storybooks published by StoryShelf                                  |
+| `packages/cli`               | `storyshelf`                  | Project CLI: upload, init, create, retry, cancel, protect                                      |
+| `packages/create-storyshelf` | `create-storyshelf`           | `npm create storyshelf`: scaffolds a server project                                            |
+| `apps/dev-server`            | `dev-server`                  | Local dev server, run from TypeScript source                                                   |
+| `apps/fly-app`               | `fly-app`                     | Fly demo server                                                                                |
+| `apps/server-image`          | `server-image`                | Product container image, published on each stable release                                      |
+| `apps/website`               | `website`                     | Public docs site (Astro Starlight)                                                             |
+
 ## Bundler rule: tsdown for libs, rolldown for apps
 
 - **Publishable packages** (`packages/*`): `tsdown` via `config/tsdown.ts` (`libConfig` for libraries, `cliConfig` for the CLI binary). Entry points derive from each `package.json` `exports` map.
@@ -89,7 +114,7 @@ There is no `tsdown-entry` key. Each library `package.json` `exports` map carrie
 - UI primitives live in `ui/` by family (`buttons`, `feedback`, `forms`, `layout`)
   behind the `ui/components.tsx` facade — import from the facade. `ui/` is presentational (no
   store, routers, middleware, pages or core models; `consistency.test.ts` enforces it). The
-  app-coupled chrome lives in `shell/`: `DocumentLayout`, `csrfField`, the sidebar and top bar,
+  app-coupled chrome lives in `shell/`: `DocumentLayout`, `csrfField`, the top bar,
   and the boot and client scripts.
 
 ## Test placement

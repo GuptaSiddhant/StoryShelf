@@ -107,7 +107,8 @@ export function evaluate(reports, exceptions, today) {
     const bucket = bucketOf(found, today);
     result[bucket].push(found === undefined ? row : { ...row, exception: found });
   }
-  result.unused = exceptions.filter((entry) => !used.has(entry));
+  // Only a target that was audited can show an exception as stale; the others were not looked at.
+  result.unused = exceptions.filter((entry) => entry.target in reports && !used.has(entry));
   return result;
 }
 

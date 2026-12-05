@@ -32,14 +32,14 @@ async function seedApp(options: { config: Record<string, unknown>; role?: "admin
 }
 
 async function csrfFrom(app: { request: (path: string) => Response | Promise<Response> }) {
-  const html = await (await app.request("/admin")).text();
+  const html = await (await app.request("/admin/server")).text();
   return /name="csrf_token" value="([^"]+)"/u.exec(html)?.[1] ?? "";
 }
 
 describe("credential rotation admin", () => {
   it("shows counts and the re-encrypt button while rows use the previous secret", async () => {
     const { app } = await seedApp({ config: { secret: NEW, previousSecret: OLD } });
-    const html = await (await app.request("/admin")).text();
+    const html = await (await app.request("/admin/server")).text();
     expect(html).toContain("Stored credentials");
     expect(html).toContain("Re-encrypt with current secret");
     expect(html).toContain("Credential encryption");
@@ -47,14 +47,14 @@ describe("credential rotation admin", () => {
 
   it("hides the button when no previousSecret is configured", async () => {
     const { app } = await seedApp({ config: { secret: OLD } });
-    const html = await (await app.request("/admin")).text();
+    const html = await (await app.request("/admin/server")).text();
     expect(html).toContain("Stored credentials");
     expect(html).not.toContain("Re-encrypt with current secret");
   });
 
   it("reports unreadable credentials as a failed health entry", async () => {
     const { app } = await seedApp({ config: { secret: "something-else-entirely" } });
-    const html = await (await app.request("/admin")).text();
+    const html = await (await app.request("/admin/server")).text();
     expect(html).toContain("cannot be decrypted");
   });
 
