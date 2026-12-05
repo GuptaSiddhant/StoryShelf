@@ -162,3 +162,11 @@ state) and an **Add** or **Edit** action. A page never renders a long form inlin
 - Moving the `profile` forms onto `SubNavLayout`.
 - A docs-site screenshot refresh once the redesign ships.
 - Notifications for comments are specified in ADR 0014 (Git Hosts and Notifications), not here.
+
+## Amendment 2026-12-03: top navigation replaces the sidebar (epic #1534)
+
+The full-height sidebar, its rail and drawer, and their cookie are gone. The shell is a top bar:
+logo, project picker, the project tabs (Builds, Library, Activity, Settings), System for admins,
+help and the account menu (theme included). A page with sections (project settings, System) owns a
+vertical section list under its header, a `<select>` below 880 px (`SubNavLayout`), never a second
+tab bar. Each level is a `<nav aria-label>` with one `aria-current="page"`, never `role="tablist"`.

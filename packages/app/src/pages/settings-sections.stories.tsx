@@ -6,7 +6,7 @@ import { project } from "../stories-fixtures/dataset.ts";
 import { renderProjectSettingsPage, type ProjectSettingsData } from "./project-settings.tsx";
 import type { SettingsTab } from "./settings-tabs.ts";
 
-const meta: Meta = { title: "Pages/Settings/Tabs" };
+const meta: Meta = { title: "Pages/Settings/Sections" };
 export default meta;
 
 /** The settings page on one tab; the Insights tab has its own stories. */
@@ -49,14 +49,17 @@ export const CaptureHostingOnly = pageStory(() => tabPage("capture"), {
   store: { testing: false },
 });
 
-/** Review & notifications: the review switch and approvals, component owners, labels and notifications. */
+/** Review & notifications: the review switch and approvals, component owners and notifications. */
 export const ReviewAndNotifications = pageStory(() => tabPage("review"));
+
+/** Labels: the label types of the project, with their link templates. */
+export const Labels = pageStory(() => tabPage("labels"));
 
 /** Access: members, API tokens and webhooks. */
 export const Access = pageStory(() => tabPage("access"));
 
-/** A member who is not an admin sees every tab but cannot save. */
+/** A member who is not an admin sees every section but cannot save. */
 export const NotAdmin = pageStory(() => tabPage("capture", { isAdmin: false }));
 
-/** The tab bar and a tab on a 375px phone: the bar scrolls sideways inside itself, the page does not. */
+/** The section list on a 375px phone: a select names the current section; the page does not scroll sideways. */
 export const OnAPhone = onAPhone(pageStory(() => tabPage("access")));

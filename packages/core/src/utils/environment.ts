@@ -1,8 +1,9 @@
+import type * as NodeChildProcessModule from "node:child_process";
 /** Detects the rendering environment a capture runner reports (see `CaptureEnvironment`). */
 import type { CaptureEnvironment } from "../adapters/capture-runner.ts";
 import { sha256 } from "./hash.ts";
 
-type ChildProcessModule = typeof import("node:child_process");
+type ChildProcessModule = typeof NodeChildProcessModule;
 
 let fonts: Promise<string | undefined> | undefined;
 

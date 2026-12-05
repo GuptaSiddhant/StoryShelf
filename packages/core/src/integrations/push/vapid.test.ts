@@ -19,7 +19,7 @@ describe("createVapid", () => {
     const pair = keyPair();
     const vapid = createVapid({ ...pair, subject });
     const header = vapid.authorization("https://push.example.net/p/abc");
-    const jwt = /t=([^,]+),/u.exec(header)?.[1] ?? "";
+    const jwt = /t=(?<token>[^,]+),/u.exec(header)?.[1] ?? "";
     expect(verifyVapidJwt(jwt, pair.publicKey)).toBe(true);
     expect(header.endsWith(`k=${pair.publicKey}`)).toBe(true);
   });

@@ -132,12 +132,19 @@ function stepToken(tokens: readonly Token[], state: number, token: Token, char: 
     case "globstar": {
       return [state];
     }
+    case "folders": {
+      return foldersStep(tokens, state, char);
+    }
     default: {
-      // Folders: the char is part of the run, and a slash may end it.
-      const run = tokens.length + 1 + state;
-      return char === "/" ? [run, state + 1] : [run];
+      return foldersStep(tokens, state, char);
     }
   }
+}
+
+/** Folders: the char is part of the run, and a slash may end it. */
+function foldersStep(tokens: readonly Token[], state: number, char: string): number[] {
+  const run = tokens.length + 1 + state;
+  return char === "/" ? [run, state + 1] : [run];
 }
 
 /**

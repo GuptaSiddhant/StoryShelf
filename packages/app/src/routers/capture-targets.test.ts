@@ -121,7 +121,7 @@ describe("saving capture targets against what the runner offers", () => {
 describe("the System page lists the targets", () => {
   it("shows each target with its status and reason", async () => {
     const { app } = await setup();
-    const html = await (await app.request("/admin")).text();
+    const html = await (await app.request("/admin/capture")).text();
     expect(html).toContain("Capture browsers");
     expect(html).toContain("chromium@grid");
     expect(html).toContain("declared, not installed");

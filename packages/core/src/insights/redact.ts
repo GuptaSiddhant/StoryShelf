@@ -5,7 +5,7 @@ const MARK = "[REDACTED]";
 const SENSITIVE_KEY = "secret|token|password|passwd|api[_-]?key|authorization|cookie|credential";
 
 const RULES: readonly [RegExp, string][] = [
-  [/\b(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]{8,}/gu, `$1 ${MARK}`],
+  [/\b(?<scheme>Bearer|Basic)\s+[A-Za-z0-9._~+/=-]{8,}/gu, `$1 ${MARK}`],
   // key=value / key: value / "key": "value" for sensitive key names
   [
     new RegExp(`((?:${SENSITIVE_KEY})[\\w-]*["']?\\s*[:=]\\s*["']?)[^\\s"',;&]+`, "giu"),

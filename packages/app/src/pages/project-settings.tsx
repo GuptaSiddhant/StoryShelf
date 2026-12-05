@@ -6,7 +6,7 @@ import type { ProjectGroupMapping } from "@storyshelf/core/schema";
 import { createUrlBuilder } from "@storyshelf/core/urls";
 import { DocumentLayout, type RenderedContent } from "../shell/document.tsx";
 import { getStore, testingEnabled } from "../store.ts";
-import { PageHeader, Tabs, VStack } from "../ui/components.tsx";
+import { PageHeader, SubNavLayout, VStack } from "../ui/components.tsx";
 import type { UnofferedIntegrationView } from "./integrations-unoffered.tsx";
 import { renderSettingsAi, type SettingsAiData } from "./settings-ai.tsx";
 import { renderSettingsCapture } from "./settings-capture.tsx";
@@ -153,7 +153,7 @@ export function insightsShown(insights: SettingsInsightsData | undefined): boole
   return insights !== undefined && (insights.testing || insights.health !== null);
 }
 
-/** The tabs the bar offers: Insights only when it has content. */
+/** The entries the section list offers: Insights only when it has content. */
 export function shownTabs(data: ProjectSettingsData): SettingsTab[] {
   return SETTINGS_TABS.filter((tab) => tab !== "insights" || insightsShown(data.insights));
 }
@@ -241,7 +241,7 @@ function renderActiveTab(data: ProjectSettingsData, formState?: SettingsFormStat
   );
 }
 
-/** Project settings: grouped tabs across the top (the tab is in the URL) and the active tab's sections. */
+/** Project settings: a section list beside the page (the section is in the URL) and its blocks. */
 export function renderProjectSettingsPage(
   data: ProjectSettingsData,
   formState?: SettingsFormState,
@@ -250,10 +250,11 @@ export function renderProjectSettingsPage(
   const urls = createUrlBuilder("/", getStore().config.publishedBaseDomain);
   return (
     <DocumentLayout
-      layout="form"
+      layout="sections"
       title={`${project.name} · ${TAB_LABELS[activeTab]}`}
       nav={{
         active: "settings",
+        ...(activeTab === "insights" ? { tab: "activity" as const } : {}),
         projectSlug: project.slug,
         projectName: project.name,
         trail: activeTab === "general" ? [] : [{ label: TAB_LABELS[activeTab] }],
@@ -263,15 +264,16 @@ export function renderProjectSettingsPage(
         title="Project settings"
         description={<>Settings, access and insights for {project.name}.</>}
       />
-      <Tabs
+      <SubNavLayout
         label="Settings sections"
-        tabs={shownTabs(data).map((tab) => ({
+        items={shownTabs(data).map((tab) => ({
           label: TAB_LABELS[tab],
           href: urls.settingsTab(project.slug, tab),
           active: activeTab === tab,
         }))}
-      />
-      {renderActiveTab(data, formState)}
+      >
+        {renderActiveTab(data, formState)}
+      </SubNavLayout>
     </DocumentLayout>
   );
 }

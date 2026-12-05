@@ -104,6 +104,7 @@ catalogs:
       version: 4.6.7
 
 overrides:
+  dompurify@^3.0.0: 3.5.1
   form-data@^4.0.0: 4.0.6
   readdir-glob@^3.0.0: 4.0.0
   source-map-js: 1.2.2
@@ -249,6 +250,22 @@ importers:
 
   apps/server-image:
     dependencies:
+      axe-core:
+        specifier: 4.13.0
+        version: 4.13.0
+      pg:
+        specifier: ^8.0.0
+        version: 8.23.1
+      pino:
+        specifier: 'catalog:'
+        version: 10.4.0
+      playwright-core:
+        specifier: 1.63.0
+        version: 1.63.0
+      sharp:
+        specifier: 'catalog:'
+        version: 0.35.5(@types/node@26.6.5)
+    devDependencies:
       '@ai-sdk/anthropic':
         specifier: 4.0.76
         version: 4.0.76(zod@4.6.7)
@@ -279,16 +296,12 @@ importers:
       '@storyshelf/storage':
         specifier: workspace:*
         version: link:../../packages/storage
-      pg:
-        specifier: ^8.0.0
-        version: 8.23.1
-      reflect-metadata:
-        specifier: ^0.2.2
-        version: 0.2.2
-    devDependencies:
       '@types/node':
         specifier: 'catalog:'
         version: 26.6.5
+      reflect-metadata:
+        specifier: ^0.2.2
+        version: 0.2.2
       rolldown:
         specifier: '*'
         version: 1.2.15
@@ -5447,8 +5460,8 @@ packages:
     resolution: {integrity: sha512-cgwlv/1iFQiFnU96XXgROh8xTeetsnJiDsTc7TYCLFd9+/WNkIqPTxiM/8pSd8VIrhXGTf1Ny1q1hquVqDJB5w==}
     engines: {node: '>= 4'}
 
-  dompurify@3.4.17:
-    resolution: {integrity: sha512-B/pSlYVHQ58kqISD/yDjuJ1yfzI34m1gF4lAod2bwSRhiN4K5Cl3H8Af7hqB2PmTL911tdEudnnXn5FnhRoz0w==}
+  dompurify@3.5.1:
+    resolution: {integrity: sha512-9fRTM0QJhaSDzR2y4Ym59AW3J3wvNIsQrFQmDilCsExEA/Daks2t5UXh75tE38PB7v8S2/3+JP1UT89Zo9YvEg==}
 
   domutils@3.2.2:
     resolution: {integrity: sha512-6kZKyUajlDuqlHKVX1w7gyslj9MPIXzIFiz/rGu35uC1wMi+kMhQwGhl4lt9unC9Vb9INnY9Z3/ZA3+FhASLaw==}
@@ -12800,7 +12813,9 @@ snapshots:
     dependencies:
       domelementtype: 2.3.0
 
-  dompurify@3.4.17:
+  dompurify@3.5.1:
+    dependencies:
+      '@types/trusted-types': 2.0.7
     optionalDependencies:
       '@types/trusted-types': 2.0.7
 
@@ -14135,7 +14150,7 @@ snapshots:
       d3-sankey: 0.12.3
       dagre-d3-es: 7.0.14
       dayjs: 1.11.23
-      dompurify: 3.4.17
+      dompurify: 3.5.1
       elkjs: 0.9.3
       es-toolkit: 1.53.0
       katex: 0.18.10

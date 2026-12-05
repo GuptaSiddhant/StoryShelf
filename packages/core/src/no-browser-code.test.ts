@@ -9,8 +9,8 @@ import { describe, expect, it } from "vitest";
 const SRC = import.meta.dirname;
 const BROWSER_USE = [
   /(?:from|import\()\s*["']playwright(?:-core)?(?:\/[^"']*)?["']/u,
-  /\b(chromium|firefox|webkit)\s*\.\s*(launch|connect|connectOverCDP)\s*\(/u,
-  /\bbrowser(Type)?\s*\.\s*(launch|connect)\s*\(/u,
+  /\b(?:chromium|firefox|webkit)\s*\.\s*(?:launch|connect|connectOverCDP)\s*\(/u,
+  /\bbrowser(?:Type)?\s*\.\s*(?:launch|connect)\s*\(/u,
 ];
 
 function sourceFiles(dir: string): string[] {

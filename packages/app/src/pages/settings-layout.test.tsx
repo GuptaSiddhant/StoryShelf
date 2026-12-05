@@ -28,14 +28,25 @@ async function get(path: string): Promise<string> {
   return await (await app.request(path)).text();
 }
 
+/** The sections each settings page holds. */
+const SECTIONS_BY_TAB: Record<string, string[]> = {
+  general: ["general", "links"],
+  capture: ["thresholds", "capture", "tests", "design"],
+  review: ["review", "owners", "notifications"],
+  labels: ["labels"],
+  access: ["members", "tokens", "webhooks"],
+  insights: ["insights"],
+};
+
 describe("project settings tabs", () => {
-  it("shows five grouped tabs across the top, the current one marked, and no second sidebar", async () => {
+  it("lists six sections in a nav, the current one marked, and a select for phones", async () => {
     const html = await get("/projects/docs/settings/access");
     expect(html).toContain('aria-label="Settings sections"');
     for (const label of [
       "General",
       "Capture &amp; tests",
       "Review &amp; notifications",
+      "Labels",
       "Access",
       "Insights",
     ]) {
@@ -44,20 +55,15 @@ describe("project settings tabs", () => {
     expect(html).toMatch(
       /href="\/projects\/docs\/settings\/access"[^>]*aria-current="page"|aria-current="page"[^>]*href="\/projects\/docs\/settings\/access"/u,
     );
-    expect(html).not.toContain("subnav");
+    expect(html).toContain("data-subnav-select");
+    expect(html).not.toContain('role="tablist"');
+    expect(html.match(/aria-current="page"/gu)?.length ?? 0).toBeGreaterThanOrEqual(1);
   });
 
   it("puts each section on its tab", async () => {
-    const expected: Record<string, string[]> = {
-      general: ["general", "links"],
-      capture: ["thresholds", "capture", "tests", "design"],
-      review: ["review", "owners", "labels", "notifications"],
-      access: ["members", "tokens", "webhooks"],
-      insights: ["insights"],
-    };
     const { app, ready } = boot();
     await ready;
-    for (const [tab, sections] of Object.entries(expected)) {
+    for (const [tab, sections] of Object.entries(SECTIONS_BY_TAB)) {
       // eslint-disable-next-line no-await-in-loop -- few tabs
       const html = await (await app.request(`/projects/docs/settings/${tab}`)).text();
       for (const section of sections) {
@@ -66,17 +72,17 @@ describe("project settings tabs", () => {
     }
   });
 
-  it("opens a label type for editing from the review tab", async () => {
+  it("opens a label type for editing from the labels page", async () => {
     const { app, ready, labels } = boot();
     const project = (await ready) as { id: string };
     await labels.createType(project.id, { key: "jira", name: "Jira Tickets" });
-    const html = await (await app.request("/projects/docs/settings/review?edit=jira")).text();
+    const html = await (await app.request("/projects/docs/settings/labels?edit=jira")).text();
     expect(html).toContain("Save label type");
     expect(html).toContain("Jira Tickets");
   });
 
   it("links to the Labels overview from the labels section, so it stays reachable", async () => {
-    const html = await get("/projects/docs/settings/review");
+    const html = await get("/projects/docs/settings/labels");
     expect(html).toContain('href="/projects/docs/labels"');
   });
 });
@@ -105,7 +111,6 @@ describe("old settings, labels and jobs URLs", () => {
     "/projects/docs/settings/tests": "/projects/docs/settings/capture#tests",
     "/projects/docs/settings/ai": "/projects/docs/settings/capture#ai",
     "/projects/docs/settings/design": "/projects/docs/settings/capture#design",
-    "/projects/docs/settings/labels": "/projects/docs/settings/review#labels",
     "/projects/docs/settings/notifications": "/projects/docs/settings/review#notifications",
     "/projects/docs/settings/members": "/projects/docs/settings/access#members",
     "/projects/docs/settings/tokens": "/projects/docs/settings/access#tokens",
@@ -124,13 +129,11 @@ describe("old settings, labels and jobs URLs", () => {
     }
   });
 
-  it("keep the query string, so an edit link still opens its form", async () => {
+  it("serve the labels page with its query string, so an edit link still opens its form", async () => {
     const { app, ready } = boot();
     await ready;
     const response = await app.request("/projects/docs/settings/labels?edit=jira");
-    expect(response.headers.get("location")).toBe(
-      "/projects/docs/settings/review?edit=jira#labels",
-    );
+    expect(response.status).toBe(200);
   });
 
   it("still serve the jobs queue fragment the Insights tab refreshes", async () => {

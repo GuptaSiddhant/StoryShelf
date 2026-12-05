@@ -592,6 +592,10 @@ function unconfirmedClaim(build: BuildStateBuild): string | null {
     case "unverified": {
       return "Default branch not verified";
     }
+    case null:
+    case undefined: {
+      return null;
+    }
     default: {
       return null;
     }

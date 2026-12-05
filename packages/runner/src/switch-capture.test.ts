@@ -3,6 +3,7 @@ import { StorybookAdapter } from "@storyshelf/core/adapter/capture-runner";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { RequestTracker } from "./network-quiet.ts";
 import { createRuntimeParamsState } from "./runtime-params.ts";
+import type * as ScreenshotModule from "./screenshot.ts";
 import { inPageWaitSettled, type SettleReport } from "./settle.ts";
 import { captureSwitched, prepareSwitch } from "./switch-capture.ts";
 import { inPageSwitch, inPageTidy } from "./switch-page.ts";
@@ -10,7 +11,7 @@ import type { CaptureContext } from "./types.ts";
 
 const finish = vi.hoisted(() => vi.fn());
 vi.mock("./screenshot.ts", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("./screenshot.ts")>()),
+  ...(await importOriginal<typeof ScreenshotModule>()),
   finishCapture: finish,
 }));
 

@@ -1,6 +1,6 @@
 /** Minimal typings for the archiver v8 ESM surface used by the upload command. */
 declare module "archiver" {
-  import { Readable } from "node:stream";
+  import type { Readable } from "node:stream";
 
   export declare class ZipArchive extends Readable {
     constructor(options?: { zlib?: { level?: number } });

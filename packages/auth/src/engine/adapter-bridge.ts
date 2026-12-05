@@ -70,6 +70,17 @@ export async function mirrorUser(
   }
 }
 
+function profileDrifted(
+  stored: { name: string; email: string; avatarUrl?: string | null },
+  user: { name: string; email: string; image?: string | null },
+): boolean {
+  return (
+    stored.name !== user.name ||
+    stored.email !== user.email ||
+    (stored.avatarUrl ?? null) !== (user.image ?? null)
+  );
+}
+
 async function resolveAuthUser(
   shelf: ShelfAuthInstance,
   db: DatabaseAdapter,
@@ -90,12 +101,7 @@ async function resolveAuthUser(
   // Refresh IdP-sourced profile fields on drift only (writes are rare: just
   // when the provider profile changes). The user-edited display name lives
   // in displayNameOverride and is never clobbered.
-  if (
-    stored &&
-    (stored.name !== result.user.name ||
-      stored.email !== result.user.email ||
-      (stored.avatarUrl ?? null) !== (result.user.image ?? null))
-  ) {
+  if (stored && profileDrifted(stored, result.user)) {
     await db.update(db.tables.users, stored.id, {
       name: result.user.name,
       email: result.user.email,

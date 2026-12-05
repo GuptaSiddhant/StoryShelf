@@ -173,9 +173,7 @@ function applyIdentityStatements(client: BetterSqlite3Client, logger: Logger | u
         statement,
         (sql) =>
           Number(
-            (client.prepare(sql).get() as { duplicate_groups: number | bigint })[
-              "duplicate_groups"
-            ],
+            (client.prepare(sql).get() as { duplicate_groups: number | bigint }).duplicate_groups,
           ),
         logger,
       );

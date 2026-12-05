@@ -278,7 +278,7 @@ describe("guardedFetch", () => {
           res.end();
           return;
         }
-        res.end(String(req.headers["authorization"]));
+        res.end(String(req.headers.authorization));
       });
       configureOutbound({ allowHosts: ["a.example"], allowHttp: true });
       const response = await guardedFetch(

@@ -14,12 +14,12 @@ import {
 } from "./storybook-prefixes.ts";
 
 const SECRET_PATTERNS: RegExp[] = [
-  /(:\/\/)[^/\s:]+:[^/\s@]+(?=@)/u,
-  /([?&#](?:token|secret|password|api[_-]?key|auth[_-]?token|access[_-]?key)=)[^&#\s]*/giu,
-  /((?:password|passwd|secret|token|api[_-]?key|auth[_-]?token|client[_-]?secret|access[_-]?key|private[_-]?key)\s*[:=]\s*['"]?)[^\s'";,[\]&]+/giu,
+  /(?<scheme>:\/\/)[^/\s:]+:[^/\s@]+(?=@)/u,
+  /(?<prefix>[?&#](?:token|secret|password|api[_-]?key|auth[_-]?token|access[_-]?key)=)[^&#\s]*/giu,
+  /(?<prefix>(?:password|passwd|secret|token|api[_-]?key|auth[_-]?token|client[_-]?secret|access[_-]?key|private[_-]?key)\s*[:=]\s*['"]?)[^\s'";,[\]&]+/giu,
   new RegExp(`(${STORYBOOK_TOKEN_PREFIX})${STORYBOOK_TOKEN_SOURCE}`, "gu"),
   new RegExp(`(${STORYBOOK_READ_PREFIX})${STORYBOOK_TOKEN_SOURCE}`, "gu"),
-  /([?&]X-Amz-(?:Signature|Security-Token|Credential)=)[^&#\s]*/giu,
+  /(?<prefix>[?&]X-Amz-(?:Signature|Security-Token|Credential)=)[^&#\s]*/giu,
   new RegExp(`(${STORYBOOK_EXCHANGE_PREFIX})${STORYBOOK_TOKEN_SOURCE}`, "gu"),
   /AKIA[0-9A-Z]{16}/gu,
   /gh[pous]_[A-Za-z0-9_]+/gu,

@@ -59,96 +59,6 @@ function themePart(): string {
     });`;
 }
 
-/** Sidebar group folding, remembered per browser; without storage every group stays open. */
-function foldPart(): string {
-  return `
-    var foldKey='storyshelf_nav_folded';
-    function readFolded(){
-      try{ var v=JSON.parse(localStorage.getItem(foldKey)||'[]'); return Array.isArray(v)?v:[]; }
-      catch(_){ return []; }
-    }
-    function showFolded(id,folded){
-      var group=document.querySelector('[data-nav-group="'+id+'"]');
-      var head=document.querySelector('[data-nav-fold="'+id+'"]');
-      if(group){ if(folded){ group.setAttribute('data-folded',''); } else { group.removeAttribute('data-folded'); } }
-      if(head){ head.setAttribute('aria-expanded',folded?'false':'true'); }
-    }
-    function toggleGroup(id){
-      var group=document.querySelector('[data-nav-group="'+id+'"]');
-      if(!group) return;
-      var folded=!group.hasAttribute('data-folded');
-      showFolded(id,folded);
-      var list=readFolded().filter(function(x){ return x!==id; });
-      if(folded) list.push(id);
-      try{ localStorage.setItem(foldKey,JSON.stringify(list)); }catch(_){}
-    }
-    inits.push(function(){ readFolded().forEach(function(id){ showFolded(id,true); }); });
-  `;
-}
-
-/** The mobile drawer: focus moves in on open, the page behind is inert, focus returns on close. */
-function drawerPart(): string {
-  return `
-    function syncCollapse(){
-      var c=document.querySelector('[data-sidebar-collapse]');
-      if(c){ c.setAttribute('aria-expanded',document.documentElement.getAttribute('data-sidebar')==='rail'?'false':'true'); }
-    }
-    inits.push(syncCollapse);
-    function setDrawer(open){
-      var sidebar=document.getElementById('sidebar');
-      if(!sidebar) return;
-      var wasOpen=sidebar.classList.contains('sidebar--open');
-      sidebar.classList.toggle('sidebar--open',open);
-      // The page behind an open drawer is not reachable by Tab or a screen reader.
-      var main=document.querySelector('[data-shell-main]');
-      if(main){ if(open){ main.setAttribute('inert',''); } else { main.removeAttribute('inert'); } }
-      if(open&&!wasOpen){
-        var first=sidebar.querySelector('a[href]');
-        if(first) try{ first.focus(); }catch(_){}
-      }
-      var backdrop=document.querySelector('[data-sidebar-backdrop]');
-      if(backdrop){ backdrop.hidden=!open; }
-      var btn=document.querySelector('[data-sidebar-toggle]');
-      if(btn){ btn.setAttribute('aria-expanded',open?'true':'false'); }
-    }`;
-}
-
-/** Desktop rail collapse (persisted) and the mobile drawer. */
-function sidebarPart(): string {
-  return `
-    document.addEventListener('click',function(e){
-      var t=e.target instanceof Element ? e.target : null;
-      if(!t) return;
-      if(t.closest('[data-sidebar-toggle]')){
-        var sidebar=document.getElementById('sidebar');
-        setDrawer(!(sidebar&&sidebar.classList.contains('sidebar--open')));
-        if(!(sidebar&&sidebar.classList.contains('sidebar--open'))){
-          var tg=t.closest('[data-sidebar-toggle]');
-          if(tg) tg.focus();
-        }
-      } else if(t.closest('[data-sidebar-backdrop]')){
-        setDrawer(false);
-        var tb=document.querySelector('[data-sidebar-toggle]');
-        if(tb) tb.focus();
-      } else if(t.closest('[data-nav-fold]')){
-        toggleGroup(t.closest('[data-nav-fold]').getAttribute('data-nav-fold'));
-      } else if(t.closest('[data-sidebar-collapse]')){
-        var next=document.documentElement.getAttribute('data-sidebar')==='rail' ? 'full' : 'rail';
-        shell.applySidebar(next);
-        shell.writeCookie(shell.sidebarCookie,next);
-        syncCollapse();
-      }
-    });
-    document.addEventListener('keydown',function(e){
-      var sidebar=document.getElementById('sidebar');
-      if(e.key==='Escape'&&sidebar&&sidebar.classList.contains('sidebar--open')){
-        setDrawer(false);
-        var btn=document.querySelector('[data-sidebar-toggle]');
-        if(btn) btn.focus();
-      }
-    });`;
-}
-
 /** Native <details> dropdowns: close on outside click, Escape, or choosing an item. */
 function dropdownPart(): string {
   return `
@@ -536,6 +446,32 @@ function dialogPart(): string {
     inits.push(syncOptionGroups);`;
 }
 
+/** The help menu's "Keyboard shortcuts" opens the shell's dialog; the review page's `?` shares it. */
+function shortcutsPart(): string {
+  return `
+    document.addEventListener('click',function(e){
+      var t=e.target instanceof Element ? e.target : null;
+      if(!t||!t.closest('[data-shortcuts-open]')) return;
+      var dialog=document.querySelector('dialog[data-shortcuts]');
+      if(!dialog||typeof dialog.showModal!=='function'||dialog.open) return;
+      // The menu closed on this click, hiding the item: focus its summary so closing returns there.
+      var menu=t.closest('details[data-dropdown]');
+      var summary=menu ? menu.querySelector('summary') : null;
+      if(summary) summary.focus();
+      dialog.showModal();
+    });`;
+}
+
+/** The section list's `<select>` (below 880 px) navigates to the chosen section. */
+function subnavSelectPart(): string {
+  return `
+    document.addEventListener('change',function(e){
+      var t=e.target instanceof Element ? e.target.closest('select[data-subnav-select]') : null;
+      if(!t||!t.value) return;
+      window.location.assign(t.value);
+    });`;
+}
+
 /** A scrolling tab row opens with its current tab in view (a phone cuts the row; #1133). */
 function scrollActivePart(): string {
   return `
@@ -556,10 +492,8 @@ export function clientScript(): string {
     csrfPart(),
     originPart(),
     themePart(),
-    drawerPart(),
-    sidebarPart(),
-    foldPart(),
     dropdownPart(),
+    shortcutsPart(),
     toastPart(),
     formPart(),
     dialogPart(),
@@ -571,6 +505,7 @@ export function clientScript(): string {
     loadingPart(),
     focusPart(),
     scrollActivePart(),
+    subnavSelectPart(),
     reviewScript(),
   ];
   return `

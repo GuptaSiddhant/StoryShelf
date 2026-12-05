@@ -17,6 +17,7 @@
       "axe-core",
       "unzipper",
       "playwright-core",
+      "sharp",
       "postgres",
       "yaml",
     ],

@@ -133,6 +133,35 @@
   },
   "overrides": [
     {
+      "files": [
+        "packages/affected/**",
+        "packages/ai/**",
+        "packages/auth/**",
+        "packages/cli/**",
+        "packages/common/**",
+        "packages/core/**",
+        "packages/create-storyshelf/**",
+        "packages/db/**",
+        "packages/mcp/**",
+        "packages/observability/**",
+        "packages/runner/**",
+        "packages/storage/**",
+        "packages/storybook-addon/**",
+        "apps/dev-server/**",
+        "apps/fly-app/**",
+        "apps/server-image/**"
+      ],
+      "rules": {
+        "typescript/switch-exhaustiveness-check": "error",
+        "typescript/only-throw-error": "error",
+        "typescript/dot-notation": ["error", { "allowIndexSignaturePropertyAccess": true }],
+        "eslint/max-depth": ["error", { "max": 3 }],
+        "eslint/complexity": ["error", { "max": 15 }],
+        "eslint/prefer-named-capture-group": "error",
+        "typescript/consistent-type-imports": "error"
+      }
+    },
+    {
       "files": ["**/*.tsx"],
       "rules": {
         "typescript/promise-function-async": "allow"
@@ -167,50 +196,6 @@
         "typescript/no-unsafe-member-access": "allow",
         "typescript/no-unsafe-return": "allow",
         "unicorn/prefer-at": "allow"
-      }
-    },
-    {
-      "files": [
-        "packages/app/src/pages/build-detail.tsx",
-        "packages/app/src/pages/settings-members.tsx",
-        "packages/app/src/pages/settings-tests.tsx",
-        "packages/app/src/pages/settings-tokens.tsx",
-        "packages/app/src/pages/settings-webhooks.tsx"
-      ],
-      "rules": {
-        "max-lines-per-function": "allow",
-        "eslint/max-lines-per-function": "allow",
-        "max-statements": "allow",
-        "eslint/max-statements": "allow",
-        "max-lines": "allow",
-        "eslint/max-lines": "allow",
-        "oxc/no-map-spread": "allow",
-        "typescript/no-confusing-void-expression": "allow",
-        "typescript/require-await": "allow",
-        "eslint/require-await": "allow",
-        "eslint/no-promise-executor-return": "allow",
-        "eslint/no-await-in-loop": "allow",
-        "eslint/no-useless-assignment": "allow",
-        "eslint/no-unmodified-loop-condition": "allow",
-        "unicorn/no-useless-spread": "allow",
-        "unicorn/no-array-sort": "allow",
-        "unicorn/prefer-number-coercion": "allow",
-        "unicorn/no-negated-condition": "allow",
-        "typescript/no-unnecessary-type-assertion": "allow",
-        "typescript/no-non-null-assertion": "allow",
-        "typescript/non-nullable-type-assertion-style": "allow",
-        "typescript/strict-void-return": "allow",
-        "typescript/no-deprecated": "allow",
-        "eslint/no-negated-condition": "allow",
-        "complexity": "allow",
-        "eslint/complexity": "allow"
-      }
-    },
-    {
-      "files": ["packages/cli/src/commands/server/docker.ts"],
-      "rules": {
-        "unicorn/no-array-sort": "allow",
-        "typescript/no-confusing-void-expression": "allow"
       }
     }
   ]
