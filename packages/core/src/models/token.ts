@@ -1,5 +1,5 @@
 /** CI tokens for project-scoped API access. */
-import { and, eq } from "drizzle-orm";
+import { and, eq, isNull, lt } from "drizzle-orm";
 import type { Table } from "drizzle-orm";
 import type { DatabaseAdapter } from "../adapters/database.ts";
 import type { Token } from "../schema/token.ts";
@@ -11,6 +11,9 @@ import { col } from "./columns.ts";
 export interface TokenTables {
   tokens: Table;
 }
+
+/** A token's last use is written at most once per this many milliseconds (one hour). */
+export const TOKEN_USE_THROTTLE_MS = 3_600_000;
 
 /** Data operations for CI tokens. */
 export class TokenModel {
@@ -88,6 +91,29 @@ export class TokenModel {
       limit: 1,
     })) as unknown as Token[];
     return rows[0] ?? null;
+  }
+
+  /**
+   * Record that a token authenticated a request. At most one write per token per hour: the
+   * condition is part of the update, so concurrent requests cannot both write.
+   *
+   * @returns Whether this call wrote.
+   */
+  async touch(token: Pick<Token, "id" | "lastUsedAt">, now: Date = new Date()): Promise<boolean> {
+    const cutoff = new Date(now.getTime() - TOKEN_USE_THROTTLE_MS).toISOString();
+    if (token.lastUsedAt && token.lastUsedAt >= cutoff) {
+      return false;
+    }
+    const lastUsed = col(this.tables.tokens, "lastUsedAt");
+    const stamp = now.toISOString();
+    const row = (await this.db.updateWhere(
+      this.tables.tokens,
+      token.id,
+      { lastUsedAt: stamp },
+      token.lastUsedAt ? lt(lastUsed, cutoff) : isNull(lastUsed),
+    )) as unknown as Token | null;
+    // `updateWhere` answers the current row when the condition no longer held.
+    return row?.lastUsedAt === stamp;
   }
 
   /** Delete a token by id. */

@@ -66,8 +66,8 @@ export interface SummaryItem {
   name: string;
   /** State badge, e.g. "Connected". */
   state?: { label: string; tone?: "neutral" | "success" | "warning" | "danger" | "info" | "quiet" };
-  /** Short details under the name. */
-  details?: string;
+  /** Short details under the name: text, or markup such as `Time`/`RelativeTime`. */
+  details?: unknown;
   /** Edit, Remove and other actions (`Button size="sm"` or `DialogLink`). */
   actions?: unknown;
 }

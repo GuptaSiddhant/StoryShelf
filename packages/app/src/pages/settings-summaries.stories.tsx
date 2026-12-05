@@ -76,19 +76,30 @@ const accessMembers = [
 const accessTokens = [
   {
     id: "t1",
+    role: "developer",
     projectId: project.id,
     name: "ci",
-    userId: null,
+    userId: "ana-id",
     createdAt: hoursAgo(500),
     lastUsedAt: hoursAgo(5),
   },
   {
     id: "t2",
+    role: "viewer",
     projectId: project.id,
     name: "release",
     userId: null,
     createdAt: hoursAgo(100),
     lastUsedAt: null,
+  },
+  {
+    id: "t3",
+    role: "admin",
+    projectId: project.id,
+    name: "old-deploy",
+    userId: "gone-id",
+    createdAt: hoursAgo(24 * 400),
+    lastUsedAt: hoursAgo(24 * 120),
   },
 ] as ProjectSettingsData["tokens"];
 
@@ -113,6 +124,20 @@ export const AccessList = pageStory(() =>
     ],
     tokens: accessTokens,
     webhooks: accessWebhooks,
+  }),
+);
+
+/** Token hygiene: creator, age, last use, and the "Not used in 90 days" badge on a stale token. */
+export const AccessTokenHygiene = pageStory(() =>
+  page("access", { members: accessMembers, tokens: accessTokens }),
+);
+
+/** No auth adapter: a project token may do anything, so its role reads "Unrestricted". */
+export const AccessTokensUnrestricted = pageStory(() =>
+  page("access", {
+    tokens: accessTokens.map((token) =>
+      Object.assign({}, token, { role: "unrestricted" as const }),
+    ),
   }),
 );
 

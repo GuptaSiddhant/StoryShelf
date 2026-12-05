@@ -111,7 +111,17 @@ async function bearerProject(
   if (!project || project.slug !== slug) {
     forbidden();
   }
+  await recordTokenUse(found);
   return { project, token: found };
+}
+
+/** Record a token's use (throttled to one write an hour); a failed write never fails the request. */
+async function recordTokenUse(token: Token): Promise<void> {
+  try {
+    await new TokenModel(getStore().db).touch(token);
+  } catch (err) {
+    getStore().logger.warn({ err, tokenId: token.id }, "could not record token use");
+  }
 }
 
 /**
@@ -119,7 +129,10 @@ async function bearerProject(
  * Tokens without an owner (legacy pre-binding rows) resolve as viewer;
  * tokens whose owner no longer exists resolve to null (deny).
  */
-async function tokenProjectRole(token: Token, projectId: string): Promise<ProjectRole | null> {
+export async function tokenProjectRole(
+  token: Token,
+  projectId: string,
+): Promise<ProjectRole | null> {
   if (!token.userId) {
     return "viewer";
   }
