@@ -4,8 +4,8 @@
  * send. A row never holds a body, a header, a token or a URL beyond its origin: {@link
  * redactDeliveryError} is applied on every write, whoever the caller is.
  */
-import { and, asc, desc, eq, lt } from "drizzle-orm";
-import type { SQLWrapper, Table } from "drizzle-orm";
+import { and, asc, desc, eq, gte, lt, sql } from "drizzle-orm";
+import type { SQL, SQLWrapper, Table } from "drizzle-orm";
 import type { DatabaseAdapter } from "../adapters/database.ts";
 import type { Logger } from "../logger.ts";
 import type {
@@ -142,7 +142,7 @@ export class DeliveryLogModel {
         eq(this.col("targetKind"), target.targetKind),
         eq(this.col("targetId"), target.targetId),
       ),
-      orderBy: desc(this.col("createdAt")),
+      orderBy: this.newestFirst(),
       limit: limit + 1,
       offset: paging.offset ?? 0,
     })) as unknown as DeliveryLogRow[];
@@ -159,7 +159,7 @@ export class DeliveryLogModel {
   ): Promise<Map<string, DeliverySummary>> {
     const rows = (await this.db.list(this.tables.deliveryLog, {
       where: and(eq(this.col("projectId"), projectId), eq(this.col("targetKind"), targetKind)),
-      orderBy: desc(this.col("createdAt")),
+      orderBy: this.newestFirst(),
       limit: SUMMARY_READ_LIMIT,
     })) as unknown as DeliveryLogRow[];
     const summaries = new Map<string, DeliverySummary>();
@@ -178,6 +178,36 @@ export class DeliveryLogModel {
       summaries.set(row.targetId, summary);
     }
     return summaries;
+  }
+
+  /** Failed attempts of every project since `sinceIso`, newest first (admin Deliveries tab, #1523). */
+  async listFailed(
+    sinceIso: string,
+    paging: { limit: number; offset: number },
+  ): Promise<DeliveryLogRow[]> {
+    return (await this.db.list(this.tables.deliveryLog, {
+      where: this.failedSince(sinceIso),
+      orderBy: this.newestFirst(),
+      ...paging,
+    })) as unknown as DeliveryLogRow[];
+  }
+
+  /** How many attempts {@link listFailed} would list. */
+  async countFailed(sinceIso: string): Promise<number> {
+    return await this.db.count(this.tables.deliveryLog, this.failedSince(sinceIso));
+  }
+
+  /**
+   * Newest first, by id. Two attempts can end in the same millisecond (a refusal and its retry), and
+   * `created_at` alone left their order to the database. Ids are monotonic ULIDs that carry the
+   * time they were made, so their order is the order the rows were written.
+   */
+  private newestFirst(): SQL {
+    return desc(this.col("id"));
+  }
+
+  private failedSince(sinceIso: string): SQL {
+    return sql`${eq(this.col("outcome"), "failed")} and ${gte(this.col("createdAt"), sinceIso)}`;
   }
 
   /** Delete rows older than `cutoffIso` in bounded batches; returns the number removed. */

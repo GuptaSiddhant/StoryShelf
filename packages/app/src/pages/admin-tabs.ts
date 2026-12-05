@@ -7,6 +7,7 @@ export type AdminSection =
   | "capture"
   | "jobs"
   | "storage"
+  | "deliveries"
   | "git"
   | "people"
   | "defaults"
@@ -19,6 +20,7 @@ export const ADMIN_SECTIONS: readonly AdminSection[] = [
   "capture",
   "jobs",
   "storage",
+  "deliveries",
   "git",
   "people",
   "defaults",
@@ -32,6 +34,7 @@ export const ADMIN_LABELS: Record<AdminSection, string> = {
   capture: "Capture",
   jobs: "Jobs",
   storage: "Storage",
+  deliveries: "Deliveries",
   git: "Git",
   people: "People",
   defaults: "Defaults",

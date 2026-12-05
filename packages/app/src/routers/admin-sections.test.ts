@@ -38,6 +38,7 @@ describe("adminSectionsShown", () => {
       "overview",
       "server",
       "storage",
+      "deliveries",
       "git",
       "defaults",
     ]);
@@ -47,6 +48,7 @@ describe("adminSectionsShown", () => {
       "capture",
       "jobs",
       "storage",
+      "deliveries",
       "git",
       "defaults",
     ]);
@@ -124,6 +126,27 @@ describe("the System sections", () => {
     expect(html).toContain('href="/admin/server"');
     expect(html).toContain('href="/admin/capture"');
     expect(html).toContain('href="/admin/git"');
+  });
+});
+
+describe("the Deliveries section", () => {
+  it("renders for a site admin, with testing on or off, and refuses a bad page", async () => {
+    for (const testing of [true, false]) {
+      // eslint-disable-next-line no-await-in-loop -- two boots
+      const app = await boot({ testing, auth: false });
+      // eslint-disable-next-line no-await-in-loop -- two requests
+      const html = await (await app.request("/admin/deliveries")).text();
+      expect(html).toContain("No failed deliveries");
+      expect(html).toContain('href="/admin/deliveries"');
+      // eslint-disable-next-line no-await-in-loop -- two requests
+      expect((await app.request("/admin/deliveries?page=0")).status).toBe(400);
+    }
+  });
+
+  it("puts a Deliveries tile on the overview", async () => {
+    const app = await boot({ testing: false, auth: false });
+    const html = await (await app.request("/admin")).text();
+    expect(html).toContain("Open Deliveries");
   });
 });
 
