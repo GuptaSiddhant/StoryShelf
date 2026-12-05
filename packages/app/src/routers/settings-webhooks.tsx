@@ -15,7 +15,7 @@ import { asString, renderSettingsPage } from "./settings.handlers.ts";
 export function registerWebhookSettings(app: ShelfRouter): void {
   app.get("/projects/:slug/settings/webhooks/new", async (c) => {
     const project = await resolveAuthorizedProject(c, c.req.param("slug") ?? "", "admin");
-    return respondWithForm(c, project, "access", "Add webhook", (standalone) => (
+    return respondWithForm(c, project, "review", "Add webhook", (standalone) => (
       <AddWebhookForm project={project} standalone={standalone} />
     ));
   });
@@ -44,7 +44,7 @@ async function handleCreateWebhook(c: Context): Promise<Response> {
     return respondWithForm(
       c,
       project,
-      "access",
+      "review",
       "Add webhook",
       (standalone) => (
         <AddWebhookForm

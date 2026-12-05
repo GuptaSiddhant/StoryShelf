@@ -31,6 +31,7 @@ import {
 import { renderSettingsReview } from "./settings-review.tsx";
 import {
   ADMIN_ONLY_SECTIONS,
+  SECTION_TAB,
   SETTINGS_TABS,
   TAB_LABELS,
   sectionsOf,
@@ -157,7 +158,11 @@ export function insightsShown(insights: SettingsInsightsData | undefined): boole
 
 /** The entries the section list offers: Insights only when it has content. */
 export function shownTabs(data: ProjectSettingsData): SettingsTab[] {
-  return SETTINGS_TABS.filter((tab) => tab !== "insights" || insightsShown(data.insights));
+  return SETTINGS_TABS.filter((tab) => {
+    if (tab === "insights") return insightsShown(data.insights);
+    // An admin-only tab is left out for everyone else rather than shown empty.
+    return sectionsOf(tab).some((section) => sectionShown(section, data));
+  });
 }
 
 type SectionRenderer = (data: ProjectSettingsData, formState?: SettingsFormState) => unknown;
@@ -231,6 +236,20 @@ function sectionBody(
   return SECTIONS[section]?.(data, formState) ?? null;
 }
 
+/**
+ * Links made before sections moved tabs carry an anchor (`/settings/capture#ai`) the server never
+ * sees. This hands a section anchor that lives on another tab to that tab, keeping the anchor.
+ */
+function movedAnchorScript(slug: string): string {
+  const urls = createUrlBuilder("/");
+  const where: Record<string, string> = {};
+  for (const section of Object.keys(SECTION_TAB) as SettingsSection[]) {
+    where[section] = urls.settingsTab(slug, SECTION_TAB[section]);
+  }
+  const json = JSON.stringify(where).replaceAll("<", "\\u003c");
+  return `(function(){var w=${json},h=location.hash.slice(1);if(!w[h]||document.getElementById(h))return;if(location.pathname!==w[h])location.replace(w[h]+location.search+"#"+h);})();`;
+}
+
 /** The sections of the active tab, each under its own anchor; a refused form shows only on its section. */
 function renderActiveTab(data: ProjectSettingsData, formState?: SettingsFormState): unknown {
   return (
@@ -242,6 +261,7 @@ function renderActiveTab(data: ProjectSettingsData, formState?: SettingsFormStat
             {sectionBody(section, data, data.formSection === section ? formState : undefined)}
           </div>
         ))}
+      <script dangerouslySetInnerHTML={{ __html: movedAnchorScript(data.project.slug) }} />
     </VStack>
   );
 }

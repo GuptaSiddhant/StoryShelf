@@ -195,7 +195,7 @@ function linkTarget(data: DesignCoverageData, component: CoverageComponent): str
   const urls = createUrlBuilder("/", contentHostSuffix(getStore().config));
   return data.storyLinksRead
     ? urls.component(data.project.slug, component.importPath, { tab: "design" })
-    : `${urls.settingsTab(data.project.slug, "capture")}#design`;
+    : urls.settingsTab(data.project.slug, "design");
 }
 
 function ComponentLink(props: {
@@ -346,13 +346,9 @@ function DriftAlert(props: { data: DesignCoverageData }): Rendered {
   return (
     <Alert tone="info" title="Drift can't be checked">
       {withoutToken.join(", ")} has no access token for this project, so StoryShelf cannot see which
-      designs changed. Add one in Settings › Capture & tests.
+      designs changed. Add one in Settings › Design.
       <div>
-        <Button
-          variant="secondary"
-          size="sm"
-          href={`${urls.settingsTab(project.slug, "capture")}#design`}
-        >
+        <Button variant="secondary" size="sm" href={urls.settingsTab(project.slug, "design")}>
           Open design settings
         </Button>
       </div>

@@ -36,7 +36,7 @@ const settingsPage = (
 ): RenderedContent =>
   renderProjectSettingsPage({
     project,
-    activeTab: "capture",
+    activeTab: "design",
     labelTypes: [],
     links: [],
     linkCandidates: [],

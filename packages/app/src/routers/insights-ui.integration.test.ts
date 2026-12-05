@@ -50,7 +50,7 @@ describe("AI settings tab", () => {
   it("hides the AI section when AI is not configured", async () => {
     const { db, storage } = await seed();
     const html = await (
-      await app(db, storage, false).request("/projects/p/settings/capture")
+      await app(db, storage, false).request("/projects/p/settings/general")
     ).text();
     expect(html).not.toContain('name="aiProfile"');
     expect(html).not.toContain('id="ai"');
@@ -59,13 +59,16 @@ describe("AI settings tab", () => {
   it("lets a site admin choose a profile, rejects unknown ones and can turn AI off", async () => {
     const { db, storage } = await seed(null);
     const shelf = app(db, storage);
-    expect(await (await shelf.request("/projects/p/settings/capture")).text()).toContain(
+    expect(await (await shelf.request("/projects/p/settings/general")).text()).toContain(
       'name="aiProfile"',
     );
     const bad = await shelf.request("/projects/p/settings/ai", form({ aiProfile: "ghost" }));
     expect(bad.status).toBe(400);
     const ok = await shelf.request("/projects/p/settings/ai", form({ aiProfile: "thorough" }));
     expect([204, 302]).toContain(ok.status);
+    expect(ok.headers.get("hx-redirect") ?? ok.headers.get("location") ?? "").toContain(
+      "/settings/general#ai",
+    );
     expect(
       ((await (await shelf.request("/api/v1/projects/p")).json()) as { aiProfile?: string })
         .aiProfile,

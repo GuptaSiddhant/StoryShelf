@@ -74,7 +74,7 @@ async function linkForm(
   return respondWithForm(
     c,
     project,
-    "capture",
+    "design",
     file ? "Add design file" : "Map component",
     (standalone) =>
       file ? (
@@ -105,7 +105,7 @@ async function tokenForm(c: Context, error?: string, status: 200 | 400 = 200): P
   return respondWithForm(
     c,
     project,
-    "capture",
+    "design",
     `${metadata.name} token`,
     (standalone) => (
       <DesignTokenForm

@@ -31,15 +31,16 @@ async function get(path: string): Promise<string> {
 /** The sections each settings page holds. */
 const SECTIONS_BY_TAB: Record<string, string[]> = {
   general: ["general", "links"],
-  capture: ["thresholds", "capture", "tests", "design"],
-  review: ["review", "owners", "notifications"],
+  capture: ["thresholds", "capture", "tests"],
+  review: ["review", "owners", "notifications", "webhooks"],
   labels: ["labels"],
-  access: ["members", "tokens", "webhooks"],
+  access: ["members", "tokens"],
+  design: ["design"],
   insights: ["insights"],
 };
 
 describe("project settings tabs", () => {
-  it("lists six sections in a nav, the current one marked, and a select for phones", async () => {
+  it("lists seven sections in a nav, the current one marked, and a select for phones", async () => {
     const html = await get("/projects/docs/settings/access");
     expect(html).toContain('aria-label="Settings sections"');
     for (const label of [
@@ -48,6 +49,7 @@ describe("project settings tabs", () => {
       "Review &amp; notifications",
       "Labels",
       "Access",
+      "Design",
       "Insights",
     ]) {
       expect(html).toContain(label);
@@ -104,17 +106,25 @@ describe("project settings pages", () => {
   });
 });
 
+describe("old settings anchors", () => {
+  it("hands an old anchor to the tab that now holds its section", async () => {
+    const html = await get("/projects/docs/settings/capture");
+    expect(html).toContain('"ai":"/projects/docs/settings/general"');
+    expect(html).toContain('"webhooks":"/projects/docs/settings/review"');
+    expect(html).toContain('"design":"/projects/docs/settings/design"');
+  });
+});
+
 describe("old settings, labels and jobs URLs", () => {
   const moved: Record<string, string> = {
     "/projects/docs/settings": "/projects/docs/settings/general",
     "/projects/docs/settings/links": "/projects/docs/settings/general#links",
     "/projects/docs/settings/tests": "/projects/docs/settings/capture#tests",
-    "/projects/docs/settings/ai": "/projects/docs/settings/capture#ai",
-    "/projects/docs/settings/design": "/projects/docs/settings/capture#design",
+    "/projects/docs/settings/ai": "/projects/docs/settings/general#ai",
     "/projects/docs/settings/notifications": "/projects/docs/settings/review#notifications",
     "/projects/docs/settings/members": "/projects/docs/settings/access#members",
     "/projects/docs/settings/tokens": "/projects/docs/settings/access#tokens",
-    "/projects/docs/settings/webhooks": "/projects/docs/settings/access#webhooks",
+    "/projects/docs/settings/webhooks": "/projects/docs/settings/review#webhooks",
     "/projects/docs/jobs": "/projects/docs/settings/insights",
   };
 
