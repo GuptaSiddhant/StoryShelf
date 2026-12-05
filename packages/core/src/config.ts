@@ -59,7 +59,6 @@ export interface BrandTheme {
   border: string;
   borderSubtle?: string;
   status: { approved: string; new: string; rejected: string; info?: string };
-  sidebarBg?: string;
   topbarBg?: string;
   radius?: string;
   radiusSm?: string;
@@ -502,31 +501,33 @@ const viewportSchema: z.ZodType<ShelfViewport> = z.object({
   height: z.number().int().positive(),
 });
 
-const brandThemeSchema: z.ZodType<BrandTheme> = z.object({
-  accent: z.string(),
-  accentContrast: z.string().optional(),
-  ring: z.string().optional(),
-  surface: z.object({
-    base: z.string(),
-    card: z.string(),
-    muted: z.string().optional(),
-    subtle: z.string().optional(),
-  }),
-  text: z.object({ primary: z.string(), secondary: z.string(), muted: z.string().optional() }),
-  border: z.string(),
-  borderSubtle: z.string().optional(),
-  status: z.object({
-    approved: z.string(),
-    new: z.string(),
-    rejected: z.string(),
-    info: z.string().optional(),
-  }),
-  sidebarBg: z.string().optional(),
-  topbarBg: z.string().optional(),
-  radius: z.string().optional(),
-  radiusSm: z.string().optional(),
-  shadow: z.string().optional(),
-});
+// Strict on purpose: a removed option (`sidebarBg`, #1568) is a validation error, not silently ignored.
+const brandThemeSchema: z.ZodType<BrandTheme> = z
+  .object({
+    accent: z.string(),
+    accentContrast: z.string().optional(),
+    ring: z.string().optional(),
+    surface: z.object({
+      base: z.string(),
+      card: z.string(),
+      muted: z.string().optional(),
+      subtle: z.string().optional(),
+    }),
+    text: z.object({ primary: z.string(), secondary: z.string(), muted: z.string().optional() }),
+    border: z.string(),
+    borderSubtle: z.string().optional(),
+    status: z.object({
+      approved: z.string(),
+      new: z.string(),
+      rejected: z.string(),
+      info: z.string().optional(),
+    }),
+    topbarBg: z.string().optional(),
+    radius: z.string().optional(),
+    radiusSm: z.string().optional(),
+    shadow: z.string().optional(),
+  })
+  .strict();
 
 const adapterSnapshotSchema: z.ZodType<AdapterSnapshot> = z.object({
   name: z.string(),

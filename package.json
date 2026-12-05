@@ -53,7 +53,7 @@
     "core:dev": "nub run --filter @storyshelf/core dev",
     "cli": "nub run --filter storyshelf start",
     "docs": "nub run --filter website start",
-    "docs:check": "node ./scripts/check-adr-refs.mjs && node ./scripts/check-doc-settings.mjs",
+    "docs:check": "node ./scripts/check-adr-refs.mjs && node ./scripts/check-doc-settings.mjs && node ./scripts/check-agents-refs.mjs",
     "bench": "node ./scripts/bench/index.mjs",
     "bench:fixture": "node ./scripts/bench/large-fixture.mjs",
     "bench:identical": "node ./scripts/bench/identical.mjs",
@@ -96,6 +96,7 @@
     "yaml": "catalog:"
   },
   "overrides": {
+    "dompurify@^3.0.0": "3.5.1",
     "form-data@^4.0.0": "4.0.6",
     "readdir-glob@^3.0.0": "4.0.0",
     "source-map-js": "1.2.2",
