@@ -55,6 +55,9 @@ export default defineConfig({
       "@storyshelf/db/sqlite": resolve(root, "packages/db/src/sqlite/index.ts"),
       "@storyshelf/runner": resolve(root, "packages/runner/src/index.ts"),
       "@storyshelf/auth": resolve(root, "packages/auth/src/index.ts"),
+      // Its `main` is a UMD build whose `require("./impl/…")` calls a bundle cannot see, so inline
+      // the ES module build instead (its extensionless imports resolve here, not in plain Node).
+      "jsonc-parser": resolve(root, "packages/core/node_modules/jsonc-parser/lib/esm/main.js"),
     },
     conditionNames: ["source", "import", "default"],
   },
