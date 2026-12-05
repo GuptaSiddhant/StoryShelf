@@ -1,0 +1,87 @@
+# CI only: a throwaway Postgres and an S3 server (LocalStack) for the external storage mode. The passwords are not secrets.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: postgres
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: postgres }
+  template:
+    metadata:
+      labels: { app: postgres }
+    spec:
+      containers:
+        - name: postgres
+          image: postgres:16
+          env:
+            - { name: POSTGRES_USER, value: storyshelf }
+            - { name: POSTGRES_PASSWORD, value: ci-password }
+            - { name: POSTGRES_DB, value: storyshelf }
+          ports:
+            - containerPort: 5432
+          readinessProbe:
+            exec:
+              command: [pg_isready, -U, storyshelf]
+            periodSeconds: 3
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: postgres
+spec:
+  selector: { app: postgres }
+  ports:
+    - port: 5432
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: s3-init
+data:
+  create-bucket.sh: |
+    #!/bin/sh
+    awslocal s3 mb s3://storyshelf
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: s3
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: s3 }
+  template:
+    metadata:
+      labels: { app: s3 }
+    spec:
+      containers:
+        - name: localstack
+          # The last community release that needs no auth token; S3 only.
+          image: localstack/localstack:3.8.1
+          env:
+            - { name: SERVICES, value: s3 }
+          ports:
+            - containerPort: 4566
+          volumeMounts:
+            - { name: init, mountPath: /etc/localstack/init/ready.d }
+          # Ready once the init hook has made the bucket.
+          readinessProbe:
+            exec:
+              command: [awslocal, s3api, head-bucket, --bucket, storyshelf]
+            periodSeconds: 3
+            failureThreshold: 60
+      volumes:
+        - name: init
+          configMap:
+            name: s3-init
+            defaultMode: 0755
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: s3
+spec:
+  selector: { app: s3 }
+  ports:
+    - port: 4566

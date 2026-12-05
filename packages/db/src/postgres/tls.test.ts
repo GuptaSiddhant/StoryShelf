@@ -12,7 +12,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 // `sslmode=require` in the URL does not (the gap behind DATABASE_CA).
 let dir = "";
 let caPem = "";
-let server: Server;
+let server: Server | undefined;
 let port = 0;
 let handshakes = 0;
 
@@ -69,7 +69,7 @@ beforeAll(async () => {
   );
   caPem = readFileSync(join(dir, "ca.pem"), "utf8");
   const [key, cert] = [readFileSync(join(dir, "s.key")), readFileSync(join(dir, "s.pem"))];
-  server = createServer((raw) => {
+  const listening = createServer((raw) => {
     raw.once("data", () => {
       raw.write("S");
       const tls = new TLSSocket(raw, { isServer: true, key, cert });
@@ -81,8 +81,9 @@ beforeAll(async () => {
     });
     raw.on("error", noop);
   });
-  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-  port = (server.address() as { port: number }).port;
+  server = listening;
+  await new Promise<void>((resolve) => listening.listen(0, "127.0.0.1", resolve));
+  port = (listening.address() as { port: number }).port;
 });
 
 afterAll(() => {

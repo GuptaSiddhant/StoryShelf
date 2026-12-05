@@ -132,15 +132,19 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+/** `JSON.stringify` is typed as a string, but a function or symbol gives undefined; that is "". */
+function jsonText(value: unknown): string {
+  const json: unknown = JSON.stringify(value);
+  return typeof json === "string" ? json : "";
+}
+
 function encodeValue(value: unknown): string {
   if (value === true) return "!true";
   if (value === false) return "!false";
   if (value === null) return "!null";
   if (value === undefined) return "!undefined";
   const text =
-    typeof value === "string" || typeof value === "number"
-      ? String(value)
-      : (JSON.stringify(value) ?? "");
+    typeof value === "string" || typeof value === "number" ? String(value) : jsonText(value);
   const hex = HEX_COLOR.exec(text)?.groups?.["hex"];
   return hex ? `!hex(${hex})` : text;
 }

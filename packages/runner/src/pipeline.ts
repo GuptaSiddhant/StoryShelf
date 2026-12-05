@@ -429,6 +429,14 @@ async function runSessions(
   await pages.each(sessions, async (session) => await runSession({ ...run, check }, session));
 }
 
+/**
+ * Throw when the run was cancelled. A call, not an inline check: `cancel` flips the flag while this
+ * run awaits, and narrowing would carry an earlier read of it across the `await`.
+ */
+function throwIfCancelled(active: ActiveRun): void {
+  if (active.cancelled) throw new Error("Capture cancelled");
+}
+
 /** Swap in a fresh browser; the old one is closed first so two never coexist. */
 async function recycleBrowser(
   active: ActiveRun,
@@ -436,11 +444,11 @@ async function recycleBrowser(
   relaunch: () => Promise<Browser>,
   logger: PlaywrightRenderInput["logger"],
 ): Promise<void> {
-  if (active.cancelled) throw new Error("Capture cancelled");
+  throwIfCancelled(active);
   await ctx.pagePool?.dispose();
   await safeCloseBrowser(ctx.browser);
   // A cancel that arrived while the old browser closed must not start a new one.
-  if (active.cancelled) throw new Error("Capture cancelled");
+  throwIfCancelled(active);
   ctx.browser = await relaunch();
   if (ctx.pagePool) ctx.pagePool = new PagePool(ctx.browser);
   active.browser = ctx.browser;

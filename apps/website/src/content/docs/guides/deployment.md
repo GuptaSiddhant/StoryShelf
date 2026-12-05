@@ -275,7 +275,7 @@ These targets are documented and tested in CI or nightly ([ADR 0050](https://git
 | GCP Cloud Run               | The full product, with capture                   | Supported. See [GCP](/guides/deployment/gcp/).                                 |
 | Azure Container Apps        | The full product, with capture                   | Supported. See [Azure](/guides/deployment/azure/).                             |
 | Vercel, Netlify, AWS Lambda | The app **without capture** (hosting and review) | Supported. A runner is refused on Lambda and warned on Vercel and Netlify.     |
-| Kubernetes (a Helm chart)   |                                                  | **Not supported yet.** Run the image yourself; a chart follows when users ask. |
+| Kubernetes (a Helm chart)   | The full product, with capture                   | Supported. See [Kubernetes](/guides/deployment/kubernetes/).                   |
 | Cloudflare Workers          |                                                  | **Not supported yet.** It waits on the blockers reported in #396.              |
 
 The three clouds each have a versioned Terraform module in `deploy/terraform/` that deploys the published image on one container service with a managed Postgres, a storage bucket and a secret store. Each page also lists the exact permissions and the environment to copy if your team won't use the module.
@@ -283,6 +283,7 @@ The three clouds each have a versioned Terraform module in `deploy/terraform/` t
 - [AWS: ECS Fargate, S3, RDS Postgres, Cognito](/guides/deployment/aws/)
 - [GCP: Cloud Run, GCS, Cloud SQL Postgres](/guides/deployment/gcp/)
 - [Azure: Container Apps, Blob, PostgreSQL Flexible Server](/guides/deployment/azure/)
+- [Kubernetes: the Helm chart](/guides/deployment/kubernetes/)
 - [Cloud assembly](/guides/deployment/cloud/): swap each layer on its own, with Postgres provider recipes
 
 The modules use Postgres only. Capture runs in the app's container, and remote browsers are optional. For single-host Docker Compose or a bare `npm start` on Fly, Railway, Render or a VPS, the [Docker Compose](/guides/deployment/docker-compose/) page covers the compose file, subdomains and auth.

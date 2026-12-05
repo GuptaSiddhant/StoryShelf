@@ -130,7 +130,7 @@ function world() {
     return ctx;
   };
   const snapshotOf = async (buildId: string) =>
-    (await db.list(db.tables.snapshots)).find((row) => row.buildId === buildId);
+    (await db.list(db.tables.snapshots)).find((row) => row["buildId"] === buildId);
   const baselines = async () => (await db.list(db.tables.baselines)) as unknown as Baseline[];
   return { db, storage, objects, run, snapshotOf, baselines };
 }
@@ -145,7 +145,7 @@ describe("capture environment migration", () => {
       engine: "chromium",
       browserVersion: "124.0.1",
     });
-    expect((await snapshotOf("b1"))?.infraHash).toBe(baseline?.infraHash);
+    expect((await snapshotOf("b1"))?.["infraHash"]).toBe(baseline?.infraHash);
   });
 
   it("accepts a changed environment without diffing and rewrites the default baseline", async () => {
@@ -164,7 +164,7 @@ describe("capture environment migration", () => {
       diffRatio: 0,
       diffPath: null,
     });
-    const change = JSON.parse(snapshot?.envChange ?? "null") as EnvironmentChange;
+    const change = JSON.parse(snapshot?.["envChange"] ?? "null") as EnvironmentChange;
     expect(change.changed).toEqual(["browserVersion"]);
     expect(change.from?.browserVersion).toBe("124.0.1");
     expect(change.to.browserVersion).toBe("126.0.0");
@@ -184,9 +184,9 @@ describe("capture environment migration", () => {
     await run({ shot: GREEN, environment: ENV_B, isDefault: false });
     const snapshot = await snapshotOf("b2");
 
-    expect(snapshot?.status).toBe("changed");
-    expect(snapshot?.diffPixels).toBeGreaterThan(0);
-    const change = JSON.parse(snapshot?.envChange ?? "null") as EnvironmentChange;
+    expect(snapshot?.["status"]).toBe("changed");
+    expect(snapshot?.["diffPixels"]).toBeGreaterThan(0);
+    const change = JSON.parse(snapshot?.["envChange"] ?? "null") as EnvironmentChange;
     expect(change.changed).toEqual(["browserVersion"]);
     const after = await baselines();
     expect(after).toHaveLength(1);
@@ -199,8 +199,8 @@ describe("capture environment migration", () => {
     await run({ shot: RED, environment: ENV_A, isDefault: true });
     await run({ shot: RED, environment: ENV_B, isDefault: false });
     const snapshot = await snapshotOf("b2");
-    expect(snapshot?.status).toBe("unchanged");
-    expect(snapshot?.envChange).toBeTruthy();
+    expect(snapshot?.["status"]).toBe("unchanged");
+    expect(snapshot?.["envChange"]).toBeTruthy();
   });
 
   it("diffs a capture with no environment instead of migrating, and keeps the fingerprint", async () => {
@@ -251,9 +251,9 @@ describe("capture environment migration", () => {
     await run({ shot: RED, environment: ENV_A, isDefault: true });
     await run({ shot: GREEN, environment: ENV_A, isDefault: false });
     const snapshot = await snapshotOf("b2");
-    expect(snapshot?.status).toBe("changed");
-    expect(snapshot?.envChange).toBeNull();
-    expect(snapshot?.diffPixels).toBeGreaterThan(0);
+    expect(snapshot?.["status"]).toBe("changed");
+    expect(snapshot?.["envChange"]).toBeNull();
+    expect(snapshot?.["diffPixels"]).toBeGreaterThan(0);
   });
 
   it("names every component that changed", async () => {
@@ -264,7 +264,9 @@ describe("capture environment migration", () => {
       environment: { ...ENV_B, platform: "darwin-arm64", fontsHash: "fonts-b" },
       isDefault: false,
     });
-    const change = JSON.parse((await snapshotOf("b2"))?.envChange ?? "null") as EnvironmentChange;
+    const change = JSON.parse(
+      (await snapshotOf("b2"))?.["envChange"] ?? "null",
+    ) as EnvironmentChange;
     expect(change.changed).toEqual(["browserVersion", "platform", "fontsHash"]);
   });
 
@@ -280,15 +282,15 @@ describe("capture environment migration", () => {
 
     await run({ shot: RED, environment: ENV_B, isDefault: true });
     const snapshot = await snapshotOf("b2");
-    expect(snapshot?.envChange).toBeNull();
-    expect(snapshot?.status).toBe("unchanged");
+    expect(snapshot?.["envChange"]).toBeNull();
+    expect(snapshot?.["status"]).toBe("unchanged");
     const [after] = await baselines();
     expect(after?.fingerprint).toBeTruthy();
     expect(after?.infraHash).not.toBe("legacy-hash");
 
     // The next environment change is now detected.
     await run({ shot: GREEN, environment: ENV_A, isDefault: false });
-    expect((await snapshotOf("b3"))?.envChange).toBeTruthy();
+    expect((await snapshotOf("b3"))?.["envChange"]).toBeTruthy();
   });
 
   it.each([
@@ -306,7 +308,7 @@ describe("capture environment migration", () => {
 
     await run({ shot: RED, environment: ENV_B, isDefault: true });
 
-    expect((await snapshotOf("b2"))?.status).toBe("unchanged");
+    expect((await snapshotOf("b2"))?.["status"]).toBe("unchanged");
     expect((await baselines())[0]?.fingerprint).toBeNull();
   });
 
@@ -327,9 +329,9 @@ describe("capture environment migration", () => {
       const ctx = await run({ shot: RED, environment: ENV_A, isDefault });
       // eslint-disable-next-line no-await-in-loop -- sequential builds share one world
       const snapshot = await snapshotOf(ctx.build.id);
-      expect(snapshot?.envChange).toBeNull();
-      expect(snapshot?.status).toBe("unchanged");
-      expect(snapshot?.infraHash).toBe(seeded?.infraHash);
+      expect(snapshot?.["envChange"]).toBeNull();
+      expect(snapshot?.["status"]).toBe("unchanged");
+      expect(snapshot?.["infraHash"]).toBe(seeded?.infraHash);
     }
   });
 
@@ -347,8 +349,8 @@ describe("capture environment migration", () => {
       // On the default branch a real environment change would migrate without a diff.
       const ctx = await run({ shot: GREEN, environment: ENV_A, isDefault: true });
       const snapshot = await snapshotOf(ctx.build.id);
-      expect(snapshot?.diffPixels).toBeGreaterThan(0);
-      const change = JSON.parse(snapshot?.envChange ?? "{}") as EnvironmentChange;
+      expect(snapshot?.["diffPixels"]).toBeGreaterThan(0);
+      const change = JSON.parse(snapshot?.["envChange"] ?? "{}") as EnvironmentChange;
       expect(change.changed).toEqual([]);
       expect(change.unknown).toEqual(["fontsHash"]);
       // A component measured the same way in both versions still migrates.
@@ -358,9 +360,9 @@ describe("capture environment migration", () => {
         isDefault: true,
       });
       const migrated = await snapshotOf(real.build.id);
-      const realChange = JSON.parse(migrated?.envChange ?? "{}") as EnvironmentChange;
+      const realChange = JSON.parse(migrated?.["envChange"] ?? "{}") as EnvironmentChange;
       expect(realChange.changed).toEqual(["browserVersion"]);
-      expect(migrated?.diffPixels).toBe(0);
+      expect(migrated?.["diffPixels"]).toBe(0);
     } finally {
       delete REMEASURED_IN[1];
     }
@@ -370,8 +372,8 @@ describe("capture environment migration", () => {
     const { run, snapshotOf } = world();
     await run({ shot: RED, isDefault: true });
     await run({ shot: GREEN, isDefault: false });
-    expect((await snapshotOf("b2"))?.status).toBe("changed");
-    expect((await snapshotOf("b2"))?.envChange).toBeNull();
+    expect((await snapshotOf("b2"))?.["status"]).toBe("changed");
+    expect((await snapshotOf("b2"))?.["envChange"]).toBeNull();
   });
 });
 
@@ -385,7 +387,7 @@ describe("content-addressed screenshots", () => {
     const [baseline] = await baselines();
     const snapshot = await snapshotOf("b1");
     expect(baseline?.screenshotPath).toMatch(/^p1\/content\/[0-9a-f]{64}\.png$/u);
-    expect(snapshot?.screenshotPath).toBe(baseline?.screenshotPath);
+    expect(snapshot?.["screenshotPath"]).toBe(baseline?.screenshotPath);
     expect(contentObjects(objects)).toHaveLength(1);
   });
 
@@ -400,9 +402,9 @@ describe("content-addressed screenshots", () => {
 
     expect(snapshot).toMatchObject({ status: "unchanged", diffPassed: true, diffPixels: 0 });
     expect(write).toHaveBeenCalledTimes(1);
-    expect(write).toHaveBeenCalledWith(snapshot?.comparisonImagePath, RED);
+    expect(write).toHaveBeenCalledWith(snapshot?.["comparisonImagePath"], RED);
     expect(read).toHaveBeenCalledTimes(1);
-    expect(snapshot?.comparisonImagePath).toMatch(/^p1\/builds\/b2\/comparisons\//u);
+    expect(snapshot?.["comparisonImagePath"]).toMatch(/^p1\/builds\/b2\/comparisons\//u);
     expect(contentObjects(objects)).toHaveLength(1);
   });
 
@@ -420,6 +422,6 @@ describe("content-addressed screenshots", () => {
     const { run, snapshotOf } = world();
     await run({ shot: RED, environment: ENV_A, isDefault: true });
     await run({ shot: GREEN, environment: ENV_A, isDefault: false });
-    expect((await snapshotOf("b2"))?.status).toBe("changed");
+    expect((await snapshotOf("b2"))?.["status"]).toBe("changed");
   });
 });

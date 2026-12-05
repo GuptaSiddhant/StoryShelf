@@ -75,8 +75,8 @@ describe("exportBaselineArchive", () => {
     }
     const zip = new AdmZip(Buffer.concat(parts));
     const manifest = JSON.parse(String(zip.readFile("manifest.json"))) as Record<string, unknown>;
-    expect(manifest.baselines).toEqual([]);
-    expect(manifest.skipped).toEqual([
+    expect(manifest["baselines"]).toEqual([]);
+    expect(manifest["skipped"]).toEqual([
       { storyId: "gone", viewport: "desktop", browser: "chromium", branch: "main" },
     ]);
   });

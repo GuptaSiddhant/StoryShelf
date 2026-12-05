@@ -147,7 +147,7 @@ async function world(
     const rows = await db.list(db.tables.snapshots);
     return {
       render,
-      snapshot: rows.find((row) => row.buildId === build.id) as Snapshot | undefined,
+      snapshot: rows.find((row) => row["buildId"] === build.id) as Snapshot | undefined,
     };
   };
   return {
@@ -162,7 +162,7 @@ async function world(
       ),
     buildStatus: async (branch) => {
       const id = builds.get(branch);
-      return id === undefined ? undefined : (await db.get(db.tables.builds, id))?.status;
+      return id === undefined ? undefined : (await db.get(db.tables.builds, id))?.["status"];
     },
   };
 }
@@ -400,9 +400,9 @@ describe("unstable render detection across shards", () => {
     }
 
     const featureRows = (await db.list(db.tables.snapshots)).filter(
-      (row) => row.buildId === feature.id,
+      (row) => row["buildId"] === feature.id,
     );
-    const byStory = Object.fromEntries(featureRows.map((row) => [row.storyId, row]));
+    const byStory = Object.fromEntries(featureRows.map((row) => [row["storyId"], row]));
     expect(byStory[STORY.id]).toMatchObject({ status: "changed", unstable: false });
     expect(byStory[STORY_B.id]).toMatchObject({ status: "changed", unstable: true });
     expect(byStory[STORY_C.id]).toMatchObject({ status: "changed", unstable: false });

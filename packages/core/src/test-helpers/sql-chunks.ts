@@ -15,13 +15,14 @@ export interface SqlChunk {
  * The text of a drizzle string chunk (Drizzle 1.0 holds a string, 0.45 an array of strings), or
  * undefined for any other chunk.
  */
-function textOf(chunk: SqlChunk | undefined): string | undefined {
-  if (chunk === undefined || chunk === null || typeof chunk !== "object" || "brand" in chunk) {
+function textOf(chunk: unknown): string | undefined {
+  if (typeof chunk !== "object" || chunk === null || "brand" in chunk || !("value" in chunk)) {
     return undefined;
   }
-  if (typeof chunk.value === "string") return chunk.value;
-  if (Array.isArray(chunk.value) && chunk.value.every((part) => typeof part === "string")) {
-    return chunk.value.join("");
+  const { value } = chunk;
+  if (typeof value === "string") return value;
+  if (Array.isArray(value) && value.every((part) => typeof part === "string")) {
+    return value.join("");
   }
   return undefined;
 }
@@ -215,7 +216,7 @@ function inArrayMatches(chunks: SqlChunk[], row: Record<string, unknown>, table:
       // Handle array-like chunk (inArray values stored as array of chunks)
       if (
         Array.isArray(chunk) ||
-        (chunk && typeof chunk === "object" && Object.keys(chunk).every((k) => /^\d+$/u.test(k)))
+        (typeof chunk === "object" && Object.keys(chunk).every((k) => /^\d+$/u.test(k)))
       ) {
         collect(Object.values(chunk as unknown as Record<string, unknown>) as unknown[]);
         continue;
@@ -242,7 +243,9 @@ function inArrayMatches(chunks: SqlChunk[], row: Record<string, unknown>, table:
             typeof item === "object" &&
             "queryChunks" in (item as Record<string, unknown>)
           ) {
-            collect(((item as Record<string, unknown>)["queryChunks"] as unknown[]) ?? []);
+            collect(
+              ((item as Record<string, unknown>)["queryChunks"] as unknown[] | undefined) ?? [],
+            );
           }
           if (item && typeof item === "object" && "value" in (item as Record<string, unknown>)) {
             const iv = (item as Record<string, unknown>)["value"];

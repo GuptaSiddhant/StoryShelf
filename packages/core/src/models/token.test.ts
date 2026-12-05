@@ -74,4 +74,32 @@ describe("TokenModel", () => {
     expect(token.hash).toBe(sha256(value));
     expect(token.userId).toBe("user_1");
   });
+
+  it("records last use at most once an hour", async () => {
+    const { db } = makeDatabase();
+    const model = new TokenModel(db, { tokens: db.tables.tokens });
+    const token = await model.create("p1", { name: "ci", hash: "h-touch" });
+    const t0 = new Date("2026-01-15T12:00:00.000Z");
+    expect(await model.touch(token, t0)).toBe(true);
+    const first = await model.get("p1", token.id);
+    expect(first?.lastUsedAt).toBe(t0.toISOString());
+    const soon = new Date(t0.getTime() + 30 * 60_000);
+    expect(await model.touch(first!, soon)).toBe(false);
+    expect((await model.get("p1", token.id))?.lastUsedAt).toBe(t0.toISOString());
+    const later = new Date(t0.getTime() + 61 * 60_000);
+    expect(await model.touch(first!, later)).toBe(true);
+    expect((await model.get("p1", token.id))?.lastUsedAt).toBe(later.toISOString());
+  });
+
+  it("does not overwrite a newer last use when the caller's token is stale", async () => {
+    const { db } = makeDatabase();
+    const model = new TokenModel(db, { tokens: db.tables.tokens });
+    const token = await model.create("p1", { name: "ci", hash: "h-race" });
+    const t0 = new Date("2026-01-15T12:00:00.000Z");
+    await model.touch(token, t0);
+    // `token` still says "never used": the guard must come from the database row.
+    const soon = new Date(t0.getTime() + 10 * 60_000);
+    expect(await model.touch(token, soon)).toBe(false);
+    expect((await model.get("p1", token.id))?.lastUsedAt).toBe(t0.toISOString());
+  });
 });

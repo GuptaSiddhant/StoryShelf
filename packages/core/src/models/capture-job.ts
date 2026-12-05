@@ -254,7 +254,7 @@ export class CaptureJobModel {
       visibleAt: leaseUntil,
       updatedAt: now,
     });
-    return (row ?? null) as unknown as CaptureJobRow | null;
+    return renewedRow(row);
   }
 
   /** The attempt row `attemptId` if it is running with a lease that passed by `now`, else null. */
@@ -727,4 +727,9 @@ async function handOver(
       now,
     ),
   )) as unknown as CaptureJobRow;
+}
+
+/** SQLite's `update` resolves undefined for a row that is gone (Postgres and MySQL throw). */
+function renewedRow(row: object | undefined): CaptureJobRow | null {
+  return (row ?? null) as CaptureJobRow | null;
 }

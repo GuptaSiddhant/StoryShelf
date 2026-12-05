@@ -1,0 +1,14 @@
+apiVersion: v2
+name: storyshelf
+description: StoryShelf on Kubernetes, running the published image (ADR 0050). Visual testing and Storybook hosting.
+type: application
+# release.yml packages the chart with `--version` and `--app-version` set to the release, so the chart and
+# the image it runs share one version. These placeholders are never published: install from
+# `oci://ghcr.io/guptasiddhant/charts/storyshelf`, or pass `--set image.tag=<version>` from a checkout.
+version: 0.0.0-dev
+appVersion: 0.0.0-dev
+kubeVersion: ">=1.27.0-0"
+home: https://github.com/GuptaSiddhant/StoryShelf
+sources:
+  - https://github.com/GuptaSiddhant/StoryShelf
+keywords: [storybook, visual-testing]

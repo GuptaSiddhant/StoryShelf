@@ -14,6 +14,7 @@ function mockFetch(handler: (url: string, init?: RequestInit) => unknown): void 
       await Promise.resolve();
       return {
         ok: true,
+        headers: new Headers(),
         status: 200,
         text: async (): Promise<string> => {
           await Promise.resolve();
@@ -81,6 +82,7 @@ describe("runWhoami", () => {
         await Promise.resolve();
         return {
           ok: false,
+          headers: new Headers(),
           status: 401,
           text: async (): Promise<string> => {
             await Promise.resolve();

@@ -20,8 +20,13 @@ export type GitRunner = (cwd: string, args: string[]) => GitResult;
 
 const runGit: GitRunner = (cwd, args) => {
   const result = spawnSync("git", args, { cwd, encoding: "utf8", timeout: 20_000 });
-  return { status: result.status ?? -1, stdout: (result.stdout ?? "").trim() };
+  return { status: result.status ?? -1, stdout: trimmedStdout(result) };
 };
+
+/** Node's types say a string, but a git that cannot be spawned (ENOENT) leaves no stdout at all. */
+function trimmedStdout(result: { stdout?: string }): string {
+  return (result.stdout ?? "").trim();
+}
 
 /**
  * Most ids one build creation may name in `supersedes` (the server's schema caps the array at 50).

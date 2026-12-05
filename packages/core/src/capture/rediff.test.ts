@@ -79,6 +79,9 @@ async function setup(snapshot: Record<string, unknown> = {}) {
     storyName: "A",
     storyTitle: "T",
     viewportName: "desktop",
+    // The columns' defaults, which the fake database does not apply.
+    viewportWidth: 1280,
+    viewportHeight: 720,
     screenshotPath: "shots/a.png",
     status: "changed",
     baselineId: "bl-main",
@@ -99,9 +102,9 @@ describe("rediffBuild", () => {
 
     expect(result).toEqual({ rediffed: 1, statusChanged: 1, missingScreenshots: [] });
     const row = await db.get(db.tables.snapshots, "s1");
-    expect(row?.status).toBe("unchanged");
-    expect(row?.diffPassed).toBe(true);
-    expect(row?.baselineVersion).toBe(T2);
+    expect(row?.["status"]).toBe("unchanged");
+    expect(row?.["diffPassed"]).toBe(true);
+    expect(row?.["baselineVersion"]).toBe(T2);
   });
 
   it("freezes the new reference and removes the previous owned copy after rediff", async () => {
@@ -110,13 +113,13 @@ describe("rediffBuild", () => {
     objects.set(old, Buffer.from("previous"));
     await rediffBuild({ db, storage, images }, project, build);
     const row = await db.get(db.tables.snapshots, "s1");
-    expect(row?.comparisonImagePath).not.toBe(old);
+    expect(row?.["comparisonImagePath"]).not.toBe(old);
     expect(objects.has(old)).toBe(false);
-    expect(await storage.read(row?.comparisonImagePath as string)).toEqual(png(GREEN));
-    expect(JSON.parse(row?.comparisonMetadata as string)).toMatchObject({
+    expect(await storage.read(row?.["comparisonImagePath"] as string)).toEqual(png(GREEN));
+    expect(JSON.parse(row?.["comparisonMetadata"] as string)).toMatchObject({
       baselineVersion: T2,
-      width: null,
-      height: null,
+      width: 1280,
+      height: 720,
     });
   });
 
@@ -128,8 +131,8 @@ describe("rediffBuild", () => {
 
     expect(result.statusChanged).toBe(1);
     const row = await db.get(db.tables.snapshots, "s1");
-    expect(row?.status).toBe("changed");
-    expect(row?.diffPath).toBe("p1/builds/f1/diffs/a/desktop.png");
+    expect(row?.["status"]).toBe("changed");
+    expect(row?.["diffPath"]).toBe("p1/builds/f1/diffs/a/desktop.png");
     expect(objects.has("p1/builds/f1/diffs/a/desktop.png")).toBe(true);
   });
 
@@ -142,7 +145,7 @@ describe("rediffBuild", () => {
       const result = await rediffBuild({ db, storage, images }, project, build);
 
       expect(result.rediffed).toBe(0);
-      expect((await db.get(db.tables.snapshots, "s1"))?.baselineVersion).toBe(T1);
+      expect((await db.get(db.tables.snapshots, "s1"))?.["baselineVersion"]).toBe(T1);
     },
   );
 
@@ -153,7 +156,7 @@ describe("rediffBuild", () => {
     const result = await rediffBuild({ db, storage, images }, project, build);
 
     expect(result).toEqual({ rediffed: 0, statusChanged: 0, missingScreenshots: ["s1"] });
-    expect((await db.get(db.tables.snapshots, "s1"))?.status).toBe("changed");
+    expect((await db.get(db.tables.snapshots, "s1"))?.["status"]).toBe("changed");
   });
 
   it("keeps a new story new when it still has no baseline, tracked as none", async () => {
@@ -167,8 +170,8 @@ describe("rediffBuild", () => {
     await rediffBuild({ db, storage, images }, project, build);
 
     const row = await db.get(db.tables.snapshots, "s1");
-    expect(row?.status).toBe("new");
-    expect(row?.baselineVersion).toBe("none");
+    expect(row?.["status"]).toBe("new");
+    expect(row?.["baselineVersion"]).toBe("none");
   });
 
   it("diffs a new story that gained a baseline since capture", async () => {
@@ -181,8 +184,8 @@ describe("rediffBuild", () => {
     await rediffBuild({ db, storage, images }, project, build);
 
     const row = await db.get(db.tables.snapshots, "s1");
-    expect(row?.status).toBe("unchanged");
-    expect(row?.baselineId).toBe("bl-main");
+    expect(row?.["status"]).toBe("unchanged");
+    expect(row?.["baselineId"]).toBe("bl-main");
   });
 
   it("bounds how many snapshots are diffed at once", async () => {

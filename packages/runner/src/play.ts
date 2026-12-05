@@ -29,7 +29,7 @@ export async function inPagePlay({ storyId, timeoutMs }: PlayArgs): Promise<void
   type Store = {
     loadStory?: (arg: { storyId: string }) => Promise<Story>;
     getStoryContext?: (story: Story) => Record<string, unknown>;
-    fromId?: (id: string) => { play?: (ctx: unknown) => Promise<void> };
+    fromId?: (id: string) => { play?: (ctx: unknown) => Promise<void> } | undefined;
   };
   type Preview = {
     executePlay?: (id: string) => Promise<void>;
@@ -51,7 +51,9 @@ export async function inPagePlay({ storyId, timeoutMs }: PlayArgs): Promise<void
   } catch {
     // ignore
   }
-  const canvasElement = globalThis.document?.querySelector("#storybook-root");
+  // Optional: `play.test.ts` runs this in Node, where there is no document.
+  const page = globalThis as unknown as { document?: Pick<Document, "querySelector"> };
+  const canvasElement = page.document?.querySelector("#storybook-root");
   // SB 8+ has no `executePlay`, and `fromId` throws until every CSF file is cached, so load just
   // this story and run its `playFunction` with the context of the render that is already mounted.
   const store = preview.storyStoreValue ?? preview.storyStore;

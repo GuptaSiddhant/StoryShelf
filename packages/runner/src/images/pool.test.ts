@@ -92,7 +92,7 @@ describe("sync / pooled parity", () => {
       const inThread = await makePool(0).run(Buffer.from(a), Buffer.from(b), options);
       expect(pooled).toEqual(expected);
       expect(inThread).toEqual(expected);
-      expect(Buffer.isBuffer(pooled.diffImage) || pooled.diffImage === null).toBe(true);
+      expect(pooled.diffImage === null || Buffer.isBuffer(pooled.diffImage)).toBe(true);
     });
   }
 

@@ -697,6 +697,185 @@ jobs:
             echo "::endgroup::"
           done
 
+  # The Helm chart under deploy/helm (#1558, ADR 0050): lint, render every values file against
+  # values.schema.json, refuse what the chart must refuse, then install it in kind in both storage
+  # modes with the image built from this commit and run scripts/smoke.sh against the Service.
+  # Runs only for a change that can alter the chart; the filter lives in each job, as in `deploy`.
+  helm:
+    name: helm
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+
+      - name: Did the chart change?
+        id: filter
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          run=true
+          if [ "$EVENT" = "pull_request" ]; then
+            git diff --name-only HEAD^1 HEAD > changed.txt || echo "diff failed; checking" >&2
+            if [ -s changed.txt ] && ! grep -qE '^(deploy/helm/|\.github/workflows/ci\.yml)' changed.txt; then
+              run=false
+            fi
+          fi
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+
+      - name: Setup Helm
+        if: steps.filter.outputs.run == 'true'
+        uses: azure/setup-helm@v4
+        with:
+          version: v3.17.0
+
+      # `helm lint` and `helm template` validate the values against values.schema.json.
+      - name: helm lint and helm template every values file
+        if: steps.filter.outputs.run == 'true'
+        run: |
+          set -e
+          chart=deploy/helm/storyshelf
+          for values in "$chart"/ci/*-values.yaml; do
+            echo "::group::$values"
+            helm lint "$chart" -f "$values"
+            helm template storyshelf "$chart" -f "$values" > /dev/null
+            helm template storyshelf "$chart" -f "$values" --set variant=hosting > /dev/null
+            echo "::endgroup::"
+          done
+          helm template storyshelf "$chart" -f "$chart/ci/password-values.yaml" | grep -E 'SHELF_(BRANCH_TTL_DAYS|MAX_UPLOAD_BYTES|DEFAULT_VIEWPORTS|STORYBOOK_HOSTING)' -A1
+
+      - name: The chart refuses what it must
+        if: steps.filter.outputs.run == 'true'
+        run: |
+          set -u
+          chart=deploy/helm/storyshelf
+          sqlite="-f $chart/ci/sqlite-values.yaml"
+          refuse() {
+            want="$1"; shift
+            if out=$(helm template storyshelf "$chart" "$@" 2>&1); then
+              echo "::error::expected a refusal naming '$want': $*"; exit 1
+            fi
+            case "$out" in
+              *"$want"*) echo "refused as expected: $want" ;;
+              *) echo "::error::refused, but not naming '$want': $out"; exit 1 ;;
+            esac
+          }
+          # shellcheck disable=SC2086
+          refuse "replicas must be 1" $sqlite --set replicas=2
+          # shellcheck disable=SC2086
+          refuse "cannot autoscale" $sqlite --set autoscaling.enabled=true
+          refuse "needs existingSecret" --set auth.mode=password
+          refuse "exactly one object store" -f "$chart/ci/password-values.yaml" --set external.objectStorage.gcs.bucket=
+          # shellcheck disable=SC2086
+          refuse "nope" $sqlite --set config.nope=1
+          # shellcheck disable=SC2086
+          refuse "nope" $sqlite --set config.captureAssets.nope=1
+          # A secret value has no place in the values: the schema has no key for one (the unknown key is refused).
+          # shellcheck disable=SC2086
+          refuse "SHELF_SECRET" $sqlite --set SHELF_SECRET=x
+
+  helm-kind:
+    name: helm-kind
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+
+      - name: Did the chart or the image change?
+        id: filter
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          run=true
+          if [ "$EVENT" = "pull_request" ]; then
+            git diff --name-only HEAD^1 HEAD > changed.txt || echo "diff failed; testing" >&2
+            if [ -s changed.txt ] && ! grep -qE '^(deploy/helm/|apps/server-image/|scripts/smoke\.sh|\.github/workflows/ci\.yml)' changed.txt; then
+              run=false
+            fi
+          fi
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+
+      - name: Set up Buildx
+        if: steps.filter.outputs.run == 'true'
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build the image (not pushed)
+        if: steps.filter.outputs.run == 'true'
+        run: docker buildx build -f apps/server-image/Dockerfile --target full --load -t storyshelf:ci .
+
+      - name: Create a kind cluster
+        if: steps.filter.outputs.run == 'true'
+        uses: helm/kind-action@v1
+        with:
+          version: v0.25.0
+          cluster_name: storyshelf
+
+      - name: Setup Helm
+        if: steps.filter.outputs.run == 'true'
+        uses: azure/setup-helm@v4
+        with:
+          version: v3.17.0
+
+      - name: Load the image into kind
+        if: steps.filter.outputs.run == 'true'
+        run: kind load docker-image storyshelf:ci --name storyshelf
+
+      # SQLite mode: one replica, a PersistentVolume, strategy Recreate.
+      - name: Install in sqlite mode and smoke the Service
+        if: steps.filter.outputs.run == 'true'
+        run: |
+          set -e
+          kubectl create namespace sqlite
+          helm install shelf deploy/helm/storyshelf --namespace sqlite \
+            -f deploy/helm/storyshelf/ci/sqlite-values.yaml --wait --timeout 8m
+          kubectl --namespace sqlite port-forward service/shelf-storyshelf 8081:80 > pf-sqlite.log 2>&1 &
+          pf=$!
+          trap 'kill $pf 2>/dev/null || true' EXIT
+          sleep 3
+          if ! SMOKE_BASE_URL=http://127.0.0.1:8081 bash scripts/smoke.sh; then
+            kubectl --namespace sqlite logs deployment/shelf-storyshelf --tail=200 || true
+            kubectl --namespace sqlite describe pods || true
+            exit 1
+          fi
+          kubectl --namespace sqlite get deployment shelf-storyshelf -o jsonpath='{.spec.strategy.type}' | grep -x Recreate
+
+      # External mode: Postgres and LocalStack S3 in the cluster, two identical replicas sharing both.
+      - name: Install in external mode and smoke the Service
+        if: steps.filter.outputs.run == 'true'
+        run: |
+          set -e
+          kubectl create namespace external
+          kubectl --namespace external apply -f deploy/helm/storyshelf/ci/dependencies.yaml
+          kubectl --namespace external create secret generic storyshelf-ci \
+            --from-literal=DATABASE_URL='postgres://storyshelf:ci-password@postgres:5432/storyshelf' \
+            --from-literal=SHELF_SECRET='ci-only-secret-0123456789abcdef0123456789abcdef'
+          kubectl --namespace external create secret generic s3-credentials \
+            --from-literal=AWS_ACCESS_KEY_ID=test --from-literal=AWS_SECRET_ACCESS_KEY=test
+          # LocalStack is a ~1 GB image pulled on the runner: allow for a slow pull and say why on a miss.
+          if ! kubectl --namespace external rollout status deployment/postgres deployment/s3 --timeout=8m; then
+            kubectl --namespace external get pods -o wide || true
+            kubectl --namespace external describe pods || true
+            kubectl --namespace external logs deployment/s3 --tail=100 || true
+            exit 1
+          fi
+          helm install shelf deploy/helm/storyshelf --namespace external \
+            -f deploy/helm/storyshelf/ci/external-values.yaml --wait --timeout 8m
+          kubectl --namespace external port-forward service/shelf-storyshelf 8082:80 > pf-external.log 2>&1 &
+          pf=$!
+          trap 'kill $pf 2>/dev/null || true' EXIT
+          sleep 3
+          if ! SMOKE_BASE_URL=http://127.0.0.1:8082 bash scripts/smoke.sh; then
+            kubectl --namespace external logs deployment/shelf-storyshelf --tail=200 || true
+            kubectl --namespace external describe pods || true
+            exit 1
+          fi
+          kubectl --namespace external get deployment shelf-storyshelf -o jsonpath='{.status.readyReplicas}' | grep -x 2
+
   # What a user gets (#393 launch slice, #1134 B5): every public package packed with `npm pack`,
   # installed from the tarballs (no workspace links, outside this checkout), then the default
   # `create-storyshelf` scaffold, `npm start`, `create`, `upload` of fixtures/storybook-10 and
@@ -762,6 +941,8 @@ jobs:
         image,
         packed-install,
         deploy,
+        helm,
+        helm-kind,
       ]
     runs-on: ubuntu-latest
     timeout-minutes: 5

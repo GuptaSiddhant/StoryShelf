@@ -1,5 +1,7 @@
 /** Timer seam of the database queue: production uses the global timers, tests a manual clock. */
 
+import { unrefTimer } from "../../utils/unref-timer.ts";
+
 /** The two timer calls the queue, its wake signal and the lease keeper make. */
 export interface QueueTimers {
   setTimeout(callback: () => void, ms: number): unknown;
@@ -10,7 +12,7 @@ export interface QueueTimers {
 export const REAL_TIMERS: QueueTimers = {
   setTimeout: (callback, ms) => {
     const handle = setTimeout(callback, Math.max(0, ms));
-    handle.unref?.();
+    unrefTimer(handle);
     return handle;
   },
   clearTimeout: (handle) => {

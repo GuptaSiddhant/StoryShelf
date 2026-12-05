@@ -162,6 +162,32 @@
       }
     },
     {
+      "files": [
+        "packages/affected/**",
+        "packages/ai/**",
+        "packages/auth/**",
+        "packages/cli/**",
+        "packages/common/**",
+        "packages/core/**",
+        "packages/create-storyshelf/**",
+        "packages/db/**",
+        "packages/mcp/**",
+        "packages/observability/**",
+        "packages/runner/**",
+        "packages/storage/**",
+        "packages/storybook-addon/**",
+        "apps/dev-server/**",
+        "apps/fly-app/**",
+        "apps/server-image/**"
+      ],
+      "rules": {
+        "typescript/no-unnecessary-condition": [
+          "error",
+          { "allowConstantLoopConditions": "only-allowed-literals" }
+        ]
+      }
+    },
+    {
       "files": ["**/*.tsx"],
       "rules": {
         "typescript/promise-function-async": "allow"

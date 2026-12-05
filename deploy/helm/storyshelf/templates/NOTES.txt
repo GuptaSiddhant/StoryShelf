@@ -1,0 +1,14 @@
+StoryShelf {{ .Chart.AppVersion }} ({{ .Values.variant }}, {{ .Values.storage.mode }} storage) is installing.
+
+{{- if .Values.ingress.enabled }}
+
+Open https://{{ .Values.ingress.host }} once the pod is ready.
+{{- else }}
+
+Reach it from your machine:
+  kubectl --namespace {{ .Release.Namespace }} port-forward service/{{ include "storyshelf.fullname" . }} 3000:{{ .Values.service.port }}
+{{- end }}
+{{- if eq .Values.auth.mode "none" }}
+
+auth.mode is none: every route is open. Restrict access in front of the Service.
+{{- end }}

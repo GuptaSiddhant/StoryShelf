@@ -309,7 +309,7 @@ async function sleep(ms: number): Promise<void> {
  * instead of its markup or a parse error.
  */
 async function readJson(url: string, res: Response): Promise<unknown> {
-  const contentType = res.headers?.get("content-type") ?? "";
+  const contentType = res.headers.get("content-type") ?? "";
   if (!res.ok) {
     throw await failedRequest(url, res, contentType);
   }
@@ -325,8 +325,8 @@ async function readJson(url: string, res: Response): Promise<unknown> {
 
 /** `Retry-After` in milliseconds: a count of seconds (an HTTP date is not honoured), else undefined. */
 function retryAfterOf(res: Response): number | undefined {
-  const seconds = Number(res.headers?.get("retry-after"));
-  return Number.isFinite(seconds) && seconds >= 0 && res.headers?.get("retry-after") !== null
+  const seconds = Number(res.headers.get("retry-after"));
+  return Number.isFinite(seconds) && seconds >= 0 && res.headers.get("retry-after") !== null
     ? seconds * 1000
     : undefined;
 }

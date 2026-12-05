@@ -141,8 +141,8 @@ async function diffPatch(
       defaultBranch: project.gitDefaultBranch,
       mode: row.mode ?? null,
       target: row.browser ?? "chromium",
-      width: row.viewportWidth ?? null,
-      height: row.viewportHeight ?? null,
+      width: row.viewportWidth,
+      height: row.viewportHeight,
       captureFingerprint:
         parseComparisonReference(row.comparisonMetadata)?.captureFingerprint ?? null,
       sourceSnapshotId: await sourceSnapshotId(deps.db, baseline),

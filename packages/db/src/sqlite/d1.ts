@@ -61,10 +61,7 @@ export interface D1DatabaseOptions {
  * @returns A DatabaseAdapter backed by the D1 database.
  */
 export function createD1Database(options: D1DatabaseOptions): DatabaseAdapter {
-  if (!options.client) {
-    throw new Error("createD1Database: provide a D1 `client` binding (env.DB)");
-  }
-  const { client } = options;
+  const client = bindingOf(options);
   // oxlint-disable-next-line typescript/no-unsafe-argument -- structural D1 binding vs platform type
   const db = drizzle(client as never);
 
@@ -230,4 +227,12 @@ async function migrateCommentsTable(client: D1Database): Promise<void> {
  */
 async function recreateCommentsTable(client: D1Database): Promise<void> {
   await client.batch(commentsRebuildStatements().map((sql) => client.prepare(sql)));
+}
+
+/** The D1 binding; `env.DB` is undefined when the Worker declares no binding of that name. */
+function bindingOf(options: { client?: D1Database | undefined }): D1Database {
+  if (!options.client) {
+    throw new Error("createD1Database: provide a D1 `client` binding (env.DB)");
+  }
+  return options.client;
 }
