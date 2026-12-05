@@ -12,24 +12,49 @@ import {
   SummaryList,
   VStack,
   formatAbsolute,
+  formatRelative,
   type SummaryItem,
 } from "../ui/components.tsx";
 import { FormDialog } from "./dialog-form.tsx";
 import { uploadCommand } from "./get-started.tsx";
+import type { SettingsMember } from "./settings-members.tsx";
 import { CREATE_TOKEN_DIALOG } from "./token-forms.tsx";
+
+/** A token unused for this many days is flagged as stale. */
+const STALE_DAYS = 90;
+const DAY_MS = 86_400_000;
+
+/** Whether the token was last used (or, never used, created) more than 90 days before `now`. */
+export function tokenIsStale(token: Pick<Token, "createdAt" | "lastUsedAt">, now: Date): boolean {
+  const since = new Date(token.lastUsedAt ?? token.createdAt).getTime();
+  return now.getTime() - since > STALE_DAYS * DAY_MS;
+}
+
+/** Who made a token: the member's name, "Admin token" for an ownerless one, else a generic label. */
+function creatorOf(token: Pick<Token, "userId">, members: readonly SettingsMember[]): string {
+  if (!token.userId) {
+    return "Admin token";
+  }
+  return members.find((member) => member.userId === token.userId)?.name ?? "Another user";
+}
 
 function tokenItems(
   project: Project,
   tokens: Omit<Token, "hash">[],
   isAdmin: boolean,
+  members: readonly SettingsMember[],
+  now: Date,
 ): SummaryItem[] {
   return tokens.map((token) => {
     const action = `/projects/${project.slug}/settings/tokens/${token.id}/delete`;
     return {
       id: token.id,
       name: token.name,
-      details: `Created ${formatAbsolute(token.createdAt, "date")} · ${
-        token.lastUsedAt ? `Last used ${formatAbsolute(token.lastUsedAt, "date")}` : "Never used"
+      ...(tokenIsStale(token, now)
+        ? { state: { label: `Not used in ${STALE_DAYS} days`, tone: "warning" as const } }
+        : {}),
+      details: `By ${creatorOf(token, members)} · Created ${formatAbsolute(token.createdAt, "date")} (${formatRelative(token.createdAt, now)}) · ${
+        token.lastUsedAt ? `Last used ${formatRelative(token.lastUsedAt, now)}` : "Never used"
       }`,
       actions: isAdmin ? (
         <form
@@ -54,6 +79,7 @@ export function renderSettingsTokens(
   project: Project,
   tokens: Omit<Token, "hash">[],
   isAdmin: boolean,
+  members: readonly SettingsMember[],
   formState?: { globalError?: string; secret?: string; origin?: string },
 ): unknown {
   const add = (primary: boolean): unknown =>
@@ -93,7 +119,7 @@ export function renderSettingsTokens(
         <Meta>Tokens are used by the CLI to upload builds. They are scoped to this project.</Meta>
         <SummaryList
           label="API tokens"
-          items={tokenItems(project, tokens, isAdmin)}
+          items={tokenItems(project, tokens, isAdmin, members, new Date())}
           emptyTitle="No tokens yet"
           emptyDescription="Create one for CI."
           add={add(true)}

@@ -213,7 +213,7 @@ const SECTIONS: Partial<Record<SettingsSection, SectionRenderer>> = {
   members: (data, formState) =>
     renderSettingsMembers(data.project, data.members, data.groupMappings, data.isAdmin, formState),
   tokens: (data, formState) =>
-    renderSettingsTokens(data.project, data.tokens, data.isAdmin, formState),
+    renderSettingsTokens(data.project, data.tokens, data.isAdmin, data.members, formState),
   webhooks: (data, formState) =>
     renderSettingsWebhooks(data.project, data.webhooks, data.isAdmin, formState),
   insights: (data) => (data.insights ? renderSettingsInsights(data.project, data.insights) : null),

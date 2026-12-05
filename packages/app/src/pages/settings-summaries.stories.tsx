@@ -78,7 +78,7 @@ const accessTokens = [
     id: "t1",
     projectId: project.id,
     name: "ci",
-    userId: null,
+    userId: "ana-id",
     createdAt: hoursAgo(500),
     lastUsedAt: hoursAgo(5),
   },
@@ -89,6 +89,14 @@ const accessTokens = [
     userId: null,
     createdAt: hoursAgo(100),
     lastUsedAt: null,
+  },
+  {
+    id: "t3",
+    projectId: project.id,
+    name: "old-deploy",
+    userId: "gone-id",
+    createdAt: hoursAgo(24 * 400),
+    lastUsedAt: hoursAgo(24 * 120),
   },
 ] as ProjectSettingsData["tokens"];
 
@@ -114,6 +122,11 @@ export const AccessList = pageStory(() =>
     tokens: accessTokens,
     webhooks: accessWebhooks,
   }),
+);
+
+/** Token hygiene: creator, age, last use, and the "Not used in 90 days" badge on a stale token. */
+export const AccessTokenHygiene = pageStory(() =>
+  page("access", { members: accessMembers, tokens: accessTokens }),
 );
 
 /** A member whose account row is gone: the roster says so, never the user id. */
