@@ -19,7 +19,9 @@ function acceptedKeys(cloud: string): string[] {
     moduleFile(cloud, "variables.tf"),
   )?.groups?.["keys"];
   expect(block, `${cloud} declares the config variable`).toBeDefined();
-  return [...(block ?? "").matchAll(/"(?<key>[^"]+)"/gu)].map((match) => match.groups?.["key"] ?? "");
+  return [...(block ?? "").matchAll(/"(?<key>[^"]+)"/gu)].map(
+    (match) => match.groups?.["key"] ?? "",
+  );
 }
 
 describe.each(CLOUDS)("the %s Terraform module's config", (cloud) => {
