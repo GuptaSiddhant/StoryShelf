@@ -129,7 +129,8 @@ function groupedSettings(): string[] {
 
 function secretLines(): string[] {
   const lines: string[] = [];
-  for (const setting of SERVER_SETTINGS.filter((row) => row.secret)) {
+  const secrets: readonly ServerSetting[] = SERVER_SETTINGS.filter((row) => row.secret);
+  for (const setting of secrets) {
     const names = setting.env.map((name) => code(name)).join(", ");
     const fileVariant =
       setting.envFile === true
