@@ -7,11 +7,12 @@ import { pino } from "pino";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { createShelfApp } from "../index.tsx";
+import type * as BuildsModule from "./builds.handlers.ts";
 import { announceBuildStatus } from "./builds.handlers.ts";
 
 // Pass-through spy: lets a test see whether a status was announced (git, webhooks, notifications).
 vi.mock("./builds.handlers.ts", async (original) => {
-  const real = await original<typeof import("./builds.handlers.ts")>();
+  const real = await original<typeof BuildsModule>();
   return { ...real, announceBuildStatus: vi.fn(real.announceBuildStatus) };
 });
 

@@ -1,3 +1,4 @@
+import type { ShelfDefaults } from "@storyshelf/core/models";
 import type { Project } from "@storyshelf/core/schema";
 import {
   Alert,
@@ -12,18 +13,26 @@ import {
 import { FormDialog } from "./dialog-form.tsx";
 import { EDIT_REVIEW_DIALOG } from "./project-forms.tsx";
 import type { SettingsFormState } from "./settings-general.tsx";
+import { differsNote } from "./shelf-defaults-view.ts";
 
-function reviewItems(project: Project, isAdmin: boolean): SummaryItem[] {
+function reviewItems(
+  project: Project,
+  isAdmin: boolean,
+  defaults: ShelfDefaults | undefined,
+): SummaryItem[] {
   const on = project.reviewEnabled !== false;
   const approvals = project.reviewApprovals ?? 1;
+  const note = `${differsNote(project, "reviewEnabled", defaults)}${differsNote(project, "reviewApprovals", defaults)}`;
   return [
     {
       id: "review",
       name: "Review",
       state: on ? { label: "On", tone: "success" } : { label: "Off", tone: "neutral" },
-      details: on
-        ? `${approvals} approval${approvals === 1 ? "" : "s"} required when screenshots are not captured`
-        : "Builds are accepted without a verdict",
+      details: `${
+        on
+          ? `${approvals} approval${approvals === 1 ? "" : "s"} required when screenshots are not captured`
+          : "Builds are accepted without a verdict"
+      }.${note}`,
       actions: isAdmin ? (
         <DialogLink
           dialogId={EDIT_REVIEW_DIALOG}
@@ -43,6 +52,7 @@ export function renderSettingsReview(
   project: Project,
   formState: SettingsFormState | undefined,
   isAdmin: boolean,
+  defaults?: ShelfDefaults,
 ): unknown {
   return (
     <VStack gap="lg">
@@ -53,7 +63,11 @@ export function renderSettingsReview(
           Comments on builds and stories, and a build-level verdict from approvers and admins. The
           default branch is never held for review.
         </Meta>
-        <SummaryList label="Review" items={reviewItems(project, isAdmin)} emptyTitle="No review" />
+        <SummaryList
+          label="Review"
+          items={reviewItems(project, isAdmin, defaults)}
+          emptyTitle="No review"
+        />
       </Card>
       {isAdmin ? (
         <FormDialog

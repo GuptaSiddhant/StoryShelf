@@ -1,5 +1,5 @@
 import { groupComponents } from "@storyshelf/core/catalog";
-import { parseTestResults } from "@storyshelf/core/models";
+import type { parseTestResults } from "@storyshelf/core/models";
 import { CaptureAttemptModel, LabelModel } from "@storyshelf/core/models";
 import type { Build, CaptureAttempt, Project } from "@storyshelf/core/schema";
 import type { HtmlEscapedString } from "hono/utils/html";

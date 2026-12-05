@@ -89,11 +89,9 @@
     "no-ternary": "allow",
     "no-undefined": "allow",
     "no-unsafe-type-assertion": "allow",
-    "only-throw-error": "allow",
     "return-await": "allow",
     "sort-imports": "allow",
     "sort-keys": "allow",
-    "switch-exhaustiveness-check": "warn",
     "strict-boolean-expressions": "allow",
     "eslint/no-underscore-dangle": [
       "error",
@@ -104,8 +102,14 @@
     "typescript/explicit-member-accessibility": "allow",
     "typescript/method-signature-style": "allow",
     "typescript/no-unnecessary-condition": "allow",
+    "typescript/switch-exhaustiveness-check": "error",
+    "typescript/only-throw-error": "error",
+    "typescript/dot-notation": ["error", { "allowIndexSignaturePropertyAccess": true }],
+    "eslint/max-depth": ["error", { "max": 3 }],
+    "eslint/complexity": ["error", { "max": 15 }],
+    "eslint/prefer-named-capture-group": "error",
+    "typescript/consistent-type-imports": "error",
     "typescript/prefer-readonly-parameter-types": "allow",
-    "typescript/consistent-type-imports": "allow",
     "typescript/parameter-properties": "allow",
     "typescript/array-type": "allow",
     "typescript/consistent-type-definitions": "allow",
@@ -132,35 +136,6 @@
     "typescript/strict-boolean-expressions": "allow"
   },
   "overrides": [
-    {
-      "files": [
-        "packages/affected/**",
-        "packages/ai/**",
-        "packages/auth/**",
-        "packages/cli/**",
-        "packages/common/**",
-        "packages/core/**",
-        "packages/create-storyshelf/**",
-        "packages/db/**",
-        "packages/mcp/**",
-        "packages/observability/**",
-        "packages/runner/**",
-        "packages/storage/**",
-        "packages/storybook-addon/**",
-        "apps/dev-server/**",
-        "apps/fly-app/**",
-        "apps/server-image/**"
-      ],
-      "rules": {
-        "typescript/switch-exhaustiveness-check": "error",
-        "typescript/only-throw-error": "error",
-        "typescript/dot-notation": ["error", { "allowIndexSignaturePropertyAccess": true }],
-        "eslint/max-depth": ["error", { "max": 3 }],
-        "eslint/complexity": ["error", { "max": 15 }],
-        "eslint/prefer-named-capture-group": "error",
-        "typescript/consistent-type-imports": "error"
-      }
-    },
     {
       "files": [
         "packages/affected/**",

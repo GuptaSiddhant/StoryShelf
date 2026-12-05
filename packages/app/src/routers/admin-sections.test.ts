@@ -38,6 +38,7 @@ describe("adminSectionsShown", () => {
       "overview",
       "server",
       "git",
+      "defaults",
     ]);
     expect(adminSectionsShown({ testing: true, aiEnabled: false })).toEqual([
       "overview",
@@ -45,6 +46,7 @@ describe("adminSectionsShown", () => {
       "capture",
       "jobs",
       "git",
+      "defaults",
     ]);
     expect(adminSectionsShown({ testing: true, aiEnabled: true })).toContain("ai");
   });
@@ -63,6 +65,7 @@ describe("the System sections", () => {
       ["/admin/server", "Server"],
       ["/admin/capture", "Capture"],
       ["/admin/git", "Git"],
+      ["/admin/defaults", "Defaults"],
     ] as const) {
       // eslint-disable-next-line no-await-in-loop -- few pages
       const html = await (await app.request(path)).text();

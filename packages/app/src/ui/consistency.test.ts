@@ -38,7 +38,7 @@ async function uiSources(): Promise<Array<{ file: string; source: string }>> {
 
 /** Module specifiers a source imports (static, side-effect and dynamic). */
 function importSpecifiers(source: string): string[] {
-  return [...source.matchAll(/(?:from\s+|import\s*\(\s*|import\s+)["']([^"']+)["']/gu)].map(
+  return [...source.matchAll(/(?:from\s+|import\s*\(\s*|import\s+)["'](?<value>[^"']+)["']/gu)].map(
     (match) => match[1] ?? "",
   );
 }
@@ -90,7 +90,7 @@ function countMatches(source: string, pattern: RegExp): number {
 /** Whether a `<Card>` opens before the enclosing one closes (`CardSection` and self-closing cards are fine). */
 function hasNestedCard(source: string): boolean {
   let depth = 0;
-  for (const [token] of source.matchAll(/<Card(?=[\s>/])[^>]*?(\/?)>|<\/Card>/gu)) {
+  for (const [token] of source.matchAll(/<Card(?=[\s>/])[^>]*?(?<value>\/?)>|<\/Card>/gu)) {
     if (token === "</Card>") {
       depth -= 1;
     } else if (!token.endsWith("/>")) {
@@ -550,7 +550,9 @@ describe("type and colour tokens", () => {
   it("gives SectionTitle and PageHeader no margin of their own", async () => {
     const layout = (await styledSources()).find(({ file }) => file === "ui/layout.tsx");
     const blocks = [
-      ...(layout?.source ?? "").matchAll(/\/\* (section-title[\w-]*|page-header) \*\/[^`]*/gu),
+      ...(layout?.source ?? "").matchAll(
+        /\/\* (?<value>section-title[\w-]*|page-header) \*\/[^`]*/gu,
+      ),
     ];
     expect(blocks.length).toBeGreaterThan(0);
     expect(blocks.filter(([block]) => /margin:(?!\s*0;)/u.test(block))).toEqual([]);
@@ -561,7 +563,9 @@ describe("type and colour tokens", () => {
     // the end of a card (#1286 L5). `Form` (a grid, one step of gap) owns the space instead.
     const forms = (await styledSources()).find(({ file }) => file === "ui/forms.tsx");
     const blocks = [
-      ...(forms?.source ?? "").matchAll(/\/\* (field[\w-]*|form-actions[\w-]*) \*\/[^`]*/gu),
+      ...(forms?.source ?? "").matchAll(
+        /\/\* (?<value>field[\w-]*|form-actions[\w-]*) \*\/[^`]*/gu,
+      ),
     ];
     expect(blocks.length).toBeGreaterThan(0);
     expect(blocks.filter(([block]) => /margin(?:-[a-z]+)?:(?!\s*0;)/u.test(block))).toEqual([]);
@@ -585,8 +589,8 @@ describe("type and colour tokens", () => {
     // also sets `position: relative` (or sticky/absolute/fixed) at its top level (two-space indent).
     const offenders: string[] = [];
     for (const { file, source } of await styledSources()) {
-      for (const [, body = ""] of source.matchAll(/css`([^`]*)`/gu)) {
-        const label = /\/\* ([\w-]+) \*\//u.exec(body)?.[1] ?? "unlabeled";
+      for (const [, body = ""] of source.matchAll(/css`(?<value>[^`]*)`/gu)) {
+        const label = /\/\* (?<value>[\w-]+) \*\//u.exec(body)?.[1] ?? "unlabeled";
         const scrolls = /\n {2}overflow(?:-x)?:\s*(?:auto|scroll)/u.test(body);
         const positioned = /\n {2}position:\s*(?:relative|sticky|absolute|fixed)/u.test(body);
         if (scrolls && !positioned) {

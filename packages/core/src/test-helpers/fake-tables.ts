@@ -252,6 +252,13 @@ const siteSettings = defineTable("site_settings", {
   updatedAt: "updated_at",
 });
 
+const shelfDefaults = defineTable("shelf_defaults", {
+  id: "id",
+  settings: "settings",
+  updatedAt: "updated_at",
+  updatedBy: "updated_by",
+});
+
 const schemaMeta = defineTable("schema_meta", {
   id: "id",
   version: "version",
@@ -574,6 +581,7 @@ export const fakeSchema: Tables = {
   captureJobs,
   buildComponents,
   buildReviews,
+  shelfDefaults,
   siteSettings,
   schemaMeta,
   snapshots,

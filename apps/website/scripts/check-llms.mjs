@@ -37,7 +37,7 @@ function resolves(path) {
 function sitemapPaths() {
   const names = readdirSync(DIST).filter((name) => /^sitemap-\d+\.xml$/u.test(name));
   return names.flatMap((name) =>
-    [...readFileSync(join(DIST, name), "utf8").matchAll(/<loc>([^<]+)<\/loc>/gu)]
+    [...readFileSync(join(DIST, name), "utf8").matchAll(/<loc>(?<value>[^<]+)<\/loc>/gu)]
       .map((match) => localPath(match[1]))
       .filter((path) => path !== null),
   );
@@ -47,7 +47,7 @@ function checkSitemap() {
   const paths = sitemapPaths();
   if (paths.length === 0) fail("sitemap: no pages found in dist/sitemap-*.xml");
   for (const path of paths) {
-    if (NO_MARKDOWN.has(path) || /^\/(api|reference)\//u.test(path.slice(BASE.length))) {
+    if (NO_MARKDOWN.has(path) || /^\/(?<value>api|reference)\//u.test(path.slice(BASE.length))) {
       continue;
     }
     if (!existsSync(join(DIST, path.slice(BASE.length), "index.md"))) {
@@ -59,7 +59,7 @@ function checkSitemap() {
 
 function checkLlmsLinks() {
   const text = readFileSync(join(DIST, "llms.txt"), "utf8");
-  const links = [...text.matchAll(/\]\((https?:\/\/[^)\s]+)\)/gu)].map((match) => match[1]);
+  const links = [...text.matchAll(/\]\((?<value>https?:\/\/[^)\s]+)\)/gu)].map((match) => match[1]);
   for (const link of links) {
     const path = localPath(link);
     if (path !== null && !resolves(path)) fail(`llms.txt: ${link} does not resolve in dist/`);
@@ -110,7 +110,7 @@ function outsideFences(text) {
   const kept = [];
   let fence = null;
   for (const line of text.split("\n")) {
-    const marker = /^\s*(`{3,}|~{3,})/u.exec(line)?.[1];
+    const marker = /^\s*(?<value>`{3,}|~{3,})/u.exec(line)?.[1];
     if (fence === null && marker) fence = marker;
     else if (fence !== null && marker?.startsWith(fence)) fence = null;
     else if (fence === null) kept.push(line);

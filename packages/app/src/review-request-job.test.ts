@@ -12,6 +12,7 @@ import { makeDatabase } from "@storyshelf/core/test-helpers";
 import { pino } from "pino";
 import { describe, expect, it, vi } from "vitest";
 import { notifyProjectWith, type NotifyDeps } from "./notify.ts";
+import type * as ReviewAssignmentModule from "./review-assignment.ts";
 import { reviewRequestedData } from "./review-events.ts";
 import { createReviewRequestEnqueuer } from "./review-request-data.ts";
 import { createReviewRequestHandler, reviewRequestExhausted } from "./review-request-job.ts";
@@ -20,7 +21,7 @@ import { createReviewRequestHandler, reviewRequestExhausted } from "./review-req
 const assigned = vi.hoisted(() => ({ list: [] as { userId: string; components: string[] }[] }));
 
 vi.mock("./review-assignment.ts", async (original) => ({
-  ...(await original<typeof import("./review-assignment.ts")>()),
+  ...(await original<typeof ReviewAssignmentModule>()),
   assignedReviewersOf: () => Promise.resolve(assigned.list),
 }));
 

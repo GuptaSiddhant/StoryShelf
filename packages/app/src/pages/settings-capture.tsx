@@ -1,5 +1,6 @@
 import { isCaptureTarget, type RunnerTarget } from "@storyshelf/core/adapter/capture-runner";
 import { MAX_BROWSERS, parseBrowsers, parseModesAllowlist } from "@storyshelf/core/capture";
+import type { ShelfDefaults } from "@storyshelf/core/models";
 import type { Project } from "@storyshelf/core/schema";
 import { MAX_STORYBOOK_URL_TTL, MIN_STORYBOOK_URL_TTL_OVERRIDE } from "@storyshelf/core/utils";
 import type { HtmlEscapedString } from "hono/utils/html";
@@ -18,6 +19,7 @@ import {
   Form,
   VStack,
 } from "../ui/components.tsx";
+import { differsNote } from "./shelf-defaults-view.ts";
 import { targetChoices, type TargetChoices } from "./target-choices.ts";
 type Rendered = HtmlEscapedString | Promise<HtmlEscapedString>;
 
@@ -56,8 +58,9 @@ function BrowserFields(props: {
   extras: string[];
   disabled: boolean;
   targets: TargetChoices;
+  note: string;
 }): HtmlEscapedString | Promise<HtmlEscapedString> {
-  const { slug, primary, extras, disabled, targets } = props;
+  const { slug, primary, extras, disabled, targets, note } = props;
   return (
     <>
       <SelectField
@@ -66,7 +69,7 @@ function BrowserFields(props: {
         value={primary}
         disabled={disabled}
         options={targets.choices}
-        hint="Used for the published preview and to bootstrap other engines."
+        hint={`Used for the published preview and to bootstrap other engines.${note}`}
         hx={{
           "hx-get": `/projects/${slug}/settings/capture/extras`,
           "hx-trigger": "change",
@@ -91,6 +94,7 @@ function BrowserFields(props: {
 /** One mode name per line; empty runs every declared mode. */
 function AllowlistField(props: {
   allowlist: string[];
+  note: string;
 }): HtmlEscapedString | Promise<HtmlEscapedString> {
   return (
     <TextareaField
@@ -99,7 +103,7 @@ function AllowlistField(props: {
       rows={4}
       value={props.allowlist.join("\n")}
       placeholder="dark&#10;mobile"
-      hint="One mode name per line. Empty runs every mode declared in your stories' parameters."
+      hint={`One mode name per line. Empty runs every mode declared in your stories' parameters.${props.note}`}
     />
   );
 }
@@ -108,8 +112,9 @@ function AllowlistField(props: {
 function UrlLifetimeField(props: {
   project: Project;
   disabled: boolean;
+  defaults?: ShelfDefaults | undefined;
 }): HtmlEscapedString | Promise<HtmlEscapedString> {
-  const { project, disabled } = props;
+  const { project, disabled, defaults } = props;
   return (
     <Field
       label="Signed Storybook URL lifetime (seconds)"
@@ -121,14 +126,18 @@ function UrlLifetimeField(props: {
       value={project.storybookUrlTtlSeconds ? String(project.storybookUrlTtlSeconds) : ""}
       placeholder="Derived from the stories"
       disabled={disabled}
-      hint={`How long the URL given to a remote browser that cannot reach this server stays valid (${MIN_STORYBOOK_URL_TTL_OVERRIDE} to ${MAX_STORYBOOK_URL_TTL}; the floor is one slice of captures plus a grace, so a render never outlives its URL). Empty derives it from the build's size: at least 2 hours, at most 24.`}
+      hint={`How long the URL given to a remote browser that cannot reach this server stays valid (${MIN_STORYBOOK_URL_TTL_OVERRIDE} to ${MAX_STORYBOOK_URL_TTL}; the floor is one slice of captures plus a grace, so a render never outlives its URL). Empty derives it from the build's size: at least 2 hours, at most 24.${differsNote(project, "storybookUrlTtlSeconds", defaults)}`}
     />
   );
 }
 
 /** The cancel-superseded switch (ADR 0045): its own form, so saving it leaves the browser fields alone. */
-function SupersededCard(props: { project: Project; isAdmin: boolean }): Rendered {
-  const { project, isAdmin } = props;
+function SupersededCard(props: {
+  project: Project;
+  isAdmin: boolean;
+  defaults?: ShelfDefaults | undefined;
+}): Rendered {
+  const { project, isAdmin, defaults } = props;
   const action = `/projects/${project.slug}/settings/capture/superseded`;
   return (
     <Card>
@@ -142,7 +151,7 @@ function SupersededCard(props: { project: Project; isAdmin: boolean }): Rendered
           value="true"
           checked={project.cancelSuperseded !== false}
           disabled={!isAdmin}
-          hint="When a newer commit is pushed to a branch, an older build of it that is still capturing is cancelled. Builds that have finished capturing are never touched."
+          hint={`When a newer commit is pushed to a branch, an older build of it that is still capturing is cancelled. Builds that have finished capturing are never touched.${differsNote(project, "cancelSuperseded", defaults)}`}
         />
         {isAdmin ? (
           <FormActions>
@@ -176,6 +185,7 @@ export function renderSettingsCapture(
   formState?: { globalError?: string },
   /** What the runner offers; omitted when it publishes no list. */
   offered?: readonly RunnerTarget[],
+  defaults?: ShelfDefaults,
 ): unknown {
   const browsers = parseBrowsers(project.browsers) ?? [project.browser ?? "chromium"];
   const [primary = "chromium", ...extras] = browsers;
@@ -204,13 +214,17 @@ export function renderSettingsCapture(
             extras={extras}
             disabled={!isAdmin}
             targets={targets}
+            note={differsNote(project, "browsers", defaults)}
           />
-          <AllowlistField allowlist={allowlist} />
-          <UrlLifetimeField project={project} disabled={!isAdmin} />
+          <AllowlistField
+            allowlist={allowlist}
+            note={differsNote(project, "modesAllowlist", defaults)}
+          />
+          <UrlLifetimeField project={project} disabled={!isAdmin} defaults={defaults} />
           <SaveChanges isAdmin={isAdmin} />
         </Form>
       </Card>
-      <SupersededCard project={project} isAdmin={isAdmin} />
+      <SupersededCard project={project} isAdmin={isAdmin} defaults={defaults} />
     </div>
   );
 }

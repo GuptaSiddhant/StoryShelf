@@ -63,6 +63,7 @@ import { serverTiming } from "./middleware/server-timing.ts";
 import { setupGate, type MiddlewareWiring } from "./middleware/setup-gate.ts";
 import type { StoreScopeDeps } from "./middleware/store-scope.ts";
 import { packageVersion } from "./package-version.ts";
+import { registerAdminDefaults } from "./routers/admin-defaults.ts";
 import { registerAdminGit } from "./routers/admin-git.ts";
 import { registerAdminInvites } from "./routers/admin-invites.tsx";
 import { registerAdminPages } from "./routers/admin-pages.ts";
@@ -464,6 +465,7 @@ function registerApiRoutes(app: ShelfRouter, health: HealthDeps): void {
   registerNotificationRoutes(app);
   registerHealth(app, health);
   registerAdmin(app);
+  registerAdminDefaults(app);
 }
 
 /** Register the per-project resource routers. */

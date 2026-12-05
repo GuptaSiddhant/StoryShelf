@@ -89,7 +89,7 @@ describe("component links with a dot segment", () => {
       const base = urls.component("app", importPath, { tab });
       const html = await (await open(app, base)).text();
       const encoded = encodeURIComponent(importPath);
-      const links = [...html.matchAll(/href="(\?[^"#]*)[^"]*"/gu)].map((match) =>
+      const links = [...html.matchAll(/href="(?<value>\?[^"#]*)[^"]*"/gu)].map((match) =>
         (match[1] ?? "").replaceAll("&amp;", "&"),
       );
       expect(links.length).toBeGreaterThan(0);
