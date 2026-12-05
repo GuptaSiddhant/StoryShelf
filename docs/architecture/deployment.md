@@ -77,6 +77,23 @@ validate against; `@storyshelf/common` stays free of zod.
   (the CLI's, the break-glass switches, the config location, internal and test names). It reuses the docs
   check's scan (`scripts/setting-names.mjs`).
 
+### Server config file
+
+`loadServerConfig` (`server-settings/loader.ts`, the registry's only module that reads files) finds
+`storyshelf.server.jsonc` (ADR 0056, decision 3): `SHELF_SERVER_CONFIG_JSON` (content), then
+`SHELF_SERVER_CONFIG` (path; setting both refuses), then `/app/config/storyshelf.server.jsonc`, then the
+file beside the instance's `package.json`. No file is valid. It parses JSONC (`jsonc-parser`, owned by
+core), validates against the registry's schemas, and refuses an unknown key, a wrong type, a duplicate
+key, a secret or secret-shaped key, a URL carrying a credential, and a key whose variable is set too.
+Every refusal (`ServerConfigError`) names key paths and variables, never a value.
+
+- `storyshelf-server` loads it before every command's factory, which receives it as its second
+  argument (`defineShelfInstance(async (env, file) => options)`); `doctor` runs the same check.
+- `storyshelf-server config print` shows `effectiveSettings`: each value's source (`file`, `env`,
+  `default`), secrets as `set`/`unset`, URLs as origin only. It loads no instance module.
+- Until the image switches over (ADR 0056, task 3), nothing applies the file on its own: a
+  `create-storyshelf` factory reads it, and the variables keep working unchanged.
+
 ### Behind a proxy
 
 Rate limits (`/api/v1/*`, sign-in, the signed Storybook routes) count per client IP. By default that is the socket peer, so behind a load balancer every user shares the proxy's buckets, and one client can use up sign-in for all. `ShelfConfig.trustProxy` names the proxies that may report the client; both shipped servers map it from `SHELF_TRUST_PROXY` (`parseTrustProxy` in `core/src/config.ts`):

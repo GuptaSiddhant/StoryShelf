@@ -1,4 +1,6 @@
 import {
+  loadServerConfig,
+  type LoadedServerConfig,
   OUTBOUND_ALLOW_HOSTS_ENV,
   OUTBOUND_ALLOW_HTTP_ENV,
   outboundLogFields,
@@ -87,6 +89,8 @@ export function isShelfApp(value: unknown): value is ShelfApp {
 export interface LoadedInstance {
   instance: ShelfInstance;
   entry: string;
+  /** The instance project's directory, where `storyshelf.server.jsonc` may sit beside `package.json`. */
+  dir: string;
   /** Apps constructed in this process before the module was imported. */
   appsBefore: number;
 }
@@ -123,30 +127,34 @@ export async function loadInstance(dir: string, entry?: string): Promise<LoadedI
   if (!isShelfInstance(mod.default)) {
     throw new Error(`${file} has no instance definition as its default export. ${CONTRACT}`);
   }
-  return { instance: mod.default, entry: file, appsBefore };
+  return { instance: mod.default, entry: file, dir: resolve(dir), appsBefore };
 }
 
-/** An instance ready to run a command: the app in its mode, and the options the factory returned. */
+/** An instance ready to run a command: the app in its mode, the options and the config file. */
 export interface BuiltInstance extends LoadedInstance {
   app: ShelfApp;
   options: ShelfOptions;
+  config: LoadedServerConfig;
 }
 
 /**
- * Call the factory, then create the one app of this process in `mode`. The factory runs after the
- * bin loaded `.env`; it may throw (a missing setting), which the caller reports. An app built before
+ * Load and validate the config file (ADR 0056; `doctor` passes the one it already loaded), call the
+ * factory with it, then create the one app of this process in `mode`. The factory runs after the bin
+ * loaded `.env`; it may throw (a missing setting), which the caller reports. An app built before
  * this one (by the factory or an import) fails the run.
  */
 export async function buildInstance(
   loaded: LoadedInstance,
   mode: ShelfAppMode,
   env: InstanceEnv,
+  preloaded?: LoadedServerConfig,
 ): Promise<BuiltInstance> {
-  const options = withEnvSettings(await loaded.instance.factory(env), env, mode);
+  const config = preloaded ?? (await loadServerConfig(env, { projectDir: loaded.dir }));
+  const options = withEnvSettings(await loaded.instance.factory(env, config.file), env, mode);
   if (appsConstructed() !== loaded.appsBefore) {
     throw new Error(`${loaded.entry} constructed an app besides the bin's. ${CONTRACT}`);
   }
-  return { ...loaded, options, app: createShelfApp(options, { mode }) };
+  return { ...loaded, options, config, app: createShelfApp(options, { mode }) };
 }
 
 /**

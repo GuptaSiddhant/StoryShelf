@@ -16,8 +16,15 @@ Commands:
                   settings and the schema level (no side effects)
   invite <email>  Invite someone: stage their account and print a one-time link, once (--name, --role
                   member|viewer|admin; default member). The link is not stored or logged anywhere else.
+  config print    Print the effective configuration, each value with its source (file, env or
+                  default): secrets as set/unset, URLs as their origin only
 
-purge, check-storage and doctor never migrate and start no job consumer, timer or replay.
+purge, check-storage and doctor never migrate and start no job consumer, timer or replay; config
+print loads no instance module at all.
+
+Configuration: storyshelf.server.jsonc, found through SHELF_SERVER_CONFIG_JSON (its content), then
+SHELF_SERVER_CONFIG (its path), then /app/config/storyshelf.server.jsonc, then the file beside the
+project's package.json. No file is valid. A key the file sets must not also be set by its variable.
 
 Options:
   --dir <dir>     Instance project directory (default: the current directory)
@@ -26,6 +33,6 @@ Options:
   -h, --help      Show this help
   -v, --version   Show the version
 
-The instance module's default export is \`defineShelfInstance(async (env) => options)\` from
+The instance module's default export is \`defineShelfInstance(async (env, file) => options)\` from
 @storyshelf/app: configuration, never a constructed app. Project commands are in \`storyshelf\`.
 `;

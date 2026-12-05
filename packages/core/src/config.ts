@@ -31,26 +31,46 @@ import {
 export { OPERATOR_SETTINGS, parseByteSize, parseViewports } from "./config-env.ts";
 export type { OperatorSection, OperatorSetting, OperatorSettingKind } from "./config-env.ts";
 export {
+  displayValue,
+  effectiveSettings,
+  envConflicts,
   envNameOf,
   FILE_SETTINGS,
+  fileValue,
+  IMAGE_CONFIG_PATH,
+  isServerConfigError,
+  loadServerConfig,
+  parseServerConfigText,
   NON_CONFIG_NAMES,
   REGISTRY_ENV_NAMES,
+  SERVER_CONFIG_FILE_NAME,
+  SERVER_CONFIG_JSON_ENV,
+  SERVER_CONFIG_PATH_ENV,
   SERVER_CONFIG_SCHEMA_PATH,
   SERVER_SECRETS,
+  ServerConfigError,
   SERVER_SETTINGS,
   serverConfigJsonSchema,
   serverSetting,
   SETTING_KINDS,
+  validateServerConfig,
 } from "./server-settings/index.ts";
 export type {
+  ConfigEnv,
+  EffectiveSetting,
   JsonSchema,
+  LoadedServerConfig,
   NonConfigName,
   NonConfigReason,
   OperatorBinding,
   PluggablePart,
+  ServerConfigFile,
+  ServerConfigLookup,
+  ServerConfigOrigin,
   ServerSetting,
   ServerSettingKey,
   SettingKind,
+  SettingSource,
 } from "./server-settings/index.ts";
 export type { StorybookHostingConfig, StorybookHostingMode } from "./storybook-hosting.ts";
 export {
