@@ -171,6 +171,13 @@ describe("browsersFrom", () => {
     );
   });
 
+  it("refuses an Azure endpoint that is no URL, naming the variable and not its value", () => {
+    const env = { ...AZURE, PLAYWRIGHT_SERVICE_URL: "not a url key-7c1e" };
+    const text = refusal({}, env);
+    expect(text).toBe("PLAYWRIGHT_SERVICE_URL does not describe an Azure Playwright Workspace");
+    expect(text).not.toContain("key-7c1e");
+  });
+
   it("collapses an invalid remote() into a refusal that names only the key", () => {
     // The loader refuses sessions 0 first; past it, remote() would, quoting what it was given.
     expect(refusal(fileWith({ ...LOOPBACK, sessions: 0 }))).toBe(

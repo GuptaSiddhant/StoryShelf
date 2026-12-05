@@ -45,7 +45,7 @@ describe("config migrate", () => {
   it("names a value no key accepts on stderr, exits 1, and leaves it out", async () => {
     const io = recordingIo();
     const env = { SHELF_CAPTURE_CONCURRENCY: "many", SHELF_BRAND_NAME: "Acme" };
-    expect(await runServerBin(["config", "migrate"], io, env)).toBe(1);
+    expect(await runServerBin(["config", "migrate", "--dir", "/nonexistent"], io, env)).toBe(1);
     expect(io.stderr).toEqual([
       "storyshelf-server config migrate: SHELF_CAPTURE_CONCURRENCY: its value is not valid for capture.concurrency; set the key by hand",
     ]);
@@ -55,7 +55,7 @@ describe("config migrate", () => {
 
   it("prints an empty file for an environment with nothing to move", async () => {
     const io = recordingIo();
-    expect(await runServerBin(["config", "migrate"], io, {})).toBe(0);
+    expect(await runServerBin(["config", "migrate", "--dir", "/nonexistent"], io, {})).toBe(0);
     expect(io.stdout.join("\n")).toMatch(/\{\}$/u);
   });
 });

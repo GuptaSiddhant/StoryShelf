@@ -38,6 +38,12 @@ function listOf(raw: string): string[] {
     .filter((entry) => entry !== "");
 }
 
+/** The number or boolean `text` spells, if any. */
+function scalarsOf(text: string): unknown[] {
+  if (/^-?\d+(?:\.\d+)?$/u.test(text)) return [Number(text)];
+  return text === "true" || text === "false" ? [text === "true"] : [];
+}
+
 /** The values `raw` could stand for, in the order they are tried against the schema. */
 function candidates(setting: ServerSetting, raw: string): unknown[] {
   const special = SPECIAL[setting.key];
@@ -50,9 +56,8 @@ function candidates(setting: ServerSetting, raw: string): unknown[] {
       return [];
     }
   }
-  const number = /^-?\d+(?:\.\d+)?$/u.test(raw) ? [Number(raw)] : [];
-  const boolean = raw === "true" || raw === "false" ? [raw === "true"] : [];
-  return [raw, ...number, ...boolean, listOf(raw)];
+  // The text itself first, as the old readers took it; then its number, boolean and list readings.
+  return [raw, ...scalarsOf(raw.trim()), listOf(raw)];
 }
 
 /**
@@ -60,8 +65,7 @@ function candidates(setting: ServerSetting, raw: string): unknown[] {
  * is valid for the key (or it carries a credential). Never throws, never echoes the text.
  */
 export function fileValueFromEnv(setting: ServerSetting, raw: string): unknown {
-  const text = raw.trim();
-  return candidates(setting, text).find(
+  return candidates(setting, raw).find(
     (value) =>
       setting.schema.safeParse(value).success && credentialPaths(value, setting.key).length === 0,
   );

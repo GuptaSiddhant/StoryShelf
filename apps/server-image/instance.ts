@@ -62,7 +62,7 @@ import {
   runnerOptionsFrom,
   storybookHostingFrom,
 } from "./env.ts";
-import { dataDirOf, imageFile, nonEmpty, type Env, type ImageFile } from "./file.ts";
+import { dataDirOf, emailFromOf, imageFile, nonEmpty, type Env, type ImageFile } from "./file.ts";
 import { aiSettingsFrom, operatorConfigFrom, trustProxyFrom, uiFrom } from "./settings.ts";
 import { storageFrom } from "./storage.ts";
 
@@ -162,7 +162,7 @@ function authOf({
     baseURL,
     passkeys: {},
     emailSender,
-    fromEmail: file.notifications?.smtp?.from ?? file.notifications?.ses?.from,
+    fromEmail: emailFromOf(file),
     onAuthSystemEvent: createAuthSystemHook(),
     logger,
     // Shared accounts that sign in and read but never write (#1274).
@@ -200,7 +200,7 @@ function notificationsOf(
 ): ShelfOptions["notifications"] {
   // Web push: off without both keys; the subject (notifications.vapid.subject) is then required.
   const vapid = vapidConfigFromEnv(readerEnv);
-  const from = file.notifications?.smtp?.from ?? file.notifications?.ses?.from;
+  const from = emailFromOf(file);
   return {
     ...(vapid ? { vapid } : {}),
     notifiers: (builtIn) =>

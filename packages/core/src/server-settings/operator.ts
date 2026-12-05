@@ -3,7 +3,7 @@
  * view of the rows that carry an `operator` binding, in this order, which is the docs' order.
  */
 import { z } from "zod";
-import { daysOrOff, modelId, nonNegativeInt, positiveInt, viewport } from "./schemas.ts";
+import { daysOrOff, modelId, nonNegativeInt, positiveInt, viewports } from "./schemas.ts";
 import type { ServerSetting } from "./types.ts";
 
 /** `MAX_CAPTURE_ASSET_CACHE_SECONDS` (config.ts), restated so the registry imports no option code. */
@@ -126,7 +126,7 @@ const SERVING_SETTINGS = [
   },
   {
     key: "capture.viewports",
-    schema: z.array(viewport).min(1),
+    schema: viewports,
     description:
       "Default viewports, each a name with a width and height (`name:WIDTHxHEIGHT`, comma-separated, in the environment).",
     example: [

@@ -4,7 +4,7 @@ import {
   RemovedSettingError,
   type ServerConfigFile,
 } from "@storyshelf/core/config";
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import instance from "./instance.ts";
@@ -16,6 +16,7 @@ const dirs: string[] = [];
 /** A fresh data directory under the repository's `.tmp/`. */
 function dataDir(): string {
   const root = join(import.meta.dirname, "../../.tmp");
+  mkdirSync(root, { recursive: true });
   const dir = mkdtempSync(join(root, "image-instance-"));
   dirs.push(dir);
   return dir;

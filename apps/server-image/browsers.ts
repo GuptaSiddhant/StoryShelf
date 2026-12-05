@@ -139,6 +139,19 @@ function genericRemote(file: ImageFile, env: Env, entry: RemoteEntry, at: string
   }
 }
 
+/** `azurePlaywright()` from its variables; its message could quote the endpoint, so only the variable is named. */
+function azureWorkspace(env: Env, engines: BrowserName[]): RemoteBrowser {
+  try {
+    return azurePlaywright({
+      endpoint: env["PLAYWRIGHT_SERVICE_URL"] ?? "",
+      token: env["PLAYWRIGHT_SERVICE_ACCESS_TOKEN"] ?? "",
+      engines,
+    });
+  } catch {
+    throw new BootRefusal("PLAYWRIGHT_SERVICE_URL does not describe an Azure Playwright Workspace");
+  }
+}
+
 /** The Azure Playwright Workspace: listed in the file, or implied by its two variables as before. */
 function azureRemote(env: Env, found: ReturnType<typeof entryOf>): RemoteBrowser | undefined {
   const field = found && REMOTE_ONLY.find((key) => found.entry[key] !== undefined);
@@ -152,10 +165,7 @@ function azureRemote(env: Env, found: ReturnType<typeof entryOf>): RemoteBrowser
       );
     return undefined;
   }
-  const endpoint = env["PLAYWRIGHT_SERVICE_URL"] ?? "";
-  const token = env["PLAYWRIGHT_SERVICE_ACCESS_TOKEN"] ?? "";
-  const engines = found ? enginesOf(found.entry, found.at) : ["chromium" as const];
-  return azurePlaywright({ endpoint, token, engines });
+  return azureWorkspace(env, found ? enginesOf(found.entry, found.at) : ["chromium"]);
 }
 
 /**

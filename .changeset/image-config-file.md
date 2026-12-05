@@ -15,7 +15,8 @@ non-secret setting from `storyshelf.server.jsonc` (ADR 0056): mount it at
 
 **Upgrade:** before you pull this image, run `storyshelf-server config migrate` with your current
 environment. It prints the equivalent file and names the secret variables that stay (names only,
-never values). Put the file in place and unset the variables it lists.
+never values). Put the file in place, keep the secret variables it names, and unset the moved
+variables it lists under "Unset these variables".
 
 - Every other server `SHELF_*` name (83 of them, from `SHELF_DATA_DIR` to `SHELF_SMTP_HOST`) now
   refuses to boot the image, naming the key it moved to, and `SHELF_ALLOW_OLD_NAMES=1` does not

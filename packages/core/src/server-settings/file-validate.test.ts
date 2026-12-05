@@ -60,6 +60,16 @@ describe("validateServerConfig", () => {
     ).toEqual(["capture.viewports[0].width: invalid value (invalid_type, expected number)"]);
   });
 
+  it("refuses two viewports of one name, which would share a capture's identity", () => {
+    const viewports = [
+      { name: "desktop", width: 1280, height: 800 },
+      { name: "desktop", width: 375, height: 667 },
+    ];
+    expect(problemsOf({ capture: { viewports } })).toHaveLength(1);
+    const one = { capture: { viewports: viewports.slice(0, 1) } };
+    expect(validateServerConfig(one, "test")).toEqual(one);
+  });
+
   it("refuses a branch or list that is not an object or list", () => {
     expect(problemsOf({ capture: SENTINEL })).toEqual([
       "capture: invalid value (expected an object)",

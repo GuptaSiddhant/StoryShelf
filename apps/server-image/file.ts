@@ -93,12 +93,21 @@ export interface ImageFile {
   imageEngine?: { kind?: "pngjs" | "sharp"; diffWorkers?: number };
   remoteBrowsers?: RemoteEntry[];
   /** Only the sender address; the rest reaches core's email readers through `core-env.ts`. */
-  notifications?: { smtp?: { from?: string }; ses?: { from?: string } };
+  notifications?: { smtp?: { host?: string; from?: string }; ses?: { from?: string } };
 }
 
 /** The validated file as the image reads it. */
 export function imageFile(file: ServerConfigFile): ImageFile {
   return file;
+}
+
+/**
+ * The sender address of the email transport the image opens: SMTP's when `notifications.smtp.host`
+ * and its `from` are both set (the SMTP preset's own rule), else SES's.
+ */
+export function emailFromOf(file: ImageFile): string | undefined {
+  const { smtp, ses } = file.notifications ?? {};
+  return smtp?.host !== undefined && smtp.from !== undefined ? smtp.from : ses?.from;
 }
 
 /** The data directory: `dataDir`, default `/data` (the image's volume). */
