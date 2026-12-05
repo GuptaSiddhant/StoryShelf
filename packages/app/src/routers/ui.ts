@@ -51,7 +51,7 @@ function registerBuildPages(app: ShelfRouter): void {
     return c.redirect(`/projects/${slug}/builds/${buildId}/diff${query}`, 302);
   });
 
-  // Jobs moved to the project's Insights tab; the queue card still refreshes itself from here.
+  // The project's Activity page (the URL stays /jobs); the queue card refreshes itself from here.
   app.get("/projects/:slug/jobs", async (c) => await answerJobsPage(c));
   app.get("/projects/:slug/builds/:buildId/diff", async (c) => await answerBuildDiffPage(c));
 }

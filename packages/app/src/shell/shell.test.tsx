@@ -84,9 +84,9 @@ describe("project tabs", () => {
     }
   });
 
-  it("makes Activity current on the Insights tab, not Settings", async () => {
-    const html = bar(await page("/projects/alpha/settings/insights", twoProjects));
-    expect(html).toMatch(/settings\/insights" aria-current="page"/u);
+  it("makes Activity current on its own page, not Settings", async () => {
+    const html = bar(await page("/projects/alpha/jobs", twoProjects));
+    expect(html).toMatch(/projects\/alpha\/jobs" aria-current="page"/u);
     expect(html.match(/aria-current="page"/gu)).toHaveLength(1);
   });
 

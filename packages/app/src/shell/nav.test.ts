@@ -6,6 +6,7 @@ const urls: NavUrls = {
   projects: () => "/projects",
   library: (slug) => `/p/${slug}/library`,
   buildsList: (slug) => `/p/${slug}/builds`,
+  jobs: (slug) => `/p/${slug}/jobs`,
   settings: (slug) => `/p/${slug}/settings`,
   settingsTab: (slug, tab) => `/p/${slug}/settings/${tab}`,
 };
@@ -120,7 +121,7 @@ describe("project tabs", () => {
     const tabs = projectTabs(urls, "docs", { active: "library", projectSlug: "docs" }, 0);
     expect(tabs.map((tab) => tab.label)).toEqual(["Builds", "Library", "Activity", "Settings"]);
     expect(tabs.filter((tab) => tab.current).map((tab) => tab.key)).toEqual(["library"]);
-    expect(tabs[2]?.href).toBe("/p/docs/settings/insights");
+    expect(tabs[2]?.href).toBe("/p/docs/jobs");
   });
 
   it("carries the review count on Builds only, and only above zero", () => {
@@ -147,8 +148,8 @@ describe("project tabs", () => {
     expect(tabs.map((tab) => tab.key)).toEqual(["builds", "library", "settings"]);
   });
 
-  it("lets a page name its tab, so Insights is Activity and not Settings", () => {
-    const nav = { active: "settings", tab: "activity" as const, projectSlug: "docs" };
+  it("lets a page name its tab, so the Activity page is Activity and not Settings", () => {
+    const nav = { active: "activity", tab: "activity" as const, projectSlug: "docs" };
     expect(currentTab(nav)).toBe("activity");
     expect(projectTabs(urls, "docs", nav, 0).find((tab) => tab.current)?.key).toBe("activity");
   });
