@@ -6,6 +6,8 @@ import {
   InMemorySpanExporter,
   SimpleSpanProcessor,
 } from "@opentelemetry/sdk-trace-base";
+import type { CaptureRunner } from "@storyshelf/core/adapter/capture-runner";
+import type * as CaptureModule from "@storyshelf/core/capture";
 import * as capture from "@storyshelf/core/capture";
 import type { ResolvedShelfOptions } from "@storyshelf/core/config";
 import type { ConsumerJob, JobRunContext } from "@storyshelf/core/jobs";
@@ -25,7 +27,7 @@ import { recordShardRepeated } from "./consumer-setup.ts";
 import { createJobQueue } from "./job-queue.ts";
 
 vi.mock("@storyshelf/core/capture", async (importOriginal) => {
-  const original = await importOriginal<typeof import("@storyshelf/core/capture")>();
+  const original = await importOriginal<typeof CaptureModule>();
   return { ...original, createCaptureHandler: vi.fn(original.createCaptureHandler) };
 });
 
@@ -41,7 +43,7 @@ function runner() {
     images: fakeImageEngine(),
     render: vi.fn(async () => ({ captures: [], failures: [] })),
     cancel: vi.fn(async () => {}),
-  } as unknown as import("@storyshelf/core/adapter/capture-runner").CaptureRunner;
+  } as unknown as CaptureRunner;
 }
 
 /** Wire capture for `testing` over a fresh in-memory database. */

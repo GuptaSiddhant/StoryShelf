@@ -166,6 +166,19 @@ async function audit(page, base, mode, path) {
   return { mode: mode.name, path, violations, overflow };
 }
 
+/** Audit one page; one retry, because a navigation can be interrupted when the machine is busy. */
+async function auditWithRetry(page, base, mode, path) {
+  try {
+    return await audit(page, base, mode, path);
+  } catch {
+    try {
+      return await audit(page, base, mode, path);
+    } catch (error) {
+      return { mode: mode.name, path, error: String(error).slice(0, 400) };
+    }
+  }
+}
+
 async function runMode(browser, base, mode, paths) {
   const context = await browser.newContext({ viewport: mode.viewport, reducedMotion: "reduce" });
   await context.addInitScript(
@@ -175,17 +188,7 @@ async function runMode(browser, base, mode, paths) {
   const page = await context.newPage();
   const results = [];
   for (const path of paths) {
-    // One retry: a navigation can be interrupted when the machine is busy.
-    for (let attempt = 1; attempt <= 2; attempt += 1) {
-      try {
-        results.push(await audit(page, base, mode, path));
-        break;
-      } catch (error) {
-        if (attempt === 2) {
-          results.push({ mode: mode.name, path, error: String(error).slice(0, 400) });
-        }
-      }
-    }
+    results.push(await auditWithRetry(page, base, mode, path));
   }
   await context.close();
   return results;
@@ -239,7 +242,7 @@ server.close();
 const groups = summarize(results);
 let failed = 0;
 for (const [key, group] of [...groups].toSorted((a, b) => b[1].where.size - a[1].where.size)) {
-  const blocking = /^(serious|critical|SIDEWAYS|error)/u.test(key);
+  const blocking = /^(?<value>serious|critical|SIDEWAYS|error)/u.test(key);
   if (blocking) failed += 1;
   const sample = [...group.where].slice(0, 2).join("; ");
   console.log(

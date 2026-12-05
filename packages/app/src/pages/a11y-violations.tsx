@@ -106,7 +106,7 @@ export interface A11ySummary {
   unavailable: number;
 }
 
-const OVERFLOW_LINE = /^…and (\d+) more$/u;
+const OVERFLOW_LINE = /^…and (?<value>\d+) more$/u;
 
 /** Violations behind a stored list: its overflow line `…and N more` stands for N omitted violations. */
 export function a11yCountOf(snapshot: Pick<Snapshot, "a11yViolations">): number {

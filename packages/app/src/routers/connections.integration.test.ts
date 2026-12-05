@@ -102,7 +102,9 @@ function figmaApi(handler: (url: string, init?: RequestInit) => Response): void 
 /** Run `/start`, returning the redirect target and the cookie the callback must send back. */
 async function start(app: Awaited<ReturnType<typeof seed>>["app"], query = "return=/projects/app") {
   const res = await app.request(`/connections/figma/start?${query}`);
-  const cookie = /storyshelf_oauth_state=([^;]+)/u.exec(res.headers.get("set-cookie") ?? "")?.[1];
+  const cookie = /storyshelf_oauth_state=(?<value>[^;]+)/u.exec(
+    res.headers.get("set-cookie") ?? "",
+  )?.[1];
   const location = new URL(res.headers.get("location") ?? "https://none.test");
   return { res, location, cookie: cookie ?? "", state: location.searchParams.get("state") ?? "" };
 }
@@ -148,7 +150,9 @@ describe("connect flow", () => {
     const state = new URL(res.headers.get("location") ?? "").searchParams.get("state") ?? "";
     expect(state).not.toBe("");
     figmaApi(() => Response.json({ access_token: "at", expires_in: 60 }));
-    const cookie = /storyshelf_oauth_state=([^;]+)/u.exec(res.headers.get("set-cookie") ?? "")?.[1];
+    const cookie = /storyshelf_oauth_state=(?<value>[^;]+)/u.exec(
+      res.headers.get("set-cookie") ?? "",
+    )?.[1];
     const done = await callback(app, state, cookie ?? "");
     expect(done.headers.get("location")).toBe("/");
   });

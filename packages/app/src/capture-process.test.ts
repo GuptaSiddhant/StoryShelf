@@ -1,3 +1,4 @@
+import type { CaptureRunner } from "@storyshelf/core/adapter/capture-runner";
 import { createShelfLogger } from "@storyshelf/core/logger";
 import { fakeImageEngine } from "@storyshelf/core/test-helpers";
 import { fileURLToPath } from "node:url";
@@ -12,7 +13,7 @@ function runner() {
     images: fakeImageEngine(),
     render: vi.fn(async () => ({ captures: [], failures: [] })),
     cancel: vi.fn(async () => {}),
-  } as unknown as import("@storyshelf/core/adapter/capture-runner").CaptureRunner;
+  } as unknown as CaptureRunner;
 }
 
 describe("childEnvOf", () => {

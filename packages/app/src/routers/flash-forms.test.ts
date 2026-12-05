@@ -35,7 +35,9 @@ async function post(app: App, path: string, body: Record<string, string> = {}): 
 }
 
 function flashOf(response: Response): { message: string; tone: string } | null {
-  const raw = /storyshelf_flash=([^;]+)/u.exec(response.headers.get("set-cookie") ?? "")?.[1];
+  const raw = /storyshelf_flash=(?<value>[^;]+)/u.exec(
+    response.headers.get("set-cookie") ?? "",
+  )?.[1];
   return raw ? (JSON.parse(decodeURIComponent(raw)) as { message: string; tone: string }) : null;
 }
 

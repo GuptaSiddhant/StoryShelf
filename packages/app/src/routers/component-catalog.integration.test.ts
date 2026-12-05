@@ -218,7 +218,7 @@ describe("component page without testing", () => {
     const secret = "preview-secret-preview-secret";
     const { app, project, b2 } = await seed({ auth: true, testing: true, secret });
     const html = await page(app, "src/Button.stories.tsx");
-    const token = /<iframe[^>]*src="\/_r\/([^/]+)\/iframe\.html\?id=button--primary/u.exec(
+    const token = /<iframe[^>]*src="\/_r\/(?<value>[^/]+)\/iframe\.html\?id=button--primary/u.exec(
       html,
     )?.[1];
     expect(token).toBeDefined();
@@ -244,7 +244,7 @@ describe("component page without testing", () => {
     expect(response.status).toBe(200);
     expect(response.headers.get("cache-control")).toBe("private, no-store");
     const { base } = (await response.json()) as { base: string };
-    const token = /^\/_r\/([^/]+)$/u.exec(base)?.[1];
+    const token = /^\/_r\/(?<value>[^/]+)$/u.exec(base)?.[1];
     expect(verifyStorybookToken(token, secret, "read")).toMatchObject({
       ok: true,
       claims: { projectId: project.id, buildId: b2.id },

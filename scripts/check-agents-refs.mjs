@@ -198,11 +198,8 @@ function checkLists(errors) {
   for (const [file, parents] of wanted) {
     const text = readFileSync(join(root, file), "utf8");
     for (const parent of parents) {
-      for (const name of directoriesUnder(parent)) {
-        if (!mentions(text, parent, name)) {
-          errors.push(`${file}: does not mention ${parent}/${name}`);
-        }
-      }
+      const missing = directoriesUnder(parent).filter((name) => !mentions(text, parent, name));
+      errors.push(...missing.map((name) => `${file}: does not mention ${parent}/${name}`));
     }
   }
 }
