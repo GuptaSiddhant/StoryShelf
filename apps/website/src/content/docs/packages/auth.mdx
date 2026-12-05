@@ -26,7 +26,7 @@ const shelf = createShelfAuth(
   await resolveAuthOptions({
     db: database,
     secret: "{env:SHELF_SECRET}",
-    baseURL: process.env.SHELF_PUBLIC_BASE_URL!,
+    baseURL: file.publicBaseUrl!,
     passkeys: {},
   }),
 );

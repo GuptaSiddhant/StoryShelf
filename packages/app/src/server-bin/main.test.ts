@@ -114,4 +114,17 @@ export default defineShelfInstance(async (env) => {
     // The afterSetup hook belongs to `serve` alone.
     expect(() => writeFileSync(afterSetupMarker(dataDir), "", { flag: "wx" })).not.toThrow();
   });
+
+  it("refuses boot before the factory runs when a key is in the file and the environment", async () => {
+    const { dir, dataDir } = instanceDir();
+    writeFileSync(join(dir, "storyshelf.server.jsonc"), '{ "retention": { "purgeTtlDays": 30 } }');
+    const io = recordingIo();
+    const env = { SHELF_PURGE_TTL_DAYS: "sentinel-7c1f" };
+    expect(await runServerBin(["migrate", "--dir", dir], io, env)).toBe(1);
+    expect(io.stderr.join("\n")).toContain(
+      "retention.purgeTtlDays: set in the config file and by SHELF_PURGE_TTL_DAYS",
+    );
+    expect(io.stderr.join("\n")).not.toContain("sentinel-7c1f");
+    expect(tablesOf(dataDir)).toEqual([]);
+  });
 });

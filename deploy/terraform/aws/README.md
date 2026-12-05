@@ -55,24 +55,18 @@ security group admits only the ALB. The database is reachable from the task secu
 | `saml_metadata_url`                                                                   | `""`                                      | Cognito SAML federation                                                                                        |
 | `task_cpu` / `task_memory`                                                            | `2048` / `4096`                           | Capture renders in the container: do not go much lower                                                         |
 | `min_instances` / `max_instances`                                                     | `1` / `1`                                 | Identical copies; every copy serves and consumes the queue (ADR 0006)                                          |
-| `database_pool_size`                                                                  | `10`                                      | Connections per copy: `max_instances` x this must fit the database's limit                                     |
 | `shutdown_grace_seconds`                                                              | `30`                                      | See "Shutdown"                                                                                                 |
-| `operator_settings`                                                                   | `{}`                                      | Optional `SHELF_*` limits by variable name; see "Operator settings"                                            |
+| `config` | `{}` | The server's settings as one object, passed as `SHELF_SERVER_CONFIG_JSON` (see "Server settings") |
 | `existing_database_url_secret_arn`                                                    | `""`                                      | A Postgres URL in Secrets Manager; no database is created                                                      |
 | `database_instance_class`                                                             | `db.t4g.micro`                            | Created database only                                                                                          |
 | `database_allocated_storage`                                                          | `20`                                      | GiB, created database only                                                                                     |
 | `database_backup_retention_days`                                                      | `7`                                       | Automated backup retention in days (1-35)                                                                      |
 | `database_init_image`                                                                 | ECR Public `postgres:16-alpine` by digest | Image of the `db-init` container (needs `psql`); it receives the master credentials, so pin a mirror by digest |
 | `enable_cognito`                                                                      | `false`                                   | Create the Cognito pool, client and `SHELF_OIDC_CLIENT_SECRET` (image does not read OIDC yet)                  |
-| `admin_email`                                                                         | `admin@example.com`                       | Local admin login email (`SHELF_ADMIN_EMAIL`)                                                                  |
 | `deletion_protection`                                                                 | `true`                                    | Database protection and final snapshot; `false` also empties the bucket on destroy                             |
-| `github_app_id` / `github_app_private_key_secret_arn`                                 | `""`                                      | Server-wide GitHub App connection (both or none; see "Git connections")                                        |
-| `github_api_url`                                                                      | `""`                                      | GitHub Enterprise Server API base; empty means github.com                                                      |
-| `gitlab_token_secret_arn` / `gitlab_token_expires`                                    | `""`                                      | Server-wide GitLab connection (both or none)                                                                   |
-| `gitlab_host`                                                                         | `""`                                      | GitLab base URL; empty means gitlab.com                                                                        |
+| `github_app_private_key_secret_arn` | `""` | GitHub App private key secret; set with `config.git.github.appId` (see "Git connections") |
+| `gitlab_token_secret_arn` | `""` | GitLab token secret; set with `config.git.gitlab.tokenExpires` |
 | `remote_browser_endpoint_secret_arn` / `remote_browser_token_secret_arn`              | `""`                                      | Optional remote browser (secret references; the token is optional, the endpoint is not; see "Remote browsers") |
-| `remote_browser_protocol` / `remote_browser_reach`                                    | `""`                                      | Declared, never inferred: `playwright` or `cdp`, and `loopback` or `url`. Required with the endpoint           |
-| `remote_browser_engines`, `remote_browser_sessions`, `remote_browser_max_connections` | `""`, `0`, `0`                            | Engines (default `chromium`), parallel pages and most connections per copy; `0` leaves the image default       |
 | `log_retention_days`                                                                  | `30`                                      | CloudWatch retention                                                                                           |
 | `tags`                                                                                | `{}`                                      | Added to every taggable resource                                                                               |
 
@@ -93,7 +87,7 @@ App secrets reach the task as ECS `secrets` references from Secrets Manager. No 
 - **Sign-in.** The image turns sign-in on when `SHELF_ADMIN_PASSWORD` and `SHELF_SECRET` are both set, and the
   module always sets both, so the app never boots open. Read the password with
   `aws secretsmanager get-secret-value --secret-id "$(terraform output -raw admin_password_secret_arn)"`
-  and sign in as `admin@example.com` (or `admin_email`). The load balancer admits only
+  and sign in as `admin@example.com` (or `config.auth.admin.email`). The load balancer admits only
   `allowed_cidr_blocks`.
 - **Cognito** is off (`enable_cognito = false`): the image does not read OIDC yet, so the user pool,
   client and `SHELF_OIDC_CLIENT_SECRET` are not created.
@@ -174,9 +168,9 @@ execution role, so the task role has no logs permission.
 - **Scaling** is more identical copies between `min_instances` and `max_instances`, tracked on CPU.
   Per-copy limits (remote-browser connections, rate limits, the AI budget) are in the scaling docs.
 - **Shutdown.** On a deploy ECS sends SIGTERM and the app drains running captures, then hands the
-  rest back to the queue. The module sets `SHELF_SHUTDOWN_GRACE_SECONDS`, the ALB deregistration delay
+  rest back to the queue. The module sets `shutdownGraceSeconds` in the config file, the ALB deregistration delay
   (equal to the grace) and the ECS `stopTimeout` (the grace plus 10 seconds; Fargate allows at most
-  120). The image reads `SHELF_SHUTDOWN_GRACE_SECONDS` and bounds its drain by it, so the three agree.
+  120). The image reads `shutdownGraceSeconds` and bounds its drain by it, so the three agree.
 
 ## Domain and TLS
 
@@ -202,7 +196,7 @@ database subnet group).
 
 Optional, for merge gates and pull-request comments without anyone pasting a key (ADR 0054). Create
 the GitHub App's private key, or a GitLab group or project access token (`api` scope), as a
-Secrets Manager secret yourself, then pass its reference. Terraform holds only the reference, so the key
+Secrets Manager secret yourself, then pass its reference, and put the App ID, API URL, GitLab host and token expiry in `config.git` (`github.appId`, `github.apiUrl`, `gitlab.host`, `gitlab.tokenExpires`). Terraform holds only the reference, so the key
 and the token never enter configuration or state; the app reads them as
 `SHELF_GITHUB_APP_PRIVATE_KEY` and `SHELF_GITLAB_TOKEN`. The execution role may read exactly these two ARNs, besides the app's own secrets. A half-set connection fails the plan,
 and the image refuses to boot on one too, naming the variable and never its value. Rotating a key is
@@ -215,44 +209,46 @@ aws secretsmanager create-secret --name "<name>/GITHUB_APP_PRIVATE_KEY" --secret
 ## Remote browsers
 
 Set `remote_browser_endpoint_secret_arn` to add one remote browser target (`chromium@remote`) beside the
-bundled Chromium. The image reads it from `SHELF_REMOTE_BROWSER_*` and refuses to start when the
-configuration is half set or malformed, naming the variable and never its value.
+bundled Chromium. The image reads it from `config.remoteBrowsers` and the two secrets, and refuses to start when the
+configuration is half set or malformed, naming the key and never its value.
 
 - The endpoint (`ws(s)://...`, which can carry a key) and the optional token are Secrets Manager secrets
   you create outside Terraform, so their values never enter configuration or state. They reach the
   container as secret references, and the execution role may read exactly those secrets.
-- `remote_browser_protocol` (`playwright` or `cdp`) and `remote_browser_reach` (`loopback` or `url`) are
-  declared, never inferred, and required with the endpoint. `reach = "url"` makes the browser open a
+- The `config.remoteBrowsers` entry, for example `[{ kind = "remote", protocol = "playwright", reach = "url" }]`,
+  declares `protocol` (`playwright` or `cdp`) and `reach` (`loopback` or `url`): they are never inferred, and the
+  plan requires an entry with the endpoint. `reach = "url"` makes the browser open a
   signed Storybook URL on the public origin; the module always sets `SHELF_SECRET` and
-  `SHELF_PUBLIC_BASE_URL`, so it is available. `loopback` needs the `playwright` protocol.
-- `remote_browser_max_connections` caps connections per copy (`SHELF_REMOTE_BROWSER_MAX_CONNECTIONS`).
+  `publicBaseUrl`, so it is available. `loopback` needs the `playwright` protocol.
+- `maxConnections` in the entry caps connections per copy.
   The plan's own limit is shared by every copy, so divide it by `max_instances`.
 - Projects opt in to the target under Settings, Capture. See the remote browsers guide on the website.
 
-## Operator settings
+## Server settings (`config`)
 
-`operator_settings` is a map of `SHELF_*` variables the image reads (#1529), for limits that are otherwise
-code options. Only the keys you set reach the container; an unset key keeps the image's default, and the
-image refuses to start on a bad value, naming the setting. Other keys are rejected by the plan.
+Every non-secret server setting is one `config` object: the content of the image's
+`storyshelf.server.jsonc` (ADR 0056). The module serializes it with `jsonencode` and passes it to the
+container as `SHELF_SERVER_CONFIG_JSON`, so a change is a reviewable diff of your Terraform. Keys are
+the file's own; `config/storyshelf.server.schema.json` lists them, and the image refuses to start on an
+unknown key or a bad value, naming the key path and never the value. The plan rejects an unknown
+top-level key and any key named like a secret (`password`, `secret`, `token`, `privateKey`).
 
 ```hcl
-operator_settings = {
-  SHELF_PURGE_TTL_DAYS    = "30"
-  SHELF_BRANCH_TTL_DAYS   = "off"
-  SHELF_MAX_UPLOAD_BYTES  = "500MB"
-  SHELF_DEFAULT_VIEWPORTS = "desktop:1280x800,mobile:375x667"
+config = {
+  retention = { purgeTtlDays = 30, branchTtlDays = null } # null keeps baselines
+  uploads   = { maxBytes = 524288000 }
+  capture = {
+    concurrency = 2
+    viewports   = [{ name = "desktop", width = 1280, height = 800 }, { name = "mobile", width = 375, height = 667 }]
+  }
+  auth = { admin = { email = "admin@example.com" } }
 }
 ```
 
-| Key | Meaning |
-| --- | --- |
-| `SHELF_PURGE_TTL_DAYS` | Days after which the daily sweep purges finished builds (off while unset) |
-| `SHELF_BRANCH_TTL_DAYS`, `SHELF_INSIGHTS_TTL_DAYS`, `SHELF_AI_USAGE_TTL_DAYS`, `SHELF_EXPIRED_AUTH_TTL_DAYS` | Retention in days; `off` keeps the rows |
-| `SHELF_MAX_UPLOAD_BYTES`, `SHELF_MAX_UNZIPPED_BYTES` | Upload and expanded-zip limits, in bytes or with a unit (`500MB`, `2GiB`) |
-| `SHELF_MAX_ZIP_ENTRIES` | Most entries in an uploaded zip |
-| `SHELF_SUPERSEDE_ON_CREATE` | `true` cancels in-flight builds a new build supersedes |
-| `SHELF_CAPTURE_ASSET_CACHE_SECONDS` | Browser-private freshness of signed capture assets (0-3600) |
-| `SHELF_DEFAULT_VIEWPORTS` | `name:WIDTHxHEIGHT`, comma-separated |
+The module fills in `publicBaseUrl` (the load balancer or `domain_name`), `trustProxy` (1), `shutdownGraceSeconds`, `storage` and `database` from its own resources: a `database` you set is merged beneath the module's (`poolMax` defaults to 10: `max_instances` x it must fit the database's limit).
+
+Secrets never go in `config`; they stay in the cloud's secret store and reach the container as
+environment variables (the table below).
 
 ## Image contract
 
@@ -261,22 +257,17 @@ marked _not read_, which the image does not use yet.
 
 | Variable                                                                                         | Source                                | Status   |
 | ------------------------------------------------------------------------------------------------ | ------------------------------------- | -------- |
-| `SHELF_S3_BUCKET`, `AWS_REGION`, `SHELF_PUBLIC_BASE_URL`, `SHELF_TRUST_PROXY`                    | module                                | read     |
-| `SHELF_SHUTDOWN_GRACE_SECONDS`                                                                   | `shutdown_grace_seconds`              | read     |
-| The `SHELF_*` keys of `operator_settings`                                                        | `operator_settings` (optional)        | read     |
+| `SHELF_SERVER_CONFIG_JSON`: `publicBaseUrl`, `trustProxy`, `shutdownGraceSeconds`, `storage`, `database`, and your `config` | module, `config`                     | read     |
+| `AWS_REGION`                                                                                     | module                                | read     |
 | `SHELF_SECRET`, `SHELF_ADMIN_TOKEN`, `SHELF_ADMIN_PASSWORD`                                      | Secrets Manager                       | read     |
-| `SHELF_ADMIN_EMAIL`                                                                              | `admin_email`                         | read     |
 | `DATABASE_URL`                                                                                   | `existing_database_url_secret_arn`    | read     |
-| `SHELF_DATABASE_IAM_HOST`, `_PORT`, `_USER`, `_NAME`, `_REGION`                                  | the created RDS instance              | read     |
-| `SHELF_DATABASE_POOL_MAX`                                                                        | `database_pool_size`                  | read     |
-| `SHELF_GITHUB_APP_ID`, `SHELF_GITHUB_API_URL`, `SHELF_GITLAB_HOST`, `SHELF_GITLAB_TOKEN_EXPIRES` | git inputs (optional)                 | read     |
+| `database` in the config file (`kind: postgres-rds-iam`, host, port, user, name, region)         | the created RDS instance              | read     |
 | `SHELF_GITHUB_APP_PRIVATE_KEY`, `SHELF_GITLAB_TOKEN`                                             | Secrets Manager references (optional) | read     |
 | `SHELF_REMOTE_BROWSER_ENDPOINT`, `SHELF_REMOTE_BROWSER_TOKEN`                                    | Secrets Manager references (optional) | read     |
-| `SHELF_REMOTE_BROWSER_PROTOCOL`, `_REACH`, `_ENGINES`, `_SESSIONS`, `_MAX_CONNECTIONS`           | `remote_browser_*` inputs (optional)  | read     |
 | `SHELF_OIDC_CLIENT_SECRET` (with `enable_cognito`)                                               | Secrets Manager                       | not read |
 
-The image reads the `SHELF_DATABASE_IAM_*` variables through the `@storyshelf/db/postgres/rds-iam` preset. It refuses
-to start when they are set but incomplete, and never falls back to SQLite. Cognito sign-in is not
+The image reads the `database` keys through the `@storyshelf/db/postgres/rds-iam` preset. It refuses
+to start when they are incomplete, and never falls back to SQLite. Cognito sign-in is not
 wired: the image does not read the OIDC settings yet, so sign in with `SHELF_ADMIN_PASSWORD`.
 
 ## Checks

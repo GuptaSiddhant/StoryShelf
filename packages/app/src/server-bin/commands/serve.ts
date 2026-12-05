@@ -27,10 +27,10 @@ export async function serve(
   const { flags, io, env } = ctx;
   if (flags.watch === true) return await watchServe(flags, deps.spawnWatch);
   const loaded = await loadInstance(flags.dir ?? process.cwd(), flags.entry);
-  const { app, options } = await buildInstance(loaded, "serve", env);
+  const { app, options, config } = await buildInstance(loaded, "serve", env);
   // Set with SHELF_ALLOW_OLD_NAMES=1 (the bin already refused otherwise): logged once, names only.
   const ignoredOldNames = refuseRenamedSettings(env);
-  const graceMs = shutdownGraceMs(env);
+  const graceMs = shutdownGraceMs(env, config.file);
   const server = await startServer({
     app,
     port: portOf(flags, env),
@@ -43,7 +43,7 @@ export async function serve(
           OLD_NAMES_ALLOWED_MESSAGE,
         );
       }
-      await loaded.instance.afterSetup?.({ options, env });
+      await loaded.instance.afterSetup?.({ options, env, file: config.file });
     },
   });
   io.out(`StoryShelf listening on ${server.url}`);

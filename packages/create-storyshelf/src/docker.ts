@@ -14,9 +14,9 @@ function imageLines(baseImage: string): string[] {
     "COPY package*.json ./",
     "RUN npm install --omit=dev",
     "COPY src/ ./src/",
+    "COPY storyshelf.server.jsonc ./",
     "EXPOSE 3000",
     "ENV PORT=3000",
-    "ENV SHELF_DATA_DIR=/data",
     `CMD ["node_modules/.bin/storyshelf-server", "serve"]`,
   ];
 }
@@ -32,12 +32,12 @@ const COMPOSE_BASE_LINES = [
   "    ports:",
   '      - "3000:3000"',
   "    volumes:",
-  "      - storyshelf-data:/data",
+  // The server's dataDir (./data in storyshelf.server.jsonc) is /app/data in the image.
+  "      - storyshelf-data:/app/data",
   "    environment:",
   "      # At least 32 random characters (openssl rand -hex 32): generate once, keep it, reuse it.",
   "      - SHELF_SECRET=${SHELF_SECRET:?set SHELF_SECRET to at least 32 random characters}",
   "      - PORT=3000",
-  "      - SHELF_DATA_DIR=/data",
 ];
 
 const COMPOSE_TURSO_LINES = [

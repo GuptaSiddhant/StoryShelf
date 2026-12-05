@@ -1,4 +1,4 @@
-import { mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { ShelfApp } from "../../app-types.ts";
@@ -16,6 +16,16 @@ async function migrated(): Promise<ReturnType<typeof instanceDir>> {
   expect(await runServerBin(["migrate", "--dir", found.dir], recordingIo(), {})).toBe(0);
   return found;
 }
+
+/** An instance whose factory writes the config file it receives to `file.json` in its data directory. */
+const FILE_ECHO = `import { writeFileSync } from "node:fs";
+import { defineShelfInstance } from "\${APP}";
+import { fixtureOptions } from "\${FIXTURE}";
+export default defineShelfInstance(async (_env, file) => {
+  writeFileSync("\${DATA}/file.json", JSON.stringify(file));
+  return fixtureOptions("\${DATA}");
+});
+`;
 
 describe("tool commands", () => {
   it("purge runs the instance's own retention", async () => {
@@ -260,6 +270,30 @@ export default defineShelfInstance(async () => { throw new Error("SHELF_SECRET i
     const io = recordingIo();
     expect(await runServerBin(["doctor", "--dir", "/nonexistent-dir"], io, {})).toBe(1);
     expect(io.stdout[0]).toContain("✗");
+  });
+
+  it("reports a valid config file and hands it to the factory", async () => {
+    const { dir, dataDir } = instanceDir({ source: FILE_ECHO });
+    writeFileSync(join(dir, "storyshelf.server.jsonc"), '{ "capture": { "concurrency": 3 }, }');
+    const io = recordingIo();
+    expect(await runServerBin(["doctor", "--dir", dir], io, {})).toBe(0);
+    expect(io.stdout).toContain(`✓ Config file is valid (${join(dir, "storyshelf.server.jsonc")})`);
+    expect(readFileSync(join(dataDir, "file.json"), "utf8")).toBe('{"capture":{"concurrency":3}}');
+  });
+
+  it("fails a refused config file by key path and does not run the factory", async () => {
+    const { dir, dataDir } = instanceDir({ source: FILE_ECHO });
+    const io = recordingIo();
+    const env = { SHELF_SERVER_CONFIG_JSON: '{ "capture": { "concurrency": "sentinel-7c1f" } }' };
+    expect(await runServerBin(["doctor", "--dir", dir], io, env)).toBe(1);
+    const text = io.stdout.join("\n");
+    expect(text).toContain("✗ The server config file (SHELF_SERVER_CONFIG_JSON) refuses boot:");
+    expect(text).toContain("capture.concurrency: invalid value");
+    expect(text).toContain(
+      "! The instance factory was not run, because the config file refuses boot",
+    );
+    expect(text).not.toContain("sentinel-7c1f");
+    expect(existsSync(join(dataDir, "file.json"))).toBe(false);
   });
 
   it("settingChecks pass when both are set", () => {

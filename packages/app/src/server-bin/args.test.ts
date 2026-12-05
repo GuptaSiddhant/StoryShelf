@@ -67,3 +67,23 @@ describe("parseServerArgs: invite", () => {
     expect(parseServerArgs(["purge", "--name", "x"])).toMatchObject({ kind: "error" });
   });
 });
+
+describe("parseServerArgs: config", () => {
+  it("takes the print action", () => {
+    expect(parseServerArgs(["config", "print", "--dir", "x"])).toEqual({
+      kind: "run",
+      command: "config",
+      flags: { dir: "x", action: "print" },
+    });
+  });
+
+  it("needs a known action, and keeps --name and --role to invite", () => {
+    expect(parseServerArgs(["config"])).toEqual({
+      kind: "error",
+      message: "config needs an action: print, migrate",
+    });
+    expect(parseServerArgs(["config", "show"])).toMatchObject({ kind: "error" });
+    expect(parseServerArgs(["config", "print", "extra"])).toMatchObject({ kind: "error" });
+    expect(parseServerArgs(["config", "print", "--name", "x"])).toMatchObject({ kind: "error" });
+  });
+});

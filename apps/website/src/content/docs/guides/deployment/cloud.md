@@ -7,13 +7,29 @@ StoryShelf is **cross-runtime**: the core router (`createShelfApp`) uses only We
 
 ## Mix-and-match layers
 
-| Platform               | Database                                                      | Storage                               | Testing                       | Auth               | Server entry                   |
-| ---------------------- | ------------------------------------------------------------- | ------------------------------------- | ----------------------------- | ------------------ | ------------------------------ |
-| **Vercel**             | `@storyshelf/db/sqlite/turso` (Turso/libSQL)                  | `@storyshelf/storage/s3` (R2/S3)      | Hosting only (no `testing`)   | `@storyshelf/auth` | Hono + `@hono/vercel-edge`     |
-| **Cloudflare Workers** | `@storyshelf/db/sqlite/turso`                                 | `@storyshelf/storage/s3` (R2)         | Hosting only (no `testing`)   | `@storyshelf/auth` | Hono + Workers entry           |
-| **Azure Functions**    | `@storyshelf/db/sqlite/turso`                                 | `@storyshelf/storage/s3` (Azure Blob) | Hosting only (no `testing`)   | `@storyshelf/auth` | Hono + Azure Functions handler |
-| **AWS Lambda**         | `@storyshelf/db/sqlite/turso`                                 | `@storyshelf/storage/s3` (S3)         | Hosting only (no `testing`)   | `@storyshelf/auth` | Hono + Lambda handler          |
-| **Bun**                | `@storyshelf/db/sqlite` or `@storyshelf/db/sqlite/bun-sqlite` | `core/storage/local` or `@storyshelf/storage/s3`  | `testing` (long-running host) | `@storyshelf/auth` | Hono + Bun.serve               |
+| Platform               | Database                                                      | Storage                                          | Testing                       | Auth               | Server entry                   |
+| ---------------------- | ------------------------------------------------------------- | ------------------------------------------------ | ----------------------------- | ------------------ | ------------------------------ |
+| **Vercel**             | `@storyshelf/db/sqlite/turso` (Turso/libSQL)                  | `@storyshelf/storage/s3` (R2/S3)                 | Hosting only (no `testing`)   | `@storyshelf/auth` | Hono + `@hono/vercel-edge`     |
+| **Cloudflare Workers** | `@storyshelf/db/sqlite/turso`                                 | `@storyshelf/storage/s3` (R2)                    | Hosting only (no `testing`)   | `@storyshelf/auth` | Hono + Workers entry           |
+| **Azure Functions**    | `@storyshelf/db/sqlite/turso`                                 | `@storyshelf/storage/s3` (Azure Blob)            | Hosting only (no `testing`)   | `@storyshelf/auth` | Hono + Azure Functions handler |
+| **AWS Lambda**         | `@storyshelf/db/sqlite/turso`                                 | `@storyshelf/storage/s3` (S3)                    | Hosting only (no `testing`)   | `@storyshelf/auth` | Hono + Lambda handler          |
+| **Bun**                | `@storyshelf/db/sqlite` or `@storyshelf/db/sqlite/bun-sqlite` | `core/storage/local` or `@storyshelf/storage/s3` | `testing` (long-running host) | `@storyshelf/auth` | Hono + Bun.serve               |
+
+## Settings and bundling in your own assembly
+
+The stock image reads [`storyshelf.server.jsonc`](/guides/config/#the-config-file). An assembly you write yourself has two ways to the same file, and neither reads `SHELF_*` settings from the environment:
+
+- **A project run by `storyshelf-server`** default-exports `defineShelfInstance(async (env, file) => options)`. `file` is the parsed, validated config file (found beside `package.json`, or named by `SHELF_SERVER_CONFIG`), and the function may override any key in code. `npm create storyshelf` writes this project and a starter file with its `$schema` line. Custom adapters and per-environment branches belong in the function; plain settings belong in the file.
+- **Your own entry** that calls `createShelfApp(options)` takes options in code. To read the file there too, call `loadServerConfig(process.env, { projectDir })` from `@storyshelf/core/config`, which returns the validated file (or an empty one) and refuses a key that its variable also sets.
+
+**Bundling.** If you bundle `@storyshelf/core` yourself (rolldown, esbuild, a serverless packager), alias `jsonc-parser` to its ES module build. Its `main` is a UMD build whose `require("./impl/…")` calls a bundler cannot see, so inline the ES build (`node_modules/jsonc-parser/lib/esm/main.js`) instead. `apps/server-image` and `apps/fly-app` do this in their rolldown config:
+
+```ts
+// rolldown.config.ts
+resolve: {
+  alias: { "jsonc-parser": resolve(root, "node_modules/jsonc-parser/lib/esm/main.js") },
+}
+```
 
 ## Serverless: Storybook hosting only
 
@@ -44,7 +60,7 @@ const database = createTursoDatabase({
   authToken: process.env.TURSO_AUTH_TOKEN!,
 });
 const storage = createS3Storage({
-  bucket: process.env.SHELF_S3_BUCKET!,
+  bucket: process.env.S3_BUCKET!,
   region: process.env.S3_REGION,
   endpoint: process.env.S3_ENDPOINT,
   accessKeyId: process.env.S3_ACCESS_KEY_ID!,
@@ -81,13 +97,17 @@ Without the `testing` option the same assembly runs on **any** platform that sup
 `sslmode=require` encrypts the connection but does **not** check the server's certificate: anyone in the network path could pose as the database. Use `sslmode=verify-full`, which checks the certificate chain and the host name, and give the server image the CA that signed it:
 
 ```sh
-DATABASE_URL='postgres://user:pass@host:5432/db?sslmode=verify-full'
-SHELF_DATABASE_CA_FILE=/run/secrets/database-ca.pem   # or SHELF_DATABASE_CA with the PEM text itself
+DATABASE_URL='postgres://user:pass@host:5432/db?sslmode=verify-full'  # the platform's variable; it carries the password
 ```
 
-Set one of `SHELF_DATABASE_CA` (PEM text) or `SHELF_DATABASE_CA_FILE` (a path); setting both stops the server at startup. The CA is used for MySQL (`mysql://`) the same way. Without either, the server starts as before, and with `sslmode=require`, `prefer` or `allow` it logs one warning that the certificate is not verified. It never refuses to start over it.
+```jsonc
+// storyshelf.server.jsonc
+{ "database": { "caFile": "/run/secrets/database-ca.pem" } } // or "ca" with the PEM text itself
+```
 
-With `SHELF_DATABASE_IAM_*` (RDS or Aurora with IAM tokens) the certificate is always verified, because the IAM token is a credential: against the Amazon RDS root certificates the image bundles, or against `SHELF_DATABASE_CA` / `SHELF_DATABASE_CA_FILE` when set (for an RDS Proxy or a custom domain). There is no setting that encrypts without verifying.
+Set one of `database.ca` (PEM text) or `database.caFile` (a path); setting both stops the server at startup. A CA is a certificate, not a secret, so it belongs in the file. The CA is used for MySQL (`mysql://`) the same way. Without either, the server starts as before, and with `sslmode=require`, `prefer` or `allow` it logs one warning that the certificate is not verified. It never refuses to start over it.
+
+With `database.kind` `postgres-rds-iam` (RDS or Aurora with IAM tokens) the certificate is always verified, because the IAM token is a credential: against the Amazon RDS root certificates the image bundles, or against `database.ca` / `database.caFile` when set (for an RDS Proxy or a custom domain). There is no setting that encrypts without verifying.
 
 Where the CA comes from:
 

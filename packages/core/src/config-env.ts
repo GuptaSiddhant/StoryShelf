@@ -1,25 +1,15 @@
 /**
- * The operator's tunable limits as `SHELF_*` settings (#1529): the registry of each setting, and the
- * pure parsers that turn a variable into the value of its `ShelfConfig` option. `config.ts` validates
+ * The operator's tunable limits as `SHELF_*` settings (#1529): a view of the server settings registry
+ * (ADR 0056), and the pure parsers that turn a variable into the value of its `ShelfConfig` option. `config.ts` validates
  * the result with the option's own zod schema and merges it under code options
  * (`resolveOperatorConfig`). A message names the setting and never echoes the value.
  */
 import type { ShelfViewport } from "./config.ts";
 import { readSetting, type SettingName, type SettingsEnv } from "./env-settings/index.ts";
+import { OPERATOR_ROWS } from "./server-settings/operator.ts";
+import type { OperatorSection, OperatorSettingKind } from "./server-settings/types.ts";
 
-/** How a variable's text becomes the option's value. */
-export type OperatorSettingKind =
-  | "days"
-  | "days-or-off"
-  | "bytes"
-  | "count"
-  | "seconds"
-  | "boolean"
-  | "viewports"
-  | "model-id";
-
-/** Which options bag a setting fills: `ShelfConfig` (the default) or the AI settings (#1548). */
-export type OperatorSection = "config" | "ai";
+export type { OperatorSection, OperatorSettingKind } from "./server-settings/types.ts";
 
 /** One operator setting: its name, the option it feeds and the text the docs show. */
 export interface OperatorSetting {
@@ -30,128 +20,32 @@ export interface OperatorSetting {
   readonly section?: OperatorSection;
   readonly kind: OperatorSettingKind;
   readonly description: string;
+  /** The environment value the docs show. */
   readonly example: string;
+  /** The setting's key path in the config file (ADR 0056). */
+  readonly key: string;
 }
 
-/** Every operator setting, in the order the docs list them. */
-export const OPERATOR_SETTINGS: readonly OperatorSetting[] = [
-  {
-    name: "SHELF_PURGE_TTL_DAYS",
-    option: "purgeTtlDays",
-    kind: "days",
-    description:
-      "Days after which the daily sweep purges finished builds. Unset leaves the build purge off.",
-    example: "30",
-  },
-  {
-    name: "SHELF_BRANCH_TTL_DAYS",
-    option: "branchTtlDays",
-    kind: "days-or-off",
-    description:
-      "Days a branch's baselines are kept after its last build (default 30). `off` keeps them.",
-    example: "14",
-  },
-  {
-    name: "SHELF_INSIGHTS_TTL_DAYS",
-    option: "insightsTtlDays",
-    kind: "days-or-off",
-    description: "Days insight rows are kept (default 180). `off` keeps them.",
-    example: "90",
-  },
-  {
-    name: "SHELF_AI_USAGE_TTL_DAYS",
-    option: "aiUsageTtlDays",
-    kind: "days-or-off",
-    description: "Days AI usage rows are kept (default 400). `off` keeps them.",
-    example: "400",
-  },
-  {
-    name: "SHELF_EXPIRED_AUTH_TTL_DAYS",
-    option: "expiredAuthTtlDays",
-    kind: "days-or-off",
-    description:
-      "Days after expiry that session and verification rows are deleted (default 7). `off` keeps them.",
-    example: "7",
-  },
-  {
-    name: "SHELF_MAX_UPLOAD_BYTES",
-    option: "maxUploadBytes",
-    kind: "bytes",
-    description: "Largest upload the server accepts, in bytes or with a unit.",
-    example: "500MB",
-  },
-  {
-    name: "SHELF_MAX_UNZIPPED_BYTES",
-    option: "maxUnzippedBytes",
-    kind: "bytes",
-    description:
-      "Most uncompressed bytes an uploaded Storybook zip may expand to (default 2 GiB), in bytes or with a unit.",
-    example: "4GiB",
-  },
-  {
-    name: "SHELF_MAX_ZIP_ENTRIES",
-    option: "maxZipEntries",
-    kind: "count",
-    description: "Most entries an uploaded Storybook zip may hold (default 50000).",
-    example: "100000",
-  },
-  {
-    name: "SHELF_SUPERSEDE_ON_CREATE",
-    option: "supersedeOnCreate",
-    kind: "boolean",
-    description:
-      "`true` cancels the older in-flight builds a new build supersedes, for projects with that on (default `false`).",
-    example: "true",
-  },
-  {
-    name: "SHELF_CAPTURE_ASSET_CACHE_SECONDS",
-    option: "captureAssets.cacheMaxAgeSeconds",
-    kind: "seconds",
-    description:
-      "Browser-private freshness of signed capture assets, in seconds. `0` (default) sends `no-store`.",
-    example: "60",
-  },
-  {
-    name: "SHELF_DEFAULT_VIEWPORTS",
-    option: "viewports",
-    kind: "viewports",
-    description: "Default viewports as `name:WIDTHxHEIGHT`, comma-separated.",
-    example: "desktop:1280x800,mobile:375x667",
-  },
-  {
-    name: "SHELF_SERVER_TIMING",
-    option: "serverTiming",
-    kind: "boolean",
-    description:
-      "`true` sends a `Server-Timing` header (total, database and storage time) on every response (default `false`).",
-    example: "true",
-  },
-  {
-    name: "SHELF_AI_MODEL",
-    option: "model",
-    section: "ai",
-    kind: "model-id",
-    description:
-      "The Anthropic model for AI insights (default `claude-haiku-5-5`). AI is on only when `ANTHROPIC_API_KEY` is set; the key itself is never read here.",
-    example: "claude-haiku-5-5",
-  },
-  {
-    name: "SHELF_AI_DAILY_TOKENS",
-    option: "dailyTokens",
-    section: "ai",
-    kind: "count",
-    description: "Tokens AI insights may spend a day, across all projects (default 100000).",
-    example: "100000",
-  },
-  {
-    name: "SHELF_AI_CALLS_PER_PROJECT_PER_HOUR",
-    option: "callsPerProjectPerHour",
-    section: "ai",
-    kind: "count",
-    description: "AI calls one project may make in an hour (default 5).",
-    example: "5",
-  },
-];
+/** One registry row as the operator setting it has always been. */
+function operatorView(row: (typeof OPERATOR_ROWS)[number]): OperatorSetting {
+  const setting: OperatorSetting = {
+    name: row.env[0],
+    option: row.operator.option,
+    kind: row.operator.kind,
+    description: row.description,
+    example: row.operator.envExample,
+    key: row.key,
+  };
+  return "section" in row.operator ? { ...setting, section: row.operator.section } : setting;
+}
+
+/**
+ * Every operator setting, in the order the docs list them: the view of the registry rows that carry
+ * an `operator` binding (`server-settings/operator.ts`).
+ */
+export const OPERATOR_SETTINGS: readonly OperatorSetting[] = OPERATOR_ROWS.map((row) =>
+  operatorView(row),
+);
 
 /** Binary units are exact powers of 1024, decimal ones powers of 1000. */
 const BYTE_UNITS: Readonly<Record<string, number>> = {

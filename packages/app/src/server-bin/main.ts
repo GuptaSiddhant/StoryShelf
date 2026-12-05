@@ -16,6 +16,10 @@ const LOADERS: Record<ServerCommand, (ctx: CommandContext) => Promise<number>> =
   "check-storage": async (ctx) => (await import("./commands/check-storage.ts")).checkStorage(ctx),
   doctor: async (ctx) => (await import("./commands/doctor.ts")).doctor(ctx),
   invite: async (ctx) => (await import("./commands/invite.ts")).invite(ctx),
+  config: async (ctx) =>
+    ctx.flags.action === "migrate"
+      ? (await import("./commands/config-migrate.ts")).configMigrate(ctx)
+      : (await import("./commands/config-print.ts")).configPrint(ctx),
 };
 
 /** The text-only answers (help, version, argument error), or null when a command is to run. */

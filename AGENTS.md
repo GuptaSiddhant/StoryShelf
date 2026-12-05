@@ -263,10 +263,12 @@ no-store`; never log a token (`redactSecrets`). Do not add routes under `/_s/` o
   accepted: no per-cloud packages; a cloud preset lives in the package it serves, and infrastructure is a
   versioned Terraform module per cloud on the published image. ADR 0052 (story switching during
   capture) is accepted behind `projects.switch_stories` (default off) and ships only after its
-  measurement gate passes. ADR 0056 (server config file) is accepted, not yet implemented: every non-secret server
-  setting moves to one validated `storyshelf.server.jsonc`; the environment keeps only secrets,
-  platform-injected values, the file's location and a few break-glass switches. Until its epic lands,
-  a new operator setting goes through the `OPERATOR_SETTINGS` registry (`packages/core/src/config-env.ts`).
+  measurement gate passes. ADR 0056 (server config file) is implemented on the epic branch, landing with #1570: every
+  non-secret server setting is one validated `storyshelf.server.jsonc`; the environment keeps only
+  secrets, platform-injected values, the file's location and a few break-glass switches. A new operator
+  setting is a row of the settings registry (`packages/core/src/server-settings/`); its JSON Schema
+  (`config/storyshelf.server.schema.json`) and the website reference (`apps/website/src/content/docs/guides/config-reference.md`) are
+  generated from it, and their tests fail until you rerun the generators in `packages/core/scripts/`.
 - **Migrations keep the previous release working (ADR 0053).** Release N must run unchanged on the
   schema of N+1. Schema changes are expand steps (new table, nullable or constant-default column,
   non-unique index, widening) in any release; a drop, rename, new `NOT NULL`, unique index, check

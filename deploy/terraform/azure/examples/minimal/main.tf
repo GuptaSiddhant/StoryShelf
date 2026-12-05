@@ -58,6 +58,13 @@ module "storyshelf" {
 
   # A throwaway stack: no delete lock and no Key Vault purge protection.
   deletion_protection = false
+
+  # Every non-secret server setting is one object (storyshelf.server.jsonc, ADR 0056). Keys follow
+  # config/storyshelf.server.schema.json; secrets stay in Key Vault.
+  config = {
+    retention = { purgeTtlDays = 30 }
+    capture   = { concurrency = 2 }
+  }
 }
 
 output "url" {

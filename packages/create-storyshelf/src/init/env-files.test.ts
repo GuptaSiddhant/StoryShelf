@@ -15,10 +15,11 @@ function answers(overrides: Partial<Answers> = {}): Answers {
 }
 
 describe("generateEnvExample", () => {
-  it("lists the three variables of local accounts, with SHELF_PUBLIC_BASE_URL filled in", () => {
+  it("lists the two secrets of local accounts; the settings are in the config file", () => {
     const text = generateEnvExample(answers());
     expect(text).toContain("\nSHELF_SECRET=\n");
-    expect(text).toContain("\nSHELF_PUBLIC_BASE_URL=http://localhost:3000\n");
+    expect(text).not.toContain("SHELF_PUBLIC_BASE_URL");
+    expect(text).not.toContain("SHELF_DATA_DIR");
     expect(text).toContain("\nSHELF_ADMIN_PASSWORD=\n");
     expect(text).not.toContain("DATABASE_URL");
   });
@@ -33,15 +34,6 @@ describe("generateEnvExample", () => {
     const open = generateEnvExample(answers({ auth: "none" }));
     expect(open).not.toContain("# Required");
     expect(open).toContain("# PORT=3000");
-  });
-});
-
-describe("SHELF_DATA_DIR in .env.example", () => {
-  it("says the SQLite file lives there only for a file database", () => {
-    expect(generateEnvExample(answers())).toContain("where the SQLite file and local uploads live");
-    const server = generateEnvExample(answers({ database: "postgres" }));
-    expect(server).not.toContain("SQLite");
-    expect(server).toContain("# where local uploads live\n# SHELF_DATA_DIR=./data");
   });
 });
 

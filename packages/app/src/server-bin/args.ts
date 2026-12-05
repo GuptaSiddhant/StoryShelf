@@ -8,6 +8,7 @@ export const SERVER_COMMANDS = [
   "check-storage",
   "doctor",
   "invite",
+  "config",
 ] as const;
 
 /** One of {@link SERVER_COMMANDS}. */
@@ -33,7 +34,15 @@ export interface ServerFlags {
   role?: string;
   /** `invite`: the address to invite. */
   email?: string;
+  /** `config`: what to do with the configuration (`print` or `migrate`). */
+  action?: ConfigAction;
 }
+
+/** The `config` actions. */
+export const CONFIG_ACTIONS = ["print", "migrate"] as const;
+
+/** One of {@link CONFIG_ACTIONS}. */
+export type ConfigAction = (typeof CONFIG_ACTIONS)[number];
 
 /** What the arguments ask for: a command to run, help, the version, or an error to print. */
 export type ParsedArgs =
@@ -105,7 +114,7 @@ function commandOf(positionals: readonly string[], help: boolean): ServerCommand
   const [command, ...rest] = positionals;
   if (help || command === undefined || command === "help") return { kind: "help" };
   if (!isCommand(command)) return { kind: "error", message: `unknown command "${command}"` };
-  const allowed = command === "invite" ? 1 : 0;
+  const allowed = command === "invite" || command === "config" ? 1 : 0;
   if (rest.length > allowed) {
     return { kind: "error", message: `unexpected argument "${rest[allowed]}"` };
   }
@@ -123,13 +132,27 @@ function parseOptions(
   }
 }
 
-/** Bind `invite`'s email into `flags`; the problem with the flags for `command`, if any. */
+function isConfigAction(value: string | undefined): value is ConfigAction {
+  return (CONFIG_ACTIONS as readonly (string | undefined)[]).includes(value);
+}
+
+/** Bind `config`'s action into `flags`; the problem, if any. */
+function configProblem(flags: ServerFlags, action: string | undefined): string | undefined {
+  if (!isConfigAction(action)) return `config needs an action: ${CONFIG_ACTIONS.join(", ")}`;
+  flags.action = action;
+  return undefined;
+}
+
+/** Bind `invite`'s email or `config`'s action into `flags`; the problem with the flags, if any. */
 function commandProblem(
   command: ServerCommand,
   flags: ServerFlags,
   email: string | undefined,
 ): string | undefined {
   if (flags.watch === true && command !== "serve") return "--watch is only for `serve`";
+  if (command === "config" && flags.name === undefined && flags.role === undefined) {
+    return configProblem(flags, email);
+  }
   if (command !== "invite") {
     return flags.name === undefined && flags.role === undefined
       ? undefined

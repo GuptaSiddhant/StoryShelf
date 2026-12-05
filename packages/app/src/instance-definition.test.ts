@@ -11,7 +11,13 @@ describe("defineShelfInstance", () => {
     });
     expect(isShelfInstance(instance)).toBe(true);
     expect(instance.afterSetup).toBe(afterSetup);
-    expect(await instance.factory({})).toBe(options);
+    expect(await instance.factory({}, {})).toBe(options);
+  });
+
+  it("hands the factory the config file as its second argument", async () => {
+    const instance = defineShelfInstance((env, file) => ({ env, file }) as never);
+    const file = { capture: { concurrency: 2 } };
+    expect(await instance.factory({ SHELF_X: "1" }, file)).toEqual({ env: { SHELF_X: "1" }, file });
   });
 
   it("has no hooks by default", () => {

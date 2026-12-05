@@ -56,14 +56,14 @@ describe("writeFiles", () => {
     expect(existsSync(join(out, "Dockerfile"))).toBe(false);
     expect(existsSync(join(out, "terraform"))).toBe(false);
     expect(printed).toBe(
-      "Created src/index.ts\nCreated package.json, tsconfig.json, .env.example, README.md, .gitignore\n",
+      "Created src/index.ts\nCreated storyshelf.server.jsonc, package.json, tsconfig.json, .env.example, README.md, .gitignore\n",
     );
   });
 
   it("writes .env.example and a README naming the required variables", async () => {
     await writeFiles(out, answers({ auth: "password" }));
     const example = readFileSync(join(out, ".env.example"), "utf8");
-    for (const name of ["SHELF_SECRET", "SHELF_PUBLIC_BASE_URL", "SHELF_ADMIN_PASSWORD"]) {
+    for (const name of ["SHELF_SECRET", "SHELF_ADMIN_PASSWORD"]) {
       expect(example).toContain(`\n${name}=`);
     }
     expect(example).toContain("# PORT=3000");
@@ -78,6 +78,7 @@ describe("writeFiles", () => {
     const dockerfile = readFileSync(join(out, "Dockerfile"), "utf8");
     expect(dockerfile).toContain("mcr.microsoft.com/playwright");
     expect(dockerfile).toContain("COPY src/ ./src/");
+    expect(dockerfile).toContain("COPY storyshelf.server.jsonc ./");
     expect(dockerfile).toContain("storyshelf-server");
     expect(dockerfile).not.toContain("esbuild");
     expect(existsSync(join(out, ".dockerignore"))).toBe(true);

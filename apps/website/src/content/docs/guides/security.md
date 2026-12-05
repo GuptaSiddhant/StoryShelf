@@ -50,7 +50,7 @@ The server hosts every uploaded Storybook itself. Where it serves the files from
 
 **`sandboxed`** serves the same paths but answers every uploaded file with `Content-Security-Policy: sandbox allow-scripts allow-popups allow-forms`, never `allow-same-origin`. The Storybook still runs, but in an opaque origin with no access to the app's cookies, storage or API. Private builds are not served directly: the server checks access, then redirects to a short-lived, read-only link (`/_r/<token>/`, at most an hour, one build). Public builds keep their paths.
 
-To choose it, set `SHELF_STORYBOOK_HOSTING=sandboxed` on the image, or `config.storybookHosting: { mode: "sandboxed" }` in code. With sign-in on it also needs `SHELF_SECRET`, which signs the read links. An unknown value stops boot; it never falls back to `trusted`.
+To choose it, set `"storybookHosting": { "mode": "sandboxed" }` in `storyshelf.server.jsonc` (or `config.storybookHosting` in code). With sign-in on it also needs `SHELF_SECRET`, which signs the read links. An unknown value stops boot; it never falls back to `trusted`.
 
 | Compared                                     | `trusted`   | `sandboxed`                                                     |
 | -------------------------------------------- | ----------- | --------------------------------------------------------------- |
@@ -78,7 +78,7 @@ StoryShelf makes outbound connections only for the integrations you configure:
 
 Project admins set some of those URLs: webhooks, Slack and Teams channels, GitLab hosts and the GitHub Enterprise Server API base. The server refuses any of them that is not `https`, or that resolves to a loopback, private (RFC 1918), link-local (such as a cloud metadata service), unique-local, CGNAT, multicast or unspecified address, IPv4 or IPv6. A webhook is checked when it is saved and the check runs again on every send, because DNS can change. The request connects to the address that was checked, and a redirect is checked as a new destination (at most three hops). A refusal logs only the URL's origin and a reason code, never the resolved address.
 
-URLs the operator configures (AI providers, remote browsers, storage endpoints, SMTP) are not affected. To let projects reach a self-hosted GitLab, GitHub Enterprise Server or Mattermost on a private network, list its exact host (or `host:port`) in `SHELF_OUTBOUND_ALLOW_HOSTS` or `config.outbound.allowHosts`. The list is opt-in and exact (no wildcards or ranges), and the server logs it at startup as host names. A listed host may resolve to a private address, and it may use plain `http` only when `SHELF_OUTBOUND_ALLOW_HTTP` is also `true`. A cloud metadata service (`169.254.169.254`, `fd00:ec2::254`, `metadata.google.internal`) is refused even when listed, and every redirect hop is checked again against the list. See [Configuration](/guides/config/#outbound-urls-set-by-projects).
+URLs the operator configures (AI providers, remote browsers, storage endpoints, SMTP) are not affected. To let projects reach a self-hosted GitLab, GitHub Enterprise Server or Mattermost on a private network, list its exact host (or `host:port`) in `outbound.allowHosts` of the config file (or `config.outbound.allowHosts` in code). The list is opt-in and exact (no wildcards or ranges), and the server logs it at startup as host names. A listed host may resolve to a private address, and it may use plain `http` only when `outbound.allowHttp` is also `true`. A cloud metadata service (`169.254.169.254`, `fd00:ec2::254`, `metadata.google.internal`) is refused even when listed, and every redirect hop is checked again against the list. See [Configuration](/guides/config/#outbound-urls-set-by-projects).
 
 There is no analytics, telemetry or update check in the server. The web UI ships its own scripts, styles and fonts and loads nothing from a CDN; the only content it can show from elsewhere is a profile picture, when your sign-in provider supplies one.
 
@@ -86,7 +86,7 @@ There is no analytics, telemetry or update check in the server. The web UI ships
 
 1. **Turn on authentication** for any instance more than one person reaches, and choose [how people sign in](/guides/auth/).
 2. **Set `SHELF_SECRET`** to 32 or more random characters (`openssl rand -hex 32`) and keep it in your secret store. Plan how you would [rotate it](/guides/deployment/secret-rotation/).
-3. **Set `SHELF_PUBLIC_BASE_URL`** (or confirm the address on **System**), so links and notifications point at the right host. See [Public origin](/guides/config/#public-origin).
+3. **Set `publicBaseUrl`** in the config file (or confirm the address on **System**), so links and notifications point at the right host. See [Public origin](/guides/config/#public-origin).
 4. **Serve it over HTTPS**, in front of the server (a load balancer or reverse proxy); the [cloud modules](/guides/deployment/cloud/) serve HTTPS (the AWS module with your `domain_name`, GCP and Azure on the platform's own domain).
 5. **Keep tokens narrow.** A token has the role of the user who created it, so create the CI token from an account that is only a `developer` on that project, not a project or site admin. Keep `SHELF_ADMIN_TOKEN` out of routine uploads.
 6. **Limit who is a project `admin` or `approver`**, and who can reach the storage bucket and the database directly.

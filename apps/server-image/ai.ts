@@ -1,7 +1,7 @@
 /**
  * AI insights on the product image (ADR 0016, #1548): Anthropic, text only, one `default` profile
- * with images and thinking off, built from the `SHELF_AI_*` settings and off unless `ANTHROPIC_API_KEY`
- * is set.
+ * with images and thinking off, built from the config file's `ai.*` settings (ADR 0056) and off unless
+ * `ANTHROPIC_API_KEY` is set.
  *
  * The key is never read here beyond "is it set": the Anthropic provider takes it from the environment
  * itself when it makes a call, so it is not in the config this file builds, the boot log, an error or
@@ -9,13 +9,13 @@
  * OAuth token is not supported.
  */
 import type { Ai } from "@storyshelf/core/ai";
-import { resolveAiSettings, type AiSettings } from "@storyshelf/core/config";
+import type { AiSettings } from "@storyshelf/core/config";
 
-/** Anthropic's cheapest current model, used when `SHELF_AI_MODEL` is unset. */
+/** Anthropic's cheapest current model, used when `ai.model` is unset. */
 export const DEFAULT_AI_MODEL = "claude-haiku-5-5";
-/** Tokens a day when `SHELF_AI_DAILY_TOKENS` is unset. */
+/** Tokens a day when `ai.dailyTokens` is unset. */
 export const DEFAULT_DAILY_TOKENS = 100_000;
-/** AI calls one project may make in an hour when `SHELF_AI_CALLS_PER_PROJECT_PER_HOUR` is unset. */
+/** AI calls one project may make in an hour when `ai.callsPerProjectPerHour` is unset. */
 export const DEFAULT_CALLS_PER_PROJECT_PER_HOUR = 5;
 /** Output caps per task: small, since insights are short JSON answers. */
 export const TRIAGE_MAX_TOKENS = 1000;
@@ -31,9 +31,9 @@ const NO_THINKING = { anthropic: { thinking: { type: "disabled" } } } as const;
 type Env = Readonly<Record<string, string | undefined>>;
 
 /** What the image does with AI: the surface (absent while off) and what the boot log says about it. */
-export interface AiFromEnv {
+export interface AiChoice {
   ai: Ai | undefined;
-  /** The model in use (null while AI is off) and the setting names the environment set; never the key. */
+  /** The model in use (null while AI is off) and the keys the config file set; never the key. */
   log: { aiModel: string | null; aiSettings: string[] };
 }
 
@@ -64,21 +64,16 @@ async function buildAi(settings: AiSettings): Promise<Ai> {
 }
 
 /**
- * The AI surface from `env`, or `undefined` while `ANTHROPIC_API_KEY` is unset or empty (then the app
- * has no AI: `501 ai-disabled` and no UI). The `SHELF_AI_*` settings are checked either way, so a bad
- * value stops boot naming the setting. Nothing is enabled for a project by itself: a site admin picks
- * the profile under Project settings → AI.
- * @throws {TypeError} A bad `SHELF_AI_*` value, naming the setting.
+ * The AI surface, or `undefined` while `ANTHROPIC_API_KEY` is unset or empty (then the app has no AI:
+ * `501 ai-disabled` and no UI). `settings` are the file's `ai.*` keys, already validated by the loader.
+ * Nothing is enabled for a project by itself: a site admin picks the profile under Project settings → AI.
  */
-export async function aiFromEnv(env: Env, fromOptions: AiSettings = {}): Promise<AiFromEnv> {
-  const { settings, fromEnv } = resolveAiSettings(env, fromOptions);
+export async function aiFrom(env: Env, settings: AiSettings = {}): Promise<AiChoice> {
+  const aiSettings = Object.keys(settings).map((key) => `ai.${key}`);
   const key = env["ANTHROPIC_API_KEY"];
   if (key === undefined || key === "") {
-    return { ai: undefined, log: { aiModel: null, aiSettings: fromEnv } };
+    return { ai: undefined, log: { aiModel: null, aiSettings } };
   }
   const ai = await buildAi(settings);
-  return {
-    ai,
-    log: { aiModel: ai.modelId(ai.defaultProfile(), "triage"), aiSettings: fromEnv },
-  };
+  return { ai, log: { aiModel: ai.modelId(ai.defaultProfile(), "triage"), aiSettings } };
 }

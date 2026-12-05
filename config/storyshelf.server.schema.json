@@ -1,0 +1,846 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "StoryShelf server configuration (storyshelf.server.jsonc)",
+  "description": "Every non-secret server setting (ADR 0056). Secrets stay in the environment; every key is optional.",
+  "type": "object",
+  "properties": {
+    "$schema": {
+      "type": "string",
+      "description": "This file's JSON Schema, for editor completion."
+    },
+    "publicBaseUrl": {
+      "type": "string",
+      "format": "uri",
+      "description": "The address people open, which links and notifications use. Unset, the server asks an admin to confirm the detected origin.",
+      "examples": ["https://shelf.example.com"]
+    },
+    "dataDir": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Directory for SQLite, local storage and scratch files (default `/data` in the image).",
+      "default": "/data",
+      "examples": ["/data"]
+    },
+    "trustProxy": {
+      "anyOf": [
+        {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10
+        },
+        {
+          "type": "string",
+          "const": "fly"
+        },
+        {
+          "minItems": 1,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[\\dA-Fa-f:.]+(?:\\/\\d{1,3})?$"
+          }
+        },
+        {
+          "type": "boolean",
+          "const": false
+        }
+      ],
+      "description": "Proxies that may name the client: a hop count, a list of IPs or CIDRs, or `fly`. Unset trusts none, except on Fly, where it is `fly`; `false` opts out there.",
+      "examples": [1]
+    },
+    "shutdownGraceSeconds": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991,
+      "description": "Seconds the SIGTERM drain may take before running jobs are handed back. Set it a few seconds below the platform's stop timeout (3 on Fly, else 30).",
+      "examples": [25]
+    },
+    "storybookHosting": {
+      "type": "object",
+      "properties": {
+        "mode": {
+          "type": "string",
+          "enum": ["trusted", "sandboxed", "subdomain"],
+          "description": "Where published Storybooks are served and how uploaded code is isolated (ADR 0051).",
+          "default": "trusted",
+          "examples": ["subdomain"]
+        },
+        "baseDomain": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The domain content hosts live under, with `subdomain` hosting. Only the config file can set it.",
+          "examples": ["stories.example.com"]
+        }
+      },
+      "additionalProperties": false
+    },
+    "outbound": {
+      "type": "object",
+      "properties": {
+        "allowHosts": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": "Exact hostnames, or `host:port`, that project URLs may reach even on a private address.",
+          "examples": [["gitlab.internal.example.com"]]
+        },
+        "allowHttp": {
+          "type": "boolean",
+          "description": "`true` lets the hosts in `outbound.allowHosts` use plain `http`.",
+          "default": false,
+          "examples": [true]
+        }
+      },
+      "additionalProperties": false
+    },
+    "observability": {
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "description": "Turn OpenTelemetry export on or off. Unset, it is on when `OTEL_EXPORTER_OTLP_ENDPOINT` is set.",
+          "examples": [true]
+        },
+        "metricsIntervalMs": {
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Milliseconds between metric exports.",
+          "examples": [60000]
+        }
+      },
+      "additionalProperties": false
+    },
+    "database": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": ["sqlite", "postgres", "mysql", "postgres-rds-iam"],
+          "description": "Which database: SQLite on the data directory (default), Postgres or MySQL at `DATABASE_URL`, or Postgres with RDS IAM login. Unset, it follows the scheme of the platform's `DATABASE_URL`, else SQLite.",
+          "default": "sqlite",
+          "examples": ["postgres"]
+        },
+        "poolMax": {
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Most connections in the Postgres pool.",
+          "examples": [10]
+        },
+        "ca": {
+          "type": "string",
+          "minLength": 1,
+          "description": "PEM of the CA that signs the database's certificate. Set this or `database.caFile`, not both.",
+          "examples": ["-----BEGIN CERTIFICATE-----\n…\n-----END CERTIFICATE-----"]
+        },
+        "caFile": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Path of a PEM file with the CA that signs the database's certificate.",
+          "examples": ["/etc/ssl/rds-global-bundle.pem"]
+        },
+        "host": {
+          "type": "string",
+          "minLength": 1,
+          "description": "RDS IAM login: the database host.",
+          "examples": ["shelf.cluster-abc.eu-west-1.rds.amazonaws.com"]
+        },
+        "user": {
+          "type": "string",
+          "minLength": 1,
+          "description": "RDS IAM login: the database user.",
+          "examples": ["shelf"]
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "description": "RDS IAM login: the database name.",
+          "examples": ["shelf"]
+        },
+        "region": {
+          "type": "string",
+          "minLength": 1,
+          "description": "RDS IAM login: the AWS region (else `AWS_REGION`).",
+          "examples": ["eu-west-1"]
+        },
+        "port": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65535,
+          "description": "RDS IAM login: the database port.",
+          "default": 5432,
+          "examples": [5432]
+        }
+      },
+      "additionalProperties": false
+    },
+    "storage": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": ["local", "s3", "gcs", "azure"],
+          "description": "Which object store: the data directory (default), S3-compatible, Google Cloud Storage or Azure Blob. Unset, it is the data directory, or S3 where Fly's `BUCKET_NAME` is set.",
+          "default": "local",
+          "examples": ["s3"]
+        },
+        "bucket": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The S3 or GCS bucket. Credentials come from the cloud SDK's own chain (`AWS_*`, Application Default Credentials).",
+          "examples": ["acme-shelf"]
+        },
+        "account": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Azure Blob: the storage account, signed in with the host's managed identity (`AZURE_CLIENT_ID` picks a user-assigned one).",
+          "examples": ["acmeshelf"]
+        },
+        "container": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Azure Blob: the container; required with Azure.",
+          "examples": ["storyshelf"]
+        }
+      },
+      "additionalProperties": false
+    },
+    "auth": {
+      "type": "object",
+      "properties": {
+        "mode": {
+          "type": "string",
+          "enum": ["password", "none"],
+          "description": "`password` (default) signs in the local admin; `none` opens every route and must be chosen explicitly.",
+          "default": "password",
+          "examples": ["password"]
+        },
+        "admin": {
+          "type": "object",
+          "properties": {
+            "email": {
+              "type": "string",
+              "format": "email",
+              "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$",
+              "description": "The local admin's email (default `admin@example.com`).",
+              "default": "admin@example.com",
+              "examples": ["admin@example.com"]
+            }
+          },
+          "additionalProperties": false
+        },
+        "readOnlyAccounts": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "format": "email",
+            "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+          },
+          "description": "Emails of shared accounts that sign in and read but never write.",
+          "examples": [["demo@example.com"]]
+        },
+        "oidc": {
+          "type": "object",
+          "properties": {
+            "issuer": {
+              "type": "string",
+              "format": "uri",
+              "description": "The OIDC provider's issuer URL (a `create-storyshelf` project's sign-in).",
+              "examples": ["https://login.example.com"]
+            },
+            "clientId": {
+              "type": "string",
+              "minLength": 1,
+              "description": "The OIDC client id.",
+              "examples": ["shelf"]
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "branding": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The portal's name in the sidebar and title.",
+          "examples": ["Acme Shelf"]
+        },
+        "logoUrl": {
+          "type": "string",
+          "minLength": 1,
+          "description": "URL of the sidebar logo.",
+          "examples": ["https://example.com/logo.svg"]
+        },
+        "signIn": {
+          "type": "object",
+          "properties": {
+            "title": {
+              "type": "string",
+              "minLength": 1,
+              "description": "Page title (default “Sign in”).",
+              "examples": ["Acme Shelf"]
+            },
+            "subtitle": {
+              "type": "string",
+              "minLength": 1,
+              "description": "Subtitle under the title.",
+              "examples": ["Visual review"]
+            },
+            "passwordLabel": {
+              "type": "string",
+              "minLength": 1,
+              "description": "Password field label.",
+              "examples": ["Password"]
+            },
+            "passwordPlaceholder": {
+              "type": "string",
+              "minLength": 1,
+              "description": "Password field placeholder.",
+              "examples": ["Your password"]
+            },
+            "submitLabel": {
+              "type": "string",
+              "minLength": 1,
+              "description": "Submit button label.",
+              "examples": ["Sign in"]
+            },
+            "ssoLabelTemplate": {
+              "type": "string",
+              "minLength": 1,
+              "description": "SSO button template; must contain `{label}`.",
+              "examples": ["Continue with {label}"]
+            },
+            "helpText": {
+              "type": "string",
+              "minLength": 1,
+              "description": "Help text under the form.",
+              "examples": ["Ask IT for access."]
+            },
+            "footerText": {
+              "type": "string",
+              "minLength": 1,
+              "description": "Footer text on the card.",
+              "examples": ["Acme Inc."]
+            },
+            "publicLink": {
+              "type": "object",
+              "properties": {
+                "href": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "A link under the sign-in form to public content: an `https:` URL or a same-origin path.",
+                  "examples": ["/_/demo/"]
+                },
+                "label": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "The public link's text.",
+                  "default": "Browse without an account",
+                  "examples": ["Browse the demo"]
+                }
+              },
+              "additionalProperties": false
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "capture": {
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "description": "`false` runs hosting only, with no browser (the `-hosting` image sets it).",
+          "default": true,
+          "examples": [false]
+        },
+        "concurrency": {
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Stories captured at once per browser. Unset, the runner sizes it from the host.",
+          "examples": [2]
+        },
+        "navigationTimeoutMs": {
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Milliseconds a story's page may take to load. Unset, sized from the host.",
+          "examples": [30000]
+        },
+        "recycleBrowserEvery": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Restart the browser after this many stories; unset or 0 never does.",
+          "examples": [500]
+        },
+        "reusePages": {
+          "type": "boolean",
+          "description": "Reuse a page between stories (default `true`).",
+          "default": true,
+          "examples": [false]
+        },
+        "assetCacheSeconds": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 3600,
+          "description": "Browser-private freshness of signed capture assets, in seconds. `0` (default) sends `no-store`.",
+          "default": 0,
+          "examples": [60]
+        },
+        "viewports": {
+          "minItems": 1,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 1
+              },
+              "width": {
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 9007199254740991
+              },
+              "height": {
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": ["name", "width", "height"],
+            "additionalProperties": false
+          },
+          "description": "Default viewports, each a name with a width and height (`name:WIDTHxHEIGHT`).",
+          "examples": [
+            [
+              {
+                "name": "desktop",
+                "width": 1280,
+                "height": 800
+              },
+              {
+                "name": "mobile",
+                "width": 375,
+                "height": 667
+              }
+            ]
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "imageEngine": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": ["pngjs", "sharp"],
+          "description": "The PNG codec: `pngjs` (pure JavaScript, the default) or `sharp`.",
+          "default": "pngjs",
+          "examples": ["sharp"]
+        },
+        "diffWorkers": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Worker threads for image diffs; `0` diffs on the main thread. Unset, one fewer than the CPUs.",
+          "examples": [3]
+        }
+      },
+      "additionalProperties": false
+    },
+    "remoteBrowsers": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": ["remote", "azure-playwright"],
+            "description": "Which remote browser: `remote` (Playwright or CDP at an endpoint) or `azure-playwright` (an Azure Playwright Workspace).",
+            "examples": ["remote"]
+          },
+          "protocol": {
+            "type": "string",
+            "enum": ["playwright", "cdp"],
+            "description": "How the endpoint is driven; declared, never inferred.",
+            "examples": ["playwright"]
+          },
+          "reach": {
+            "type": "string",
+            "enum": ["loopback", "url"],
+            "description": "How the browser reaches the Storybook: through the connection (`loopback`, Playwright only) or a signed URL on the public origin (`url`).",
+            "examples": ["loopback"]
+          },
+          "name": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]{0,31}$",
+            "description": "The target's name half (`chromium@<name>`); never `azure`.",
+            "default": "remote",
+            "examples": ["grid"]
+          },
+          "engines": {
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": ["chromium", "firefox", "webkit", "chrome"]
+            },
+            "description": "The engines the remote browser runs.",
+            "default": ["chromium"],
+            "examples": [["chromium", "firefox"]]
+          },
+          "sessions": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991,
+            "description": "Browser sessions the endpoint may run at once.",
+            "default": 1,
+            "examples": [4]
+          },
+          "maxConnections": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991,
+            "description": "Most connections this process opens to the endpoint at once.",
+            "examples": [2]
+          }
+        },
+        "additionalProperties": false,
+        "required": ["kind"]
+      }
+    },
+    "retention": {
+      "type": "object",
+      "properties": {
+        "purgeTtlDays": {
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Days after which the daily sweep purges finished builds. Unset leaves the build purge off.",
+          "examples": [30]
+        },
+        "branchTtlDays": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 9007199254740991
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Days a branch's baselines are kept after its last build (default 30). `null` keeps them.",
+          "default": 30,
+          "examples": [14]
+        },
+        "insightsTtlDays": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 9007199254740991
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Days insight rows are kept (default 180). `null` keeps them.",
+          "default": 180,
+          "examples": [90]
+        },
+        "aiUsageTtlDays": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 9007199254740991
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Days AI usage rows are kept (default 400). `null` keeps them.",
+          "default": 400,
+          "examples": [400]
+        },
+        "expiredAuthTtlDays": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 9007199254740991
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Days after expiry that session and verification rows are deleted (default 7). `null` keeps them.",
+          "default": 7,
+          "examples": [7]
+        }
+      },
+      "additionalProperties": false
+    },
+    "uploads": {
+      "type": "object",
+      "properties": {
+        "maxBytes": {
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Largest upload the server accepts, in bytes (default 1 GiB).",
+          "default": 1073741824,
+          "examples": [500000000]
+        },
+        "maxUnzippedBytes": {
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Most uncompressed bytes an uploaded Storybook zip may expand to (default 2 GiB).",
+          "default": 2147483648,
+          "examples": [4294967296]
+        },
+        "maxZipEntries": {
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Most entries an uploaded Storybook zip may hold (default 50000).",
+          "default": 50000,
+          "examples": [100000]
+        }
+      },
+      "additionalProperties": false
+    },
+    "builds": {
+      "type": "object",
+      "properties": {
+        "supersedeOnCreate": {
+          "type": "boolean",
+          "description": "`true` cancels the older in-flight builds a new build supersedes, for projects with that on (default `false`).",
+          "default": false,
+          "examples": [true]
+        }
+      },
+      "additionalProperties": false
+    },
+    "serverTiming": {
+      "type": "boolean",
+      "description": "`true` sends a `Server-Timing` header (total, database and storage time) on every response (default `false`).",
+      "default": false,
+      "examples": [true]
+    },
+    "ai": {
+      "type": "object",
+      "properties": {
+        "model": {
+          "type": "string",
+          "pattern": "^[\\w.:/-]{1,100}$",
+          "description": "The Anthropic model for AI insights (default `claude-haiku-5-5`). AI is on only when `ANTHROPIC_API_KEY` is set; the key itself is never read here.",
+          "default": "claude-haiku-5-5",
+          "examples": ["claude-haiku-5-5"]
+        },
+        "dailyTokens": {
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Tokens AI insights may spend a day, across all projects (default 100000).",
+          "default": 100000,
+          "examples": [100000]
+        },
+        "callsPerProjectPerHour": {
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991,
+          "description": "AI calls one project may make in an hour (default 5).",
+          "default": 5,
+          "examples": [5]
+        }
+      },
+      "additionalProperties": false
+    },
+    "notifications": {
+      "type": "object",
+      "properties": {
+        "smtp": {
+          "type": "object",
+          "properties": {
+            "host": {
+              "type": "string",
+              "minLength": 1,
+              "description": "SMTP host; with `notifications.smtp.from`, email is sent through it.",
+              "examples": ["smtp.example.com"]
+            },
+            "port": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 65535,
+              "description": "SMTP port (default 587).",
+              "default": 587,
+              "examples": [587]
+            },
+            "secure": {
+              "type": "boolean",
+              "description": "`true` opens TLS at connect (port 465); otherwise STARTTLS is used when offered.",
+              "default": false,
+              "examples": [false]
+            },
+            "user": {
+              "type": "string",
+              "minLength": 1,
+              "description": "SMTP user name.",
+              "examples": ["shelf"]
+            },
+            "from": {
+              "type": "string",
+              "minLength": 1,
+              "description": "Sender address of every email.",
+              "examples": ["shelf@example.com"]
+            }
+          },
+          "additionalProperties": false
+        },
+        "ses": {
+          "type": "object",
+          "properties": {
+            "region": {
+              "type": "string",
+              "minLength": 1,
+              "description": "Amazon SES: the region (else `AWS_REGION`).",
+              "examples": ["eu-west-1"]
+            },
+            "user": {
+              "type": "string",
+              "minLength": 1,
+              "description": "Amazon SES: the SMTP user name.",
+              "examples": ["AKIA…"]
+            },
+            "from": {
+              "type": "string",
+              "minLength": 1,
+              "description": "Amazon SES: the sender address.",
+              "examples": ["shelf@example.com"]
+            }
+          },
+          "additionalProperties": false
+        },
+        "vapid": {
+          "type": "object",
+          "properties": {
+            "publicKey": {
+              "type": "string",
+              "minLength": 1,
+              "description": "Web push (ADR 0048): the VAPID public key; push is off without both keys.",
+              "examples": ["BEl6…"]
+            },
+            "subject": {
+              "type": "string",
+              "pattern": "^(?:mailto:|https:)",
+              "description": "Web push: a `mailto:` or `https:` contact; required with the keys.",
+              "examples": ["mailto:ops@example.com"]
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "integrations": {
+      "type": "object",
+      "properties": {
+        "disabled": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": "Built-in integration kinds not offered (`slack`, `teams`, `figma`, …).",
+          "examples": [["teams", "figma"]]
+        }
+      },
+      "additionalProperties": false
+    },
+    "design": {
+      "type": "object",
+      "properties": {
+        "figma": {
+          "type": "object",
+          "properties": {
+            "clientId": {
+              "type": "string",
+              "minLength": 1,
+              "description": "Figma OAuth app: the client id.",
+              "examples": ["abc123"]
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "git": {
+      "type": "object",
+      "properties": {
+        "github": {
+          "type": "object",
+          "properties": {
+            "appId": {
+              "type": "string",
+              "minLength": 1,
+              "description": "The server's GitHub App id; with the private key it is a git connection.",
+              "examples": ["123456"]
+            },
+            "apiUrl": {
+              "type": "string",
+              "format": "uri",
+              "description": "GitHub Enterprise Server's API URL (default github.com's).",
+              "examples": ["https://github.example.com/api/v3"]
+            }
+          },
+          "additionalProperties": false
+        },
+        "gitlab": {
+          "type": "object",
+          "properties": {
+            "host": {
+              "type": "string",
+              "format": "uri",
+              "description": "The GitLab instance (default `https://gitlab.com`).",
+              "default": "https://gitlab.com",
+              "examples": ["https://gitlab.example.com"]
+            },
+            "tokenExpires": {
+              "type": "string",
+              "format": "date",
+              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+              "description": "The GitLab token's expiry date (YYYY-MM-DD); required with the token.",
+              "examples": ["2027-06-30"]
+            }
+          },
+          "additionalProperties": false
+        },
+        "configFile": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Path of a JSON file of further git connections and links (ADR 0054).",
+          "examples": ["/app/config/git.json"]
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": false
+}

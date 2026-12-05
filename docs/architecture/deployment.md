@@ -6,7 +6,7 @@
 
 ### Docker
 
-The server is one container. Capture runs **in-process** with the image's own Chromium: no Docker socket mount, no repository cloning. Its only state is the data directory (`SHELF_DATA_DIR`, `/data` in the image).
+The server is one container. Capture runs **in-process** with the image's own Chromium: no Docker socket mount, no repository cloning. Its only state is the data directory (`dataDir` in `storyshelf.server.jsonc`, `/data` in the image).
 
 The image is built from `apps/fly-app/Dockerfile`, a rolldown bundle of `apps/fly-app/instance.ts` (the module `storyshelf-server serve` loads) and the `storyshelf-server` bin, started with `storyshelf-server serve` (on `PATH` in the image). The build context must be the repository root. The official image (#887) and the cloud modules (ADR 0050) are coming; until then, build from this Dockerfile.
 
@@ -39,34 +39,76 @@ services:
       - "3000:3000"
     volumes:
       - storyshelf-data:/data
+      # Every non-secret setting: one reviewable file (ADR 0056). The image reads this path.
+      - ./storyshelf.server.jsonc:/app/config/storyshelf.server.jsonc:ro
     environment:
       # Signs sessions. Keep it stable across restarts.
       - SHELF_SECRET=your-hmac-secret-of-at-least-32-chars
       # Site-admin API access (project creation, purge). Never the same value as SHELF_SECRET.
       - SHELF_ADMIN_TOKEN=your-long-random-token
-      # Optional: a daily purge of finished builds older than 30 days. Unset means no purge.
-      - SHELF_PURGE_TTL_DAYS=30
-      # Optional: concurrent captures on this instance.
-      - SHELF_CAPTURE_CONCURRENCY=2
-      # Behind a load balancer: the proxies allowed to name the client (see "Behind a proxy").
-      - SHELF_TRUST_PROXY=1
 
 volumes:
   storyshelf-data:
 ```
 
-The variables above are read by `apps/fly-app/instance.ts`, which also reads `SHELF_DATA_DIR`, `PORT`, `SHELF_PUBLIC_BASE_URL`, `SHELF_ADMIN_PASSWORD` (with `SHELF_SECRET`, required when `FLY_APP_NAME` is set, or boot throws; `SHELF_ALLOW_NO_AUTH=1` opts out, #1360), `SHELF_ADMIN_TOKEN`, `SHELF_INTEGRATIONS_DISABLED` (integration kinds projects are not offered, through `integrationsFromEnv`; the server image reads it too) and the sign-in page branding. The branch cleanup interval and TTL, and the published-Storybook subdomain domain, are `ShelfConfig` fields (`branchTtlDays`, `branchGcIntervalMs`, `publishedBaseDomain` in `core/src/config.ts`) that you set in your server's code: neither shipped server reads an environment variable for them. SSO providers are code-driven recipes, not environment variables; only a `{env:NAME}` reference inside the auth config resolves (see `/guides/auth/oidc`).
+```jsonc
+// storyshelf.server.jsonc
+{
+  "retention": { "purgeTtlDays": 30 }, // a daily purge of finished builds older than 30 days; unset means no purge
+  "capture": { "concurrency": 2 }, // concurrent captures on this instance
+  "trustProxy": 1, // behind a load balancer: the proxies allowed to name the client (see "Behind a proxy")
+}
+```
+
+The environment holds only secrets, platform values (`PORT`, `DATABASE_URL`, `AWS_*`), the file's location (`SHELF_SERVER_CONFIG`, `SHELF_SERVER_CONFIG_JSON`) and a few break-glass switches (ADR 0056, decision 2); the website's [configuration reference](../../apps/website/src/content/docs/guides/config-reference.md) lists every key and is generated from the registry below. The Fly demo's own instance (`apps/fly-app/instance.ts`) still reads some variables until its cut-over: `SHELF_DATA_DIR`, `PORT`, `SHELF_PUBLIC_BASE_URL`, `SHELF_ADMIN_PASSWORD` (with `SHELF_SECRET`, required when `FLY_APP_NAME` is set, or boot throws; `SHELF_ALLOW_NO_AUTH=1` opts out, #1360) and `SHELF_ADMIN_TOKEN`. The branch cleanup interval and the legacy published-Storybook subdomain domain are `ShelfConfig` fields (`branchGcIntervalMs`, `publishedBaseDomain` in `core/src/config.ts`) that you set in your server's code: the image reads no key for them (`storybookHosting` replaces the domain, ADR 0051). SSO providers are code-driven recipes; only a `{env:NAME}` reference inside the auth config resolves (see `/guides/auth/oidc`).
+
+### Server settings registry
+
+Every server-side setting the image and `storyshelf-server` read has one row in the registry
+(`packages/core/src/server-settings/`, re-exported by `@storyshelf/core/config`; ADR 0056): its key path
+in `storyshelf.server.jsonc`, zod schema, default, docs text, whether it is a secret, and, for a secret, the
+environment name that carries it (the removed names stay in the row so `config migrate` and the refusal can name the key). It lives in core beside `ShelfConfig`'s own schemas, which the file loader will
+validate against; `@storyshelf/common` stays free of zod.
+
+- `OPERATOR_SETTINGS` (`config-env.ts`) is the view of the rows with an `operator` binding.
+- `reference.ts` renders the website's configuration reference from the rows (`nub packages/core/scripts/server-config-reference.ts`); `reference.test.ts` fails when `guides/config-reference.md` drifts.
+- `SERVER_SECRETS` is the closed list of secrets (ADR 0056, decision 2); a secret never appears in the file
+  or its schema.
+- `SETTING_KINDS` is the fixed `kind` table of the pluggable parts (database, storage, remote browsers,
+  image engine, notifiers): the subpath each imports lazily and its optional peers, checked against
+  `config/version-manifest.json`.
+- `config/storyshelf.server.schema.json` is generated from the rows (`nub packages/core/scripts/server-config-schema.ts`);
+  `json-schema.test.ts` fails when it drifts.
+- `coverage.test.ts` fails when code reads a `SHELF_*` name that is neither a row nor on `NON_CONFIG_NAMES`
+  (the CLI's, the break-glass switches, the config location, internal and test names). It reuses the docs
+  check's scan (`scripts/setting-names.mjs`).
+
+### Server config file
+
+`loadServerConfig` (`server-settings/loader.ts`, the registry's only module that reads files) finds
+`storyshelf.server.jsonc` (ADR 0056, decision 3): `SHELF_SERVER_CONFIG_JSON` (content), then
+`SHELF_SERVER_CONFIG` (path; setting both refuses), then `/app/config/storyshelf.server.jsonc`, then the
+file beside the instance's `package.json`. No file is valid. It parses JSONC (`jsonc-parser`, owned by
+core), validates against the registry's schemas, and refuses an unknown key, a wrong type, a duplicate
+key, a secret or secret-shaped key, a URL carrying a credential, and a key whose variable is set too.
+Every refusal (`ServerConfigError`) names key paths and variables, never a value.
+
+- `storyshelf-server` loads it before every command's factory, which receives it as its second
+  argument (`defineShelfInstance(async (env, file) => options)`); `doctor` runs the same check.
+- `storyshelf-server config print` shows `effectiveSettings`: each value's source (`file`, `env`,
+  `default`), secrets as `set`/`unset`, URLs as origin only. It loads no instance module.
+- The stock image applies the file itself (`apps/server-image`), refusing a removed `SHELF_*` name; Helm renders it from `config` into a ConfigMap and the Terraform modules pass their `config` object as `SHELF_SERVER_CONFIG_JSON`. A `create-storyshelf` factory reads it too.
 
 ### Behind a proxy
 
-Rate limits (`/api/v1/*`, sign-in, the signed Storybook routes) count per client IP. By default that is the socket peer, so behind a load balancer every user shares the proxy's buckets, and one client can use up sign-in for all. `ShelfConfig.trustProxy` names the proxies that may report the client; both shipped servers map it from `SHELF_TRUST_PROXY` (`parseTrustProxy` in `core/src/config.ts`):
+Rate limits (`/api/v1/*`, sign-in, the signed Storybook routes) count per client IP. By default that is the socket peer, so behind a load balancer every user shares the proxy's buckets, and one client can use up sign-in for all. `ShelfConfig.trustProxy` names the proxies that may report the client; the image maps it from the config file's `trustProxy` and the Fly demo from `SHELF_TRUST_PROXY` (`parseTrustProxy` in `core/src/config.ts`):
 
-| `SHELF_TRUST_PROXY`         | Client IP                                                                                       | Use on                                                                                                                                     |
-| --------------------------- | ----------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| unset, `false`, `0`         | the socket peer (no forwarded header is read)                                                   | a server clients reach directly                                                                                                            |
-| `1`, `2`, …                 | `X-Forwarded-For`, counting that many hops from the right                                       | one load balancer (`1`): ECS behind an ALB, Cloud Run, Azure Container Apps                                                                |
-| `10.0.0.0/16,2001:db8::/32` | `X-Forwarded-For`, read only when the peer is in the list; the rightmost entry outside the list | proxies with known addresses                                                                                                               |
-| `fly`                       | `Fly-Client-IP`                                                                                 | Fly.io (`apps/fly-app/instance.ts` and `apps/server-image/settings.ts` use it when `FLY_APP_NAME` is set and `SHELF_TRUST_PROXY` is unset) |
+| `trustProxy`                | Client IP                                                                                       | Use on                                                                                                                              |
+| --------------------------- | ----------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| unset, `false`, `0`         | the socket peer (no forwarded header is read)                                                   | a server clients reach directly                                                                                                     |
+| `1`, `2`, …                 | `X-Forwarded-For`, counting that many hops from the right                                       | one load balancer (`1`): ECS behind an ALB, Cloud Run, Azure Container Apps                                                         |
+| `10.0.0.0/16,2001:db8::/32` | `X-Forwarded-For`, read only when the peer is in the list; the rightmost entry outside the list | proxies with known addresses                                                                                                        |
+| `fly`                       | `Fly-Client-IP`                                                                                 | Fly.io (`apps/fly-app/instance.ts` and `apps/server-image/settings.ts` use it when `FLY_APP_NAME` is set and `trustProxy` is unset) |
 
 One resolver (`createClientIpResolver`, `app/src/middleware/client-ip.ts`) serves every rate-limit bucket. A forwarded header from a peer that is not trusted is never read, and an entry that is not an IP never names a client. Count only the proxies you run: a count higher than the real chain lets a client pick its own bucket by sending `X-Forwarded-For`. Limits stay per process.
 
@@ -111,14 +153,14 @@ Several instances can share one database and one storage adapter. Some state is 
 - the manifest cache (a bounded cache per storage adapter) and the catalog cache (`catalog.json` by build id): a cold instance reads storage once; the entries are immutable, so this never causes a stale answer;
 - the rate-limit buckets: a client's count lives in the instance it reaches;
 - the remote-browser connection limiter (`maxConnections`) and the render page limit;
-- the capture consumer: each instance runs its own, so `SHELF_CAPTURE_CONCURRENCY` applies per instance.
+- the capture consumer: each instance runs its own, so `capture.concurrency` applies per instance.
 
 What this means for configured limits with N instances:
 
 | Limit                                           | Total across N instances                                                                               |
 | ----------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
 | `/api/v1/*`, sign-in and signed-URL rate limits | up to N × the configured count for one client, when a load balancer spreads that client over instances |
-| `SHELF_CAPTURE_CONCURRENCY`                     | N × the value captures run at once; each capture drives a browser                                      |
+| `capture.concurrency`                           | N × the value captures run at once; each capture drives a browser                                      |
 | remote-browser `maxConnections`                 | N × the value connections to a remote service; divide a provider's session limit by N                  |
 | render pages per instance                       | N × the per-instance page limit                                                                        |
 | AI token budget                                 | not multiplied: it is counted from the database                                                        |

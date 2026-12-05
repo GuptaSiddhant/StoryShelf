@@ -579,15 +579,23 @@ function signalGroup(child, signal) {
 async function startServer(project) {
   const port = await freePort();
   log(`npm start on :${port}`);
+  // The scaffold's settings are its storyshelf.server.jsonc (ADR 0056): point its public origin at
+  // this run's port. The environment holds only the secrets.
+  const configPath = join(project, "storyshelf.server.jsonc");
+  writeFileSync(
+    configPath,
+    readFileSync(configPath, "utf8").replace(
+      /"publicBaseUrl": "[^"]*"/u,
+      `"publicBaseUrl": "http://127.0.0.1:${port}"`,
+    ),
+  );
   const child = spawn("npm", ["start"], {
     cwd: project,
     env: {
       ...process.env,
       PORT: String(port),
-      SHELF_DATA_DIR: join(project, "data"),
       SHELF_SECRET: SECRET,
-      // The default scaffold uses local accounts, which need all three variables.
-      SHELF_PUBLIC_BASE_URL: `http://127.0.0.1:${port}`,
+      // The default scaffold uses local accounts, which need the password too.
       SHELF_ADMIN_PASSWORD: PASSWORD,
       SHELF_ADMIN_TOKEN: ADMIN_TOKEN,
     },

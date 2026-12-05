@@ -1,7 +1,9 @@
 /** StoryShelf's own environment variables: the renamed table, the reader and the boot guard (#1308). */
 export {
+  REMOVED_SETTINGS,
   RENAMED_SETTINGS,
   UNPREFIXED_ALLOWED,
+  type RemovedSetting,
   type RenamedSetting,
   type SettingName,
 } from "./renames.ts";
@@ -11,9 +13,13 @@ export {
   oldNamesAllowedFields,
   readS3Bucket,
   readSetting,
+  refuseRemovedSettings,
   refuseRenamedSettings,
+  removedSettingsIn,
+  RemovedSettingError,
   renamedSettingsIn,
   RenamedSettingError,
+  type SettingRemoval,
   type SettingRename,
   type SettingsEnv,
 } from "./read.ts";

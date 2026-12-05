@@ -73,9 +73,13 @@ echo "Smoke OK: health + projects + root + htmx.js on :$PORT"
 # characters exits non-zero before it listens, and its first line names SHELF_SECRET, never the value.
 refuse_short_secret() {
   local port=$((PORT + 1)) dir="${SHELF_DATA_DIR}-refuse" log=".tmp/smoke-${RUN_ID}-refuse.log"
-  local short="smoke-short-secret-value" refused code=0 first
-  env -u SHELF_AUTH SHELF_ADMIN_PASSWORD="smoke-admin-password" SHELF_SECRET="$short" PORT="$port" \
-    SHELF_DATA_DIR="$dir" nub ./packages/app/src/server-bin/bin.ts serve --entry apps/server-image/instance.ts >"$log" 2>&1 &
+  local short="smoke-short-secret-value" refused code=0 first config
+  # JSON-encoded, so a data directory with a quote or backslash still makes a valid file.
+  config=$(DIR="$dir" node -e 'process.stdout.write(JSON.stringify({ dataDir: process.env.DIR }))')
+  # The image reads its settings from storyshelf.server.jsonc (ADR 0056) and refuses SHELF_DATA_DIR.
+  env -u SHELF_AUTH -u SHELF_DATA_DIR SHELF_ADMIN_PASSWORD="smoke-admin-password" SHELF_SECRET="$short" \
+    PORT="$port" SHELF_SERVER_CONFIG_JSON="$config" \
+    nub ./packages/app/src/server-bin/bin.ts serve --entry apps/server-image/instance.ts >"$log" 2>&1 &
   refused=$!
   fail() {
     echo "Smoke FAILED (short SHELF_SECRET): $1"

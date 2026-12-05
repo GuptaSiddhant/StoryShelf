@@ -65,11 +65,14 @@ spec:
             - containerPort: 4566
           volumeMounts:
             - { name: init, mountPath: /etc/localstack/init/ready.d }
-          # Ready once the init hook has made the bucket.
+          # Ready once the init hook has made the bucket. `awslocal` is a Python CLI that can take
+          # several seconds to start on a busy runner, so the default 1 s probe timeout failed every
+          # probe while the bucket existed (helm-kind, 5 Dec 2026).
           readinessProbe:
             exec:
               command: [awslocal, s3api, head-bucket, --bucket, storyshelf]
-            periodSeconds: 3
+            periodSeconds: 5
+            timeoutSeconds: 15
             failureThreshold: 60
       volumes:
         - name: init

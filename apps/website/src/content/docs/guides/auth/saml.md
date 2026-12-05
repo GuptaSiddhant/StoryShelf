@@ -11,13 +11,13 @@ import { createShelfAuth, samlPreset } from "@storyshelf/auth";
 const shelf = createShelfAuth({
   db: database,
   secret: process.env.SHELF_SECRET!,
-  baseURL: process.env.SHELF_PUBLIC_BASE_URL!,
+  baseURL: file.publicBaseUrl!,
   sso: {
     providers: [
       samlPreset({
         id: "acme-saml",
         domain: "example.com",
-        issuer: process.env.SHELF_PUBLIC_BASE_URL!,
+        issuer: file.publicBaseUrl!,
         entryPoint: "https://idp.example.com/sso",
         metadataXml: "{env:SAML_METADATA}",
       }),

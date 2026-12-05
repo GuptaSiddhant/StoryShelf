@@ -1,63 +1,40 @@
-import { OPERATOR_SETTINGS } from "@storyshelf/core/config";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
-/** The Helm chart (#1558) renders its `config` map as the variables this image reads: they must not drift. */
+/**
+ * The Helm chart (#1558, #1601) renders its `config` map into the image's config file (ADR 0056), so
+ * the chart's schema for it must stay the generated one and the chart must never carry a settings
+ * variable.
+ */
 const CHART = new URL("../../deploy/helm/storyshelf/", import.meta.url);
+const GENERATED = new URL("../../config/storyshelf.server.schema.json", import.meta.url);
 
-/** `path: SHELF_NAME` lines of the chart's `storyshelf.settingNames` template. */
-function chartSettings(): Map<string, string> {
-  const helpers = readFileSync(new URL("templates/_helpers.tpl", CHART), "utf8");
-  const block = /define "storyshelf\.settingNames" -\}\}\n(?<body>[\s\S]*?)\n\{\{- end -\}\}/u.exec(
-    helpers,
-  )?.groups?.["body"];
-  expect(block).toBeDefined();
-  return new Map(
-    (block ?? "")
-      .split("\n")
-      .map((line) => /^(?<path>[\w.]+): (?<name>[A-Z_]+)$/u.exec(line)?.groups)
-      .map((groups) => [groups?.["path"] ?? "?", groups?.["name"] ?? "?"] as const),
-  );
+function readJson(url: URL): Record<string, unknown> {
+  return JSON.parse(readFileSync(url, "utf8")) as Record<string, unknown>;
 }
 
-/** Option paths the values schema accepts under `config`, as dotted leaves. */
-function schemaPaths(): string[] {
-  const schema = JSON.parse(readFileSync(new URL("values.schema.json", CHART), "utf8")) as {
-    properties: { config: { properties: Record<string, Node> } };
-  };
-  return leaves("", schema.properties.config.properties);
-}
-
-interface Node {
-  properties?: Record<string, Node>;
-}
-
-function leaves(prefix: string, properties: Record<string, Node>): string[] {
-  return Object.entries(properties).flatMap(([key, node]) =>
-    node.properties === undefined
-      ? [`${prefix}${key}`]
-      : leaves(`${prefix}${key}.`, node.properties),
-  );
-}
-
-/** Settings the chart takes that are not operator limits: the image reads them elsewhere. */
-const OTHER_SETTINGS: Readonly<Record<string, string>> = {
-  trustProxy: "SHELF_TRUST_PROXY",
-  publicBaseUrl: "SHELF_PUBLIC_BASE_URL",
-  "storybookHosting.mode": "SHELF_STORYBOOK_HOSTING",
-};
-
-describe("the Helm chart's settings", () => {
-  it("names every operator setting by its option path, and nothing the image does not read", () => {
-    const expected = new Map<string, string>(Object.entries(OTHER_SETTINGS));
-    for (const setting of OPERATOR_SETTINGS) {
-      const path = setting.section === "ai" ? `ai.${setting.option}` : setting.option;
-      expected.set(path, setting.name);
-    }
-    expect(Object.fromEntries(chartSettings())).toEqual(Object.fromEntries(expected));
+describe("the Helm chart's config", () => {
+  it("validates `config` with the generated config schema, key for key", () => {
+    const { $schema: _draft, ...generated } = readJson(GENERATED);
+    const values = readJson(new URL("values.schema.json", CHART)) as {
+      properties: { config: unknown };
+    };
+    // On a mismatch, copy config/storyshelf.server.schema.json (without its `$schema` line) into
+    // `properties.config` of deploy/helm/storyshelf/values.schema.json.
+    expect(values.properties.config).toEqual(generated);
   });
 
-  it("accepts in values.schema.json exactly the settings the chart renders", () => {
-    expect(new Set(schemaPaths())).toEqual(new Set(chartSettings().keys()));
+  it("renders no settings as environment variables", () => {
+    const deployment = readFileSync(new URL("templates/deployment.yaml", CHART), "utf8");
+    const secretNames = new Set(["SHELF_SECRET", "SHELF_ADMIN_PASSWORD"]);
+    const names = [...deployment.matchAll(/\bSHELF_[A-Z_]+/gu)]
+      .map((match) => match[0])
+      .filter((name) => !secretNames.has(name));
+    expect(names).toEqual([]);
+  });
+
+  it("mounts the rendered file where the image looks for it", () => {
+    const deployment = readFileSync(new URL("templates/deployment.yaml", CHART), "utf8");
+    expect(deployment).toContain("mountPath: /app/config/storyshelf.server.jsonc");
   });
 });

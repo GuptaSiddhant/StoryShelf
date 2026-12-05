@@ -58,6 +58,13 @@ module "storyshelf" {
 
   # A throwaway stack: delete the database and bucket on destroy.
   deletion_protection = false
+
+  # Every non-secret server setting is one object (storyshelf.server.jsonc, ADR 0056). Keys follow
+  # config/storyshelf.server.schema.json; secrets stay in Secret Manager.
+  config = {
+    retention = { purgeTtlDays = 30 }
+    capture   = { concurrency = 2 }
+  }
 }
 
 output "url" {

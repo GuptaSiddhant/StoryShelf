@@ -33,14 +33,16 @@ spec:
         {{- with .Values.podLabels }}
         {{- toYaml . | nindent 8 }}
         {{- end }}
-      {{- with .Values.podAnnotations }}
       annotations:
+        # A changed config rolls the pods: a subPath mount never updates in place.
+        checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
+        {{- with .Values.podAnnotations }}
         {{- toYaml . | nindent 8 }}
-      {{- end }}
+        {{- end }}
     spec:
       serviceAccountName: {{ include "storyshelf.serviceAccountName" . }}
       automountServiceAccountToken: {{ .Values.serviceAccount.automountServiceAccountToken }}
-      # The drain (SHELF_SHUTDOWN_GRACE_SECONDS) must end before the platform kills the pod, or the
+      # The drain (`shutdownGraceSeconds` in the config file) must end before the platform kills the pod, or the
       # running jobs lose their lease and count an attempt.
       terminationGracePeriodSeconds: {{ add (int .Values.shutdownGraceSeconds) 10 }}
       {{- with .Values.imagePullSecrets }}
@@ -73,34 +75,15 @@ spec:
           env:
             - name: HOME
               value: /tmp
-            - name: SHELF_SHUTDOWN_GRACE_SECONDS
-              value: {{ .Values.shutdownGraceSeconds | int | quote }}
-            {{- if eq .Values.auth.mode "none" }}
-            - name: SHELF_AUTH
-              value: none
-            {{- else }}
+            {{- if ne .Values.auth.mode "none" }}
             {{- include "storyshelf.secretEnv" (dict "name" "SHELF_ADMIN_PASSWORD" "secret" .Values.existingSecret "key" .Values.secretKeys.adminPassword) | nindent 12 }}
-            {{- with .Values.auth.adminEmail }}
-            - name: SHELF_ADMIN_EMAIL
-              value: {{ . | quote }}
-            {{- end }}
             {{- end }}
             {{- if .Values.existingSecret }}
             {{- include "storyshelf.secretEnv" (dict "name" "SHELF_SECRET" "secret" .Values.existingSecret "key" .Values.secretKeys.secret) | nindent 12 }}
             {{- end }}
             {{- if not $sqlite }}
             {{- include "storyshelf.secretEnv" (dict "name" "DATABASE_URL" "secret" .Values.existingSecret "key" .Values.secretKeys.databaseUrl) | nindent 12 }}
-            {{- with .Values.external.database.poolMax }}
-            - name: SHELF_DATABASE_POOL_MAX
-              value: {{ . | int | quote }}
-            {{- end }}
-            {{- if .Values.external.database.ca.existingSecret }}
-            - name: SHELF_DATABASE_CA_FILE
-              value: /etc/storyshelf/database-ca/{{ .Values.external.database.ca.key }}
-            {{- end }}
             {{- if $os.s3.bucket }}
-            - name: SHELF_S3_BUCKET
-              value: {{ $os.s3.bucket | quote }}
             {{- with $os.s3.endpoint }}
             - name: AWS_ENDPOINT_URL_S3
               value: {{ . | quote }}
@@ -111,27 +94,18 @@ spec:
             {{- end }}
             {{- end }}
             {{- if $os.gcs.bucket }}
-            - name: SHELF_GCS_BUCKET
-              value: {{ $os.gcs.bucket | quote }}
             {{- with $os.gcs.projectId }}
             - name: GOOGLE_CLOUD_PROJECT
               value: {{ . | quote }}
             {{- end }}
             {{- end }}
             {{- if $os.azure.container }}
-            - name: SHELF_AZURE_CONTAINER
-              value: {{ $os.azure.container | quote }}
-            {{- with $os.azure.account }}
-            - name: SHELF_AZURE_ACCOUNT
-              value: {{ . | quote }}
-            {{- end }}
             {{- with $os.azure.clientId }}
             - name: AZURE_CLIENT_ID
               value: {{ . | quote }}
             {{- end }}
             {{- end }}
             {{- end }}
-            {{- include "storyshelf.configEnv" . | nindent 12 }}
             {{- with .Values.extraEnv }}
             {{- toYaml . | nindent 12 }}
             {{- end }}
@@ -160,6 +134,7 @@ spec:
           volumeMounts:
             - { name: data, mountPath: /data }
             - { name: tmp, mountPath: /tmp }
+            - { name: config, mountPath: /app/config/storyshelf.server.jsonc, subPath: storyshelf.server.jsonc, readOnly: true }
             {{- if $full }}
             - { name: shm, mountPath: /dev/shm }
             {{- end }}
@@ -174,6 +149,9 @@ spec:
           {{- else }}
           emptyDir: {}
           {{- end }}
+        - name: config
+          configMap:
+            name: {{ include "storyshelf.fullname" . }}-config
         - name: tmp
           emptyDir:
             sizeLimit: {{ .Values.tmp.sizeLimit }}

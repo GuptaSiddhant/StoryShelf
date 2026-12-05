@@ -1,0 +1,22 @@
+{
+  // The demo's settings (ADR 0056). `fly.toml` delivers this file to /app/config/storyshelf.server.jsonc
+  // with [[files]]; the official image reads it. Secrets are Fly secrets, never here:
+  // SHELF_SECRET, SHELF_ADMIN_PASSWORD, SHELF_ADMIN_TOKEN, ANTHROPIC_API_KEY and the Tigris AWS_* values.
+  "publicBaseUrl": "https://storyshelf.fly.dev",
+
+  // Daily purge of builds older than 7 days (baselines and pinned builds are kept; ADR 0039).
+  "retention": { "purgeTtlDays": 7 },
+
+  // Server-Timing headers (#872, #1548).
+  "serverTiming": true,
+
+  // The demo's one published read-only account (#1275, #1274). Its password is the Fly secret
+  // SHELF_DEMO_VIEWER_PASSWORD (set by the owner; never put it here).
+  "auth": { "readOnlyAccounts": ["demo@storyshelf.js.org"] },
+
+  "branding": {
+    "signIn": {
+      "helpText": "Demo: sign in as demo@storyshelf.js.org (read-only). The password is on the website's demo page.",
+    },
+  },
+}

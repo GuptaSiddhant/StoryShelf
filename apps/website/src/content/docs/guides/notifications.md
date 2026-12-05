@@ -27,7 +27,7 @@ curl -X POST $SHELF/api/v1/projects/my-app/notification-channels \
 - `provider` — `slack-webhook` | `teams-workflow` | `email`, or a git provider (see below); it must be registered (every built-in is, unless `ShelfOptions.notifications.notifiers` says otherwise), and unknown kinds are a 400.
 - `events` — allowlist or empty for all; `enabled` toggles delivery without deleting.
 - Secrets (webhook URLs, SMTP passwords) are stored AES-256-GCM encrypted with server `SHELF_SECRET` and decrypted only in memory at send time.
-- **A public URL is required.** Every message links to the build or review page, so while the server resolves no [public origin](/guides/config/#public-origin) (`SHELF_PUBLIC_BASE_URL`, the platform's address, or the origin an admin confirmed on **System**; a detected origin counts only once confirmed) no notification is sent at all, git statuses included. Channels are not marked as failing; **System**, the project's notification settings and your profile show "Notifications are paused until a public URL is set", and the server logs it at start-up. Webhooks carry ids and no links, so they are unaffected. Events that happen while notifications are paused are not delivered later: chat, email and system messages for them are lost, and only the current state of open builds is sent again to git channels once a public URL resolves.
+- **A public URL is required.** Every message links to the build or review page, so while the server resolves no [public origin](/guides/config/#public-origin) (`publicBaseUrl` in the config file, the platform's address, or the origin an admin confirmed on **System**; a detected origin counts only once confirmed) no notification is sent at all, git statuses included. Channels are not marked as failing; **System**, the project's notification settings and your profile show "Notifications are paused until a public URL is set", and the server logs it at start-up. Webhooks carry ids and no links, so they are unaffected. Events that happen while notifications are paused are not delivered later: chat, email and system messages for them are lost, and only the current state of open builds is sent again to git channels once a public URL resolves.
 - Display toggles: `style` (`compact`|`verbose`), `subjectPrefix`, `includeAuthor`, `includeMessage`, `includeCounts`. Brand (name, logo, links) comes from server `UIConfig` + `publicBaseUrl`.
 
 ## Git channels (commit statuses and check runs)
@@ -43,7 +43,7 @@ curl -X POST $SHELF/api/v1/projects/my-app/notification-channels \
 
 A GitHub channel can post **check runs** as a GitHub App instead of commit statuses (`"mode": "checks"`, `appId`, `installationId` in `config`, the App's private key as `secret`); see [GitHub check runs](/guides/merge-gate/#github-app-checks). GitLab always uses statuses. A site-wide git channel, or one without a token (or key), is a 400. On the settings page, use **Add a git channel**. To block merges until review is approved, see [Merge gate setup](/guides/merge-gate/).
 
-A server can also hold a **git connection** declared by its configuration or environment (`SHELF_GITHUB_APP_ID`, `SHELF_GITHUB_APP_PRIVATE_KEY`, `SHELF_GITLAB_TOKEN`, ...), so no project pastes a key; see [Server-wide connection from configuration](/guides/merge-gate/#server-wide-connection-from-configuration).
+A server can also hold a **git connection** declared by its configuration (the `git.*` keys of `storyshelf.server.jsonc`, with the secrets `SHELF_GITHUB_APP_PRIVATE_KEY` and `SHELF_GITLAB_TOKEN` in the environment), so no project pastes a key; see [Server-wide connection from configuration](/guides/merge-gate/#server-wide-connection-from-configuration).
 
 **Self-hosted git hosts.** For GitHub Enterprise Server, set `apiUrl` in `config` to its REST API base, for example `"apiUrl": "https://ghes.example.com/api/v3"` (leave it out for github.com); statuses, check runs, the App token exchange and pull-request comments all use it. For self-managed GitLab, set `host`. Both URLs go through the same outbound guard as webhooks: `https` only, and a host that resolves to a private address is refused. The settings page then says why (not https, or a private address) and that the operator must add the exact hostname to `config.outbound.allowHosts`; it never shows the address the host resolved to. See [Outbound URLs set by projects](/guides/config/#outbound-urls-set-by-projects).
 
@@ -70,21 +70,21 @@ Site admins manage project-less channels (`POST /api/v1/admin/notification-chann
 
 One SMTP configuration serves notification channels and (optionally) auth mail: wire the same sender into `createShelfAuth({ emailSender })` and swap it into the built-in `email` notifier (see [Choosing the providers](#choosing-the-providers)). Without it, invites stay out-of-band links (fictional addresses keep working; sends are best-effort and the token is still returned). Presets: `smtp` (default), `ses` (Amazon SES over SMTP), `mailpit` (local dev), `log` (tests/unconfigured), HTTP APIs (`resend`-style via shared `httpJson`).
 
-| Env                                   | Purpose                             | Default  |
-| ------------------------------------- | ----------------------------------- | -------- |
-| `SHELF_SMTP_HOST`                     | SMTP relay host (unset = no sender) | —        |
-| `SHELF_SMTP_PORT`                     | Relay port                          | `587`    |
-| `SHELF_SMTP_SECURE`                   | `1`/`true` for implicit TLS (465)   | STARTTLS |
-| `SHELF_SMTP_USER` / `SHELF_SMTP_PASS` | Relay credentials                   | —        |
-| `SHELF_SMTP_FROM`                     | Sender address (`fromEmail`)        | —        |
+| Setting                                             | Purpose                             | Default  |
+| --------------------------------------------------- | ----------------------------------- | -------- |
+| `notifications.smtp.host` (config file)             | SMTP relay host (unset = no sender) | —        |
+| `notifications.smtp.port`                           | Relay port                          | `587`    |
+| `notifications.smtp.secure`                         | `true` for implicit TLS (465)       | STARTTLS |
+| `notifications.smtp.user` / `SHELF_SMTP_PASS` (env) | Relay credentials                   | —        |
+| `notifications.smtp.from`                           | Sender address (`fromEmail`)        | —        |
 
 **Amazon SES.** `sesPresetFromEnv` (or `sesPreset({ region, user, pass, from })`) points the same SMTP transport at `email-smtp.<region>.amazonaws.com:587` with STARTTLS; there is no AWS SDK.
 
-| Env                                           | Purpose                                                                              |
-| --------------------------------------------- | ------------------------------------------------------------------------------------ |
-| `SHELF_SES_REGION` (or `AWS_REGION`)          | SES region, such as `eu-west-1`                                                      |
-| `SHELF_SES_SMTP_USER` / `SHELF_SES_SMTP_PASS` | SES SMTP credentials (not an IAM access key)                                         |
-| `SHELF_SES_FROM`                              | Sender address; its address or domain must be a verified SES identity in that region |
+| Setting                                                   | Purpose                                                                              |
+| --------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| `notifications.ses.region` (config file; or `AWS_REGION`) | SES region, such as `eu-west-1`                                                      |
+| `notifications.ses.user` / `SHELF_SES_SMTP_PASS` (env)    | SES SMTP credentials (not an IAM access key)                                         |
+| `notifications.ses.from`                                  | Sender address; its address or domain must be a verified SES identity in that region |
 
 Verify the sending identity in the SES console first; a new account is in the SES sandbox and can only send to verified recipients until you request production access.
 
@@ -98,13 +98,13 @@ Password recovery is both: users can request a reset email when a sender is conf
 
 ## Choosing the providers
 
-Git, chat (Slack, Teams) and email providers are built in and registered by default. Registering sends nothing: a provider acts only once a project adds a channel. Email also needs a transport (`SHELF_SMTP_HOST` and `SHELF_SMTP_FROM`, or a sender you pass); `nodemailer` is needed only for SMTP: `npm install nodemailer`.
+Git, chat (Slack, Teams) and email providers are built in and registered by default. Registering sends nothing: a provider acts only once a project adds a channel. Email also needs a transport (`notifications.smtp.host` and `from` in the config file, or a sender you pass); `nodemailer` is needed only for SMTP: `npm install nodemailer`.
 
 A project is offered only the integrations the server can deliver. Without an email transport, email is unavailable: projects see no email option and no **My notifications** card, and creating an email channel through the API answers 400 with the reason. The same holds for a provider the operator turned off. A channel that already exists for such a provider is kept but hidden from its project and not delivered to; **System → Integrations** lists every integration as available, unavailable (with the reason) or turned off, and the channels held back. Site admins also see one line in a project's settings naming what is missing. Turn the integration back on and its channels return. The site-admin `POST /api/v1/health` lists the same under `integrations`.
 
 ### Turning integrations off without code
 
-The server image and the Fly demo read `SHELF_INTEGRATIONS_DISABLED`: a comma-separated list of provider kinds to turn off, for example `slack,teams,figma`. The kinds are `github`, `gitlab`, `git-log`, `email`, `slack-webhook` (or `slack`), `teams-workflow` (or `teams`), `log` and `figma`. An unknown kind stops startup and names it. In your own server, `integrationsFromEnv(process.env)` from `@storyshelf/core/integrations` returns the function forms to pass as `notifications.notifiers` and `design`.
+The server image and the Fly demo read `integrations.disabled` from the config file: a list of provider kinds to turn off, for example `slack,teams,figma`. The kinds are `github`, `gitlab`, `git-log`, `email`, `slack-webhook` (or `slack`), `teams-workflow` (or `teams`), `log` and `figma`. An unknown kind stops startup and names it. In your own server, `integrationsFromEnv(process.env)` from `@storyshelf/core/integrations` returns the function forms to pass as `notifications.notifiers` and `design`.
 
 `notifications.notifiers`, `notifications.email` and `design` each take:
 
@@ -126,7 +126,7 @@ createShelfApp({
     notifiers: (builtIn) => [
       ...builtIn.map((provider) =>
         provider.metadata.kind === "email" && emailSender
-          ? createEmailNotifier(emailSender, { from: process.env.SHELF_SMTP_FROM })
+          ? createEmailNotifier(emailSender, { from: file.notifications?.smtp?.from })
           : provider,
       ),
       myPagerNotifier, // a NotifierProvider of your own, with a unique `kind`
