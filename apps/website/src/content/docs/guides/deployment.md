@@ -283,7 +283,7 @@ The three clouds each have a versioned Terraform module in `deploy/terraform/` t
 - [AWS: ECS Fargate, S3, RDS Postgres, Cognito](/guides/deployment/aws/)
 - [GCP: Cloud Run, GCS, Cloud SQL Postgres](/guides/deployment/gcp/)
 - [Azure: Container Apps, Blob, PostgreSQL Flexible Server](/guides/deployment/azure/)
-- [Kubernetes: the Helm chart, SQLite or external database and object storage](/guides/deployment/kubernetes/)
+- [Kubernetes: the Helm chart](/guides/deployment/kubernetes/)
 - [Cloud assembly](/guides/deployment/cloud/): swap each layer on its own, with Postgres provider recipes
 
 The modules use Postgres only. Capture runs in the app's container, and remote browsers are optional. For single-host Docker Compose or a bare `npm start` on Fly, Railway, Render or a VPS, the [Docker Compose](/guides/deployment/docker-compose/) page covers the compose file, subdomains and auth.
