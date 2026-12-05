@@ -90,9 +90,9 @@ async function askProject(dir?: string): Promise<Record<string, unknown>> {
   return dir ? { ...answers, dir } : answers;
 }
 
-/** Ask a question set; a cancelled or empty prompt resolves to no answers. */
+/** Ask a question set; a cancelled prompt resolves to the answers given before it. */
 async function ask(questions: Parameters<typeof prompts>[0]): Promise<Record<string, unknown>> {
-  return (await prompts(questions)) ?? {};
+  return await prompts(questions);
 }
 
 type LocalPrompt = ReturnType<typeof localInfraPrompts>[number];

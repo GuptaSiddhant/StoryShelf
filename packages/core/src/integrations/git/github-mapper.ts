@@ -11,7 +11,7 @@ const STATES: Record<NotifierState, "pending" | "success" | "failure" | "error">
   cancelled: "error",
 };
 
-/** Map a StoryShelf build state to a GitHub commit state; an unknown state is `error`. */
+/** Map a StoryShelf build state to a GitHub commit state. */
 export function mapState(state: NotifierState): "pending" | "success" | "failure" | "error" {
-  return STATES[state] ?? "error";
+  return STATES[state];
 }

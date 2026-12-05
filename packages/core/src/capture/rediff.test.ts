@@ -79,6 +79,9 @@ async function setup(snapshot: Record<string, unknown> = {}) {
     storyName: "A",
     storyTitle: "T",
     viewportName: "desktop",
+    // The columns' defaults, which the fake database does not apply.
+    viewportWidth: 1280,
+    viewportHeight: 720,
     screenshotPath: "shots/a.png",
     status: "changed",
     baselineId: "bl-main",
@@ -115,8 +118,8 @@ describe("rediffBuild", () => {
     expect(await storage.read(row?.comparisonImagePath as string)).toEqual(png(GREEN));
     expect(JSON.parse(row?.comparisonMetadata as string)).toMatchObject({
       baselineVersion: T2,
-      width: null,
-      height: null,
+      width: 1280,
+      height: 720,
     });
   });
 

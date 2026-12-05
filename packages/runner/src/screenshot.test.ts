@@ -16,6 +16,9 @@ function harness(report: SettleReport | null, overrides: Partial<CaptureContext>
   const evaluated: unknown[] = [];
   const styles: string[] = [];
   const page = {
+    // Playwright's page events: the crash watcher subscribes on every capture.
+    on: (): void => {},
+    off: (): void => {},
     goto: async (): Promise<void> => {},
     setDefaultTimeout: (): void => {},
     addInitScript: async (): Promise<void> => {},

@@ -29,7 +29,7 @@ describe("createS3Storage - lifecycle", () => {
     const { client, sent } = makeClient();
     const storage = createS3Storage({ bucket: "bkt", prefix: "app", client });
 
-    await storage.lifecycle?.setup?.(setupCtx);
+    await storage.lifecycle?.setup(setupCtx);
 
     expect(sent).toEqual([ListObjectsV2Command.name]);
   });
@@ -38,7 +38,7 @@ describe("createS3Storage - lifecycle", () => {
     const { client, sent } = makeClient();
     const storage = createS3Storage({ bucket: "bkt", prefix: "app", client });
 
-    await expect(storage.lifecycle?.health?.()).resolves.toEqual({ ok: true });
+    await expect(storage.lifecycle?.health()).resolves.toEqual({ ok: true });
     expect(sent).toEqual([ListObjectsV2Command.name]);
   });
 
@@ -46,8 +46,8 @@ describe("createS3Storage - lifecycle", () => {
     const { client, sent } = makeClient();
     const storage = createS3Storage({ bucket: "bkt", prefix: "app", client });
 
-    await storage.lifecycle?.teardown?.();
-    await storage.lifecycle?.teardown?.();
+    await storage.lifecycle?.teardown();
+    await storage.lifecycle?.teardown();
 
     expect(sent).toEqual([]);
   });
@@ -55,7 +55,7 @@ describe("createS3Storage - lifecycle", () => {
   it("teardown destroys owned clients without throwing", async () => {
     const storage = createS3Storage({ bucket: "bkt", prefix: "app" });
 
-    await storage.lifecycle?.teardown?.();
-    await expect(storage.lifecycle?.teardown?.()).resolves.toBeUndefined();
+    await storage.lifecycle?.teardown();
+    await expect(storage.lifecycle?.teardown()).resolves.toBeUndefined();
   });
 });

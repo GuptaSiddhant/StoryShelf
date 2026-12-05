@@ -83,11 +83,11 @@ export function watchCrash(page: Page): { classify(error: unknown): unknown; dis
   const onCrash = (): void => {
     crashed = true;
   };
-  page.on?.("crash", onCrash);
+  page.on("crash", onCrash);
   return {
     classify: (error) => (crashed ? new TransientCaptureError("crash", error) : error),
     dispose: () => {
-      page.off?.("crash", onCrash);
+      page.off("crash", onCrash);
     },
   };
 }

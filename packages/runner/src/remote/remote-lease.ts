@@ -261,8 +261,14 @@ async function adopt(
   throw new RemoteConnectError(problem, { transient: false, scope: "job" });
 }
 
-function problemWith(entry: RemoteTarget, result: RemoteLeasedConnection): string | null {
-  if (typeof result !== "object" || result === null || typeof result.endpoint !== "string") {
+/** What is wrong with what `connect` returned, read as unknown (JavaScript may return anything). */
+function problemWith(entry: RemoteTarget, result: unknown): string | null {
+  if (
+    typeof result !== "object" ||
+    result === null ||
+    !("endpoint" in result) ||
+    typeof result.endpoint !== "string"
+  ) {
     return "connect must return an object with an endpoint";
   }
   const extra = Object.keys(result).filter(

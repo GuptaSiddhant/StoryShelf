@@ -14,7 +14,7 @@ import type { GitRepositoryLinkRow } from "../schema/git-connection.ts";
  */
 export function linkChannel(
   link: GitRepositoryLinkRow,
-  connection: Pick<GitConnection, "provider" | "apiBase" | "config">,
+  connection: LinkConnectionView,
   secret: string,
 ): NotificationChannel | null {
   const config = linkConfig(link, connection);
@@ -31,7 +31,11 @@ export function linkChannel(
       };
 }
 
-type LinkConnectionView = Pick<GitConnection, "provider" | "apiBase" | "config">;
+/**
+ * A connection as stored: `provider` is the row's text, so a provider a newer release wrote
+ * (ADR 0053) reads as unsupported (no channel) instead of being trusted to the two known ones.
+ */
+type LinkConnectionView = Pick<GitConnection, "apiBase" | "config"> & { provider: string };
 
 function linkConfig(
   link: GitRepositoryLinkRow,

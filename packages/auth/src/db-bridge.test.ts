@@ -283,7 +283,7 @@ describe("createShelfDbBridge", () => {
       where: [{ field: "providerId", value: "acme-saml" }],
     });
     expect(found?.["domain"]).toBe("example.com");
-    expect(JSON.parse((found?.["samlConfig"] as string) ?? "{}")).toEqual({
+    expect(JSON.parse((found?.["samlConfig"] as string | undefined) ?? "{}")).toEqual({
       issuer: "http://localhost:3000",
     });
   });
