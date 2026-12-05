@@ -43,7 +43,6 @@ async function seed() {
 describe("UserDirectoryModel", () => {
   it("lists users with the project count, and never a password hash", async () => {
     const { db, model } = await seed();
-    await db.insert(db.tables.projects, { id: "p1" } as never).catch(() => undefined);
     await db.insert(db.tables.projectMembers, {
       id: "m1",
       projectId: "p1",

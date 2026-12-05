@@ -11,7 +11,7 @@ import {
 import { createUrlBuilder } from "@storyshelf/core/urls";
 import { describeCaptureHost } from "@storyshelf/core/utils";
 import { adminJobsView, EXHAUSTED_PAGE_SIZE, jobsSummary } from "../admin-jobs-data.ts";
-import { adminPeopleView, MAX_PEOPLE_PAGE, peopleFilter } from "../admin-people-data.ts";
+import { adminPeopleView, peopleFilter, peoplePage } from "../admin-people-data.ts";
 import type { ShelfRouter } from "../app-types.ts";
 import { loadCredentialProbe, reencryptWithCurrent } from "../credentials.ts";
 import { gitChannelCount } from "../git-channels-admin.ts";
@@ -169,11 +169,8 @@ function registerPeoplePage(app: ShelfRouter, auth?: Auth): void {
       return c.notFound();
     }
     const filter = peopleFilter(c.req.query("filter"));
-    const raw = c.req.query("page");
-    const page = raw === undefined ? 1 : Number(raw);
-    const validPage =
-      raw === undefined || (/^\d+$/u.test(raw) && page >= 1 && page <= MAX_PEOPLE_PAGE);
-    if (filter === null || !validPage) {
+    const page = peoplePage(c.req.query("page"));
+    if (filter === null || page === null) {
       return c.json({ error: "filter or page is not valid" }, 400);
     }
     c.header("Cache-Control", "no-store");

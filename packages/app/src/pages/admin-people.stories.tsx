@@ -1,5 +1,6 @@
-// oxlint-disable typescript/promise-function-async -- story factories return Hono JSX (a Promise<HtmlEscapedString>)
 import type { Meta } from "@storybook/html-vite";
+// oxlint-disable typescript/promise-function-async -- story factories return Hono JSX (a Promise<HtmlEscapedString>)
+import type { PendingInvite } from "@storyshelf/core/models";
 import { pageStory } from "../../.storybook/page.tsx";
 import { hoursAgo } from "../stories-fixtures/time.ts";
 import {
@@ -33,7 +34,7 @@ const view = (over: Partial<AdminPeopleView> = {}): AdminPeopleView => ({
   ...over,
 });
 
-const invite = (n: number) => ({
+const invite = (n: number): PendingInvite => ({
   id: `01JINV00000000${n}`,
   name: `Invitee ${n}`,
   email: `invitee${n}@example.com`,

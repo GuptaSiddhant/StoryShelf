@@ -146,13 +146,52 @@ function UsersCard(props: {
   );
 }
 
+function InvitesTable(props: {
+  rows: PendingInvite[];
+}): HtmlEscapedString | Promise<HtmlEscapedString> {
+  const { rows } = props;
+  return (
+    <Table dense label="Pending invites">
+      <table>
+        <thead>
+          <tr>
+            <th>Invitee</th>
+            <th>Expires</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((row) => (
+            <tr>
+              <td>
+                <div class="truncate max-w-cell">{row.name}</div>
+                <Meta>{row.email}</Meta>
+              </td>
+              <td>
+                <RelativeTime value={row.expiresAt} />
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </Table>
+  );
+}
+
 function InvitesCard(props: {
   invites: AdminPeopleView["invites"];
 }): HtmlEscapedString | Promise<HtmlEscapedString> {
   const { total, rows } = props.invites;
   return (
     <Card>
-      <SectionTitle>Pending invites</SectionTitle>
+      <SectionTitle
+        actions={
+          <Button variant="secondary" size="sm" href="/admin/invites/new">
+            Invite a user
+          </Button>
+        }
+      >
+        Pending invites
+      </SectionTitle>
       {total === 0 ? (
         <EmptyState
           title="No invites waiting"
@@ -160,29 +199,7 @@ function InvitesCard(props: {
         />
       ) : (
         <VStack>
-          <Table dense label="Pending invites">
-            <table>
-              <thead>
-                <tr>
-                  <th>Invitee</th>
-                  <th>Expires</th>
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map((row) => (
-                  <tr>
-                    <td>
-                      <div class="truncate max-w-cell">{row.name}</div>
-                      <Meta>{row.email}</Meta>
-                    </td>
-                    <td>
-                      <RelativeTime value={row.expiresAt} />
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </Table>
+          <InvitesTable rows={rows} />
           {total > rows.length ? (
             <Meta>
               Showing {rows.length} of {total} pending invites.
@@ -190,11 +207,6 @@ function InvitesCard(props: {
           ) : null}
         </VStack>
       )}
-      <div class="mt-1">
-        <Button variant="secondary" size="sm" href="/admin/invites/new">
-          Invite a user
-        </Button>
-      </div>
     </Card>
   );
 }

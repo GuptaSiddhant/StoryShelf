@@ -41,11 +41,12 @@ export async function adminPeopleView(
     directory.list({ filter: input.filter, page: input.page, pageSize: PEOPLE_PAGE_SIZE }),
     directory.pendingInvites(now, TOP_INVITES),
   ]);
-  const methods = (await auth?.signInMethods?.(page.users.map((user) => user.id))) ?? new Map();
+  const methods: Map<string, string[]> =
+    (await auth?.signInMethods?.(page.users.map((user) => user.id))) ?? new Map<string, string[]>();
   const labels = methodLabels(auth);
   const users: PeopleRowView[] = page.users.map((user) => ({
     ...user,
-    methods: (methods.get(user.id) ?? []).map((id: string) => labels.get(id) ?? id),
+    methods: (methods.get(user.id) ?? []).map((id) => labels.get(id) ?? id),
   }));
   return {
     users,
@@ -55,4 +56,11 @@ export async function adminPeopleView(
     filter: input.filter,
     invites,
   };
+}
+
+/** The `page` query: absent is page 1, else a whole number from 1 up; null when it is neither. */
+export function peoplePage(raw: string | undefined): number | null {
+  if (raw === undefined) return 1;
+  const page = Number(raw);
+  return /^\d+$/u.test(raw) && page >= 1 && page <= MAX_PEOPLE_PAGE ? page : null;
 }
