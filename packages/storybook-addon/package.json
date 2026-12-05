@@ -1,6 +1,6 @@
 {
   "name": "@storyshelf/storybook-addon",
-  "version": "0.19.0",
+  "version": "0.20.0",
   "description": "Read-only Storybook addon: a review badge beside each story in a Storybook published by StoryShelf, linking to the review.",
   "keywords": [
     "addon",

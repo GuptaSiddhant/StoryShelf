@@ -1,6 +1,6 @@
 {
   "name": "storyshelf",
-  "version": "0.19.0",
+  "version": "0.20.0",
   "description": "StoryShelf CLI: self-hosted visual testing and review for Storybook.",
   "keywords": [
     "ci",
