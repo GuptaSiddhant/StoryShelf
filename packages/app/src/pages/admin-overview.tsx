@@ -91,6 +91,18 @@ function gitTile(data: AdminSystemData): OverviewTile {
   };
 }
 
+function peopleTile(people: NonNullable<AdminSystemData["people"]>): OverviewTile {
+  return {
+    section: "people",
+    title: "People",
+    ...(people.inactive > 0
+      ? { status: { label: `${people.inactive} idle 90 days`, tone: "neutral" as const } }
+      : {}),
+    stat: { label: "Users", value: `${people.users}, ${people.pendingInvites} invited` },
+    linkLabel: "Open People",
+  };
+}
+
 /** The tiles the overview offers, one entry per section (later areas add theirs here). */
 function tilesOf(data: AdminSystemData): OverviewTile[] {
   const tiles = [serverTile(data), deliveriesTile(data.deliveries?.failed24h ?? 0), gitTile(data)];
@@ -99,6 +111,9 @@ function tilesOf(data: AdminSystemData): OverviewTile[] {
     if (data.jobs) {
       tiles.splice(2, 0, jobsTile(data.jobs));
     }
+  }
+  if (data.people) {
+    tiles.push(peopleTile(data.people));
   }
   if (data.testing !== false && data.aiEnabled) {
     tiles.push({

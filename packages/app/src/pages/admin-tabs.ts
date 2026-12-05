@@ -8,6 +8,7 @@ export type AdminSection =
   | "jobs"
   | "deliveries"
   | "git"
+  | "people"
   | "defaults"
   | "ai";
 
@@ -19,6 +20,7 @@ export const ADMIN_SECTIONS: readonly AdminSection[] = [
   "jobs",
   "deliveries",
   "git",
+  "people",
   "defaults",
   "ai",
 ];
@@ -31,6 +33,7 @@ export const ADMIN_LABELS: Record<AdminSection, string> = {
   jobs: "Jobs",
   deliveries: "Deliveries",
   git: "Git",
+  people: "People",
   defaults: "Defaults",
   ai: "AI usage",
 };
@@ -39,6 +42,8 @@ export const ADMIN_LABELS: Record<AdminSection, string> = {
 export interface AdminSectionContext {
   testing: boolean;
   aiEnabled: boolean;
+  /** `people` needs sign-in to be on: without it there are no accounts to list. */
+  authEnabled?: boolean;
 }
 
 /** The sections this instance offers: Capture needs testing, AI usage needs AI. */
@@ -46,6 +51,9 @@ export function adminSectionsShown(context: AdminSectionContext): AdminSection[]
   return ADMIN_SECTIONS.filter((section) => {
     if (section === "capture" || section === "jobs") {
       return context.testing;
+    }
+    if (section === "people") {
+      return context.authEnabled === true;
     }
     return section !== "ai" || (context.testing && context.aiEnabled);
   });

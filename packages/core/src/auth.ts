@@ -95,6 +95,11 @@ export interface Auth {
   /** Whether the user has a local credential (shows the password form). */
   hasPassword: (userId: string) => Promise<boolean>;
   /**
+   * How each user can sign in (shelf-admin People tab): provider ids from the engine's accounts
+   * (`credential` is a password) plus `passkey`. Read-only; absent when the auth has no engine.
+   */
+  signInMethods?: (userIds: readonly string[]) => Promise<Map<string, string[]>>;
+  /**
    * Disable or re-enable a user: flips the shelf flag and eagerly revokes
    * every engine session (the per-request check is the backstop).
    */

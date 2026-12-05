@@ -14,7 +14,7 @@ import { ulid } from "@storyshelf/core/utils";
 import { betterAuth } from "better-auth";
 import { baseAuthDateFields, baseAuthTables } from "./auth-tables.ts";
 import { createShelfDbBridge } from "./db-bridge.ts";
-import { buildAdapter, mirrorUser } from "./engine/adapter-bridge.ts";
+import { buildAdapter, mirrorUser, recordSignIn } from "./engine/adapter-bridge.ts";
 import { assertBaseUrl } from "./engine/base-url.ts";
 import {
   assertNoReservedEndpointCollision,
@@ -115,20 +115,35 @@ function buildAuthInstance(options: ShelfAuthOptions, db: DatabaseAdapter): Shel
     rateLimit: engineRateLimit(options.rateLimit?.enabled ?? null, options.logger ?? null),
     session: { expiresIn, updateAge: 60 * 60 * 24, cookieCache: { enabled: false } },
     advanced: advancedOptions(options),
-    databaseHooks: {
-      user: {
-        create: {
-          after: async (created: unknown): Promise<void> => {
-            await mirrorUser(db, created, options);
-          },
-        },
-      },
-    },
+    databaseHooks: databaseHooks(db, options),
     plugins: buildPlugins(options, db),
     ...readOnlyHooks(options),
   });
   // Narrowed to the shelf surface: handler mounting plus session reads.
   return auth;
+}
+
+/** Hooks mirroring a created user into the shelf table and recording each successful sign-in. */
+function databaseHooks(
+  db: DatabaseAdapter,
+  options: ShelfAuthOptions,
+): Record<"user" | "session", { create: { after: (created: unknown) => Promise<void> } }> {
+  return {
+    user: {
+      create: {
+        after: async (created: unknown): Promise<void> => {
+          await mirrorUser(db, created, options);
+        },
+      },
+    },
+    session: {
+      create: {
+        after: async (created: unknown): Promise<void> => {
+          await recordSignIn(db, created, options);
+        },
+      },
+    },
+  };
 }
 
 /** The `before` hook refusing read-only accounts (#1274); none when no account is read-only. */

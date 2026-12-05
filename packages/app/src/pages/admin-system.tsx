@@ -70,6 +70,8 @@ export interface AdminSystemData {
   jobs?: { queued: number; oldestAgeSecs: number | null; warn: boolean } | undefined;
   /** Failed deliveries in the last 24 hours, for the Overview tile. */
   deliveries?: { failed24h: number } | undefined;
+  /** User and invite counts for the Overview tile (counts only); absent with sign-in off. */
+  people?: { users: number; pendingInvites: number; inactive: number } | undefined;
 }
 
 /** What the deployment has paused and why: notifications (no public URL) and build retention. */
