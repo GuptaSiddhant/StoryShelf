@@ -191,6 +191,15 @@ export { ProjectGroupMappingModel } from "./project-group-mapping.ts";
 export { SnapshotModel, type SnapshotCreateInput, type SnapshotSummary } from "./snapshot.ts";
 export { TokenModel } from "./token.ts";
 export { UserModel } from "./user.ts";
+export {
+  INACTIVE_DAYS,
+  UserDirectoryModel,
+  type DirectoryCounts,
+  type DirectoryPage,
+  type DirectoryUser,
+  type PendingInvite,
+  type UserDirectoryFilter,
+} from "./user-directory.ts";
 export { WebhookModel, type WebhookCreateInput } from "./webhook.ts";
 export {
   probeCredentials,

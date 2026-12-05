@@ -6,11 +6,13 @@ import {
   GIT_CHANNELS_STOP_RELEASE,
   NotificationChannelModel,
   ProjectModel,
+  UserDirectoryModel,
 } from "@storyshelf/core/models";
 import { Retention } from "@storyshelf/core/retention";
 import { createUrlBuilder } from "@storyshelf/core/urls";
 import { describeCaptureHost } from "@storyshelf/core/utils";
 import { adminJobsView, EXHAUSTED_PAGE_SIZE, jobsSummary } from "../admin-jobs-data.ts";
+import { adminPeopleView, peopleFilter, peoplePage } from "../admin-people-data.ts";
 import { adminStorageView, PROJECTS_PAGE_SIZE, storageSummary } from "../admin-storage-data.ts";
 import type { ShelfRouter } from "../app-types.ts";
 import { loadCredentialProbe, reencryptWithCurrent } from "../credentials.ts";
@@ -23,6 +25,7 @@ import { pausedBannerShown } from "../notifications-pause.ts";
 import { renderAdminAiPage } from "../pages/admin-ai.tsx";
 import { renderAdminJobsPage } from "../pages/admin-jobs.tsx";
 import { renderAdminOverviewPage } from "../pages/admin-overview.tsx";
+import { renderAdminPeoplePage } from "../pages/admin-people.tsx";
 import { renderAdminStoragePage } from "../pages/admin-storage.tsx";
 import type { IntegrationsView } from "../pages/admin-system-integrations.tsx";
 import {
@@ -85,6 +88,7 @@ async function systemData(deps: AdminPageDeps, auth?: Auth): Promise<AdminSystem
     gitChannels: { count: await gitChannelCount(), release: GIT_CHANNELS_STOP_RELEASE },
     jobs: testing ? await jobsSummary(db, new Date(), leaseSeconds) : undefined,
     storage: await storageSummary(db),
+    people: authEnabled ? await new UserDirectoryModel(db).counts(new Date()) : undefined,
   };
 }
 
@@ -113,6 +117,7 @@ export function registerAdminPages(app: ShelfRouter, deps: AdminPageDeps, auth?:
 
   registerJobsPage(app);
   registerStoragePage(app);
+  registerPeoplePage(app, auth);
 
   app.get("/admin/ai", async (c) => {
     requireSiteAdmin(c);
@@ -156,6 +161,26 @@ function registerJobsPage(app: ShelfRouter): void {
           leaseSeconds,
         }),
       ),
+    );
+  });
+}
+
+/** `GET /admin/people`: users and open invites; read-only, answers 404 while sign-in is off. */
+function registerPeoplePage(app: ShelfRouter, auth?: Auth): void {
+  app.get("/admin/people", async (c) => {
+    requireSiteAdmin(c);
+    const { db, authEnabled } = getStore();
+    if (!authEnabled) {
+      return c.notFound();
+    }
+    const filter = peopleFilter(c.req.query("filter"));
+    const page = peoplePage(c.req.query("page"));
+    if (filter === null || page === null) {
+      return c.json({ error: "filter or page is not valid" }, 400);
+    }
+    c.header("Cache-Control", "no-store");
+    return c.html(
+      renderAdminPeoplePage(await adminPeopleView(db, auth, new Date(), { filter, page })),
     );
   });
 }

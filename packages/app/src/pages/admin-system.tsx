@@ -70,6 +70,8 @@ export interface AdminSystemData {
   jobs?: { queued: number; oldestAgeSecs: number | null; warn: boolean } | undefined;
   /** The Overview Storage tile's figures. */
   storage?: { bytes: number; projects: number; biggest: string | null; measured: boolean };
+  /** User and invite counts for the Overview tile (counts only); absent with sign-in off. */
+  people?: { users: number; pendingInvites: number; inactive: number } | undefined;
 }
 
 /** What the deployment has paused and why: notifications (no public URL) and build retention. */

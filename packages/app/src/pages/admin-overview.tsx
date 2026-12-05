@@ -96,6 +96,26 @@ function storageTile(storage: NonNullable<AdminSystemData["storage"]>): Overview
   };
 }
 
+function peopleTile(people: NonNullable<AdminSystemData["people"]>): OverviewTile {
+  return {
+    section: "people",
+    title: "People",
+    ...(people.inactive > 0
+      ? { status: { label: `${people.inactive} idle 90 days`, tone: "neutral" as const } }
+      : {}),
+    stat: { label: "Users", value: `${people.users}, ${people.pendingInvites} invited` },
+    linkLabel: "Open People",
+  };
+}
+
+/** The tiles that exist whenever their figures were loaded: Storage, then People (sign-in on). */
+function dataTiles(data: AdminSystemData): OverviewTile[] {
+  return [
+    ...(data.storage ? [storageTile(data.storage)] : []),
+    ...(data.people ? [peopleTile(data.people)] : []),
+  ];
+}
+
 /** The tiles the overview offers, one entry per section (later areas add theirs here). */
 function tilesOf(data: AdminSystemData): OverviewTile[] {
   const tiles = [serverTile(data), gitTile(data)];
@@ -105,9 +125,7 @@ function tilesOf(data: AdminSystemData): OverviewTile[] {
       tiles.splice(2, 0, jobsTile(data.jobs));
     }
   }
-  if (data.storage) {
-    tiles.push(storageTile(data.storage));
-  }
+  tiles.push(...dataTiles(data));
   if (data.testing !== false && data.aiEnabled) {
     tiles.push({
       section: "ai",

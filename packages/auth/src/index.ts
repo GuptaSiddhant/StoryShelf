@@ -90,5 +90,5 @@ export {
   type SAMLIdPOptions,
   type SSOClientOptions,
 } from "./presets/sso.ts";
-export { hasPasswordCredential, listUserPasskeys } from "./passkeys.ts";
+export { hasPasswordCredential, listUserPasskeys, signInMethodsOf } from "./passkeys.ts";
 export { listUserSessions, unsignedToken } from "./sessions.ts";
