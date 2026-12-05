@@ -8,7 +8,7 @@
  * deletion is ownership-scoped server-side.
  */
 import type { DatabaseAdapter } from "@storyshelf/core/adapter/database";
-import { eq } from "@storyshelf/core/orm";
+import { eq, inArray } from "@storyshelf/core/orm";
 import { baseAuthTables } from "./auth-tables.ts";
 import { tableColumn } from "./invites.ts";
 
@@ -50,4 +50,32 @@ export async function hasPasswordCredential(db: DatabaseAdapter, userId: string)
     where: eq(tableColumn(baseAuthTables.account, "userId"), userId),
   })) as Record<string, unknown>[];
   return rows.some((row) => row["providerId"] === "credential");
+}
+
+/**
+ * How each of these users can sign in, read-only: the engine's account provider ids (`credential`
+ * for a password, else the social, OAuth or SSO provider id) plus `passkey` when a passkey is
+ * registered. A user with none is absent from the map. Never reads a password, token or key.
+ */
+export async function signInMethodsOf(
+  db: DatabaseAdapter,
+  userIds: readonly string[],
+): Promise<Map<string, string[]>> {
+  const methods = new Map<string, string[]>();
+  if (userIds.length === 0) return methods;
+  const add = (userId: unknown, method: unknown): void => {
+    const list = methods.get(String(userId)) ?? [];
+    if (!list.includes(String(method))) list.push(String(method));
+    methods.set(String(userId), list);
+  };
+  const ids = [...userIds];
+  const accounts = (await db.list(baseAuthTables.account, {
+    where: inArray(tableColumn(baseAuthTables.account, "userId"), ids),
+  })) as Record<string, unknown>[];
+  for (const row of accounts) add(row["userId"], row["providerId"]);
+  const passkeys = (await db.list(baseAuthTables.passkey, {
+    where: inArray(tableColumn(baseAuthTables.passkey, "userId"), ids),
+  })) as Record<string, unknown>[];
+  for (const row of passkeys) add(row["userId"], "passkey");
+  return methods;
 }

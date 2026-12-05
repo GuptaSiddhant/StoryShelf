@@ -1,7 +1,15 @@
 /** The sections of the System area (issue #1520): one entry each in the page's section list. */
 
 /** A section of System; the URL is `/admin` for the overview and `/admin/<section>` for the rest. */
-export type AdminSection = "overview" | "server" | "capture" | "jobs" | "git" | "defaults" | "ai";
+export type AdminSection =
+  | "overview"
+  | "server"
+  | "capture"
+  | "jobs"
+  | "git"
+  | "people"
+  | "defaults"
+  | "ai";
 
 /** The sections in the order the list shows them. */
 export const ADMIN_SECTIONS: readonly AdminSection[] = [
@@ -10,6 +18,7 @@ export const ADMIN_SECTIONS: readonly AdminSection[] = [
   "capture",
   "jobs",
   "git",
+  "people",
   "defaults",
   "ai",
 ];
@@ -21,6 +30,7 @@ export const ADMIN_LABELS: Record<AdminSection, string> = {
   capture: "Capture",
   jobs: "Jobs",
   git: "Git",
+  people: "People",
   defaults: "Defaults",
   ai: "AI usage",
 };
@@ -29,6 +39,8 @@ export const ADMIN_LABELS: Record<AdminSection, string> = {
 export interface AdminSectionContext {
   testing: boolean;
   aiEnabled: boolean;
+  /** `people` needs sign-in to be on: without it there are no accounts to list. */
+  authEnabled?: boolean;
 }
 
 /** The sections this instance offers: Capture needs testing, AI usage needs AI. */
@@ -36,6 +48,9 @@ export function adminSectionsShown(context: AdminSectionContext): AdminSection[]
   return ADMIN_SECTIONS.filter((section) => {
     if (section === "capture" || section === "jobs") {
       return context.testing;
+    }
+    if (section === "people") {
+      return context.authEnabled === true;
     }
     return section !== "ai" || (context.testing && context.aiEnabled);
   });

@@ -8,7 +8,7 @@ import {
 } from "@storyshelf/core/auth";
 import { UserModel } from "@storyshelf/core/models";
 import { SESSION_COOKIE, type AuthUser } from "@storyshelf/core/types";
-import { hasPasswordCredential, listUserPasskeys } from "../passkeys.ts";
+import { hasPasswordCredential, listUserPasskeys, signInMethodsOf } from "../passkeys.ts";
 import {
   deleteSessionByToken,
   deleteUserSessions,
@@ -67,6 +67,26 @@ export async function mirrorUser(
     });
   } catch (error) {
     hooks.logger?.warn({ err: error, userId: user.id }, "auth system hook failed");
+  }
+}
+
+/**
+ * Record a successful sign-in: Better Auth creates a session only after the credential, social or
+ * SSO check passed, so a refused attempt never reaches here. A write failure is logged (user id
+ * only) and never blocks the sign-in.
+ */
+export async function recordSignIn(
+  db: DatabaseAdapter,
+  created: unknown,
+  hooks: Pick<ShelfAuthOptions, "logger">,
+): Promise<void> {
+  const { userId } = created as { userId: string };
+  try {
+    if (await new UserModel(db).get(userId)) {
+      await db.update(db.tables.users, userId, { lastLoginAt: new Date().toISOString() });
+    }
+  } catch (error) {
+    hooks.logger?.warn({ err: error, userId }, "recording the last sign-in failed");
   }
 }
 
@@ -172,6 +192,7 @@ export function buildAdapter(
     listSessions: async (userId) => await listUserSessions(db, userId),
     listPasskeys: async (userId) => await listUserPasskeys(db, userId),
     hasPassword: async (userId) => await hasPasswordCredential(db, userId),
+    signInMethods: async (userIds) => await signInMethodsOf(db, userIds),
     setDisabled: async (userId, disabled) => {
       await setUserDisabled(db, userId, disabled);
     },

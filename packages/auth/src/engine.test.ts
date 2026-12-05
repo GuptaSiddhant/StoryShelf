@@ -224,6 +224,28 @@ describe("createShelfAuth", () => {
     expect(stored?.role).toBe("member");
   }, 30_000);
 
+  it("records the last sign-in on success and never on a refused one", async () => {
+    const { db, shelf } = await testEngine();
+    await inviteUser(shelf, "cyd@example.com", "Cyd");
+    const users = new UserModel(db);
+    const created = await users.getByEmail("cyd@example.com");
+    await db.update(db.tables.users, created?.id ?? "", { lastLoginAt: null });
+
+    const refused = await post(shelf, "/sign-in/email", {
+      email: "cyd@example.com",
+      password: "wrong-password-123",
+    });
+    expect(refused.status).not.toBe(200);
+    expect((await users.getByEmail("cyd@example.com"))?.lastLoginAt).toBeNull();
+
+    const signin = await post(shelf, "/sign-in/email", {
+      email: "cyd@example.com",
+      password: "hunter2hunter2",
+    });
+    expect(signin.status).toBe(200);
+    expect((await users.getByEmail("cyd@example.com"))?.lastLoginAt).not.toBeNull();
+  }, 30_000);
+
   it("resolves sessions to users and revokes on sign-out", async () => {
     const { shelf } = await testEngine();
     await inviteUser(shelf, "bob@example.com", "Bob");
