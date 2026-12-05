@@ -66,14 +66,15 @@ describe("poll probe on SQLite", () => {
   });
 });
 
-describe("Jobs tab queries on SQLite", () => {
-  const plan = async (query: ReturnType<typeof sql>): Promise<string> => {
-    const db = await freshDatabase();
-    return JSON.stringify(await db.all<unknown>(query));
-  };
+/** The query plan of `query` on a fresh SQLite database, as text. */
+async function planOf(query: ReturnType<typeof sql>): Promise<string> {
+  const db = await freshDatabase();
+  return JSON.stringify(await db.all<unknown>(query));
+}
 
+describe("Jobs tab queries on SQLite", () => {
   it("counts jobs that ran out of retries through capture_jobs_entry_status_finished_idx", async () => {
-    const details = await plan(sql`
+    const details = await planOf(sql`
       EXPLAIN QUERY PLAN
       SELECT count(*) FROM capture_jobs
       WHERE entry = 'job' AND kind IN ('capture', 'publish') AND status = 'failed'
@@ -82,7 +83,7 @@ describe("Jobs tab queries on SQLite", () => {
   });
 
   it("lists them newest first from the same index without a sort", async () => {
-    const details = await plan(sql`
+    const details = await planOf(sql`
       EXPLAIN QUERY PLAN
       SELECT * FROM capture_jobs
       WHERE entry = 'job' AND kind IN ('capture', 'publish') AND status = 'failed'
@@ -93,7 +94,7 @@ describe("Jobs tab queries on SQLite", () => {
   });
 
   it("counts expired leases through the same index", async () => {
-    const details = await plan(sql`
+    const details = await planOf(sql`
       EXPLAIN QUERY PLAN
       SELECT count(*) FROM capture_jobs
       WHERE entry = 'attempt' AND kind IN ('capture', 'publish') AND status = 'expired'
