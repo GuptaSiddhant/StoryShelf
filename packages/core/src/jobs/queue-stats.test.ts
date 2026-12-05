@@ -71,9 +71,10 @@ describe("queueStats", () => {
     const jobs = new CaptureJobModel(db);
     await expiredLease(jobs, "recent", RECENT, RECENT);
     await expiredLease(jobs, "longlived", "2026-01-01T09:00:00.000Z", RECENT);
+    await expiredLease(jobs, "ninedays", "2025-12-24T09:00:00.000Z", RECENT);
     await expiredLease(jobs, "stale", OLD, OLD);
     const [main, notify] = await queueStats(db, NOW);
-    expect(main?.leasesExpired24h).toBe(2);
+    expect(main?.leasesExpired24h).toBe(3);
     expect(notify?.leasesExpired24h).toBe(0);
   });
 
@@ -83,8 +84,10 @@ describe("queueStats", () => {
     await failedJob(jobs, db, "x", RECENT, 2);
     await failedJob(jobs, db, "old", OLD, 2);
     await failedJob(jobs, db, "early", RECENT, 1);
+    await failedJob(jobs, db, "longago", RECENT, 2);
+    await db.update(db.tables.captureJobs, "longago", { createdAt: "2025-12-01T00:00:00.000Z" });
     const [main] = await queueStats(db, NOW);
-    expect(main?.exhausted24h).toBe(1);
+    expect(main?.exhausted24h).toBe(2);
   });
 });
 
