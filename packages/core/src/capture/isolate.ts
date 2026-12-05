@@ -28,7 +28,7 @@ export async function renderIsolating(
     await step(state, queue, pass, note);
   }
   if (state.captures.length === 0 && state.crash !== undefined) {
-    throw state.crash;
+    throw state.crash as Error;
   }
   return result(state, stories.length);
 }

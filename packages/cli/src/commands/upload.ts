@@ -250,10 +250,7 @@ function collectUploadOptions(
     branch: identity.branch,
     synthesized: identity.synthesized,
     identity,
-    buildDir: options.buildDir ?? cfg?.buildDir ?? "storybook-static",
-    buildCommand: options.buildCommand ?? cfg?.buildCommand,
-    buildScriptName: options.buildScriptName ?? cfg?.buildScriptName,
-    skip: options.skip ?? cfg?.skip,
+    ...resolveBuildFields(options, cfg),
     message: identity.message,
     authorEmail: identity.authorEmail,
     authorName: identity.authorName,
@@ -264,6 +261,19 @@ function collectUploadOptions(
     untraced: mergeUntraced(cfg?.untraced, options.untraced),
     statsFile: options.statsFile,
     zip: options.zip === true || readSetting(process.env, "SHELF_ZIP") === "1",
+  };
+}
+
+/** The build directory, command, script name and skip rule: a flag wins over the config file. */
+function resolveBuildFields(
+  options: UploadOptions,
+  cfg: StorybookConfig | null,
+): Pick<CollectedUploadOptions, "buildDir" | "buildCommand" | "buildScriptName" | "skip"> {
+  return {
+    buildDir: options.buildDir ?? cfg?.buildDir ?? "storybook-static",
+    buildCommand: options.buildCommand ?? cfg?.buildCommand,
+    buildScriptName: options.buildScriptName ?? cfg?.buildScriptName,
+    skip: options.skip ?? cfg?.skip,
   };
 }
 

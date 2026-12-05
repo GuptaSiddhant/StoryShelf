@@ -6,10 +6,17 @@
   "scripts": {
     "build": "rolldown -c rolldown.config.ts",
     "start": "node dist/bin.mjs serve",
-    "lint": "oxlint --type-aware --type-check instance.ts env.ts env.test.ts settings.ts settings.test.ts ai.ts ai.test.ts helm-chart.test.ts vitest.config.ts",
+    "lint": "oxlint --type-aware --type-check instance.ts env.ts env.test.ts settings.ts settings.test.ts ai.ts ai.test.ts helm-chart.test.ts runtime-deps.ts runtime-deps.test.ts vitest.config.ts",
     "test": "vitest run"
   },
   "dependencies": {
+    "axe-core": "4.13.0",
+    "pg": "^8.0.0",
+    "pino": "catalog:",
+    "playwright-core": "1.63.0",
+    "sharp": "catalog:"
+  },
+  "devDependencies": {
     "@ai-sdk/anthropic": "4.0.76",
     "@aws-sdk/rds-signer": "^3.0.0",
     "@storyshelf/ai": "workspace:*",
@@ -20,11 +27,8 @@
     "@storyshelf/observability": "workspace:*",
     "@storyshelf/runner": "workspace:*",
     "@storyshelf/storage": "workspace:*",
-    "pg": "^8.0.0",
-    "reflect-metadata": "^0.2.2"
-  },
-  "devDependencies": {
     "@types/node": "catalog:",
+    "reflect-metadata": "^0.2.2",
     "rolldown": "*",
     "typescript": "catalog:",
     "vitest": "catalog:"

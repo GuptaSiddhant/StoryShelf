@@ -12,11 +12,12 @@ import { createCaptureConsumer } from "../../jobs/consumer/index.ts";
 import { createDatabaseCaptureQueue } from "../../jobs/db-queue/index.ts";
 import { createShelfLogger } from "../../logger.ts";
 import { pngImageEngine } from "../../test-helpers/png-image-engine.ts";
+import type * as DispatchModule from "../dispatch.ts";
 
 // The capture itself is stubbed: a pushed job only asks the publisher the child built to show the
 // build's state, as a real capture does when its status changes.
 vi.mock("../dispatch.ts", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("../dispatch.ts")>();
+  const actual = await importOriginal<typeof DispatchModule>();
   return {
     ...actual,
     createDispatchJob:

@@ -35,7 +35,7 @@ export function secretMatches(secret, given) {
 
 /** Whether the request carries the secret in either accepted header (both are always compared). */
 export function requestAuthorized(secret, headers) {
-  const bearer = /^Bearer +(.+)$/iu.exec(headers[AUTHORIZATION_HEADER] ?? "")?.[1];
+  const bearer = /^Bearer +(?<secret>.+)$/iu.exec(headers[AUTHORIZATION_HEADER] ?? "")?.[1];
   const viaBearer = secretMatches(secret, bearer);
   const viaHeader = secretMatches(secret, headers[SECRET_HEADER]);
   return viaBearer || viaHeader;

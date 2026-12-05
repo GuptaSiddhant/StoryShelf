@@ -100,13 +100,17 @@ export function phaseOf(
     case "cancelled": {
       return { status: "completed", conclusion: "cancelled" };
     }
+    case "failure": {
+      return failedPhase(input.informational);
+    }
     default: {
-      return {
-        status: "completed",
-        conclusion: input.informational === true ? "neutral" : "failure",
-      };
+      return failedPhase(input.informational);
     }
   }
+}
+
+function failedPhase(informational: boolean | undefined): CheckRunPhase {
+  return { status: "completed", conclusion: informational === true ? "neutral" : "failure" };
 }
 
 /** The check run to show for a desired status. */

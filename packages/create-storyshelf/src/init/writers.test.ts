@@ -2,11 +2,12 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type * as ManifestModule from "../manifest.ts";
 import type { Answers } from "./answers.ts";
 import { writeFiles } from "./writers.ts";
 
 vi.mock("../manifest.ts", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("../manifest.ts")>()),
+  ...(await importOriginal<typeof ManifestModule>()),
   // Pin the version so a release does not churn the snapshots; the peer ranges stay the manifest's.
   ownVersion: () => "0.3.2",
 }));

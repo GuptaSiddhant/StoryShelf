@@ -196,7 +196,7 @@ no-store`; never log a token (`redactSecrets`). Do not add routes under `/_s/` o
   consumer (not a priority) if it must not wait behind capture. Cancel all kinds with
   `cancel(buildId)`. Forked capture's parent consumes; the child never reads the queue.
 - **Catalog and UI.** Library/component/build pages render from `catalogOf()`
-  (`packages/app/src/store.ts`), never `index.json` directly. The component preview is click-to-load in
+  (`packages/app/src/store.ts`), never the raw Storybook index directly. The component preview is click-to-load in
   a sandbox without `allow-same-origin`. UI is server-rendered hono/jsx + HTMX + hono/css; no client
   framework and no UI adapter. Compose facades from `packages/app/src/ui/components.tsx` (`Button`,
   `Tabs`, `Badge`, `Alert`, `EmptyState`, `Stat`, `Field`, `Card`, `PageHeader`, `HStack`, `VStack`, …);
@@ -205,7 +205,7 @@ no-store`; never log a token (`redactSecrets`). Do not add routes under `/_s/` o
   (not `cx`), static values only. `packages/app/src/ui/consistency.test.ts` is a zero-tolerance
   ratchet. `src/ui/` is presentational: it never imports `store.ts`, `routers/`, `middleware/`,
   `pages/`, `@storyshelf/core/models` or `@storyshelf/core/test-helpers` (the same test enforces it);
-  the app-coupled chrome (`DocumentLayout`, `csrfField`, sidebar, top bar, client scripts) lives in
+  the app-coupled chrome (`DocumentLayout`, `csrfField`, top bar, client scripts) lives in
   `packages/app/src/shell/`, so extracting `ui/` later is a folder move. **A new component or variant ships with a story** (`*.stories.tsx` beside it, titled
   `UI/<Component>`; pages are `Pages/<Area>/<Page>`, one story per state): `packages/app/.storybook/`
   renders the real hono/jsx with the app's own styles, tokens and theme, and `turbo verify` builds it,
@@ -263,7 +263,10 @@ no-store`; never log a token (`redactSecrets`). Do not add routes under `/_s/` o
   accepted: no per-cloud packages; a cloud preset lives in the package it serves, and infrastructure is a
   versioned Terraform module per cloud on the published image. ADR 0052 (story switching during
   capture) is accepted behind `projects.switch_stories` (default off) and ships only after its
-  measurement gate passes.
+  measurement gate passes. ADR 0056 (server config file) is accepted, not yet implemented: every non-secret server
+  setting moves to one validated `storyshelf.server.jsonc`; the environment keeps only secrets,
+  platform-injected values, the file's location and a few break-glass switches. Until its epic lands,
+  a new operator setting goes through the `OPERATOR_SETTINGS` registry (`packages/core/src/config-env.ts`).
 - **Migrations keep the previous release working (ADR 0053).** Release N must run unchanged on the
   schema of N+1. Schema changes are expand steps (new table, nullable or constant-default column,
   non-unique index, widening) in any release; a drop, rename, new `NOT NULL`, unique index, check

@@ -14,11 +14,15 @@ const SHORTCUTS: { keys: string[]; action: string }[] = [
   { keys: ["?"], action: "Show this help" },
 ];
 
-/** Native dialog listing the review keyboard shortcuts (opened with `?`). */
+/**
+ * Native dialog listing the review page's keyboard shortcuts. The shell renders it on every page:
+ * the help menu opens it (`[data-shortcuts-open]`), and `?` opens it on the review page.
+ */
 export function ShortcutsDialog(): HtmlEscapedString | Promise<HtmlEscapedString> {
   return (
     <dialog class={shortcutsDialog} data-shortcuts aria-labelledby="shortcuts-title">
       <h2 id="shortcuts-title">Keyboard shortcuts</h2>
+      <p class="muted">On the build review page.</p>
       <dl>
         {SHORTCUTS.map((item) => (
           <>

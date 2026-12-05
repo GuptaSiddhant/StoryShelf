@@ -168,7 +168,7 @@ function viewportDims(
 function pxOf(value: string | number | undefined): number | undefined {
   if (typeof value === "number") return Math.round(value);
   const bare = typeof value === "string" ? value.trim() : "";
-  const match = /^(\d+(?:\.\d+)?)px$/u.exec(bare);
+  const match = /^(?<value>\d+(?:\.\d+)?)px$/u.exec(bare);
   return match ? Number(match[1]) : undefined;
 }
 

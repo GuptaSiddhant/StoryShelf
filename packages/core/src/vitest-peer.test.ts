@@ -8,7 +8,7 @@ import { describe, expect, it } from "vitest";
 
 const PACKAGE_DIR = join(import.meta.dirname, "..");
 const SRC = join(PACKAGE_DIR, "src");
-const SPECIFIER = /(?:from|import)\s*\(?\s*["']([^"']+)["']/gu;
+const SPECIFIER = /(?:from|import)\s*\(?\s*["'](?<specifier>[^"']+)["']/gu;
 const VITEST = /["']vitest(?:\/[^"']*)?["']/u;
 
 const pkg = JSON.parse(readFileSync(join(PACKAGE_DIR, "package.json"), "utf8")) as {

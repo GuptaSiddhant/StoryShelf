@@ -5,20 +5,25 @@ description: Deploy StoryShelf with Docker, subdomains, and auth.
 
 ## Docker Compose
 
+Generate the secret once, keep it, and pass it to Compose from the shell or an `.env` file (Compose does not evaluate `$(…)` inside `environment:`):
+
+```sh
+export SHELF_SECRET="$(openssl rand -hex 32)"   # ≥ 32 chars; the data volume needs the same value on every run
+```
+
 ```yaml
 services:
   storyshelf:
-    image: storyshelf:latest
+    image: ghcr.io/guptasiddhant/storyshelf:<version> # pin a version in production
     ports:
       - "3000:3000"
     volumes:
-      - storyshelf-data:/app/data
+      - storyshelf-data:/data
     environment:
-      - SHELF_SECRET=$(openssl rand -hex 32) # ≥ 32 chars
+      - SHELF_SECRET=${SHELF_SECRET:?set SHELF_SECRET to at least 32 random characters}
       - SHELF_CAPTURE_CONCURRENCY=2
       - SHELF_PURGE_TTL_DAYS=30
-      - BRANCH_TTL_DAYS=30
-      - BRANCH_GC_INTERVAL_MS=86400000
+      - SHELF_BRANCH_TTL_DAYS=30 # days a branch's baselines are kept after its last build
       # Auth (see /guides/auth/): local admin or SSO example
       # - SHELF_ADMIN_PASSWORD=a-long-admin-password   # ≥ 12 chars (local admin, via invite flow)
       # - SHELF_OIDC_ISSUER=https://keycloak.example.com/realms/myteam
@@ -30,13 +35,13 @@ volumes:
 
 ## Published Storybook subdomains
 
-Opt in to per-project subdomains by setting `PUBLISHED_BASE_DOMAIN` and adding a wildcard DNS record + TLS cert:
+Opt in to per-project subdomains with `storybookHosting: { mode: "subdomain", baseDomain }` in the server config (there is no environment variable for the base domain; the image's `SHELF_STORYBOOK_HOSTING` takes only `trusted` or `sandboxed`), and add a wildcard DNS record + TLS cert. The legacy `publishedBaseDomain` key still exists, but setting it together with `storybookHosting` stops boot, so use `storybookHosting` only (ADR 0051):
 
 ```txt
 *.stories.example.com  →  your.server
 ```
 
-Then `https://<slug>.stories.example.com` serves the latest published Storybook, and `https://<buildId>.<slug>.stories.example.com` serves a specific build.
+Then `https://<lowercase-build-id>.stories.example.com` serves one build (one DNS label under the base domain, so the single wildcard record and certificate cover it), and `https://<slug>.stories.example.com` redirects to the project on the portal (ADR 0051).
 
 ## Published Storybook compression
 
@@ -75,15 +80,15 @@ The server counts requests per client address. Behind a load balancer or reverse
 
 A forwarded header from a peer that is not trusted is never read, so set this only for proxies you run. The per-minute limits, per client address:
 
-| Route | Limit | Counted in |
-| --- | --- | --- |
-| `/api/v1/*` | 100 | the shared API bucket |
-| `/api/v1/tokens/*` | 10 | the shared API bucket |
-| `/api/v1/webhooks/*` | 20 | the shared API bucket |
-| Snapshot images (`…/snapshots/:id/image`) read by a signed-in user | 3000 | their own bucket |
-| Signed Storybook URLs (`/_s/`, `/_r/`) | 6000 (`storybookUrlRateLimit`) | their own bucket |
-| `/auth/*`, `/api/auth/*` | 100, 300 | their own buckets |
-| `GET /api/v1/health` | none | not counted |
+| Route                                                              | Limit                          | Counted in            |
+| ------------------------------------------------------------------ | ------------------------------ | --------------------- |
+| `/api/v1/*`                                                        | 100                            | the shared API bucket |
+| `/api/v1/tokens/*`                                                 | 10                             | the shared API bucket |
+| `/api/v1/webhooks/*`                                               | 20                             | the shared API bucket |
+| Snapshot images (`…/snapshots/:id/image`) read by a signed-in user | 3000                           | their own bucket      |
+| Signed Storybook URLs (`/_s/`, `/_r/`)                             | 6000 (`storybookUrlRateLimit`) | their own bucket      |
+| `/auth/*`, `/api/auth/*`                                           | 100, 300                       | their own buckets     |
+| `GET /api/v1/health`                                               | none                           | not counted           |
 
 An anonymous or token caller reading a snapshot image stays in the shared bucket. A limited request answers `429` with `Retry-After`; the CLI waits that long and retries a few times before it fails.
 

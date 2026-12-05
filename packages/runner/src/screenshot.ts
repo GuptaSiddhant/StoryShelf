@@ -140,14 +140,19 @@ export async function finishCapture(
   return { screenshot, a11yViolations, story, ends: sessionEndOf(story, report, videos) };
 }
 
+/** True when the page did not settle, or Storybook reported a render, play or unhandled error. */
+function settleFailed(report: SettleReport | undefined): boolean {
+  const problem = report?.renderError ?? report?.playError ?? report?.unhandled?.[0];
+  return report?.settled !== true || problem !== undefined;
+}
+
 /** Why the page may not be switched from after this capture, if anything says so. */
 export function sessionEndOf(
   story: StoryEntry,
   report: SettleReport | undefined,
   videosPaused: number,
 ): SessionEnd | undefined {
-  const problem = report?.renderError ?? report?.playError ?? report?.unhandled?.[0];
-  if (report?.settled !== true || problem !== undefined) return "failed";
+  if (settleFailed(report)) return "failed";
   if (story.tags?.includes("play-fn") === true) return "play";
   if (story.parameters?.isolate === true) return "isolate";
   if (story.parameters?.pauseAnimationAtEnd === true || videosPaused > 0) return "paused";

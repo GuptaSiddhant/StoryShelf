@@ -40,7 +40,7 @@ async function testDb(): Promise<DatabaseAdapter> {
 
 async function credentialHash(db: DatabaseAdapter, userId: string): Promise<string | null> {
   const rows = (await db.list(baseAuthTables.account, {
-    where: eq(getTableColumns(baseAuthTables.account)["userId"] as unknown as SQLWrapper, userId),
+    where: eq(getTableColumns(baseAuthTables.account).userId as unknown as SQLWrapper, userId),
   })) as unknown as Record<string, unknown>[];
   const credential = rows.find((row) => row["providerId"] === "credential");
   return (credential?.["password"] as string | null) ?? null;
@@ -73,7 +73,7 @@ describe("engine invites", () => {
 
     const engineUsers = (await db.list(baseAuthTables.user, {
       where: eq(
-        getTableColumns(baseAuthTables.user)["email"] as unknown as SQLWrapper,
+        getTableColumns(baseAuthTables.user).email as unknown as SQLWrapper,
         "lead@example.com",
       ),
     })) as unknown as Record<string, unknown>[];

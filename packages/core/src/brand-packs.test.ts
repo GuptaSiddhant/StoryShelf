@@ -26,4 +26,11 @@ describe("brand packs", () => {
       expect(result.success, `pack ${name}`).toBe(true);
     }
   });
+
+  it("refuses the removed sidebarBg option (#1568)", () => {
+    const light = { ...brandPacks["storyshelf"]!.light, sidebarBg: "#fff" };
+    const result = uiConfigSchema.safeParse({ lightTheme: light });
+    expect(result.success).toBe(false);
+    expect(JSON.stringify(result.error?.issues)).toContain("sidebarBg");
+  });
 });

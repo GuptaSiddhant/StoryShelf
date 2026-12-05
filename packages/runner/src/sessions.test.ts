@@ -1,6 +1,7 @@
 import type { RenderedSnapshot, StoryEntry } from "@storyshelf/core/adapter/capture-runner";
 import type { SwitchSession } from "@storyshelf/core/adapter/capture-runner";
 import { beforeEach, describe, expect, it, vi, type Mock } from "vitest";
+import type * as ScreenshotModule from "./screenshot.ts";
 import { runSession, type SessionRun } from "./sessions.ts";
 
 const mocks = vi.hoisted(() => ({
@@ -12,7 +13,7 @@ const mocks = vi.hoisted(() => ({
 }));
 vi.mock("./pages.ts", () => ({ acquirePage: mocks.acquirePage }));
 vi.mock("./screenshot.ts", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("./screenshot.ts")>()),
+  ...(await importOriginal<typeof ScreenshotModule>()),
   runCapture: mocks.runCapture,
 }));
 vi.mock("./switch-capture.ts", () => ({

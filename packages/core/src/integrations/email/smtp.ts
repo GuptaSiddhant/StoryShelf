@@ -1,4 +1,5 @@
 import type { Transporter } from "nodemailer";
+import type * as NodemailerModule from "nodemailer";
 import type { EmailMessage, EmailSender } from "../../adapters/email-sender.ts";
 import { readSetting } from "../../env-settings/read.ts";
 import type { Logger } from "../../logger.ts";
@@ -9,7 +10,7 @@ import { version } from "./version.ts";
 export const NODEMAILER_RANGE = "^10.2.1";
 
 /** Load the optional `nodemailer` peer, or throw with an install hint (never at import time). */
-async function loadNodemailer(): Promise<typeof import("nodemailer")> {
+async function loadNodemailer(): Promise<typeof NodemailerModule> {
   try {
     return await import("nodemailer");
   } catch (error) {

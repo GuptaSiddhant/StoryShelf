@@ -96,6 +96,18 @@ function startGitLabStub(): Promise<{
     `/api/v4/projects/${GITLAB_PROJECT_ID}`,
   ]);
   const statusPath = /^\/api\/v4\/projects\/[^/]+\/statuses\/(?<sha>[^/?]+)$/u;
+  const recordStatus = async (
+    req: IncomingMessage,
+    res: ServerResponse,
+    sha: string,
+  ): Promise<void> => {
+    let text = "";
+    for await (const chunk of req) text += String(chunk);
+    const body = JSON.parse(text) as { state?: string; context?: string; name?: string };
+    const context = body.context ?? body.name ?? "";
+    statuses.push({ sha: decodeURIComponent(sha), state: body.state ?? "", context });
+    return answer(res, 201, { id: statuses.length, ...body });
+  };
   const handle = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
     const path = (req.url ?? "").split("?")[0] ?? "";
     seen.push(`${req.method} ${path}`);
@@ -106,14 +118,7 @@ function startGitLabStub(): Promise<{
       return answer(res, 200, { active: true, revoked: false });
     }
     const sha = statusPath.exec(path)?.groups?.["sha"];
-    if (req.method === "POST" && sha !== undefined) {
-      let text = "";
-      for await (const chunk of req) text += String(chunk);
-      const body = JSON.parse(text) as { state?: string; context?: string; name?: string };
-      const context = body.context ?? body.name ?? "";
-      statuses.push({ sha: decodeURIComponent(sha), state: body.state ?? "", context });
-      return answer(res, 201, { id: statuses.length, ...body });
-    }
+    if (req.method === "POST" && sha !== undefined) return await recordStatus(req, res, sha);
     return answer(res, 404, { message: "404 Not Found" });
   };
   const server = createServer((req, res) => {
@@ -496,7 +501,8 @@ describe.skipIf(!enabled)("golden path in a browser, on the Fly container", () =
           [`${BASE}${path}`, body, headers] as const,
         );
       await view.goto(`${BASE}/profile`);
-      const csrf = (await view.content()).match(/name="csrf_token"\s+value="([^"]+)"/u)?.[1] ?? "";
+      const csrf =
+        (await view.content()).match(/name="csrf_token"\s+value="(?<token>[^"]+)"/u)?.[1] ?? "";
       expect(await write("/profile", `name=Changed&csrf_token=${csrf}`)).toBe(403);
       expect(await write(`/api/v1/projects/${DEMO_SLUG}/builds/none/comments`, "body=hi")).toBe(
         403,

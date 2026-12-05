@@ -1,10 +1,11 @@
+import type * as NodeCryptoModule from "node:crypto";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { slugify, ulid } from "./ulid.ts";
 
 const forced = vi.hoisted(() => ({ bytes: undefined as Buffer | undefined }));
 
 vi.mock("node:crypto", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("node:crypto")>();
+  const actual = await importOriginal<typeof NodeCryptoModule>();
   return {
     ...actual,
     randomBytes: (size: number) => forced.bytes ?? actual.randomBytes(size),

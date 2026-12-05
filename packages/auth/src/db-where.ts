@@ -61,13 +61,38 @@ function likeEscaped(target: SQL, pattern: string): SQL {
 function singleCondition(table: Table, item: Where): SQL {
   const column = columnOf(table, item.field);
   const operator = item.operator ?? "eq";
-  const raw =
-    typeof item.value === "string" && item.mode === "insensitive"
-      ? item.value.toLowerCase()
-      : item.value;
-  const target =
-    typeof item.value === "string" && item.mode === "insensitive" ? lowered(column) : column;
+  const insensitive = typeof item.value === "string" && item.mode === "insensitive";
+  const raw = insensitive ? (item.value as string).toLowerCase() : item.value;
+  const target = insensitive ? lowered(column) : column;
   const value = toDriverScalar(raw);
+  if (isComparison(operator)) {
+    return comparison(operator, target, value);
+  }
+  return listOrPattern(operator, target, value, raw);
+}
+
+function isComparison(operator: string): operator is ComparisonOperator {
+  return ["eq", "ne", "lt", "lte", "gt", "gte"].includes(operator);
+}
+
+function listOrPattern(operator: string, target: SQL, value: unknown, raw: Where["value"]): SQL {
+  switch (operator) {
+    case "in":
+      return inArray(target, toArray(value));
+    case "not_in":
+      return not(inArray(target, toArray(value)));
+    case "contains":
+    case "starts_with":
+    case "ends_with":
+      return likeEscaped(target, patternValue(operator, String(raw ?? "")));
+    default:
+      throw new Error(`Unsupported auth where operator "${operator}"`);
+  }
+}
+
+type ComparisonOperator = "eq" | "ne" | "lt" | "lte" | "gt" | "gte";
+
+function comparison(operator: ComparisonOperator, target: SQL, value: unknown): SQL {
   switch (operator) {
     case "eq":
       return eq(target, value);
@@ -81,16 +106,8 @@ function singleCondition(table: Table, item: Where): SQL {
       return gt(target, value as string | number);
     case "gte":
       return gte(target, value as string | number);
-    case "in":
-      return inArray(target, toArray(value));
-    case "not_in":
-      return not(inArray(target, toArray(value)));
-    case "contains":
-    case "starts_with":
-    case "ends_with":
-      return likeEscaped(target, patternValue(operator, String(raw ?? "")));
     default:
-      throw new Error(`Unsupported auth where operator "${String(operator)}"`);
+      return eq(target, value);
   }
 }
 

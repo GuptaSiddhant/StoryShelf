@@ -187,7 +187,7 @@ function applyIdentityStatements(client: Database, logger: Logger | undefined): 
         statement,
         (sql) =>
           Number(
-            (client.query(sql).get() as { duplicate_groups: number | bigint })["duplicate_groups"],
+            (client.query(sql).get() as { duplicate_groups: number | bigint }).duplicate_groups,
           ),
         logger,
       );

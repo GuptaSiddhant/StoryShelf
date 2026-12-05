@@ -23,6 +23,19 @@ export class BaselineApprovalConflict extends BaselineWriteConflict {
   }
 }
 
+/** True when the stored snapshot no longer matches the one the approval was computed from. */
+function snapshotChanged(stored: Snapshot, expected: AtomicBaselineApproval["snapshot"]): boolean {
+  return (
+    stored.projectId !== expected.projectId ||
+    stored.buildId !== expected.buildId ||
+    stored.status !== expected.status ||
+    stored.updatedAt !== expected.updatedAt ||
+    stored.screenshotPath !== expected.screenshotPath ||
+    stored.baselineId !== expected.baselineId ||
+    stored.baselineVersion !== expected.baselineVersion
+  );
+}
+
 export async function approveInTransaction(
   tx: TxStore,
   tables: Tables,
@@ -32,16 +45,7 @@ export async function approveInTransaction(
     tables.snapshots,
     input.snapshot.id,
   )) as unknown as Snapshot | null;
-  if (
-    !snapshot ||
-    snapshot.projectId !== input.snapshot.projectId ||
-    snapshot.buildId !== input.snapshot.buildId ||
-    snapshot.status !== input.snapshot.status ||
-    snapshot.updatedAt !== input.snapshot.updatedAt ||
-    snapshot.screenshotPath !== input.snapshot.screenshotPath ||
-    snapshot.baselineId !== input.snapshot.baselineId ||
-    snapshot.baselineVersion !== input.snapshot.baselineVersion
-  )
+  if (!snapshot || snapshotChanged(snapshot, input.snapshot))
     throw new BaselineApprovalConflict("Snapshot changed during approval; reload and retry");
   const build = (await tx.get(tables.builds, snapshot.buildId)) as unknown as Build | null;
   const project = (await tx.get(tables.projects, snapshot.projectId)) as unknown as Project | null;

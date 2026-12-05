@@ -86,7 +86,7 @@ describe("DocumentLayout stylesheet", () => {
 });
 
 describe("DocumentLayout content width", () => {
-  it("gives the settings page a form-width column and the builds list the list width", async () => {
+  it("gives the settings page a section-list column and the builds list the list width", async () => {
     const { db } = makeDatabase();
     const { storage } = makeStorage();
     const app = createShelfApp({
@@ -100,7 +100,7 @@ describe("DocumentLayout content width", () => {
       await app.request(res.headers.get("location") ?? `/projects/${project.slug}/settings`)
     ).text();
     const builds = await (await app.request(`/projects/${project.slug}/builds`)).text();
-    expect(settings).toContain("shell-content-form");
-    expect(builds).not.toContain("shell-content-form");
+    expect(settings).toContain("shell-content-sections");
+    expect(builds).not.toContain("shell-content-sections");
   });
 });
