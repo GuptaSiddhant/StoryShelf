@@ -60,7 +60,7 @@ serviceAccount:
     eks.amazonaws.com/role-arn: arn:aws:iam::123456789012:role/storyshelf # credentials from the SDK chain
 ```
 
-Set exactly one of `external.objectStorage.s3`, `gcs` or `azure`. Credentials come from each SDK's own chain (IRSA, Workload Identity, Entra Workload ID through the `serviceAccount.annotations`), or from a Secret you name in `extraEnvFrom`, for example one with `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` for MinIO. For a database, point `DATABASE_URL` at your operator's own Postgres, such as [CloudNativePG](https://cloudnative-pg.io/); the chart bundles none.
+Set exactly one of `external.objectStorage.s3`, `gcs` or `azure`. Credentials come from each SDK's own chain (IRSA, Workload Identity, Entra Workload ID through the `serviceAccount.annotations`), or from a Secret you name in `extraEnvFrom`, for example one with `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` for an S3-compatible store. For a database, point `DATABASE_URL` at your operator's own Postgres, such as [CloudNativePG](https://cloudnative-pg.io/); the chart bundles none.
 
 ## Secrets
 
@@ -122,4 +122,4 @@ The container runs as the image's non-root `node` user with a read-only root fil
 
 ## Tested in CI
 
-Every change under `deploy/helm/` runs `helm lint`, renders every values file against `values.schema.json`, checks that the chart refuses the cases above, and installs it in a kind cluster in both storage modes with the image built from the same commit, then runs `scripts/smoke.sh` against the Service. External mode there uses Postgres and MinIO in the cluster and two replicas.
+Every change under `deploy/helm/` runs `helm lint`, renders every values file against `values.schema.json`, checks that the chart refuses the cases above, and installs it in a kind cluster in both storage modes with the image built from the same commit, then runs `scripts/smoke.sh` against the Service. External mode there uses Postgres and a LocalStack S3 server in the cluster and two replicas.

@@ -842,7 +842,7 @@ jobs:
           fi
           kubectl --namespace sqlite get deployment shelf-storyshelf -o jsonpath='{.spec.strategy.type}' | grep -x Recreate
 
-      # External mode: Postgres and MinIO in the cluster, two identical replicas sharing both.
+      # External mode: Postgres and LocalStack S3 in the cluster, two identical replicas sharing both.
       - name: Install in external mode and smoke the Service
         if: steps.filter.outputs.run == 'true'
         run: |
@@ -852,9 +852,9 @@ jobs:
           kubectl --namespace external create secret generic storyshelf-ci \
             --from-literal=DATABASE_URL='postgres://storyshelf:ci-password@postgres:5432/storyshelf' \
             --from-literal=SHELF_SECRET='ci-only-secret-0123456789abcdef0123456789abcdef'
-          kubectl --namespace external create secret generic minio-credentials \
-            --from-literal=AWS_ACCESS_KEY_ID=ci-access-key --from-literal=AWS_SECRET_ACCESS_KEY=ci-secret-key-value
-          kubectl --namespace external rollout status deployment/postgres deployment/minio --timeout=3m
+          kubectl --namespace external create secret generic s3-credentials \
+            --from-literal=AWS_ACCESS_KEY_ID=test --from-literal=AWS_SECRET_ACCESS_KEY=test
+          kubectl --namespace external rollout status deployment/postgres deployment/s3 --timeout=3m
           helm install shelf deploy/helm/storyshelf --namespace external \
             -f deploy/helm/storyshelf/ci/external-values.yaml --wait --timeout 8m
           kubectl --namespace external port-forward service/shelf-storyshelf 8082:80 > pf-external.log 2>&1 &

@@ -1,4 +1,4 @@
-# CI only: a throwaway Postgres and MinIO for the external storage mode. The passwords are not secrets.
+# CI only: a throwaway Postgres and an S3 server (LocalStack) for the external storage mode. The passwords are not secrets.
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -34,37 +34,54 @@ spec:
   ports:
     - port: 5432
 ---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: s3-init
+data:
+  create-bucket.sh: |
+    #!/bin/sh
+    awslocal s3 mb s3://storyshelf
+---
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: minio
+  name: s3
 spec:
   replicas: 1
   selector:
-    matchLabels: { app: minio }
+    matchLabels: { app: s3 }
   template:
     metadata:
-      labels: { app: minio }
+      labels: { app: s3 }
     spec:
       containers:
-        - name: minio
-          image: minio/minio:RELEASE.2024-10-13T13-34-11Z
-          # A directory under the data root is a bucket.
-          command: [sh, -c, "mkdir -p /data/storyshelf && exec minio server /data"]
+        - name: localstack
+          # The last community release that needs no auth token; S3 only.
+          image: localstack/localstack:3.8.1
           env:
-            - { name: MINIO_ROOT_USER, value: ci-access-key }
-            - { name: MINIO_ROOT_PASSWORD, value: ci-secret-key-value }
+            - { name: SERVICES, value: s3 }
           ports:
-            - containerPort: 9000
+            - containerPort: 4566
+          volumeMounts:
+            - { name: init, mountPath: /etc/localstack/init/ready.d }
+          # Ready once the init hook has made the bucket.
           readinessProbe:
-            httpGet: { path: /minio/health/ready, port: 9000 }
+            exec:
+              command: [awslocal, s3api, head-bucket, --bucket, storyshelf]
             periodSeconds: 3
+            failureThreshold: 60
+      volumes:
+        - name: init
+          configMap:
+            name: s3-init
+            defaultMode: 0755
 ---
 apiVersion: v1
 kind: Service
 metadata:
-  name: minio
+  name: s3
 spec:
-  selector: { app: minio }
+  selector: { app: s3 }
   ports:
-    - port: 9000
+    - port: 4566
