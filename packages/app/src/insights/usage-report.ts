@@ -1,4 +1,5 @@
 /** Aggregates for the site-admin AI usage page (counted tokens per day and profile). */
+import type { AiProfileInfo } from "@storyshelf/core/ai";
 import { countedTokens, utcDay } from "@storyshelf/core/insights";
 import { AiUsageModel } from "@storyshelf/core/models";
 import type { AiUsageRow } from "@storyshelf/core/schema";
@@ -17,6 +18,8 @@ export interface UsageProfile {
   profile: string;
   tokens: number;
   calls: number;
+  /** The profile as configured now; null when usage exists for a profile that is no longer configured. */
+  configured: AiProfileInfo | null;
 }
 
 /** What the admin page shows. */
@@ -57,12 +60,31 @@ function aggregate(
       tokens,
       failed,
     );
-    addTo(profiles, row.profile, (profile) => ({ profile, tokens: 0, calls: 0 }), tokens, failed);
+    addTo(
+      profiles,
+      row.profile,
+      (profile) => ({ profile, tokens: 0, calls: 0, configured: null }),
+      tokens,
+      failed,
+    );
   }
   return {
     days: [...days.values()].toSorted((a, b) => b.day.localeCompare(a.day)),
     profiles: [...profiles.values()].toSorted((a, b) => b.tokens - a.tokens),
   };
+}
+
+/** Attach each configured profile's description; configured profiles without usage are listed too. */
+function withConfigured(usage: UsageProfile[], configured: AiProfileInfo[]): UsageProfile[] {
+  const byName = new Map(configured.map((info) => [info.name, info]));
+  const used = new Set(usage.map((entry) => entry.profile));
+  const idle = configured
+    .filter((info) => !used.has(info.name))
+    .map((info) => ({ profile: info.name, tokens: 0, calls: 0, configured: info }));
+  return [
+    ...usage.map((entry) => ({ ...entry, configured: byName.get(entry.profile) ?? null })),
+    ...idle,
+  ];
 }
 
 /** Summarize the last `windowDays` of usage (UTC days, newest first). */
@@ -77,7 +99,7 @@ export async function buildUsageReport(
   const { days, profiles } = aggregate(rows, visionWeight);
   return {
     days,
-    profiles,
+    profiles: withConfigured(profiles, deps.ai.describeProfiles?.() ?? []),
     todayTokens: days.find((d) => d.day === utcDay(now))?.tokens ?? 0,
     dailyTokens: dailyTokens ?? null,
   };

@@ -1,5 +1,5 @@
 import type { HtmlEscapedString } from "hono/utils/html";
-import type { UsageReport } from "../insights/usage-report.ts";
+import type { UsageProfile, UsageReport } from "../insights/usage-report.ts";
 import type { RenderedContent } from "../shell/document.tsx";
 import { Card, EmptyState, Meta, SectionTitle, Stat, Table, VStack } from "../ui/components.tsx";
 import { renderAdminPage } from "./admin-layout.tsx";
@@ -32,6 +32,28 @@ function DaysTable(props: {
   );
 }
 
+/** A profile's provider and model, with its thinking and image settings when it has them. */
+export function ProfileModel(props: {
+  info: UsageProfile["configured"];
+}): HtmlEscapedString | Promise<HtmlEscapedString> {
+  const { info } = props;
+  if (info === null) {
+    return <Meta as="span">not configured</Meta>;
+  }
+  const details = [
+    info.thinking === undefined ? undefined : `thinking: ${info.thinking}`,
+    info.images === "off" ? "images: off" : `images: ${info.imageModel ?? "on"}`,
+  ].filter((part): part is string => part !== undefined);
+  return (
+    <>
+      <Meta as="span" mono>
+        {info.model}
+      </Meta>
+      <Meta as="div">{details.join(" · ")}</Meta>
+    </>
+  );
+}
+
 function ProfilesTable(props: {
   profiles: UsageReport["profiles"];
 }): HtmlEscapedString | Promise<HtmlEscapedString> {
@@ -41,6 +63,7 @@ function ProfilesTable(props: {
         <thead>
           <tr>
             <th>Profile</th>
+            <th>Model</th>
             <th>Tokens</th>
             <th>Calls</th>
           </tr>
@@ -49,6 +72,9 @@ function ProfilesTable(props: {
           {props.profiles.map((profile) => (
             <tr>
               <td>{profile.profile}</td>
+              <td>
+                <ProfileModel info={profile.configured} />
+              </td>
               <td>{profile.tokens}</td>
               <td>{profile.calls}</td>
             </tr>

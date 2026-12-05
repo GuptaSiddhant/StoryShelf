@@ -68,7 +68,7 @@ export const withDependencies = (aiState: "ok" | "failed"): HealthReport => {
         category: "ai",
         kind: "ai",
         name: "AI",
-        version: "",
+        version: "0.20.0",
         hasLifecycle: true,
         state: aiState,
         latencyMs: 1,
