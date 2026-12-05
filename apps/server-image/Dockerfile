@@ -95,6 +95,9 @@ RUN printf '#!/bin/sh\nexec node /app/dist/bin.mjs "$@"\n' > /usr/local/bin/stor
 RUN mkdir -p /data && chown node:node /data
 ENV NODE_ENV=production \
     PORT=3000
+# How this image takes its settings: `file` = storyshelf.server.jsonc, and the moved `SHELF_*`
+# variables refuse to boot (ADR 0056). The release dry run reads it to launch the previous image.
+LABEL org.storyshelf.settings="file"
 EXPOSE 3000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
   CMD node -e "fetch('http://127.0.0.1:'+(process.env.PORT||3000)+'/api/v1/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"

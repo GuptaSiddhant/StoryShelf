@@ -170,8 +170,13 @@ jobs:
           docker volume create demo-data
           if [ "$FILLED" = true ]; then
             # Releases before 0.15.0 read the names from before #1308; 0.15.0 and later read only
-            # the `SHELF_*` names and refuse the old ones.
-            if [ "$(echo "${PREV#v}" | awk -F. '{ print ($1 == 0 && $2 < 15) }')" = 1 ]; then
+            # the `SHELF_*` names and refuse the old ones. An official image labelled
+            # `org.storyshelf.settings=file` reads storyshelf.server.jsonc and refuses those names too.
+            settings=$(docker inspect -f '{{ index .Config.Labels "org.storyshelf.settings" }}' demo-prev)
+            if [ "$settings" = file ]; then
+              docker run -d --name prev -p 3000:3000 -v demo-data:/data -e SHELF_SECRET="$DRY_RUN_SECRET" \
+                -e PORT=3000 -e SHELF_SERVER_CONFIG_JSON='{ "auth": { "mode": "none" } }' demo-prev
+            elif [ "$(echo "${PREV#v}" | awk -F. '{ print ($1 == 0 && $2 < 15) }')" = 1 ]; then
               docker run -d --name prev -p 3000:3000 -v demo-data:/data -e SECRET="$DRY_RUN_SECRET" \
                 -e PORT=3000 -e DATA_DIR=/data demo-prev
             else
