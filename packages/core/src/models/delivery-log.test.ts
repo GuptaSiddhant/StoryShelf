@@ -76,6 +76,20 @@ describe("DeliveryLogModel", () => {
     expect(last.hasMore).toBe(false);
   });
 
+  it("orders attempts that ended in the same millisecond by when they were written", async () => {
+    const { db } = makeDatabase();
+    const model = new DeliveryLogModel(db);
+    for (const event of ["first", "second", "third"]) {
+      // oxlint-disable-next-line no-await-in-loop -- ordered writes
+      await model.record(entry({ at: at(1), event, outcome: "failed", httpStatus: 500 }));
+    }
+
+    const { rows } = await model.deliveriesFor(target);
+    expect(rows.map((row) => row.event)).toEqual(["third", "second", "first"]);
+    const failed = await model.listFailed(at(0).toISOString(), { limit: 10, offset: 0 });
+    expect(failed.map((row) => row.event)).toEqual(["third", "second", "first"]);
+  });
+
   it("summarises a project's targets of one kind", async () => {
     const { db } = makeDatabase();
     const model = new DeliveryLogModel(db);
