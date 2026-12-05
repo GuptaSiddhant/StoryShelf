@@ -36,7 +36,6 @@ function chromeCss(): string {
     @property --edge-fade-start { syntax: "<length>"; inherits: false; initial-value: 0px; }
     @property --edge-fade-end { syntax: "<length>"; inherits: false; initial-value: 0px; }
     @keyframes ss-edge-fade { 0% { --edge-fade-start: 0px; --edge-fade-end: 24px; } 8% { --edge-fade-start: 24px; --edge-fade-end: 24px; } 92% { --edge-fade-start: 24px; --edge-fade-end: 24px; } 100% { --edge-fade-start: 24px; --edge-fade-end: 0px; } }
-    @media (min-width: 881px) { html[data-sidebar="rail"] { --sidebar-width: 68px; } }
     [data-theme-icon] { display: none; }
     [data-theme="light"] [data-theme-icon="light"], [data-theme="dark"] [data-theme-icon="dark"], [data-theme="system"] [data-theme-icon="system"] { display: inline-flex; }`;
 }

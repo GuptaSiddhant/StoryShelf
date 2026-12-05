@@ -22,6 +22,9 @@ function publicFailures(
   }));
 }
 
+/** The System pages that report setup state themselves: the overview and the Server section. */
+const SETUP_EXEMPT_PAGES: ReadonlySet<string> = new Set(["/admin", "/admin/server"]);
+
 /**
  * Block requests until adapter setup settles; answer 503 with the per-adapter
  * failures when setup failed. Health probes and the admin System page are
@@ -31,7 +34,7 @@ function publicFailures(
 export function setupGate(getReady: () => Promise<AdapterSetupResult>) {
   // oxlint-disable-next-line typescript/no-invalid-void-type -- Hono middleware may not return Response
   return async (c: Context, next: Next): Promise<Response | void> => {
-    if (c.req.path === "/api/v1/health" || c.req.path === "/admin") {
+    if (c.req.path === "/api/v1/health" || SETUP_EXEMPT_PAGES.has(c.req.path)) {
       await next();
       return;
     }

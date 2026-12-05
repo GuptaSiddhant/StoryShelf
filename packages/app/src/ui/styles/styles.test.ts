@@ -49,7 +49,7 @@ describe("baseStyle", () => {
     expect(css).not.toContain(".card--padded");
     expect(css).not.toContain(".page-header__title");
     expect(css).not.toContain(".breadcrumbs ol");
-    expect(css).not.toContain(".sidebar__link--active");
+    expect(css).not.toContain(".sidebar");
     expect(css).not.toContain(".topbar__inner");
     expect(css).not.toContain(".diff-grid");
     expect(css).not.toContain(".review-bar");

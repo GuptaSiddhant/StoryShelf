@@ -82,6 +82,10 @@ packages/
   cli/            storyshelf              — CLI client (init, create, upload, purge, retry)
   create-storyshelf/ create-storyshelf       — `npm create storyshelf`: scaffolds a server project
   runner/         @storyshelf/runner — Playwright capture runner
+  affected/       @storyshelf/affected — dependency-graph tracing that selects the stories a change affects
+  common/         @storyshelf/common — settings, guarded outbound HTTP, redaction and tracing shared by the packages
+  mcp/            @storyshelf/mcp — MCP server: let AI agents read builds and diffs and comment on reviews
+  storybook-addon/ @storyshelf/storybook-addon — review badge beside each story in a Storybook published by StoryShelf
   observability/  @storyshelf/observability — OpenTelemetry tracing/metrics/log-correlation
   ai/             @storyshelf/ai — AI insights (build triage, project health) on the Vercel AI SDK
 apps/

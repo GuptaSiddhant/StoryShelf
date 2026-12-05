@@ -40,8 +40,14 @@ COPY --from=pruner /app/config ./config
 RUN chown -R node:node /app
 USER node
 # TOOLCHAIN 3/4: install the pruned dependencies (dev tooling included: this stage only bundles).
+# Up to three attempts: the registry sometimes cuts a large native tarball short under the arm64
+# emulated build ("end of file before message length reached"), which failed the v0.19.0 release
+# twice. A frozen lockfile makes a retry install exactly the same tree.
 RUN --mount=type=cache,target=/root/.cache/nub,id=nub-cache \
-    nub install --frozen-lockfile
+    for attempt in 1 2 3; do \
+      nub install --frozen-lockfile && exit 0; \
+      echo "nub install failed (attempt $attempt of 3)" >&2; sleep 10; \
+    done; exit 1
 COPY --chown=node:node --from=pruner /app/out/full ./
 # Bundle the workspace into one file; pino, pg, Playwright, axe-core and sharp stay external (rolldown.config.ts).
 RUN nubx rolldown -c apps/server-image/rolldown.config.ts
@@ -57,7 +63,10 @@ WORKDIR /app
 COPY --from=pruner /app/out/json ./
 COPY --from=pruner /app/nub.jsonc ./nub.jsonc
 RUN --mount=type=cache,target=/root/.cache/nub,id=nub-cache \
-    nub install --frozen-lockfile --prod --filter-prod server-image
+    for attempt in 1 2 3; do \
+      nub install --frozen-lockfile --prod --filter-prod server-image && exit 0; \
+      echo "nub install failed (attempt $attempt of 3)" >&2; sleep 10; \
+    done; exit 1
 
 # The hosting variant starts with capture off and loads only pino and pg (measured at boot, #1556):
 # `playwright-core`, `axe-core` and `sharp` are imported on first capture, never at startup. Drop
