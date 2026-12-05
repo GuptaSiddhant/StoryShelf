@@ -200,6 +200,7 @@ export default defineConfig({
             { label: "Overview", slug: "guides/deployment" },
             { label: "Sizing & cost", slug: "guides/sizing" },
             { label: "Docker Compose", slug: "guides/deployment/docker-compose" },
+            { label: "Kubernetes", slug: "guides/deployment/kubernetes" },
             { label: "AWS", slug: "guides/deployment/aws" },
             { label: "Azure", slug: "guides/deployment/azure" },
             { label: "GCP", slug: "guides/deployment/gcp" },

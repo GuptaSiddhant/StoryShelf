@@ -43,13 +43,14 @@ export const BUNDLES = [
     covers:
       "run a server: deployment overview, Docker Compose, sizing, configuration, observability",
     groups: ["Deploy & operate"],
-    // A one-off migration guide, the three per-cloud pages (module inputs, permissions, costs) and a
+    // A one-off migration guide, the three per-cloud pages and the Kubernetes page (inputs, permissions, costs) and a
     // long page for adapter authors, each one link away in llms.txt: the budget leaves no room.
     exclude: [
       "/guides/deployment/migrate-terraform/",
       "/guides/deployment/aws/",
       "/guides/deployment/gcp/",
       "/guides/deployment/azure/",
+      "/guides/deployment/kubernetes/",
       "/guides/custom-adapters/",
     ],
     budget: 25_000,
@@ -116,13 +117,14 @@ export const BUNDLES = [
     file: "llms-cloud.txt",
     title: "StoryShelf: cloud deployment",
     about:
-      "Deploying on AWS, Azure or GCP (module inputs, permissions, costs), migrating a Terraform stack, and backup and restore.",
-    covers: "AWS, Azure and GCP deployment, Terraform migration, backup and restore",
+      "Deploying on AWS, Azure, GCP or Kubernetes (module and chart inputs, permissions, costs), migrating a Terraform stack, and backup and restore.",
+    covers: "AWS, Azure, GCP and Kubernetes deployment, Terraform migration, backup and restore",
     groups: [],
     pages: [
       "/guides/deployment/aws/",
       "/guides/deployment/azure/",
       "/guides/deployment/gcp/",
+      "/guides/deployment/kubernetes/",
       "/guides/deployment/migrate-terraform/",
       "/guides/backup-restore/",
     ],

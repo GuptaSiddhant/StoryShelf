@@ -1,0 +1,249 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "StoryShelf chart values",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "variant": { "enum": ["full", "hosting"] },
+    "image": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "repository": { "type": "string", "minLength": 1 },
+        "tag": { "type": "string" },
+        "pullPolicy": { "enum": ["Always", "IfNotPresent", "Never"] }
+      }
+    },
+    "imagePullSecrets": { "type": "array" },
+    "nameOverride": { "type": "string" },
+    "fullnameOverride": { "type": "string" },
+    "storage": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "mode": { "enum": ["sqlite", "external"] },
+        "sqlite": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "persistence": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "size": {
+                  "type": "string",
+                  "pattern": "^[0-9]+(\\.[0-9]+)?(Ki|Mi|Gi|Ti|Pi|Ei|k|M|G|T|P|E)?$"
+                },
+                "storageClass": { "type": "string" },
+                "accessModes": { "type": "array", "items": { "type": "string" }, "minItems": 1 },
+                "existingClaim": { "type": "string" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "external": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "database": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "poolMax": { "type": ["integer", "null"], "minimum": 1 },
+            "ca": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "existingSecret": { "type": "string" },
+                "key": { "type": "string", "minLength": 1 }
+              }
+            }
+          }
+        },
+        "objectStorage": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "s3": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "bucket": { "type": "string" },
+                "endpoint": { "type": "string" },
+                "region": { "type": "string" }
+              }
+            },
+            "gcs": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": { "bucket": { "type": "string" }, "projectId": { "type": "string" } }
+            },
+            "azure": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "account": { "type": "string" },
+                "container": { "type": "string" },
+                "clientId": { "type": "string" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "replicas": { "type": "integer", "minimum": 1 },
+    "autoscaling": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "minReplicas": { "type": "integer", "minimum": 1 },
+        "maxReplicas": { "type": "integer", "minimum": 1 },
+        "targetCPUUtilizationPercentage": { "type": "integer", "minimum": 1, "maximum": 100 }
+      }
+    },
+    "existingSecret": { "type": "string" },
+    "secretKeys": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "secret": { "type": "string", "minLength": 1 },
+        "adminPassword": { "type": "string", "minLength": 1 },
+        "databaseUrl": { "type": "string", "minLength": 1 }
+      }
+    },
+    "auth": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "mode": { "enum": ["password", "none"] },
+        "adminEmail": { "type": "string" }
+      }
+    },
+    "config": {
+      "description": "Server settings by option path. Only options the image reads today are accepted.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "trustProxy": { "type": ["string", "integer", "boolean"] },
+        "publicBaseUrl": { "type": "string", "pattern": "^(https?://.+)?$" },
+        "purgeTtlDays": { "type": ["integer", "null"], "minimum": 1 },
+        "branchTtlDays": { "type": ["integer", "string"], "minimum": 1, "pattern": "^off$" },
+        "insightsTtlDays": { "type": ["integer", "string"], "minimum": 1, "pattern": "^off$" },
+        "aiUsageTtlDays": { "type": ["integer", "string"], "minimum": 1, "pattern": "^off$" },
+        "expiredAuthTtlDays": { "type": ["integer", "string"], "minimum": 1, "pattern": "^off$" },
+        "maxUploadBytes": { "type": ["integer", "string"], "minimum": 1 },
+        "maxUnzippedBytes": { "type": ["integer", "string"], "minimum": 1 },
+        "maxZipEntries": { "type": "integer", "minimum": 1 },
+        "supersedeOnCreate": { "type": "boolean" },
+        "serverTiming": { "type": "boolean" },
+        "viewports": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "width", "height"],
+            "properties": {
+              "name": { "type": "string", "pattern": "^[^:,\\s][^:,]*$" },
+              "width": { "type": "integer", "minimum": 1 },
+              "height": { "type": "integer", "minimum": 1 }
+            }
+          }
+        },
+        "captureAssets": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": { "cacheMaxAgeSeconds": { "type": "integer", "minimum": 0 } }
+        },
+        "storybookHosting": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": { "mode": { "enum": ["trusted", "sandboxed"] } }
+        },
+        "ai": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "model": { "type": "string", "pattern": "^[\\w.:/-]{1,100}$" },
+            "dailyTokens": { "type": "integer", "minimum": 1 },
+            "callsPerProjectPerHour": { "type": "integer", "minimum": 1 }
+          }
+        }
+      }
+    },
+    "shutdownGraceSeconds": { "type": "integer", "minimum": 1 },
+    "extraEnv": { "type": "array" },
+    "extraEnvFrom": { "type": "array" },
+    "resourcePresets": { "type": "object" },
+    "resources": { "type": "object" },
+    "readOnlyRootFilesystem": { "type": "boolean" },
+    "shm": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": { "sizeLimit": { "type": "string", "minLength": 1 } }
+    },
+    "tmp": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": { "sizeLimit": { "type": "string", "minLength": 1 } }
+    },
+    "ingress": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "className": { "type": "string" },
+        "annotations": { "type": "object" },
+        "host": { "type": "string" },
+        "tls": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": { "enabled": { "type": "boolean" }, "secretName": { "type": "string" } }
+        }
+      }
+    },
+    "service": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "type": { "enum": ["ClusterIP", "NodePort", "LoadBalancer"] },
+        "port": { "type": "integer", "minimum": 1, "maximum": 65535 },
+        "annotations": { "type": "object" }
+      }
+    },
+    "serviceAccount": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "create": { "type": "boolean" },
+        "name": { "type": "string" },
+        "annotations": { "type": "object" },
+        "automountServiceAccountToken": { "type": "boolean" }
+      }
+    },
+    "probes": {
+      "type": "object",
+      "additionalProperties": false,
+      "patternProperties": {
+        "^(startup|readiness|liveness)$": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "periodSeconds": { "type": "integer", "minimum": 1 },
+            "failureThreshold": { "type": "integer", "minimum": 1 }
+          }
+        }
+      }
+    },
+    "podAnnotations": { "type": "object" },
+    "podLabels": { "type": "object" },
+    "nodeSelector": { "type": "object" },
+    "tolerations": { "type": "array" },
+    "affinity": { "type": "object" },
+    "topologySpreadConstraints": { "type": "array" },
+    "priorityClassName": { "type": "string" }
+  }
+}

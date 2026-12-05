@@ -1,0 +1,206 @@
+{{- include "storyshelf.validate" . -}}
+{{- $sqlite := eq .Values.storage.mode "sqlite" -}}
+{{- $full := eq .Values.variant "full" -}}
+{{- $os := .Values.external.objectStorage -}}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "storyshelf.fullname" . }}
+  labels:
+    {{- include "storyshelf.labels" . | nindent 4 }}
+spec:
+  {{- if not (and (not $sqlite) .Values.autoscaling.enabled) }}
+  replicas: {{ if $sqlite }}1{{ else }}{{ .Values.replicas }}{{ end }}
+  {{- end }}
+  {{- if $sqlite }}
+  # One writer owns the SQLite file: the old pod stops before the new one starts.
+  strategy:
+    type: Recreate
+  {{- else }}
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  {{- end }}
+  selector:
+    matchLabels:
+      {{- include "storyshelf.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "storyshelf.selectorLabels" . | nindent 8 }}
+        {{- with .Values.podLabels }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      {{- with .Values.podAnnotations }}
+      annotations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+    spec:
+      serviceAccountName: {{ include "storyshelf.serviceAccountName" . }}
+      automountServiceAccountToken: {{ .Values.serviceAccount.automountServiceAccountToken }}
+      # The drain (SHELF_SHUTDOWN_GRACE_SECONDS) must end before the platform kills the pod, or the
+      # running jobs lose their lease and count an attempt.
+      terminationGracePeriodSeconds: {{ add (int .Values.shutdownGraceSeconds) 10 }}
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.priorityClassName }}
+      priorityClassName: {{ . }}
+      {{- end }}
+      # The image's `node` user is uid 1000; it owns /data.
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: storyshelf
+          image: {{ include "storyshelf.image" . | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: {{ .Values.readOnlyRootFilesystem }}
+            capabilities:
+              drop: [ALL]
+          ports:
+            - name: http
+              containerPort: 3000
+          env:
+            - name: HOME
+              value: /tmp
+            - name: SHELF_SHUTDOWN_GRACE_SECONDS
+              value: {{ .Values.shutdownGraceSeconds | int | quote }}
+            {{- if eq .Values.auth.mode "none" }}
+            - name: SHELF_AUTH
+              value: none
+            {{- else }}
+            {{- include "storyshelf.secretEnv" (dict "name" "SHELF_ADMIN_PASSWORD" "secret" .Values.existingSecret "key" .Values.secretKeys.adminPassword) | nindent 12 }}
+            {{- with .Values.auth.adminEmail }}
+            - name: SHELF_ADMIN_EMAIL
+              value: {{ . | quote }}
+            {{- end }}
+            {{- end }}
+            {{- if .Values.existingSecret }}
+            {{- include "storyshelf.secretEnv" (dict "name" "SHELF_SECRET" "secret" .Values.existingSecret "key" .Values.secretKeys.secret) | nindent 12 }}
+            {{- end }}
+            {{- if not $sqlite }}
+            {{- include "storyshelf.secretEnv" (dict "name" "DATABASE_URL" "secret" .Values.existingSecret "key" .Values.secretKeys.databaseUrl) | nindent 12 }}
+            {{- with .Values.external.database.poolMax }}
+            - name: SHELF_DATABASE_POOL_MAX
+              value: {{ . | int | quote }}
+            {{- end }}
+            {{- if .Values.external.database.ca.existingSecret }}
+            - name: SHELF_DATABASE_CA_FILE
+              value: /etc/storyshelf/database-ca/{{ .Values.external.database.ca.key }}
+            {{- end }}
+            {{- if $os.s3.bucket }}
+            - name: SHELF_S3_BUCKET
+              value: {{ $os.s3.bucket | quote }}
+            {{- with $os.s3.endpoint }}
+            - name: AWS_ENDPOINT_URL_S3
+              value: {{ . | quote }}
+            {{- end }}
+            {{- with $os.s3.region }}
+            - name: AWS_REGION
+              value: {{ . | quote }}
+            {{- end }}
+            {{- end }}
+            {{- if $os.gcs.bucket }}
+            - name: SHELF_GCS_BUCKET
+              value: {{ $os.gcs.bucket | quote }}
+            {{- with $os.gcs.projectId }}
+            - name: GOOGLE_CLOUD_PROJECT
+              value: {{ . | quote }}
+            {{- end }}
+            {{- end }}
+            {{- if $os.azure.container }}
+            - name: SHELF_AZURE_CONTAINER
+              value: {{ $os.azure.container | quote }}
+            {{- with $os.azure.account }}
+            - name: SHELF_AZURE_ACCOUNT
+              value: {{ . | quote }}
+            {{- end }}
+            {{- with $os.azure.clientId }}
+            - name: AZURE_CLIENT_ID
+              value: {{ . | quote }}
+            {{- end }}
+            {{- end }}
+            {{- end }}
+            {{- include "storyshelf.configEnv" . | nindent 12 }}
+            {{- with .Values.extraEnv }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          {{- with .Values.extraEnvFrom }}
+          envFrom:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          startupProbe:
+            httpGet: { path: /api/v1/health, port: http }
+            periodSeconds: {{ .Values.probes.startup.periodSeconds }}
+            failureThreshold: {{ .Values.probes.startup.failureThreshold }}
+          readinessProbe:
+            httpGet: { path: /api/v1/health, port: http }
+            periodSeconds: {{ .Values.probes.readiness.periodSeconds }}
+            failureThreshold: {{ .Values.probes.readiness.failureThreshold }}
+          livenessProbe:
+            httpGet: { path: /api/v1/health, port: http }
+            periodSeconds: {{ .Values.probes.liveness.periodSeconds }}
+            failureThreshold: {{ .Values.probes.liveness.failureThreshold }}
+          resources:
+            {{- if .Values.resources }}
+            {{- toYaml .Values.resources | nindent 12 }}
+            {{- else }}
+            {{- toYaml (get .Values.resourcePresets .Values.variant) | nindent 12 }}
+            {{- end }}
+          volumeMounts:
+            - { name: data, mountPath: /data }
+            - { name: tmp, mountPath: /tmp }
+            {{- if $full }}
+            - { name: shm, mountPath: /dev/shm }
+            {{- end }}
+            {{- if and (not $sqlite) .Values.external.database.ca.existingSecret }}
+            - { name: database-ca, mountPath: /etc/storyshelf/database-ca, readOnly: true }
+            {{- end }}
+      volumes:
+        - name: data
+          {{- if $sqlite }}
+          persistentVolumeClaim:
+            claimName: {{ default (include "storyshelf.fullname" .) .Values.storage.sqlite.persistence.existingClaim }}
+          {{- else }}
+          emptyDir: {}
+          {{- end }}
+        - name: tmp
+          emptyDir:
+            sizeLimit: {{ .Values.tmp.sizeLimit }}
+        {{- if $full }}
+        - name: shm
+          emptyDir:
+            medium: Memory
+            sizeLimit: {{ .Values.shm.sizeLimit }}
+        {{- end }}
+        {{- if and (not $sqlite) .Values.external.database.ca.existingSecret }}
+        - name: database-ca
+          secret:
+            secretName: {{ .Values.external.database.ca.existingSecret }}
+        {{- end }}
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.topologySpreadConstraints }}
+      topologySpreadConstraints:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
