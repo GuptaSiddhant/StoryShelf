@@ -4,6 +4,7 @@ import { pageStory } from "../../.storybook/page.tsx";
 import { jsxStory } from "../../.storybook/render.tsx";
 import type { RenderedContent } from "../shell/document.tsx";
 import { project } from "../stories-fixtures/dataset.ts";
+import { hoursAgo } from "../stories-fixtures/time.ts";
 import { Card } from "../ui/components.tsx";
 import { GitLinkForm } from "./git-link-form.tsx";
 import { renderProjectSettingsPage, type ProjectSettingsData } from "./project-settings.tsx";
@@ -24,6 +25,8 @@ const base: SettingsGitLink = {
   lastDeliveredAt: "2026-01-15T08:00:00.000Z",
   outputs: { storybook: true, comment: "always", annotations: true },
   commentAllowed: true,
+  apiHost: "api.github.com",
+  deliveries: [],
 };
 
 const gitPage = (
@@ -59,6 +62,41 @@ export const NoLinks = pageStory(() => gitPage(data()));
 
 /** Connected: the required check, the last delivery and the connection. */
 export const Connected = pageStory(() => gitPage(data(base)));
+
+/** The delivery log: a delivered post, a refused one with its HTTP status, and a timeout. */
+export const WithDeliveries = pageStory(() =>
+  gitPage(
+    data({
+      ...base,
+      deliveries: [
+        {
+          id: "d3",
+          at: hoursAgo(1),
+          event: "build:state",
+          outcome: "delivered",
+          httpStatus: null,
+          error: null,
+        },
+        {
+          id: "d2",
+          at: hoursAgo(3),
+          event: "build:state",
+          outcome: "failed",
+          httpStatus: 403,
+          error: "HTTP 403: Resource not accessible by integration",
+        },
+        {
+          id: "d1",
+          at: hoursAgo(26),
+          event: "build:state",
+          outcome: "failed",
+          httpStatus: null,
+          error: "request to https://api.github.com timed out",
+        },
+      ],
+    }),
+  ),
+);
 
 /** Waiting for a site admin: nothing is posted until then. */
 export const WaitingForApproval = pageStory(() =>
