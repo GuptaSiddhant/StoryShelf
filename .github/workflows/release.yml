@@ -274,11 +274,14 @@ jobs:
 
   # The Helm chart (#1558, ADR 0050): `oci://ghcr.io/guptasiddhant/charts/storyshelf`, with the chart
   # `version` and `appVersion` both set to the release, so one number names the chart and the image
-  # it runs (no separate chart versioning). It follows the image push: a chart never points at a tag
-  # that does not exist. Re-pushing a version overwrites it, so a re-run is safe.
+  # it runs (no separate chart versioning). It follows the image push and the tag: a chart never points
+  # at an image that does not exist, and a failed chart push (the ghcr package is created by the first
+  # push) never leaves a release without its tag, because `github-release` does not wait for it. A
+  # failed chart is re-run by hand (re-run the failed job in Actions). Re-pushing a version overwrites
+  # it, so a re-run is safe.
   publish-chart:
     name: publish Helm chart
-    needs: [detect, validate, publish-image]
+    needs: [detect, validate, publish-image, github-release]
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -313,12 +316,12 @@ jobs:
           echo "$GH_TOKEN" | helm registry login ghcr.io --username "$GH_ACTOR" --password-stdin
           helm push "storyshelf-${VERSION}.tgz" oci://ghcr.io/guptasiddhant/charts
 
-  # The tag and the GitHub Release. They follow a successful npm publish, image push and chart push, and the tag is what marks
+  # The tag and the GitHub Release. They follow a successful npm publish and image push (not the chart, see `publish-chart`), and the tag is what marks
   # the version released: until it exists, every push to main (and a manual re-run) retries the
   # stable path. Both steps tolerate "already exists".
   github-release:
     name: tag and GitHub Release
-    needs: [detect, validate, publish-npm, publish-image, publish-chart]
+    needs: [detect, validate, publish-npm, publish-image]
     runs-on: ubuntu-latest
     permissions:
       contents: write # create the tag through the API and the release
