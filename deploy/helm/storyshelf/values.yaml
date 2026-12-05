@@ -1,0 +1,175 @@
+# StoryShelf on Kubernetes (ADR 0050). The chart runs the published image and builds nothing.
+# Secrets are never set here: create a Secret yourself and name it in `existingSecret`.
+
+# `full` runs `ghcr.io/guptasiddhant/storyshelf:<tag>` (Chromium, capture on). `hosting` runs
+# `:<tag>-hosting` (no browser, capture off; hosting and review only).
+variant: full
+
+image:
+  repository: ghcr.io/guptasiddhant/storyshelf
+  # Default: the chart's appVersion. The `-hosting` suffix is added for `variant: hosting`.
+  tag: ""
+  pullPolicy: IfNotPresent
+imagePullSecrets: []
+
+nameOverride: ""
+fullnameOverride: ""
+
+# `sqlite`: SQLite and uploaded files on one PersistentVolume. One replica only, strategy Recreate;
+# the chart refuses `replicas` above 1 and an autoscaler.
+# `external`: a Postgres or MySQL database (`DATABASE_URL` from the Secret) and one object store
+# (`external.objectStorage`). Any number of identical replicas, and an autoscaler.
+storage:
+  mode: sqlite
+  sqlite:
+    persistence:
+      size: 10Gi
+      storageClass: ""
+      accessModes: [ReadWriteOnce]
+      # Use a claim you created instead of having the chart create one.
+      existingClaim: ""
+
+external:
+  database:
+    # `postgres://…` or `mysql://…` comes from the Secret (`secretKeys.databaseUrl`), never from here.
+    poolMax: null
+    # A Secret holding the PEM of the CA that signed the database certificate; mounted as a file and
+    # passed as SHELF_DATABASE_CA_FILE.
+    ca:
+      existingSecret: ""
+      key: ca.pem
+  # Set exactly one. Credentials come from the SDK's own chain: a service account annotation
+  # (IRSA, Workload Identity, Entra Workload ID), or a Secret you name in `extraEnvFrom`.
+  objectStorage:
+    s3:
+      bucket: ""
+      endpoint: ""
+      region: ""
+    gcs:
+      bucket: ""
+      projectId: ""
+    azure:
+      account: ""
+      container: ""
+      clientId: ""
+
+# Used when `storage.mode` is `sqlite` and not at all otherwise: the replica count of the Deployment.
+# In `external` mode it is the starting count, or ignored while `autoscaling.enabled`.
+replicas: 1
+
+autoscaling:
+  enabled: false
+  minReplicas: 2
+  maxReplicas: 5
+  targetCPUUtilizationPercentage: 70
+
+# The Secret (in this release's namespace) that carries the values below. The chart references its
+# keys and never creates, generates or renders a secret value.
+existingSecret: ""
+secretKeys:
+  secret: SHELF_SECRET # at least 32 characters; every replica needs the same one
+  adminPassword: SHELF_ADMIN_PASSWORD # bootstraps the local admin; read when auth.mode is password
+  databaseUrl: DATABASE_URL # external mode
+
+auth:
+  # `password`: sign-in on (the image's default). `none`: every route is open (SHELF_AUTH=none); only
+  # for a deployment behind your own access control.
+  mode: password
+  adminEmail: ""
+
+# Server settings by option path, as ShelfConfig names them. Rendered today as the `SHELF_*`
+# variables the image reads; a later config-file ADR renders the same map without a change here.
+# Only the keys below are accepted (values.schema.json); a key the image does not read is refused.
+config:
+  # How many proxy hops the server trusts for the client address: 1 behind one Ingress controller.
+  # Without it every client shares one rate-limit count. See "Behind a reverse proxy and rate limits".
+  trustProxy: "1"
+  # The public origin for notification links. Empty: derived from `ingress.host` when the Ingress is on.
+  publicBaseUrl: ""
+  # purgeTtlDays: 30
+  # branchTtlDays: 30
+  # insightsTtlDays: 180
+  # aiUsageTtlDays: 180
+  # expiredAuthTtlDays: 30
+  # maxUploadBytes: "500MB"
+  # maxUnzippedBytes: "2GB"
+  # maxZipEntries: 100000
+  # supersedeOnCreate: true
+  # serverTiming: false
+  # viewports:
+  #   - { name: desktop, width: 1280, height: 800 }
+  # captureAssets:
+  #   cacheMaxAgeSeconds: 0
+  # storybookHosting:
+  #   mode: trusted # or sandboxed (ADR 0051)
+  # ai:
+  #   model: claude-haiku-5-5
+  #   dailyTokens: 1000000
+  #   callsPerProjectPerHour: 60
+
+# The SIGTERM drain, in seconds. The pod's termination grace period is this plus 10.
+shutdownGraceSeconds: 30
+
+# Extra environment for the container, for settings the chart has no key for (SHELF_SMTP_*, remote
+# browsers, AWS_* credentials). Secret-bearing values belong in a Secret named in `extraEnvFrom`.
+extraEnv: []
+extraEnvFrom: []
+
+# Requests and limits come from the guides/sizing.md starting points for each variant. Set `resources`
+# to replace the preset. The server sizes its own capture concurrency from the limits it sees.
+resourcePresets:
+  full:
+    requests: { cpu: "1", memory: 2Gi }
+    limits: { cpu: "2", memory: 4Gi }
+  hosting:
+    requests: { cpu: 100m, memory: 256Mi }
+    limits: { memory: 1Gi }
+resources: {}
+
+# The root filesystem is read-only; /tmp, /data and /dev/shm are the writable volumes. Set false only
+# if a customization (an extension, a plugin) must write elsewhere.
+readOnlyRootFilesystem: true
+
+# Chromium's shared memory (variant full only). A memory-backed emptyDir counts toward the memory limit.
+shm:
+  sizeLimit: 1Gi
+# Scratch space: uploaded zips are extracted under /tmp/storyshelf and Chromium keeps its profile
+# there. The root filesystem is read-only, so this volume is where the image writes.
+tmp:
+  sizeLimit: 5Gi
+
+ingress:
+  enabled: false
+  className: ""
+  annotations: {}
+  host: ""
+  # Set `tls.secretName` to terminate TLS in the Ingress with a certificate you manage (or cert-manager).
+  tls:
+    enabled: false
+    secretName: ""
+
+service:
+  type: ClusterIP
+  port: 80
+  annotations: {}
+
+serviceAccount:
+  create: true
+  name: ""
+  # IRSA, GKE Workload Identity or Azure Workload ID annotations for the object store.
+  annotations: {}
+  automountServiceAccountToken: false
+
+# The startup probe allows `failureThreshold` x `periodSeconds` for the first start (migrations).
+probes:
+  startup: { periodSeconds: 5, failureThreshold: 60 }
+  readiness: { periodSeconds: 10, failureThreshold: 3 }
+  liveness: { periodSeconds: 20, failureThreshold: 3 }
+
+podAnnotations: {}
+podLabels: {}
+nodeSelector: {}
+tolerations: []
+affinity: {}
+topologySpreadConstraints: []
+priorityClassName: ""

@@ -1,0 +1,20 @@
+{{- if and (eq .Values.storage.mode "sqlite") (not .Values.storage.sqlite.persistence.existingClaim) }}
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ include "storyshelf.fullname" . }}
+  labels:
+    {{- include "storyshelf.labels" . | nindent 4 }}
+  annotations:
+    # The database and every uploaded file live here: `helm uninstall` leaves it, so data is never lost by accident.
+    helm.sh/resource-policy: keep
+spec:
+  accessModes:
+    {{- toYaml .Values.storage.sqlite.persistence.accessModes | nindent 4 }}
+  {{- with .Values.storage.sqlite.persistence.storageClass }}
+  storageClassName: {{ . | quote }}
+  {{- end }}
+  resources:
+    requests:
+      storage: {{ .Values.storage.sqlite.persistence.size }}
+{{- end }}

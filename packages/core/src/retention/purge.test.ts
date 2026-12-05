@@ -103,7 +103,7 @@ describe("Retention", () => {
     expect(result.removedBuilds).toBe(1);
     const remaining = await db.list(db.tables.builds);
     expect(remaining.length).toBe(1);
-    expect(remaining[0]?.id).toBe("b-recent");
+    expect(remaining[0]?.["id"]).toBe("b-recent");
     // Usage rows go with the build explicitly (the fake has no FK cascade)
     expect(await usage.listForBuild("b-old")).toEqual([]);
     expect(await usage.listForBuild("b-recent")).toHaveLength(1);
@@ -137,7 +137,7 @@ describe("Retention", () => {
     const result = await retention.purge(project, { ttlDays: 30, keepLatestPerBranch: false });
 
     expect(result.removedBuilds).toBe(1);
-    expect((await db.list(db.tables.builds)).map((row) => row.id)).toEqual(["b-persistent"]);
+    expect((await db.list(db.tables.builds)).map((row) => row["id"])).toEqual(["b-persistent"]);
   });
 
   it("purges old cancelled builds like failed ones, and keeps reviewing ones", async () => {
@@ -173,7 +173,7 @@ describe("Retention", () => {
     const result = await retention.purge(project, { ttlDays: 30, keepLatestPerBranch: false });
 
     expect(result.removedBuilds).toBe(2);
-    expect((await db.list(db.tables.builds)).map((row) => row.id)).toEqual(["b-reviewing"]);
+    expect((await db.list(db.tables.builds)).map((row) => row["id"])).toEqual(["b-reviewing"]);
   });
 
   it("purges stale baseline branches via TTL", async () => {

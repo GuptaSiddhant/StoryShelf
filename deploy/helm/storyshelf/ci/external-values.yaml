@@ -1,0 +1,27 @@
+# CI: Postgres and LocalStack S3 from ci/dependencies.yaml, two replicas. The Secrets are created by the workflow.
+image:
+  repository: storyshelf
+  tag: ci
+  pullPolicy: Never
+auth:
+  mode: none
+storage:
+  mode: external
+replicas: 2
+existingSecret: storyshelf-ci
+external:
+  objectStorage:
+    s3:
+      bucket: storyshelf
+      endpoint: http://s3:4566
+      region: us-east-1
+extraEnvFrom:
+  - secretRef:
+      name: s3-credentials
+resources:
+  requests: { cpu: 100m, memory: 512Mi }
+  limits: { memory: 2Gi }
+shm:
+  sizeLimit: 256Mi
+tmp:
+  sizeLimit: 1Gi

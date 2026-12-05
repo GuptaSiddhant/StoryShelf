@@ -297,7 +297,7 @@ describe("postCheckRun", () => {
       const calls = github(shown(NEWER));
       await postCheckRun(repo, { ...input, url: buildLink(OLDER), state: "failure" });
       expect(calls).toHaveLength(1);
-      expect(calls[0]?.init.method === undefined || calls[0]?.init.method === "GET").toBe(true);
+      expect(calls[0]?.init.method === undefined || calls[0].init.method === "GET").toBe(true);
     });
 
     it("updates a run that shows an older or the same build", async () => {

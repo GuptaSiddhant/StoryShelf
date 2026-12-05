@@ -155,6 +155,8 @@ Amended by the owner on 2026-11-10.
   documented with them (#874): remote-browser connections, rate limits and the AI budget (#573).
   Separate web and worker roles are not pursued.
 
+**Amendment (2026-12-04):** A Helm chart at `deploy/helm/storyshelf` is the cloud-neutral equivalent of the Terraform modules (#1558). It runs the published image and builds nothing, is published as an OCI artifact (`oci://ghcr.io/guptasiddhant/charts/storyshelf`) whose chart `version` and `appVersion` are the release, and takes secrets only by reference to an existing Secret. It supports two storage modes: SQLite on one volume with one replica, and an external database and object store with any number of replicas. This replaces decision 5's "Kubernetes is not supported"; CI installs the chart in kind in both modes.
+
 ## Consequences
 
 - A company built on one cloud uses the generic adapters (with that cloud's preset) or the published

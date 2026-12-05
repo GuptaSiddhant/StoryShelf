@@ -46,7 +46,7 @@ describe("GitSetupStateModel", () => {
     const state = await model.issue("s", {}, NOW);
     const [row] = await db.list(db.tables.siteSettings);
     const peekStored = async (value: string) => {
-      await db.update(db.tables.siteSettings, row?.id ?? "", { value });
+      await db.update(db.tables.siteSettings, row?.["id"] ?? "", { value });
       return await model.peek(state, "s", NOW);
     };
     expect(await peekStored("null")).toBeNull();
@@ -77,7 +77,7 @@ describe("GitSetupStateModel", () => {
       updatedAt: new Date(0).toISOString(),
     });
     const fresh = await model.issue("s", {}, NOW + GIT_SETUP_STATE_TTL_MS + 1);
-    const ids = (await db.list(db.tables.siteSettings)).map((row) => row.id);
+    const ids = (await db.list(db.tables.siteSettings)).map((row) => row["id"]);
     expect(ids).toHaveLength(2);
     expect(ids).toContain("public_origin");
     expect(await model.peek(fresh, "s", NOW + GIT_SETUP_STATE_TTL_MS + 1)).toEqual({});

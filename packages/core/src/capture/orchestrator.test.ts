@@ -238,10 +238,10 @@ describe("executeCaptureJob", () => {
     );
 
     const updatedBuild = await db.get(db.tables.builds, build.id);
-    expect(updatedBuild?.status).toBe("approved");
+    expect(updatedBuild?.["status"]).toBe("approved");
     expect(render).toHaveBeenCalledTimes(1);
     const rows = await db.list(db.tables.snapshots);
-    expect(rows.map((row) => row.storyName)).toEqual(["Primary"]);
+    expect(rows.map((row) => row["storyName"])).toEqual(["Primary"]);
     expect(await scratchExists(project.id, build.id)).toBe(false);
   });
 
@@ -286,7 +286,7 @@ describe("executeCaptureJob", () => {
       { db, tables: tables(db), storage, runner, scratchDir },
     );
 
-    expect((await db.get(db.tables.builds, build.id))?.status).toBe("cancelled");
+    expect((await db.get(db.tables.builds, build.id))?.["status"]).toBe("cancelled");
     expect(await db.list(db.tables.baselines)).toEqual([]);
   });
 
@@ -433,7 +433,7 @@ describe("executeCaptureJob", () => {
     );
 
     const [baseline] = await db.list(db.tables.baselines);
-    expect(JSON.parse(baseline?.fingerprint ?? "{}")).toMatchObject({
+    expect(JSON.parse(baseline?.["fingerprint"] ?? "{}")).toMatchObject({
       browserVersion: "124.0.1",
       platform: "linux-x64",
     });
@@ -473,11 +473,11 @@ describe("executeCaptureJob", () => {
 
     const rows = await db.list(db.tables.snapshots);
     expect(rows).toHaveLength(1);
-    const stored = await storage.read(rows[0]!.screenshotPath);
+    const stored = await storage.read(rows[0]!["screenshotPath"]);
     expect(stored.equals(png)).toBe(true);
-    const shotWrites = writes.mock.calls.filter(([path]) => path === rows[0]!.screenshotPath);
+    const shotWrites = writes.mock.calls.filter(([path]) => path === rows[0]!["screenshotPath"]);
     expect(shotWrites).toHaveLength(1);
-    expect((await db.get(db.tables.builds, build.id))?.status).toBe("approved");
+    expect((await db.get(db.tables.builds, build.id))?.["status"]).toBe("approved");
   });
 
   it("records partitioning, runner lines, progress and the finish on the attempt log", async () => {
@@ -678,7 +678,7 @@ describe("executeCaptureJob", () => {
       const engines = render.mock.calls.map((call) => (call[0] as { target: string }).target);
       expect(engines).toEqual(["chromium", "firefox"]);
       const rows = await db.list(db.tables.snapshots);
-      expect(rows.map((row) => row.browser)).toEqual(
+      expect(rows.map((row) => row["browser"])).toEqual(
         expect.arrayContaining(["chromium", "firefox"]),
       );
       expect(rows).toHaveLength(2);
@@ -745,7 +745,7 @@ describe("executeCaptureJob", () => {
         "chromium@grid",
       ]);
       const rows = await db.list(db.tables.snapshots);
-      expect(rows.map((row) => row.browser)).toEqual(
+      expect(rows.map((row) => row["browser"])).toEqual(
         expect.arrayContaining(["chromium", "chromium@grid"]),
       );
       expect(rows).toHaveLength(2);
@@ -773,7 +773,7 @@ describe("executeCaptureJob", () => {
         JobAbortedError,
       );
       expect(render).toHaveBeenCalledTimes(1);
-      expect((await db.get(db.tables.builds, buildId))?.status).not.toBe("failed");
+      expect((await db.get(db.tables.builds, buildId))?.["status"]).not.toBe("failed");
       expect(await db.list(db.tables.snapshots)).toEqual([]);
     });
 
@@ -827,7 +827,7 @@ describe("executeCaptureJob", () => {
       const token = /\/_s\/(?<token>[^/]+)\//u.exec(urls[0] ?? "")?.[1] ?? "";
       expect(verifyStorybookToken(token, "s3cret-s3cret-s3cret", "capture")).toMatchObject({
         ok: true,
-        claims: { projectId: project[0]?.id, buildId },
+        claims: { projectId: project[0]?.["id"], buildId },
       });
       expect(lines.join("")).not.toContain(token);
     });
@@ -1015,7 +1015,7 @@ describe("executeCaptureJob", () => {
     ).rejects.toThrow("browser exploded");
 
     const updatedBuild = await db.get(db.tables.builds, build.id);
-    expect(updatedBuild?.status).toBe("failed");
+    expect(updatedBuild?.["status"]).toBe("failed");
   });
 
   it("fails only the story that crashed the browser and keeps the rest", async () => {
@@ -1039,8 +1039,10 @@ describe("executeCaptureJob", () => {
     ).resolves.toMatchObject({ storyCount: 4, failedCount: 1 });
 
     const rows = await db.list(db.tables.snapshots);
-    expect(new Set(rows.map((row) => String(row.storyId)))).toEqual(new Set(["s-0", "s-1", "s-3"]));
-    expect((await db.get(db.tables.builds, build.id))?.status).toBe("failed");
+    expect(new Set(rows.map((row) => String(row["storyId"])))).toEqual(
+      new Set(["s-0", "s-1", "s-3"]),
+    );
+    expect((await db.get(db.tables.builds, build.id))?.["status"]).toBe("failed");
   });
 
   it("cancels the runner and fails the build when render times out", async () => {
@@ -1074,7 +1076,7 @@ describe("executeCaptureJob", () => {
     // The whole-build render is its own run, keyed by the build id.
     expect(cancel).toHaveBeenCalledWith(build.id, build.id);
     const timedOut = await db.get(db.tables.builds, build.id);
-    expect(timedOut?.status).toBe("failed");
+    expect(timedOut?.["status"]).toBe("failed");
   });
 
   it("persists statics before render so preview survives render failure", async () => {
@@ -1129,7 +1131,7 @@ describe("executeCaptureJob", () => {
     // Scratch is gone even though the capture failed; persisted statics remain in storage.
     expect(await scratchExists(project.id, build.id)).toBe(false);
     const failedBuild = await db.get(db.tables.builds, build.id);
-    expect(failedBuild?.status).toBe("failed");
+    expect(failedBuild?.["status"]).toBe("failed");
   });
 
   it("does not capture a build that was cancelled before the job ran", async () => {
@@ -1226,7 +1228,7 @@ describe("executeCaptureJob", () => {
     ).rejects.toThrow("path traversal");
 
     const updatedBuild = await db.get(db.tables.builds, build.id);
-    expect(updatedBuild?.status).toBe("failed");
+    expect(updatedBuild?.["status"]).toBe("failed");
   });
 
   describe("Storybook tests", () => {
@@ -1280,7 +1282,7 @@ describe("executeCaptureJob", () => {
       const stored = parseTestResults(build?.testResults);
       expect(stored.map((r) => [r.id, r.status, r.error])).toEqual([[TEST_ID, "failed", "boom"]]);
       // A test is not a story: no snapshot of it, no render of it.
-      expect((await db.list(db.tables.snapshots)).map((row) => row.storyId)).toEqual([STORY_ID]);
+      expect((await db.list(db.tables.snapshots)).map((row) => row["storyId"])).toEqual([STORY_ID]);
       const rendered = (options.runner.render as ReturnType<typeof vi.fn>).mock.calls[0] as [
         { stories: { id: string }[] },
       ];
