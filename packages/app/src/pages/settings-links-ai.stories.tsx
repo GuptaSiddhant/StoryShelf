@@ -91,16 +91,16 @@ const aiData = (isSiteAdmin: boolean): NonNullable<ProjectSettingsData["ai"]> =>
   isSiteAdmin,
 });
 
-/** Capture & tests with AI configured, for a site admin who can pick the profile. */
-export const AiSiteAdmin = pageStory(() => page("capture", { ai: aiData(true) }));
+/** General with AI configured, for a site admin who can pick the profile. */
+export const AiSiteAdmin = pageStory(() => page("general", { ai: aiData(true) }));
 
 /** The same section for a project admin who is not a site admin: the profile is read-only. */
-export const AiProjectAdmin = pageStory(() => page("capture", { ai: aiData(false) }));
+export const AiProjectAdmin = pageStory(() => page("general", { ai: aiData(false) }));
 
 /** A refused profile change. */
 export const AiRefused = pageStory(() =>
   page(
-    "capture",
+    "general",
     { ai: aiData(true), formSection: "ai" },
     { globalError: "That AI profile is not configured on this server." },
   ),

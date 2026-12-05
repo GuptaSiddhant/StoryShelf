@@ -3,7 +3,14 @@ import { createUrlBuilder } from "@storyshelf/core/urls";
 /** The entries of the project settings section list and the sections that live on each (issue #807). */
 
 /** A tab of the project settings: the URL is `/projects/:slug/settings/<tab>`. */
-export type SettingsTab = "general" | "capture" | "review" | "labels" | "access" | "insights";
+export type SettingsTab =
+  | "general"
+  | "capture"
+  | "review"
+  | "labels"
+  | "access"
+  | "design"
+  | "insights";
 
 /** One block of settings; a tab stacks several. Most were a tab of their own before the grouping. */
 export type SettingsSection =
@@ -31,6 +38,7 @@ export const SETTINGS_TABS: readonly SettingsTab[] = [
   "review",
   "labels",
   "access",
+  "design",
   "insights",
 ];
 
@@ -41,6 +49,7 @@ export const TAB_LABELS: Record<SettingsTab, string> = {
   review: "Review & notifications",
   labels: "Labels",
   access: "Access",
+  design: "Design",
   insights: "Insights",
 };
 
@@ -48,19 +57,19 @@ export const TAB_LABELS: Record<SettingsTab, string> = {
 export const SECTION_TAB: Record<SettingsSection, SettingsTab> = {
   general: "general",
   links: "general",
+  ai: "general",
   thresholds: "capture",
   capture: "capture",
   tests: "capture",
-  ai: "capture",
-  design: "capture",
   review: "review",
   owners: "review",
-  labels: "labels",
   notifications: "review",
   git: "review",
+  webhooks: "review",
+  labels: "labels",
   members: "access",
   tokens: "access",
-  webhooks: "access",
+  design: "design",
   insights: "insights",
 };
 
@@ -99,7 +108,6 @@ export function isSettingsTab(value: string): value is SettingsTab {
 export const MOVED_SECTIONS = [
   "tests",
   "ai",
-  "design",
   "links",
   "notifications",
   "members",

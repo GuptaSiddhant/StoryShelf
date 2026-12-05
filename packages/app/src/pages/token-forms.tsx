@@ -43,7 +43,7 @@ export const AddWebhookForm: FC<FormProps> = ({ project, standalone, error }) =>
       action={`/projects/${project.slug}/settings/webhooks`}
       submitLabel="Add webhook"
       standalone={standalone}
-      backHref={`/projects/${project.slug}/settings/access#webhooks`}
+      backHref={`/projects/${project.slug}/settings/review#webhooks`}
     >
       <Field
         label="URL"

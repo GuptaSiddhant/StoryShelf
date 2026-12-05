@@ -375,6 +375,13 @@ async function loadSettingsData(slug: string): Promise<SettingsData | null> {
   return { project, ...roster, ...notifications, ...linksSection, ...adminData, isAdmin };
 }
 
+/** The Design tab is admin-only and not listed for anyone else: answer like a tab that does not exist. */
+function assertTabVisible(tab: SettingsTab, isAdmin: boolean): void {
+  if (tab === "design" && !isAdmin) {
+    notFound("Not found");
+  }
+}
+
 /**
  * Render the project settings page for a tab, or for the tab that holds a section (a refused form
  * names its section, and only that section shows the form state).
@@ -390,6 +397,7 @@ export async function renderSettingsPage(
     notFound("Project not found");
   }
   const tab = isSettingsTab(target) ? target : SECTION_TAB[target];
+  assertTabVisible(tab, data.isAdmin);
   const insights = await loadSettingsInsights(data.project, tab === "insights");
   if (tab === "insights" && !insightsShown(insights)) {
     notFound("Nothing to show: capture is off and the project has no AI health digest");
