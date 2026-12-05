@@ -40,6 +40,20 @@ describe("GitSetupStateModel", () => {
     expect(await model.consume(`gss_${"x".repeat(32)}`, "s", NOW)).toBeNull();
   });
 
+  it("refuses a stored row that is JSON but not a state", async () => {
+    const { db } = makeDatabase();
+    const model = new GitSetupStateModel(db);
+    const state = await model.issue("s", {}, NOW);
+    const [row] = await db.list(db.tables.siteSettings);
+    const peekStored = async (value: string) => {
+      await db.update(db.tables.siteSettings, row?.id ?? "", { value });
+      return await model.peek(state, "s", NOW);
+    };
+    expect(await peekStored("null")).toBeNull();
+    expect(await peekStored("42")).toBeNull();
+    expect(await peekStored('{"session":"x"}')).toBeNull();
+  });
+
   it("lets only one of two racing posts spend a state", async () => {
     const { db } = makeDatabase();
     const model = new GitSetupStateModel(db);

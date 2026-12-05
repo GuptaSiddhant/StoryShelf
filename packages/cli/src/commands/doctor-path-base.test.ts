@@ -47,6 +47,7 @@ describe("runDoctor path base", () => {
         await Promise.resolve();
         return {
           ok: true,
+          headers: new Headers(),
           status: 200,
           text: async (): Promise<string> => "",
           json: async (): Promise<unknown> => ({ name: "Demo", slug: "demo" }),

@@ -129,14 +129,25 @@ export class GitSetupStateModel {
 
 /** The stored state when it is live and `session`'s; else null. */
 function liveFor(value: string, session: string, now: number): StoredState | null {
-  let stored: StoredState;
-  try {
-    stored = JSON.parse(value) as StoredState;
-  } catch {
-    return null;
-  }
-  if (typeof stored !== "object" || stored === null || typeof stored.expiresAt !== "number") {
+  const stored = parsedState(value);
+  if (stored === null) {
     return null;
   }
   return stored.expiresAt > now && stored.session === sha256(session) ? stored : null;
+}
+
+/** A stored row read back: null unless it is JSON with a numeric `expiresAt`. */
+function parsedState(value: string): StoredState | null {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(value);
+  } catch {
+    return null;
+  }
+  return typeof parsed === "object" &&
+    parsed !== null &&
+    "expiresAt" in parsed &&
+    typeof parsed.expiresAt === "number"
+    ? (parsed as StoredState)
+    : null;
 }

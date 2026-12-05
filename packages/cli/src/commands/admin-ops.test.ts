@@ -15,6 +15,7 @@ describe("runRetry", () => {
         seen.push(url);
         return {
           ok: true,
+          headers: new Headers(),
           status: 200,
           text: async (): Promise<string> => {
             await Promise.resolve();

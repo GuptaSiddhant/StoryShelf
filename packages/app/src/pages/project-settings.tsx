@@ -3,7 +3,6 @@ import { readOwnerRules } from "@storyshelf/core/models";
 import type { LabelType } from "@storyshelf/core/schema";
 import type { Project } from "@storyshelf/core/schema";
 import type { ProjectGroupMapping } from "@storyshelf/core/schema";
-import type { Token } from "@storyshelf/core/schema";
 import { createUrlBuilder } from "@storyshelf/core/urls";
 import { DocumentLayout, type RenderedContent } from "../shell/document.tsx";
 import { getStore, testingEnabled } from "../store.ts";
@@ -40,7 +39,7 @@ import {
 } from "./settings-tabs.ts";
 import { renderSettingsTests } from "./settings-tests.tsx";
 import { renderSettingsThresholds } from "./settings-thresholds.tsx";
-import { renderSettingsTokens } from "./settings-tokens.tsx";
+import { renderSettingsTokens, type TokenSummary } from "./settings-tokens.tsx";
 import { renderSettingsWebhooks, type SettingsWebhook } from "./settings-webhooks.tsx";
 
 /** Data required to render the project settings page with its active tab. */
@@ -57,7 +56,7 @@ export interface ProjectSettingsData {
   links: SettingsLink[];
   linkCandidates: SettingsLinkCandidate[];
   design: SettingsDesignData;
-  tokens: Omit<Token, "hash">[];
+  tokens: TokenSummary[];
   members: SettingsMember[];
   groupMappings: ProjectGroupMapping[];
   webhooks: SettingsWebhook[];
@@ -213,7 +212,7 @@ const SECTIONS: Partial<Record<SettingsSection, SectionRenderer>> = {
   members: (data, formState) =>
     renderSettingsMembers(data.project, data.members, data.groupMappings, data.isAdmin, formState),
   tokens: (data, formState) =>
-    renderSettingsTokens(data.project, data.tokens, data.isAdmin, formState),
+    renderSettingsTokens(data.project, data.tokens, data.isAdmin, data.members, formState),
   webhooks: (data, formState) =>
     renderSettingsWebhooks(data.project, data.webhooks, data.isAdmin, formState),
   insights: (data) => (data.insights ? renderSettingsInsights(data.project, data.insights) : null),

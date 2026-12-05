@@ -10,6 +10,12 @@ export async function installDocumentRecorder(page: Page): Promise<void> {
   await page.addInitScript(inPageDocumentRecorder);
 }
 
+/** A document as the DOM has it (lib.dom says otherwise): `body` and `head` can be null. */
+type PageDocument = Omit<Document, "body" | "head"> & {
+  body: HTMLElement | null;
+  head: HTMLHeadElement | null;
+};
+
 /**
  * Runs in the browser before the page's scripts, on every document. At `DOMContentLoaded`, before
  * Storybook has rendered anything, it records the document as served: the attributes of `html` and
@@ -29,7 +35,7 @@ export function inPageDocumentRecorder(): void {
     fonts: number;
   };
   const scope = globalThis as unknown as Record<string, unknown> & {
-    document?: Document;
+    document?: PageDocument;
     location?: { origin: string };
   };
   if (scope["__STORYSHELF_DOCUMENT__"]) return;
@@ -56,7 +62,7 @@ export function inPageDocumentRecorder(): void {
     element.id.startsWith("storybook-") ||
     Array.from(element.classList).some((name) => name.startsWith("sb-"));
   const isMask = (element: Element): boolean =>
-    element.tagName === "STYLE" && (element.textContent ?? "").startsWith(marker);
+    element.tagName === "STYLE" && element.textContent.startsWith(marker);
   // Preload hints fetch, they do not style: a lazily imported story file adds them.
   const styles = (element: Element): boolean =>
     (element.tagName === "STYLE" && !isMask(element)) ||
@@ -70,7 +76,7 @@ export function inPageDocumentRecorder(): void {
       extra: Array.from(doc?.body?.children ?? []).filter((element) => !storybookOwned(element))
         .length,
       head: Array.from(doc?.head?.children ?? []).filter((element) => styles(element)).length,
-      fonts: doc?.fonts?.size ?? 0,
+      fonts: doc?.fonts.size ?? 0,
     };
   };
   // oxlint-disable-next-line unicorn/consistent-function-scoping -- runs in the page, so it must stay inside
@@ -131,7 +137,7 @@ export function inPageTidy(): DocumentDrift | null {
     marker: string;
   };
   const scope = globalThis as unknown as Record<string, unknown> & {
-    document?: Document;
+    document?: PageDocument;
     scrollTo?: (x: number, y: number) => void;
     getSelection?: () => { removeAllRanges(): void } | null;
   };
@@ -146,7 +152,7 @@ export function inPageTidy(): DocumentDrift | null {
   const recorder = scope["__STORYSHELF_DOCUMENT__"] as Recorder | undefined;
   if (!recorder?.initial) return "unrecorded";
   for (const style of Array.from(scope.document?.querySelectorAll("style") ?? [])) {
-    if ((style.textContent ?? "").startsWith(recorder.marker)) style.remove();
+    if (style.textContent.startsWith(recorder.marker)) style.remove();
   }
   scope.scrollTo?.(0, 0);
   (scope.document?.activeElement as { blur?: () => void } | null | undefined)?.blur?.();

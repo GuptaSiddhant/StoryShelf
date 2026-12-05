@@ -64,7 +64,7 @@ async function startServer(path: string): Promise<{ endpoint: string; child: Chi
   );
   await new Promise<void>((resolve, reject) => {
     child.once("error", reject);
-    child.stdout?.on("data", (chunk: Buffer) => {
+    child.stdout.on("data", (chunk: Buffer) => {
       if (String(chunk).includes("Listening on")) resolve();
     });
   });

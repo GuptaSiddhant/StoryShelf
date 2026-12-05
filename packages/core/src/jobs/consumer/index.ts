@@ -191,7 +191,8 @@ function buildRuntime(options: CaptureConsumerOptions, logger: Logger): JobRunti
 /** The handlers by kind; a plain function becomes `{ run }`. */
 function registry(handlers: JobHandlers = {}): Map<string, KindHandler> {
   const map = new Map<string, KindHandler>();
-  for (const [kind, handler] of Object.entries(handlers)) {
+  // `JobHandlers` allows a kind set to undefined, which `Object.entries` still lists.
+  for (const [kind, handler] of Object.entries<JobHandlers[CaptureJobKind]>(handlers)) {
     if (handler !== undefined) {
       map.set(kind, typeof handler === "function" ? { run: handler } : handler);
     }

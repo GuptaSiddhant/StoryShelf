@@ -44,7 +44,7 @@ function runId(): string {
 describe.skipIf(!LIVE)("postgres live (real Postgres, gated on LIVE_CLOUD=1)", () => {
   const id = runId();
   const slug = runId();
-  let db: DatabaseAdapter;
+  let db: DatabaseAdapter | undefined;
 
   function activeDb(): DatabaseAdapter {
     if (!db) {
