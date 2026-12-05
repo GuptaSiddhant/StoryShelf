@@ -115,6 +115,9 @@ describe("MySQL table factory (spike #800)", () => {
     expectTypeOf(mysqlTableOf(ns.projectLinks, resolve).$inferSelect).toEqualTypeOf<
       typeof schema.projectLinks.$inferSelect
     >();
+    expectTypeOf(mysqlTableOf(ns.shelfDefaults, resolve).$inferSelect).toEqualTypeOf<
+      typeof schema.shelfDefaults.$inferSelect
+    >();
     expectTypeOf(mysqlTableOf(ns.siteSettings, resolve).$inferSelect).toEqualTypeOf<
       typeof schema.siteSettings.$inferSelect
     >();

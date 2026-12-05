@@ -16,7 +16,11 @@ export default meta;
 /** The project settings page on its Capture tab; the superseded-builds card is the part that differs per story. */
 const settingsPage = (
   changes: Partial<Project>,
-  options: { isAdmin?: boolean; formState?: SettingsFormState } = {},
+  options: {
+    isAdmin?: boolean;
+    formState?: SettingsFormState;
+    shelfDefaults?: ProjectSettingsData["shelfDefaults"];
+  } = {},
 ): RenderedContent =>
   renderProjectSettingsPage(
     {
@@ -34,6 +38,7 @@ const settingsPage = (
       notifyProviders: [],
       mySubscription: null,
       isAdmin: options.isAdmin ?? true,
+      shelfDefaults: options.shelfDefaults,
     } satisfies ProjectSettingsData,
     options.formState,
   );
@@ -46,6 +51,11 @@ export const SupersededOff = pageStory(() => settingsPage({ cancelSuperseded: fa
 
 /** A member who is not an admin sees the setting but cannot change it or save. */
 export const SupersededNotAdmin = pageStory(() => settingsPage({}, { isAdmin: false }));
+
+/** A value that differs from a set shelf default says so next to its field (informational only). */
+export const DiffersFromShelfDefault = pageStory(() =>
+  settingsPage({}, { shelfDefaults: { cancelSuperseded: false, pixelThreshold: 0.2 } }),
+);
 
 /** The page on a 375px phone: the cards stack and the page must not scroll sideways. */
 export const OnAPhone = onAPhone(pageStory(() => settingsPage({})));

@@ -185,6 +185,12 @@ CREATE TABLE IF NOT EXISTS site_settings (
   created_at DATETIME(3) NOT NULL,
   updated_at DATETIME(3) NOT NULL
 );
+CREATE TABLE IF NOT EXISTS shelf_defaults (
+  id VARCHAR(64) PRIMARY KEY,
+  settings TEXT NOT NULL,
+  updated_at DATETIME(3) NOT NULL,
+  updated_by TEXT
+);
 CREATE TABLE IF NOT EXISTS build_components (
   id VARCHAR(64) PRIMARY KEY,
   project_id VARCHAR(64) NOT NULL,
