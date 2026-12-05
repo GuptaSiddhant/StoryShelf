@@ -208,9 +208,7 @@ function factoryBody(answers: Answers): string[] {
   return [
     `// Settings live in storyshelf.server.jsonc (ADR 0056); the environment holds only secrets.`,
     `const dataDir = (file["dataDir"] as string | undefined) ?? "./data";`,
-    ...(answers.auth === "none"
-      ? []
-      : [`const publicBaseUrl = file["publicBaseUrl"] as string | undefined;`]),
+    `const publicBaseUrl = file["publicBaseUrl"] as string | undefined;`,
     ``,
     ...envCheckLines(answers),
     ...buildAdapterLines(answers),
