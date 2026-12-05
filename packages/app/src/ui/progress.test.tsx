@@ -21,10 +21,10 @@ async function render(value: number, max: number): Promise<string> {
 /** The width declared by the rule of the class the fill `<span>` carries, not by any rule in the sheet. */
 function fillWidth(html: string): string | undefined {
   // A generated class name is `ss-<label>-<hash>`: letters, digits and hyphens only.
-  const fillClass = /<span class="([\w-]+)"/u.exec(html)?.[1];
+  const fillClass = /<span class="(?<value>[\w-]+)"/u.exec(html)?.[1];
   if (!fillClass) return undefined;
   const declarations = new RegExp(String.raw`\.${fillClass}\s*\{([^}]*)\}`, "u").exec(html)?.[1];
-  return /width:\s*(\d+%)/u.exec(declarations ?? "")?.[1];
+  return /width:\s*(?<value>\d+%)/u.exec(declarations ?? "")?.[1];
 }
 
 describe("Progress", () => {

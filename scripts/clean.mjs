@@ -24,20 +24,26 @@ for (const d of [...cacheDirs, ...buildDirs]) if (rm(d)) removed += 1;
 
 // packages/apps dist
 import { readdirSync } from "node:fs";
+/** Remove one package or app directory's cache and build output; returns how many were removed. */
+function cleanEntry(base, name) {
+  let count = 0;
+  for (const sub of cacheOnly ? cacheDirs : [...cacheDirs, ...buildDirs]) {
+    // sub like node_modules/.cache -> join base/entry/sub
+    if (rm(join(base, name, sub))) count += 1;
+  }
+  // also always clean dist/build at package level even in cache-only? keep consistent with above
+  if (!cacheOnly) {
+    if (rm(join(base, name, "dist"))) count += 1;
+    if (rm(join(base, name, ".turbo"))) count += 1;
+  }
+  return count;
+}
+
 for (const base of ["packages", "apps"]) {
   const dir = join(root, base);
   if (!existsSync(dir)) continue;
   for (const e of readdirSync(dir, { withFileTypes: true })) {
-    if (!e.isDirectory()) continue;
-    for (const sub of cacheOnly ? cacheDirs : [...cacheDirs, ...buildDirs]) {
-      // sub like node_modules/.cache -> join base/entry/sub
-      if (rm(join(base, e.name, sub))) removed += 1;
-    }
-    // also always clean dist/build at package level even in cache-only? keep consistent with above
-    if (!cacheOnly) {
-      if (rm(join(base, e.name, "dist"))) removed += 1;
-      if (rm(join(base, e.name, ".turbo"))) removed += 1;
-    }
+    if (e.isDirectory()) removed += cleanEntry(base, e.name);
   }
 }
 

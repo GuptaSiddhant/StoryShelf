@@ -218,7 +218,7 @@ describe("sandboxed mode: private builds redirect to a read grant", () => {
   it("mints a grant that lasts an hour at most and names exactly this build", async () => {
     const { app } = await boot({ mode: "sandboxed" });
     const location = (await app.request(`/_/${ULID}/assets/app.js`)).headers.get("location") ?? "";
-    const minted = /^\/_r\/([^/]+)\//u.exec(location)?.[1] ?? "";
+    const minted = /^\/_r\/(?<value>[^/]+)\//u.exec(location)?.[1] ?? "";
     const payload = Buffer.from(minted.split(".")[0] ?? "", "base64url").toString("utf8");
     const [projectId, buildId, expiresAt, purpose] = payload.split(":");
     expect([projectId, buildId, purpose]).toEqual(["p1", ULID, "read"]);

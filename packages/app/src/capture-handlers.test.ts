@@ -1,3 +1,4 @@
+import type * as CaptureModule from "@storyshelf/core/capture";
 import type { ResolvedShelfOptions } from "@storyshelf/core/config";
 import type { ConsumerJob } from "@storyshelf/core/jobs";
 import { createShelfLogger } from "@storyshelf/core/logger";
@@ -12,7 +13,7 @@ import { createForkedHandler, shouldForkCapture } from "./capture-process.ts";
 import type { JobQueue } from "./job-queue.ts";
 
 vi.mock("@storyshelf/core/capture", async (original) => {
-  const real = await original<typeof import("@storyshelf/core/capture")>();
+  const real = await original<typeof CaptureModule>();
   return { ...real, failCrashedCapture: vi.fn(async () => {}), createCaptureHandler: vi.fn() };
 });
 vi.mock("./capture-process.ts", () => ({

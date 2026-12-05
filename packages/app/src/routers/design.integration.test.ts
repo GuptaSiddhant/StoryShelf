@@ -277,7 +277,7 @@ describe("design renders", () => {
       await app.request("/projects/app/builds/b1/diff?snapshot=button-primary")
     ).text();
     expect(html).toContain("Figma reference");
-    const src = /src="(\/api\/v1\/projects\/app\/design\/renders\/[^"]+)"/u.exec(html)?.[1];
+    const src = /src="(?<value>\/api\/v1\/projects\/app\/design\/renders\/[^"]+)"/u.exec(html)?.[1];
     expect(src).toBeDefined();
     const image = await app.request((src ?? "").replaceAll("&amp;", "&"));
     expect(image.status).toBe(200);

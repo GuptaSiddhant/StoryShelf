@@ -1,3 +1,4 @@
+import type { UIConfig } from "@storyshelf/core/config";
 import type { FC } from "hono/jsx";
 import { DocumentLayout, type RenderedContent } from "../shell/document.tsx";
 import { getStore } from "../store.ts";
@@ -39,7 +40,7 @@ export interface LoginPageState {
 }
 
 /** Resolve auth UI text with defaults. */
-function authUi(): NonNullable<import("@storyshelf/core/config").UIConfig["auth"]> {
+function authUi(): NonNullable<UIConfig["auth"]> {
   try {
     return getStore().ui.auth ?? {};
   } catch {
@@ -76,14 +77,50 @@ const LoginError: FC<{ state: LoginPageState }> = ({ state }) => {
   ) : null;
 };
 
+/** The email and password form, shown only when the engine offers a password method. */
+const PasswordLogin: FC<{ state: LoginPageState; ui: ReturnType<typeof authUi> }> = ({
+  state,
+  ui,
+}) => {
+  if (!state.engineMethods?.some((method) => method.kind === "password")) return null;
+  const passwordLabel = ui.passwordLabel ?? "Password";
+  const submitLabel = ui.submitLabel ?? "Sign in";
+  return (
+    <Form method="post" action="/auth/engine/login" novalidate>
+      {state.returnTo && state.returnTo !== "/" ? (
+        <input type="hidden" name="return_to" value={state.returnTo} />
+      ) : null}
+      <VStack>
+        <Field
+          label="Email"
+          name="email"
+          type="email"
+          required
+          value={state.email}
+          autocomplete="email"
+        />
+        <Field
+          label={passwordLabel}
+          name="password"
+          type="password"
+          required
+          autocomplete="current-password"
+          placeholder={ui.passwordPlaceholder}
+        />
+        <Button variant="primary" type="submit">
+          {submitLabel}
+        </Button>
+      </VStack>
+    </Form>
+  );
+};
+
 /** Sign-in page with engine login widgets. */
 // oxlint-disable-next-line eslint/max-lines-per-function -- page composes a few sections, still one concern
 export function renderLoginPage(state: LoginPageState = {}): RenderedContent {
   const ui = authUi();
   const title = ui.title ?? "Sign in";
   const subtitle = ui.subtitle;
-  const passwordLabel = ui.passwordLabel ?? "Password";
-  const submitLabel = ui.submitLabel ?? "Sign in";
   return (
     <DocumentLayout title={title} layout="bare">
       <Card>
@@ -92,34 +129,7 @@ export function renderLoginPage(state: LoginPageState = {}): RenderedContent {
 
           <LoginError state={state} />
 
-          {state.engineMethods?.some((method) => method.kind === "password") ? (
-            <Form method="post" action="/auth/engine/login" novalidate>
-              {state.returnTo && state.returnTo !== "/" ? (
-                <input type="hidden" name="return_to" value={state.returnTo} />
-              ) : null}
-              <VStack>
-                <Field
-                  label="Email"
-                  name="email"
-                  type="email"
-                  required
-                  value={state.email}
-                  autocomplete="email"
-                />
-                <Field
-                  label={passwordLabel}
-                  name="password"
-                  type="password"
-                  required
-                  autocomplete="current-password"
-                  placeholder={ui.passwordPlaceholder}
-                />
-                <Button variant="primary" type="submit">
-                  {submitLabel}
-                </Button>
-              </VStack>
-            </Form>
-          ) : null}
+          <PasswordLogin state={state} ui={ui} />
 
           {state.engineMethods
             ?.filter((method) => method.kind === "oauth" || method.kind === "sso")

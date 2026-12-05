@@ -84,7 +84,7 @@ describe("breadcrumb rule across every page", () => {
   it("ends every declared trail with the current page, which has no link", () => {
     const bad: string[] = [];
     for (const { name, text } of sources) {
-      for (const match of text.matchAll(/trail:\s*\[([^\]]*)\]/gu)) {
+      for (const match of text.matchAll(/trail:\s*\[(?<value>[^\]]*)\]/gu)) {
         const items = [...(match[1] ?? "").matchAll(/\{[^{}]*\}/gu)].map((item) => item[0]);
         const last = items.at(-1);
         if (last?.includes("href")) {
@@ -99,14 +99,15 @@ describe("breadcrumb rule across every page", () => {
     const sections = ["admin", "profile"];
     const roots: Record<string, string> = { admin: "System", profile: "Profile" };
     const bad: string[] = [];
-    for (const { name, text } of sources) {
-      for (const section of sections) {
-        for (const match of text.matchAll(
-          new RegExp(`title="([^"]+)"\\s+nav=\\{\\{\\s*active: "${section}"\\s*\\}\\}`, "gu"),
-        )) {
-          if (match[1] !== roots[section]) {
-            bad.push(`${name}: ${match[1]} is not the ${section} root`);
-          }
+    const pairs = sources.flatMap(({ name, text }) =>
+      sections.map((section) => ({ name, text, section })),
+    );
+    for (const { name, text, section } of pairs) {
+      for (const match of text.matchAll(
+        new RegExp(`title="([^"]+)"\\s+nav=\\{\\{\\s*active: "${section}"\\s*\\}\\}`, "gu"),
+      )) {
+        if (match[1] !== roots[section]) {
+          bad.push(`${name}: ${match[1]} is not the ${section} root`);
         }
       }
     }

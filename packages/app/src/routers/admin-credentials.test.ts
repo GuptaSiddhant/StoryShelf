@@ -33,7 +33,7 @@ async function seedApp(options: { config: Record<string, unknown>; role?: "admin
 
 async function csrfFrom(app: { request: (path: string) => Response | Promise<Response> }) {
   const html = await (await app.request("/admin/server")).text();
-  return /name="csrf_token" value="([^"]+)"/u.exec(html)?.[1] ?? "";
+  return /name="csrf_token" value="(?<value>[^"]+)"/u.exec(html)?.[1] ?? "";
 }
 
 describe("credential rotation admin", () => {

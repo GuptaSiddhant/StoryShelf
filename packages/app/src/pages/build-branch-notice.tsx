@@ -9,6 +9,26 @@ export interface DefaultBranchNoticeProps {
   canReview: boolean;
 }
 
+/** The notice for a build whose default-branch claim no git channel could check. */
+function UnverifiedNotice(
+  props: DefaultBranchNoticeProps,
+): HtmlEscapedString | Promise<HtmlEscapedString> {
+  const { build, project } = props;
+  const branch = project.gitDefaultBranch;
+  return build.isDefault ? (
+    <Alert tone="info" title="Default branch not verified">
+      No git channel can confirm this commit is on {branch}, and the project counts such builds as{" "}
+      {branch} builds anyway (verification is off in the Tests settings).
+    </Alert>
+  ) : (
+    <ClaimNotRecognised {...props} title="Default branch not verified">
+      No git channel can confirm this commit is on {branch}, so the build is reviewed like a
+      feature-branch build. Connect a GitHub or GitLab channel, or turn off verification in the
+      project's Tests settings.
+    </ClaimNotRecognised>
+  );
+}
+
 /**
  * Why a build that names the default branch is not treated as one (ADR 0009, amendment
  * 2026-11-13), or that it counts unverified because the project turned verification off. Nothing
@@ -40,20 +60,10 @@ export function DefaultBranchNotice(
         </ClaimNotRecognised>
       );
     }
-    default: {
-      return build.isDefault ? (
-        <Alert tone="info" title="Default branch not verified">
-          No git channel can confirm this commit is on {branch}, and the project counts such builds
-          as {branch} builds anyway (verification is off in the Tests settings).
-        </Alert>
-      ) : (
-        <ClaimNotRecognised {...props} title="Default branch not verified">
-          No git channel can confirm this commit is on {branch}, so the build is reviewed like a
-          feature-branch build. Connect a GitHub or GitLab channel, or turn off verification in the
-          project's Tests settings.
-        </ClaimNotRecognised>
-      );
-    }
+    case "unverified":
+      return <UnverifiedNotice {...props} />;
+    default:
+      return <UnverifiedNotice {...props} />;
   }
 }
 

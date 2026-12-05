@@ -16,7 +16,7 @@ const users: Record<string, AuthUser> = {
 const auth = stubAuth(null, {
   check: async (request: Request) => {
     const cookie = request.headers.get("cookie") ?? "";
-    const name = /storyshelf_session=(\w+)/u.exec(cookie)?.[1] ?? "";
+    const name = /storyshelf_session=(?<value>\w+)/u.exec(cookie)?.[1] ?? "";
     return users[name] ?? null;
   },
 });
