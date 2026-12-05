@@ -6,6 +6,7 @@ import { ageLabel } from "./admin-jobs.tsx";
 import { renderAdminPage } from "./admin-layout.tsx";
 import { PausedNotices, TestingNotice, type AdminSystemData } from "./admin-system.tsx";
 import { adminHref, type AdminSection } from "./admin-tabs.ts";
+import { formatBytes } from "./insights-model.ts";
 
 /** One tile of the overview: an area, its standing, one number and a link to the section. */
 interface OverviewTile {
@@ -81,6 +82,20 @@ function gitTile(data: AdminSystemData): OverviewTile {
   };
 }
 
+function storageTile(storage: NonNullable<AdminSystemData["storage"]>): OverviewTile {
+  return {
+    section: "storage",
+    title: "Storage",
+    stat: {
+      label: "Published",
+      value: storage.measured
+        ? `${formatBytes(storage.bytes)}, ${storage.projects} project(s)${storage.biggest === null ? "" : `, biggest ${storage.biggest}`}`
+        : `not measured, ${storage.projects} project(s)`,
+    },
+    linkLabel: "Open Storage",
+  };
+}
+
 /** The tiles the overview offers, one entry per section (later areas add theirs here). */
 function tilesOf(data: AdminSystemData): OverviewTile[] {
   const tiles = [serverTile(data), gitTile(data)];
@@ -89,6 +104,9 @@ function tilesOf(data: AdminSystemData): OverviewTile[] {
     if (data.jobs) {
       tiles.splice(2, 0, jobsTile(data.jobs));
     }
+  }
+  if (data.storage) {
+    tiles.push(storageTile(data.storage));
   }
   if (data.testing !== false && data.aiEnabled) {
     tiles.push({

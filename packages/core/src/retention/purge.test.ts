@@ -26,6 +26,45 @@ function baselineTables(db: DatabaseAdapter) {
   return { baselines: db.tables.baselines };
 }
 
+describe("Retention.preview", () => {
+  it("counts what purge would remove, and removes nothing", async () => {
+    const { db } = makeDatabase();
+    const { storage } = makeStorage();
+    const project = await createTestProject(db, db.tables);
+    const old = new Date(Date.now() - 60 * 86_400_000).toISOString();
+    await db.insert(db.tables.builds, {
+      id: "b-old",
+      projectId: project.id,
+      gitSha: "s",
+      gitBranch: "feature",
+      isDefault: false,
+      status: "approved",
+      snapshotCount: 0,
+      changedCount: 0,
+      approvedCount: 0,
+      rejectedCount: 0,
+      inheritedCount: 0,
+      createdAt: old,
+      updatedAt: old,
+    });
+    const retention = new Retention(db, storage, retentionTables(db));
+    const options = { ttlDays: 30, keepLatestPerBranch: false, branchTtlDays: 30 };
+    expect(await retention.preview(project, options)).toEqual({
+      builds: 1,
+      pending: 0,
+      staleBranches: 1,
+    });
+    expect(await retention.preview(project, { ...options, branchTtlDays: null })).toMatchObject({
+      staleBranches: 0,
+    });
+    // Keeping the latest per branch spares the only build of its branch; nothing was deleted.
+    expect(
+      (await retention.preview(project, { ...options, keepLatestPerBranch: true })).builds,
+    ).toBe(0);
+    expect(await db.list(db.tables.builds)).toHaveLength(1);
+  });
+});
+
 describe("Retention", () => {
   it("purges expired terminal builds", async () => {
     const { db } = makeDatabase();

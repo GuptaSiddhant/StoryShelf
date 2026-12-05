@@ -68,6 +68,8 @@ export interface AdminSystemData {
   gitChannels?: { count: number; release: string } | undefined;
   /** Queue totals for the Overview tile (counts only); absent with testing off. */
   jobs?: { queued: number; oldestAgeSecs: number | null; warn: boolean } | undefined;
+  /** The Overview Storage tile's figures. */
+  storage?: { bytes: number; projects: number; biggest: string | null; measured: boolean };
 }
 
 /** What the deployment has paused and why: notifications (no public URL) and build retention. */

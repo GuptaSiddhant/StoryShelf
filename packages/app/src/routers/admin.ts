@@ -1,7 +1,7 @@
 /* oxlint-disable typescript/promise-function-async -- admin helpers are async by design */
 import { createRoute, z } from "@hono/zod-openapi";
 import type { BuildReferenceLifecycle, RetentionPause } from "@storyshelf/core/adapter/database";
-import { ProjectModel } from "@storyshelf/core/models";
+import { ProjectModel, recordPurgeRun } from "@storyshelf/core/models";
 import { Retention, checkStorage } from "@storyshelf/core/retention";
 import type { ShelfRouter } from "../app-types.ts";
 import { reencryptWithCurrent } from "../credentials.ts";
@@ -211,8 +211,10 @@ async function purgeBuilds(
     results.reduce((total, result) => total + (pick(result) ?? 0), 0);
   // With the capability the totals exist even when there is no project (zeros).
   const claimed = Boolean(lifecycle);
+  const removedBuilds = sum((result) => result.removedBuilds);
+  await recordPurgeRun(getStore().db, { trigger: "manual", removedBuilds });
   return {
-    removedBuilds: sum((result) => result.removedBuilds),
+    removedBuilds,
     ...(claimed
       ? {
           protectedBuilds: sum((result) => result.protectedBuilds),

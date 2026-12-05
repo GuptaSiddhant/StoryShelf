@@ -7,9 +7,11 @@ import {
   NotificationChannelModel,
   ProjectModel,
 } from "@storyshelf/core/models";
+import { Retention } from "@storyshelf/core/retention";
 import { createUrlBuilder } from "@storyshelf/core/urls";
 import { describeCaptureHost } from "@storyshelf/core/utils";
 import { adminJobsView, EXHAUSTED_PAGE_SIZE, jobsSummary } from "../admin-jobs-data.ts";
+import { adminStorageView, PROJECTS_PAGE_SIZE, storageSummary } from "../admin-storage-data.ts";
 import type { ShelfRouter } from "../app-types.ts";
 import { loadCredentialProbe, reencryptWithCurrent } from "../credentials.ts";
 import { gitChannelCount } from "../git-channels-admin.ts";
@@ -21,6 +23,7 @@ import { pausedBannerShown } from "../notifications-pause.ts";
 import { renderAdminAiPage } from "../pages/admin-ai.tsx";
 import { renderAdminJobsPage } from "../pages/admin-jobs.tsx";
 import { renderAdminOverviewPage } from "../pages/admin-overview.tsx";
+import { renderAdminStoragePage } from "../pages/admin-storage.tsx";
 import type { IntegrationsView } from "../pages/admin-system-integrations.tsx";
 import {
   renderAdminCapturePage,
@@ -81,6 +84,7 @@ async function systemData(deps: AdminPageDeps, auth?: Auth): Promise<AdminSystem
     capture: capturesHere === true ? describeCaptureHost(captureConcurrency) : null,
     gitChannels: { count: await gitChannelCount(), release: GIT_CHANNELS_STOP_RELEASE },
     jobs: testing ? await jobsSummary(db, new Date(), leaseSeconds) : undefined,
+    storage: await storageSummary(db),
   };
 }
 
@@ -108,6 +112,7 @@ export function registerAdminPages(app: ShelfRouter, deps: AdminPageDeps, auth?:
   });
 
   registerJobsPage(app);
+  registerStoragePage(app);
 
   app.get("/admin/ai", async (c) => {
     requireSiteAdmin(c);
@@ -155,16 +160,48 @@ function registerJobsPage(app: ShelfRouter): void {
   });
 }
 
-/** The last page whose row offset is still a safe integer, so a Next link never points at a refused page. */
-const MAX_JOBS_PAGE = Math.floor(Number.MAX_SAFE_INTEGER / EXHAUSTED_PAGE_SIZE);
-
-/** The `page` query of the Jobs tab: absent is the top of the list, else a whole number from 1 up. */
-function jobsPage(raw: string | undefined): number | null | "invalid" {
+/** The `page` query of a paged tab: absent is the top of the list, else a whole number from 1 up whose row offset is still a safe integer. */
+function jobsPage(
+  raw: string | undefined,
+  pageSize = EXHAUSTED_PAGE_SIZE,
+): number | null | "invalid" {
   if (raw === undefined) {
     return null;
   }
   const parsed = Number(raw);
-  return /^\d+$/u.test(raw) && parsed >= 1 && parsed <= MAX_JOBS_PAGE ? parsed : "invalid";
+  const last = Math.floor(Number.MAX_SAFE_INTEGER / pageSize);
+  return /^\d+$/u.test(raw) && parsed >= 1 && parsed <= last ? parsed : "invalid";
+}
+
+/** `GET /admin/storage`: no `page` shows the heaviest projects, `?page=N` pages through all of them. */
+function registerStoragePage(app: ShelfRouter): void {
+  app.get("/admin/storage", async (c) => {
+    requireSiteAdmin(c);
+    const page = jobsPage(c.req.query("page"), PROJECTS_PAGE_SIZE);
+    if (page === "invalid") {
+      return c.json({ error: "page must be a whole number of 1 or more" }, 400);
+    }
+    c.header("Cache-Control", "no-store");
+    return c.html(renderAdminStoragePage(await storageView(page)));
+  });
+}
+
+/** The Storage tab's data: the retention preview reuses the purge's own selection. */
+async function storageView(page: number | null): ReturnType<typeof adminStorageView> {
+  const { db, config, storage, logger, testing } = getStore();
+  const tables = {
+    builds: db.tables.builds,
+    buildLabels: db.tables.buildLabels,
+    baselines: db.tables.baselines,
+  };
+  const blocked = !db.buildReferenceLifecycle && (testing || db.retentionPause);
+  return await adminStorageView(db, new Retention(db, storage, tables, logger), page, {
+    purgeTtlDays: config.purgeTtlDays,
+    branchTtlDays: config.branchTtlDays,
+    unavailable: blocked
+      ? "This database cannot yet retain builds safely, so purge is off. See Server."
+      : null,
+  });
 }
 
 function reencryptMessage(result: { reencrypted: number; failed: number }): string {

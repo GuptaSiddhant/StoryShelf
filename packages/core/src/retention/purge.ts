@@ -105,6 +105,22 @@ export class Retention {
     return await this.purgeUnfenced(project, buildIds, pending, cutoff);
   }
 
+  /**
+   * What `purge` would remove for this project, without removing anything: the same selection
+   * (`selectBuilds`) and, with `branchTtlDays`, the same stale branches `purgeStaleBranches` drops.
+   */
+  async preview(
+    project: Project,
+    options: PurgeOptions & { branchTtlDays?: number | null },
+  ): Promise<PurgePreview> {
+    const cutoff = new Date(Date.now() - options.ttlDays * 86_400_000).toISOString();
+    const { buildIds, pending } = await this.selectBuilds(project, options, cutoff);
+    const branchTtl = options.branchTtlDays ?? null;
+    const staleBranches =
+      branchTtl !== null && branchTtl > 0 ? (await this.staleBranches(project, branchTtl)).size : 0;
+    return { builds: buildIds.length, pending, staleBranches };
+  }
+
   /** Purge without the lifecycle capability: delete each build's files, then its rows. */
   private async purgeUnfenced(
     project: Project,
@@ -322,6 +338,13 @@ export class Retention {
     );
     return { removedBranches: stale.size, removedBaselines };
   }
+}
+
+/** What a purge would remove, counted: builds (of which `pending` idle ones) and stale branches. */
+export interface PurgePreview {
+  builds: number;
+  pending: number;
+  staleBranches: number;
 }
 
 /** Options controlling which builds a retention purge removes. */

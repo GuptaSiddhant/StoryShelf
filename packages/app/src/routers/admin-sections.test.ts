@@ -37,6 +37,7 @@ describe("adminSectionsShown", () => {
     expect(adminSectionsShown({ testing: false, aiEnabled: true })).toEqual([
       "overview",
       "server",
+      "storage",
       "git",
       "defaults",
     ]);
@@ -45,6 +46,7 @@ describe("adminSectionsShown", () => {
       "server",
       "capture",
       "jobs",
+      "storage",
       "git",
       "defaults",
     ]);
@@ -55,6 +57,26 @@ describe("adminSectionsShown", () => {
     expect(adminHref("overview")).toBe("/admin");
     expect(adminHref("capture")).toBe("/admin/capture");
   });
+});
+
+describe("the Storage tab", () => {
+  it.each([false, true])(
+    "renders for a site admin (testing %s) and refuses a bad page",
+    async (testing) => {
+      const app = await boot({ testing, auth: true });
+      const res = await app.request("/admin/storage");
+      expect(res.status).toBe(200);
+      const html = await res.text();
+      expect(html).toContain("Retention");
+      expect(html).toContain("not measured");
+      const statuses = await Promise.all(
+        ["?page=1", "?page=0", "?page=x"].map(
+          async (query) => (await app.request(`/admin/storage${query}`)).status,
+        ),
+      );
+      expect(statuses).toEqual([200, 400, 400]);
+    },
+  );
 });
 
 describe("the System sections", () => {
