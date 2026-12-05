@@ -30,14 +30,16 @@ describe("queueStats", () => {
   it("counts failed jobs that used every attempt in the last 24 h only", async () => {
     const { db } = makeDatabase();
     const jobs = new CaptureJobModel(db);
-    for (const [id, at] of [
-      ["x", RECENT],
-      ["y", OLD],
-    ] as const) {
-      await jobs.create({ id, kind: "capture", buildId: "b1", maxAttempts: 1 }, at);
-      await db.update(db.tables.captureJobs, id, { attempt: 1 });
-      await jobs.finishJob(id, "failed", at, "boom");
-    }
+    await Promise.all(
+      [
+        ["x", RECENT],
+        ["y", OLD],
+      ].map(async ([id, at]) => {
+        await jobs.create({ id, kind: "capture", buildId: "b1", maxAttempts: 1 }, at);
+        await db.update(db.tables.captureJobs, id, { attempt: 1 });
+        await jobs.finishJob(id, "failed", at, "boom");
+      }),
+    );
     const [main] = await queueStats(db, NOW);
     expect(main?.exhausted24h).toBe(1);
     const { total, rows } = await exhaustedJobs(db, NOW, { limit: 10, offset: 0 });
