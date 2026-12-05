@@ -319,7 +319,7 @@ describe("failCrashedCapture", () => {
       const { w, crashed, openAttempts } = await lastShardCrashed();
       await w.builds.setStatus(w.build.id, "failed");
       // A duplicate delivery crashed on a shard another run already finished.
-      await new CaptureShardModel(w.db).complete(crashed.shard ?? "", "{}");
+      await new CaptureShardModel(w.db).complete(crashed.shard, "{}");
 
       expect(await failCrashedCapture(w.deps, crashed, "exited 3 times")).toBe("skipped");
       expect(await openAttempts()).toHaveLength(1);

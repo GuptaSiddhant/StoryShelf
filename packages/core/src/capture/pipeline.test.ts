@@ -161,17 +161,17 @@ describe("persistCapture", () => {
       await persistCapture({ ...ctx, browsers: ["chromium", "firefox"] });
 
       const rows = await ctx.db.list(ctx.db.tables.snapshots);
-      expect(rows.map((row) => row.browser)).toEqual(
+      expect(rows.map((row) => row["browser"])).toEqual(
         expect.arrayContaining(["chromium", "firefox"]),
       );
       expect(rows).toHaveLength(2);
       const baselines = await ctx.db.list(ctx.db.tables.baselines);
-      expect(baselines.map((row) => row.browser)).toEqual(
+      expect(baselines.map((row) => row["browser"])).toEqual(
         expect.arrayContaining(["chromium", "firefox"]),
       );
       expect(baselines).toHaveLength(2);
       // Each engine's baseline points at its own screenshot, stored by content.
-      const paths = baselines.map((row) => row.screenshotPath);
+      const paths = baselines.map((row) => row["screenshotPath"]);
       expect(new Set(paths).size).toBe(2);
       for (const path of paths) {
         expect(path).toMatch(/^p1\/content\/[0-9a-f]{64}\.png$/u);
@@ -200,12 +200,12 @@ describe("persistCapture", () => {
       await persistCapture({ ...ctx, browsers: ["chromium", "chromium@grid"] });
 
       const rows = await ctx.db.list(ctx.db.tables.snapshots);
-      const status = Object.fromEntries(rows.map((row) => [row.browser, row.status]));
+      const status = Object.fromEntries(rows.map((row) => [row["browser"], row["status"]]));
       // The grid render differs from the local baseline but is never compared with it: its own
       // first capture bootstraps from the clean local one.
       expect(status).toEqual({ chromium: "unchanged", "chromium@grid": "approved" });
       const baselines = await ctx.db.list(ctx.db.tables.baselines);
-      expect(baselines.map((row) => row.browser)).toEqual(
+      expect(baselines.map((row) => row["browser"])).toEqual(
         expect.arrayContaining(["chromium", "chromium@grid"]),
       );
     });
@@ -231,7 +231,7 @@ describe("persistCapture", () => {
       await persistCapture({ ...ctx, browsers: ["chromium", "firefox"] });
 
       const rows = await ctx.db.list(ctx.db.tables.snapshots);
-      const status = Object.fromEntries(rows.map((row) => [row.browser, row.status]));
+      const status = Object.fromEntries(rows.map((row) => [row["browser"], row["status"]]));
       // chromium matches its baseline; firefox has none, and is not fresh-bootstrapped
       // because chromium already has baselines but firefox has none -> bootstrap applies.
       expect(status.chromium).toBe("unchanged");
@@ -278,7 +278,9 @@ describe("persistCapture", () => {
 
       const rows = await ctx.db.list(ctx.db.tables.snapshots);
       const firefox = Object.fromEntries(
-        rows.filter((row) => row.browser === "firefox").map((row) => [row.storyId, row.status]),
+        rows
+          .filter((row) => row["browser"] === "firefox")
+          .map((row) => [row["storyId"], row["status"]]),
       );
       expect(firefox).toEqual({ a: "approved", b: "new" });
     });
@@ -303,8 +305,8 @@ describe("persistCapture", () => {
       await persistCapture({ ...ctx, browsers: ["chromium", "firefox"] });
 
       const rows = await ctx.db.list(ctx.db.tables.snapshots);
-      const firefox = rows.find((row) => row.browser === "firefox");
-      expect(firefox?.status).toBe("new");
+      const firefox = rows.find((row) => row["browser"] === "firefox");
+      expect(firefox?.["status"]).toBe("new");
     });
   });
 
@@ -325,11 +327,11 @@ describe("persistCapture", () => {
     await persistCapture(ctx, new Set());
 
     const rows = await ctx.db.list(ctx.db.tables.snapshots);
-    const byViewport = Object.fromEntries(rows.map((row) => [row.viewportName, row.mode]));
+    const byViewport = Object.fromEntries(rows.map((row) => [row["viewportName"], row["mode"]]));
     expect(byViewport).toEqual({ dark: '{"theme":"dark"}', mobile: null });
     const baselines = await ctx.db.list(ctx.db.tables.baselines);
     expect(
-      Object.fromEntries(baselines.map((baseline) => [baseline.viewportName, baseline.mode])),
+      Object.fromEntries(baselines.map((baseline) => [baseline["viewportName"], baseline["mode"]])),
     ).toEqual({ dark: '{"theme":"dark"}', mobile: null });
   });
 
@@ -347,8 +349,8 @@ describe("persistCapture", () => {
     await persistCapture(ctx);
 
     const rows = await ctx.db.list(ctx.db.tables.snapshots);
-    expect(rows.find((row) => row.storyName === "a")?.designUrl).toBe(figma);
-    expect(rows.find((row) => row.storyName === "b")?.designUrl).toBeNull();
+    expect(rows.find((row) => row["storyName"] === "a")?.["designUrl"]).toBe(figma);
+    expect(rows.find((row) => row["storyName"] === "b")?.["designUrl"]).toBeNull();
   });
 
   it("stores a capture's axe violations on its snapshot without changing the build status", async () => {
@@ -383,12 +385,12 @@ describe("persistCapture", () => {
     expect(lines).toContainEqual(["warn", "a11y violations found (non-blocking)"]);
 
     const rows = await ctx.db.list(ctx.db.tables.snapshots);
-    expect(rows.find((row) => row.storyName === "a")?.a11yViolations).toBe(
+    expect(rows.find((row) => row["storyName"] === "a")?.["a11yViolations"]).toBe(
       JSON.stringify(violations),
     );
-    expect(rows.find((row) => row.storyName === "b")?.a11yViolations).toBeNull();
+    expect(rows.find((row) => row["storyName"] === "b")?.["a11yViolations"]).toBeNull();
     const builds = await ctx.db.list(ctx.db.tables.builds);
-    expect(builds[0]?.status).not.toBe("failed");
+    expect(builds[0]?.["status"]).not.toBe("failed");
   });
 
   it("persists the captured stories and fails the build when a story failed to render", async () => {
@@ -399,10 +401,10 @@ describe("persistCapture", () => {
     await persistCapture(ctx, new Set(["a"]));
 
     const rows = await ctx.db.list(ctx.db.tables.snapshots);
-    expect(rows.map((row) => row.storyName)).toEqual(["b"]);
-    expect(rows.map((row) => row.status)).toEqual(["approved"]);
+    expect(rows.map((row) => row["storyName"])).toEqual(["b"]);
+    expect(rows.map((row) => row["status"])).toEqual(["approved"]);
     const build = await ctx.db.get(ctx.db.tables.builds, "b1");
-    expect(build?.status).toBe("failed");
+    expect(build?.["status"]).toBe("failed");
   });
 
   it("fails the build when every story failed to render", async () => {
@@ -412,7 +414,7 @@ describe("persistCapture", () => {
 
     expect(await ctx.db.list(ctx.db.tables.snapshots)).toEqual([]);
     const build = await ctx.db.get(ctx.db.tables.builds, "b1");
-    expect(build?.status).toBe("failed");
+    expect(build?.["status"]).toBe("failed");
   });
 
   it("approves a build whose captures all persist without diffs", async () => {
@@ -426,10 +428,10 @@ describe("persistCapture", () => {
     await persistCapture(ctx);
 
     const rows = await ctx.db.list(ctx.db.tables.snapshots);
-    expect(rows.map((row) => row.storyName)).toEqual(["a", "b"]);
-    expect(rows.map((row) => row.status)).toEqual(["approved", "approved"]);
+    expect(rows.map((row) => row["storyName"])).toEqual(["a", "b"]);
+    expect(rows.map((row) => row["status"])).toEqual(["approved", "approved"]);
     const build = await ctx.db.get(ctx.db.tables.builds, "b1");
-    expect(build?.status).toBe("approved");
+    expect(build?.["status"]).toBe("approved");
   });
 
   it("fails the diff without writing an overlay when only the size changed", async () => {
@@ -442,12 +444,12 @@ describe("persistCapture", () => {
     await persistCapture(ctx);
 
     const rows = await ctx.db.list(ctx.db.tables.snapshots);
-    expect(rows.map((row) => row.status)).toEqual(["changed"]);
-    expect(rows.map((row) => row.diffPath)).toEqual([null]);
+    expect(rows.map((row) => row["status"])).toEqual(["changed"]);
+    expect(rows.map((row) => row["diffPath"])).toEqual([null]);
     const expectedDiff = diffPath(ctx.project.id, ctx.build.id, "a", DEFAULT_VIEWPORT.name);
     await expect(ctx.storage.exists(expectedDiff)).resolves.toBe(false);
     const build = await ctx.db.get(ctx.db.tables.builds, "b1");
-    expect(build?.status).toBe("reviewing");
+    expect(build?.["status"]).toBe("reviewing");
   });
 
   it("auto-approves changed snapshots on the default branch and re-baselines", async () => {
@@ -459,13 +461,13 @@ describe("persistCapture", () => {
     await persistCapture(ctx);
 
     const rows = await ctx.db.list(ctx.db.tables.snapshots);
-    expect(rows.map((row) => row.status)).toEqual(["approved"]);
-    expect(rows.map((row) => row.diffPassed)).toEqual([false]);
+    expect(rows.map((row) => row["status"])).toEqual(["approved"]);
+    expect(rows.map((row) => row["diffPassed"])).toEqual([false]);
     const build = await ctx.db.get(ctx.db.tables.builds, "b1");
-    expect(build?.status).toBe("approved");
+    expect(build?.["status"]).toBe("approved");
     const baselines = await ctx.db.list(ctx.db.tables.baselines);
     expect(baselines).toHaveLength(1);
-    expect(baselines[0]?.snapshotId).toBe(rows[0]?.id);
+    expect(baselines[0]?.["snapshotId"]).toBe(rows[0]?.["id"]);
   });
 
   it("keeps changed snapshots in review on a feature branch", async () => {
@@ -478,11 +480,11 @@ describe("persistCapture", () => {
     await persistCapture(ctx);
 
     const rows = await ctx.db.list(ctx.db.tables.snapshots);
-    expect(rows.map((row) => row.status)).toEqual(["changed"]);
+    expect(rows.map((row) => row["status"])).toEqual(["changed"]);
     const build = await ctx.db.get(ctx.db.tables.builds, "b1");
-    expect(build?.status).toBe("reviewing");
+    expect(build?.["status"]).toBe("reviewing");
     const baselines = await ctx.db.list(ctx.db.tables.baselines);
-    expect(baselines[0]?.snapshotId).toBe("snap1");
+    expect(baselines[0]?.["snapshotId"]).toBe("snap1");
   });
 
   it("relaxes the pixel threshold for a story with a diffThreshold override", async () => {
@@ -496,8 +498,8 @@ describe("persistCapture", () => {
     await persistCapture(ctx);
 
     const [row] = await ctx.db.list(ctx.db.tables.snapshots);
-    expect(row?.status).toBe("unchanged");
-    expect(row?.diffPassed).toBe(true);
+    expect(row?.["status"]).toBe("unchanged");
+    expect(row?.["diffPassed"]).toBe(true);
   });
 
   it("applies diffThreshold to its own snapshot only", async () => {
@@ -525,7 +527,7 @@ describe("persistCapture", () => {
     await persistCapture(ctx);
 
     const rows = await ctx.db.list(ctx.db.tables.snapshots);
-    const byStory = new Map(rows.map((row) => [row.storyName, row.status]));
+    const byStory = new Map(rows.map((row) => [row["storyName"], row["status"]]));
     expect(byStory.get("a")).toBe("unchanged");
     expect(byStory.get("c")).toBe("changed");
   });
@@ -541,7 +543,7 @@ describe("persistCapture", () => {
     await persistCapture(ctx);
 
     const [row] = await ctx.db.list(ctx.db.tables.snapshots);
-    expect(row?.status).toBe("changed");
+    expect(row?.["status"]).toBe("changed");
   });
 
   it("approves a default-branch build with no captures", async () => {
@@ -550,7 +552,7 @@ describe("persistCapture", () => {
     await persistCapture(ctx, new Set());
 
     const build = await ctx.db.get(ctx.db.tables.builds, "b1");
-    expect(build?.status).toBe("approved");
+    expect(build?.["status"]).toBe("approved");
   });
 
   it("records the baseline a snapshot was diffed against", async () => {
@@ -563,12 +565,12 @@ describe("persistCapture", () => {
     await persistCapture(ctx);
 
     const [row] = await ctx.db.list(ctx.db.tables.snapshots);
-    expect(row?.baselineId).toBe("bl1");
-    expect(row?.baselineVersion).toBe("2026-01-01T00:00:00.000Z");
-    expect(row?.comparisonImagePath).toMatch(/^p1\/builds\/b1\/comparisons\//u);
-    const frozen = await ctx.storage.read(row?.comparisonImagePath as string);
+    expect(row?.["baselineId"]).toBe("bl1");
+    expect(row?.["baselineVersion"]).toBe("2026-01-01T00:00:00.000Z");
+    expect(row?.["comparisonImagePath"]).toMatch(/^p1\/builds\/b1\/comparisons\//u);
+    const frozen = await ctx.storage.read(row?.["comparisonImagePath"] as string);
     expect(frozen).toEqual(await ctx.storage.read("/baselines/bl1.png"));
-    expect(parseComparisonReference(row?.comparisonMetadata as string)).toMatchObject({
+    expect(parseComparisonReference(row?.["comparisonMetadata"] as string)).toMatchObject({
       baselineId: "bl1",
       baselineVersion: "2026-01-01T00:00:00.000Z",
     });
@@ -592,20 +594,20 @@ describe("persistCapture", () => {
       const result = await writesOf({ same: false, isDefault: false, seed: true });
       expect([result.inserts, result.updates]).toEqual([1, 0]);
       expect(result.row).toMatchObject({ status: "changed", diffPassed: false });
-      expect(result.row?.diffPath).toBeTruthy();
-      await expect(result.ctx.storage.exists(String(result.row?.diffPath))).resolves.toBe(true);
+      expect(result.row?.["diffPath"]).toBeTruthy();
+      await expect(result.ctx.storage.exists(String(result.row?.["diffPath"]))).resolves.toBe(true);
     });
 
     it("inserts a story without a baseline once", async () => {
       const result = await writesOf({ same: true, isDefault: false, seed: false });
       expect([result.inserts, result.updates]).toEqual([1, 0]);
-      expect(result.row?.status).toBe("new");
+      expect(result.row?.["status"]).toBe("new");
     });
 
     it("inserts a default-branch story without a baseline once, already approved", async () => {
       const result = await writesOf({ same: true, isDefault: true, seed: false });
       expect(result.inserts).toBe(1);
-      expect(result.row?.status).toBe("approved");
+      expect(result.row?.["status"]).toBe("approved");
     });
   });
 
@@ -622,7 +624,7 @@ describe("persistCapture", () => {
     const baselineReads = list.mock.calls.filter(([table]) => table === ctx.db.tables.baselines);
     expect(baselineReads).toHaveLength(1);
     const rows = await ctx.db.list(ctx.db.tables.snapshots);
-    expect(rows.find((row) => row.storyId === "a")?.baselineId).toBe("bl1");
+    expect(rows.find((row) => row["storyId"] === "a")?.["baselineId"]).toBe("bl1");
   });
 
   it("marks snapshots of stories without a baseline as diffed against none", async () => {
@@ -633,8 +635,8 @@ describe("persistCapture", () => {
     await persistCapture(ctx);
 
     const [row] = await ctx.db.list(ctx.db.tables.snapshots);
-    expect(row?.baselineId).toBeNull();
-    expect(row?.baselineVersion).toBe("none");
+    expect(row?.["baselineId"]).toBeNull();
+    expect(row?.["baselineVersion"]).toBe("none");
   });
 
   it("keeps a feature-branch build in reviewing status when no captures occur", async () => {
@@ -645,7 +647,7 @@ describe("persistCapture", () => {
     const rows = await ctx.db.list(ctx.db.tables.snapshots);
     expect(rows).toEqual([]);
     const build = await ctx.db.get(ctx.db.tables.builds, "b1");
-    expect(build?.status).toBe("reviewing");
+    expect(build?.["status"]).toBe("reviewing");
   });
 
   it("inherits unaffected stories from their baseline without rendering", async () => {
@@ -665,12 +667,12 @@ describe("persistCapture", () => {
     });
 
     const rows = await ctx.db.list(ctx.db.tables.snapshots);
-    expect(rows.map((row) => row.storyName)).toEqual(["a"]);
-    expect(rows.map((row) => row.status)).toEqual(["unchanged"]);
-    expect(rows.map((row) => row.inherited)).toEqual([true]);
-    expect(rows.map((row) => row.screenshotPath)).toEqual(["/baselines/bl1.png"]);
+    expect(rows.map((row) => row["storyName"])).toEqual(["a"]);
+    expect(rows.map((row) => row["status"])).toEqual(["unchanged"]);
+    expect(rows.map((row) => row["inherited"])).toEqual([true]);
+    expect(rows.map((row) => row["screenshotPath"])).toEqual(["/baselines/bl1.png"]);
     const build = await ctx.db.get(ctx.db.tables.builds, "b1");
-    expect(build?.status).toBe("approved");
+    expect(build?.["status"]).toBe("approved");
   });
 
   it("copies the source build when creating an inherited snapshot", async () => {
@@ -683,7 +685,7 @@ describe("persistCapture", () => {
       inherited: [{ story: storyOf("a"), viewport: DEFAULT_VIEWPORT, baseline }],
     });
     const rows = await ctx.db.list(ctx.db.tables.snapshots);
-    expect(rows[0]?.sourceBuildId).toBe("original-build");
+    expect(rows[0]?.["sourceBuildId"]).toBe("original-build");
   });
 
   it("gives an inherited snapshot its baseline's findings, marked as from the baseline", async () => {
@@ -716,8 +718,8 @@ describe("persistCapture", () => {
     });
 
     const rows = await ctx.db.list(ctx.db.tables.snapshots);
-    const inherited = rows.find((row) => row.inherited);
-    expect(JSON.parse(inherited?.a11yViolations ?? "null")).toEqual([
+    const inherited = rows.find((row) => row["inherited"]);
+    expect(JSON.parse(inherited?.["a11yViolations"] ?? "null")).toEqual([
       "from baseline abcdef0",
       "image-alt (critical): Images need alt [img] 1 node",
     ]);
@@ -742,13 +744,13 @@ describe("persistCapture", () => {
     });
 
     const rows = await ctx.db.list(ctx.db.tables.snapshots);
-    const byStory = new Map(rows.map((row) => [row.storyName, row] as const));
-    expect(byStory.get("a")?.status).toBe("unchanged");
-    expect(byStory.get("b")?.status).toBe("approved");
-    expect(byStory.get("a")?.inherited).toBe(true);
+    const byStory = new Map(rows.map((row) => [row["storyName"], row] as const));
+    expect(byStory.get("a")?.["status"]).toBe("unchanged");
+    expect(byStory.get("b")?.["status"]).toBe("approved");
+    expect(byStory.get("a")?.["inherited"]).toBe(true);
     const build = await ctx.db.get(ctx.db.tables.builds, "b1");
-    expect(build?.status).toBe("approved");
-    expect(build?.snapshotCount).toBe(2);
+    expect(build?.["status"]).toBe("approved");
+    expect(build?.["snapshotCount"]).toBe(2);
   });
 
   it("uses the renderer's viewport dims for a story-only viewport not in the project list", async () => {
@@ -767,10 +769,10 @@ describe("persistCapture", () => {
     await persistCapture(ctx);
 
     const rows = await ctx.db.list(ctx.db.tables.snapshots);
-    const row = rows.find((snapshot) => snapshot.storyId === "a");
-    expect(row?.viewportName).toBe("tablet");
-    expect(row?.viewportWidth).toBe(834);
-    expect(row?.viewportHeight).toBe(1112);
+    const row = rows.find((snapshot) => snapshot["storyId"] === "a");
+    expect(row?.["viewportName"]).toBe("tablet");
+    expect(row?.["viewportWidth"]).toBe(834);
+    expect(row?.["viewportHeight"]).toBe(1112);
   });
 });
 

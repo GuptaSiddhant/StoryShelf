@@ -232,7 +232,9 @@ async function world(options: {
       jobOptions,
     );
   const repeatLogs = async () =>
-    (await db.list(db.tables.captureLogs)).filter((row) => row.message.startsWith("re-captured"));
+    (await db.list(db.tables.captureLogs)).filter((row) =>
+      row["message"].startsWith("re-captured"),
+    );
   const plan = async () => await executeCaptureJob({ buildId: build.id }, jobOptions);
   /** Plan a second build of the same project, so the first build's timings are history. */
   const planNextBuild = async () => {
@@ -534,7 +536,7 @@ describe("sharded capture", () => {
     expect(w.behaviour.rendered).toHaveLength(5);
     const rows = await w.snapshots();
     expect(rows).toHaveLength(25);
-    expect(new Set(rows.map((row) => row.storyId)).size).toBe(25);
+    expect(new Set(rows.map((row) => row["storyId"])).size).toBe(25);
     expect(await w.status()).toBe("approved");
   });
 
@@ -550,7 +552,7 @@ describe("sharded capture", () => {
     expect(w.behaviour.loseAfter).toBeUndefined(); // the loss fired and was absorbed
     const rows = await w.snapshots();
     expect(rows).toHaveLength(25);
-    expect(new Set(rows.map((row) => row.storyId)).size).toBe(25);
+    expect(new Set(rows.map((row) => row["storyId"])).size).toBe(25);
   });
 
   it("a rerun of a half-persisted shard starts clean instead of colliding", async () => {
@@ -565,7 +567,9 @@ describe("sharded capture", () => {
     });
 
     await expect(w.runShard(first as ShardJob)).resolves.toMatchObject({ status: "rendered" });
-    expect((await w.snapshots()).filter((row) => row.storyId.endsWith("story-00"))).toHaveLength(1);
+    expect((await w.snapshots()).filter((row) => row["storyId"].endsWith("story-00"))).toHaveLength(
+      1,
+    );
   });
 
   describe("repeated work on a rerun", () => {
@@ -580,8 +584,8 @@ describe("sharded capture", () => {
       });
       const lines = await w.repeatLogs();
       expect(lines).toHaveLength(1);
-      expect(lines[0]?.level).toBe("warn");
-      expect(lines[0]?.message).toBe(
+      expect(lines[0]?.["level"]).toBe("warn");
+      expect(lines[0]?.["message"]).toBe(
         `re-captured ${stored} snapshots an earlier attempt of shard 1 had already stored (attempt 2 of 3)`,
       );
       // Visibility only: the rows are replaced, not resumed or doubled.
@@ -627,7 +631,7 @@ describe("sharded capture", () => {
       });
       expect(onRepeated).toHaveBeenCalledExactlyOnceWith({ repeated: stored });
       const [line] = await w.repeatLogs();
-      expect(line?.message).toBe(
+      expect(line?.["message"]).toBe(
         `re-captured ${stored} snapshots an earlier attempt of shard 1 had already stored`,
       );
     });

@@ -23,14 +23,14 @@ async function persist(options: { isDefault: boolean; color: Buffer; seed: boole
 describe("persistSnapshot without a baseline", () => {
   it("auto-approves on the default branch and makes the capture the baseline", async () => {
     const { snapshot, baselines } = await persist({ isDefault: true, color: RED, seed: false });
-    expect(snapshot?.status).toBe("approved");
+    expect(snapshot?.["status"]).toBe("approved");
     expect(baselines).toHaveLength(1);
-    expect(baselines[0]?.snapshotId).toBe(snapshot?.id);
+    expect(baselines[0]?.["snapshotId"]).toBe(snapshot?.["id"]);
   });
 
   it("queues a feature-branch capture for review as new, without a baseline", async () => {
     const { snapshot, baselines } = await persist({ isDefault: false, color: RED, seed: false });
-    expect(snapshot?.status).toBe("new");
+    expect(snapshot?.["status"]).toBe("new");
     expect(baselines).toHaveLength(0);
   });
 });
@@ -43,15 +43,15 @@ describe("persistSnapshot with a baseline", () => {
 
   it("is changed on a feature branch when the pixels differ, leaving the baseline", async () => {
     const { snapshot, baselines } = await persist({ isDefault: false, color: GREEN, seed: true });
-    expect(snapshot?.status).toBe("changed");
-    expect(snapshot?.diffPath).toBeTruthy();
-    expect(baselines[0]?.snapshotId).toBe("snap1");
+    expect(snapshot?.["status"]).toBe("changed");
+    expect(snapshot?.["diffPath"]).toBeTruthy();
+    expect(baselines[0]?.["snapshotId"]).toBe("snap1");
   });
 
   it("is approved on the default branch and moves the baseline", async () => {
     const { snapshot, baselines } = await persist({ isDefault: true, color: GREEN, seed: true });
-    expect(snapshot?.status).toBe("approved");
-    expect(baselines[0]?.snapshotId).toBe(snapshot?.id);
+    expect(snapshot?.["status"]).toBe("approved");
+    expect(baselines[0]?.["snapshotId"]).toBe(snapshot?.["id"]);
   });
 
   it("uses the screenshot the orchestrator already stored", async () => {
@@ -62,6 +62,6 @@ describe("persistSnapshot with a baseline", () => {
       storedPath: "/pre.png",
     });
     const [snapshot] = await ctx.db.list(ctx.db.tables.snapshots);
-    expect(snapshot?.screenshotPath).toBe("/pre.png");
+    expect(snapshot?.["screenshotPath"]).toBe("/pre.png");
   });
 });

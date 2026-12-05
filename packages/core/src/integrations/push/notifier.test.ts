@@ -59,7 +59,7 @@ describe("push notifier", () => {
     const [, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
     const headers = init.headers as Record<string, string>;
     expect(headers["content-encoding"]).toBe("aes128gcm");
-    expect(headers.authorization).toMatch(/^vapid t=.+, k=/u);
+    expect(headers["authorization"]).toMatch(/^vapid t=.+, k=/u);
     expect(init.body).toBeInstanceOf(Uint8Array);
   });
 

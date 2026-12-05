@@ -113,7 +113,7 @@ describe("Retention purge integration", () => {
     expect(result.removedFiles).toBeGreaterThanOrEqual(0);
     const survivors = await db.list(db.tables.builds);
     // oxlint-disable-next-line unicorn/no-array-sort, unicorn/no-useless-spread, typescript/require-array-sort-compare -- toSorted not available in type-aware lint lib
-    expect([...survivors.map((build) => build.id)].sort()).toEqual(["b1", "b3", "b5"]);
+    expect([...survivors.map((build) => build["id"])].sort()).toEqual(["b1", "b3", "b5"]);
   });
 
   it("purges all terminal builds when keepLatestPerBranch is false", async () => {
