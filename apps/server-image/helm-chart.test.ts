@@ -58,6 +58,6 @@ describe("the Helm chart's settings", () => {
   });
 
   it("accepts in values.schema.json exactly the settings the chart renders", () => {
-    expect(schemaPaths().toSorted()).toEqual([...chartSettings().keys()].toSorted());
+    expect(new Set(schemaPaths())).toEqual(new Set(chartSettings().keys()));
   });
 });
