@@ -144,7 +144,8 @@ export const LinkInText = jsxStory(() => (
       Confirm the address on the <a href="/admin">System page</a> to turn notifications on.
     </MetaText>
     <Alert tone="info">
-      Some integrations are not offered. See <a href="/admin#integrations">System</a>.
+      Some integrations are not offered. See <a href="/admin/deliveries#integrations">Deliveries</a>
+      .
     </Alert>
   </VStack>
 ));

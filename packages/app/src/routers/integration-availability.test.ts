@@ -110,7 +110,7 @@ describe("integrations the server cannot deliver (#1126)", () => {
     const html = await (await app.request(SETTINGS, as("sa"))).text();
     expect(html).toContain("Some integrations are not offered to projects on this server");
     expect(html).toContain("Email (Email has no transport");
-    expect(html).toContain('href="/admin#integrations"');
+    expect(html).toContain('href="/admin/deliveries#integrations"');
   });
 
   it("refuses to create a channel of the kind, with the reason, in the API and the form", async () => {
@@ -143,9 +143,9 @@ describe("integrations the server cannot deliver (#1126)", () => {
     expect(rows.map((row) => row.provider)).toEqual(["log"]);
   });
 
-  it("lists every integration and the channel not delivered to on the System page", async () => {
+  it("lists every integration and the channel not delivered to on the Deliveries tab", async () => {
     const { app } = await seed();
-    const html = await (await app.request("/admin/server", as("sa"))).text();
+    const html = await (await app.request("/admin/deliveries", as("sa"))).text();
     expect(html).toContain('id="integrations"');
     expect(html).toContain("Unavailable");
     expect(html).toContain("Email has no transport");

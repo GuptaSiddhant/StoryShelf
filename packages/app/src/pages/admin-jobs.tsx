@@ -149,10 +149,13 @@ function ExhaustedTable(props: {
   );
 }
 
-function Pager(props: {
+/** Previous / Next for an admin list; `basePath` is the tab's own URL. */
+export function Pager(props: {
   page: number;
   pages: number;
+  basePath?: string;
 }): HtmlEscapedString | Promise<HtmlEscapedString> {
+  const basePath = props.basePath ?? "/admin/jobs";
   return (
     <HStack justify="between">
       <Meta>
@@ -160,12 +163,12 @@ function Pager(props: {
       </Meta>
       <HStack>
         {props.page > 1 ? (
-          <Button variant="secondary" size="sm" href={`/admin/jobs?page=${props.page - 1}`}>
+          <Button variant="secondary" size="sm" href={`${basePath}?page=${props.page - 1}`}>
             Previous
           </Button>
         ) : null}
         {props.page < props.pages ? (
-          <Button variant="secondary" size="sm" href={`/admin/jobs?page=${props.page + 1}`}>
+          <Button variant="secondary" size="sm" href={`${basePath}?page=${props.page + 1}`}>
             Next
           </Button>
         ) : null}
