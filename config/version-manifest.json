@@ -1,52 +1,52 @@
 {
   "packages": {
     "@storyshelf/affected": {
-      "version": "0.19.0",
+      "version": "0.20.0",
       "engines": {
         "node": ">=24"
       },
       "peers": {}
     },
     "@storyshelf/ai": {
-      "version": "0.19.0",
+      "version": "0.20.0",
       "engines": {
         "node": ">=24"
       },
       "peers": {
         "@storyshelf/core": {
-          "range": "0.19.0",
+          "range": "0.20.0",
           "optional": false
         }
       }
     },
     "@storyshelf/app": {
-      "version": "0.19.0",
+      "version": "0.20.0",
       "engines": {
         "node": ">=24"
       },
       "peers": {}
     },
     "@storyshelf/auth": {
-      "version": "0.19.0",
+      "version": "0.20.0",
       "engines": {
         "node": ">=24"
       },
       "peers": {
         "@storyshelf/core": {
-          "range": "0.19.0",
+          "range": "0.20.0",
           "optional": false
         }
       }
     },
     "@storyshelf/common": {
-      "version": "0.19.0",
+      "version": "0.20.0",
       "engines": {
         "node": ">=24"
       },
       "peers": {}
     },
     "@storyshelf/core": {
-      "version": "0.19.0",
+      "version": "0.20.0",
       "engines": {
         "node": ">=24"
       },
@@ -63,7 +63,7 @@
       }
     },
     "@storyshelf/db": {
-      "version": "0.19.0",
+      "version": "0.20.0",
       "engines": {
         "node": ">=24"
       },
@@ -94,7 +94,7 @@
           "subpaths": ["./mysql/planetscale"]
         },
         "@storyshelf/core": {
-          "range": "0.19.0",
+          "range": "0.20.0",
           "optional": false
         },
         "@tidbcloud/serverless": {
@@ -130,27 +130,27 @@
       }
     },
     "@storyshelf/mcp": {
-      "version": "0.19.0",
+      "version": "0.20.0",
       "engines": {
         "node": ">=24"
       },
       "peers": {}
     },
     "@storyshelf/observability": {
-      "version": "0.19.0",
+      "version": "0.20.0",
       "engines": {
         "node": ">=24"
       },
       "peers": {}
     },
     "@storyshelf/runner": {
-      "version": "0.19.0",
+      "version": "0.20.0",
       "engines": {
         "node": ">=24"
       },
       "peers": {
         "@storyshelf/core": {
-          "range": "0.19.0",
+          "range": "0.20.0",
           "optional": false
         },
         "sharp": {
@@ -163,7 +163,7 @@
       }
     },
     "@storyshelf/storage": {
-      "version": "0.19.0",
+      "version": "0.20.0",
       "engines": {
         "node": ">=24"
       },
@@ -194,13 +194,13 @@
           "subpaths": ["./gcs"]
         },
         "@storyshelf/core": {
-          "range": "0.19.0",
+          "range": "0.20.0",
           "optional": false
         }
       }
     },
     "@storyshelf/storybook-addon": {
-      "version": "0.19.0",
+      "version": "0.20.0",
       "engines": {
         "node": ">=24"
       },
@@ -212,14 +212,14 @@
       }
     },
     "create-storyshelf": {
-      "version": "0.19.0",
+      "version": "0.20.0",
       "engines": {
         "node": ">=24"
       },
       "peers": {}
     },
     "storyshelf": {
-      "version": "0.19.0",
+      "version": "0.20.0",
       "engines": {
         "node": ">=24"
       },
