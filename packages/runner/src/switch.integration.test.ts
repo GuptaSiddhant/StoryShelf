@@ -2,7 +2,13 @@ import type { RenderedSnapshot, StoryEntry } from "@storyshelf/core/adapter/capt
 import { StorybookAdapter } from "@storyshelf/core/adapter/capture-runner";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { createCaptureRunner } from "./capture-runner.ts";
-import { evidenceDir, logLinesFor, writeMismatch, type GateCapture } from "./gate-evidence.ts";
+import {
+  evidenceDir,
+  executionDir,
+  logLinesFor,
+  writeMismatch,
+  type GateCapture,
+} from "./gate-evidence.ts";
 import { ensureFixtureBuilt } from "./integration-harness.ts";
 
 /**
@@ -38,6 +44,8 @@ const keyOf = (capture: RenderedSnapshot): string =>
 let staticDir = "";
 let stories: StoryEntry[] = [];
 let fresh: Shots = new Map();
+/** This execution's own evidence folder, so repeated runs never overwrite each other. */
+const evidence = executionDir(evidenceDir());
 
 async function render(options: {
   switching: boolean;
@@ -102,13 +110,13 @@ async function mismatches(
     if (expected && got?.capture.screenshot.equals(expected.capture.screenshot)) continue;
     out.push(key);
     // oxlint-disable-next-line eslint/no-await-in-loop -- a handful of files, only on a failure
-    if (expected) await dump(label, key, expected, got);
+    await dump(label, key, expected, got);
   }
   return out;
 }
 
-async function dump(label: string, key: string, expected: GateCapture, got?: GateCapture) {
-  const written = await writeMismatch(evidenceDir(), label, key, expected, got);
+async function dump(label: string, key: string, expected?: GateCapture, got?: GateCapture) {
+  const written = await writeMismatch(evidence, label, key, expected, got);
   process.stdout.write(`  mismatch ${key}: evidence in ${written.join(", ")}\n`);
 }
 

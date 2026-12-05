@@ -2,7 +2,13 @@ import type { RenderedSnapshot } from "@storyshelf/core/adapter/capture-runner";
 import { mkdir, mkdtemp, readFile, readdir, rm } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { evidenceDir, evidenceStem, logLinesFor, writeMismatch } from "./gate-evidence.ts";
+import {
+  evidenceDir,
+  evidenceStem,
+  executionDir,
+  logLinesFor,
+  writeMismatch,
+} from "./gate-evidence.ts";
 
 const KEY = JSON.stringify(["components-button--flaky-tag", "narrow"]);
 
@@ -71,6 +77,21 @@ describe("writeMismatch", () => {
       "fresh--components-button--flaky-tag_narrow.json",
     ]);
   });
+
+  it("writes the actual image alone when the base run has no capture", async () => {
+    const dir = await tempDir();
+    const missing: Parameters<typeof writeMismatch>[3] = undefined;
+
+    await writeMismatch(dir, "fresh", KEY, missing, { capture: capture("png"), logs: [] });
+
+    const stem = join(dir, "fresh--components-button--flaky-tag_narrow");
+    expect((await readdir(dir)).toSorted()).toEqual([
+      "fresh--components-button--flaky-tag_narrow.actual.png",
+      "fresh--components-button--flaky-tag_narrow.json",
+    ]);
+    const meta = JSON.parse(await readFile(`${stem}.json`, "utf8")) as Record<string, unknown>;
+    expect(meta["expected"]).toBeNull();
+  });
 });
 
 describe("evidenceDir", () => {
@@ -79,6 +100,15 @@ describe("evidenceDir", () => {
     expect(evidenceDir({})).toBe(
       resolve(import.meta.dirname, "..", "..", "..", ".tmp", "gate-evidence"),
     );
+  });
+});
+
+describe("executionDir", () => {
+  it("names one folder per execution, by time and process", () => {
+    const at = new Date("2026-12-05T12:51:38.123Z");
+
+    expect(executionDir("/ci/gate", at, 42)).toBe("/ci/gate/gate-2026-12-05T12-51-38.123Z-42");
+    expect(executionDir("/ci/gate", at, 43)).not.toBe(executionDir("/ci/gate", at, 42));
   });
 });
 

@@ -15,26 +15,26 @@ export interface GateCapture {
 }
 
 /**
- * Write a mismatch to `dir`: `<stem>.expected.png`, `<stem>.actual.png` (when there is one) and
- * `<stem>.json` with each side's metadata. Resolves to the paths written.
+ * Write a mismatch to `dir`: `<stem>.expected.png` and `<stem>.actual.png` for whichever side has a
+ * capture, and `<stem>.json` with each side's metadata (null for a missing side). Resolves to the
+ * paths written.
  */
 export async function writeMismatch(
   dir: string,
   label: string,
   key: string,
-  expected: GateCapture,
+  expected: GateCapture | undefined,
   actual: GateCapture | undefined,
 ): Promise<string[]> {
   await mkdir(dir, { recursive: true });
   const stem = join(dir, evidenceStem(label, key));
-  const files: [string, Buffer | string][] = [
-    [`${stem}.expected.png`, expected.capture.screenshot],
-  ];
+  const files: [string, Buffer | string][] = [];
+  if (expected) files.push([`${stem}.expected.png`, expected.capture.screenshot]);
   if (actual) files.push([`${stem}.actual.png`, actual.capture.screenshot]);
   const meta = {
     label,
     key,
-    expected: describe(expected),
+    expected: expected ? describe(expected) : null,
     actual: actual ? describe(actual) : null,
   };
   files.push([`${stem}.json`, `${JSON.stringify(meta, null, 2)}\n`]);
@@ -51,6 +51,14 @@ export function evidenceDir(env: Record<string, string | undefined> = process.en
   const named = env["SHELF_GATE_ARTIFACTS_DIR"];
   if (named) return resolve(named);
   return resolve(import.meta.dirname, "..", "..", "..", ".tmp", "gate-evidence");
+}
+
+/**
+ * One gate execution's own folder under `base`, so repeated or concurrent runs never overwrite or
+ * mix each other's files: `gate-<ISO time>-<pid>`.
+ */
+export function executionDir(base: string, now = new Date(), pid = process.pid): string {
+  return join(base, `gate-${now.toISOString().replaceAll(":", "-")}-${String(pid)}`);
 }
 
 /** A file-name-safe stem for one comparison, e.g. `run-1--components-button--flaky-tag_narrow`. */
