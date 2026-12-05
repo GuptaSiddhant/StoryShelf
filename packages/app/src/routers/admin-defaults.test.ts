@@ -107,7 +107,7 @@ describe("create paths apply the shelf defaults", () => {
     const { app } = await setup();
     await put(app, { reviewApprovals: 2 });
     const page = await (await app.request("/projects/new")).text();
-    const csrf = /name="csrf_token" value="([^"]+)"/u.exec(page)?.[1] ?? "";
+    const csrf = /name="csrf_token" value="(?<value>[^"]+)"/u.exec(page)?.[1] ?? "";
     const form = new FormData();
     form.set("name", "Form");
     form.set("csrf_token", csrf);
