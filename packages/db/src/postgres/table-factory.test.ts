@@ -147,6 +147,9 @@ describe("Postgres table factory (spike #800)", () => {
     expectTypeOf(pgTableOf(ns.projectLinks, resolve).$inferSelect).toEqualTypeOf<
       typeof schema.projectLinks.$inferSelect
     >();
+    expectTypeOf(pgTableOf(ns.shelfDefaults, resolve).$inferSelect).toEqualTypeOf<
+      typeof schema.shelfDefaults.$inferSelect
+    >();
     expectTypeOf(pgTableOf(ns.siteSettings, resolve).$inferSelect).toEqualTypeOf<
       typeof schema.siteSettings.$inferSelect
     >();

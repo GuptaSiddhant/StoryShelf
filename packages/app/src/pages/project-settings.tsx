@@ -1,5 +1,5 @@
 import type { RunnerTarget } from "@storyshelf/core/adapter/capture-runner";
-import { readOwnerRules } from "@storyshelf/core/models";
+import { readOwnerRules, type ShelfDefaults } from "@storyshelf/core/models";
 import type { LabelType } from "@storyshelf/core/schema";
 import type { Project } from "@storyshelf/core/schema";
 import type { ProjectGroupMapping } from "@storyshelf/core/schema";
@@ -77,6 +77,8 @@ export interface ProjectSettingsData {
    * admin, who sees one line naming them; project admins see nothing.
    */
   unoffered?: SettingsUnoffered | undefined;
+  /** The shelf defaults (ADR 0055): a field whose value differs from a set one says so. */
+  shelfDefaults?: ShelfDefaults | undefined;
 }
 
 /** The integrations a site admin is told are not offered, per settings section. */
@@ -162,7 +164,8 @@ type SectionRenderer = (data: ProjectSettingsData, formState?: SettingsFormState
 
 /** How each section renders; the Review & notifications sections are split off to stay readable. */
 const REVIEW_SECTIONS: Partial<Record<SettingsSection, SectionRenderer>> = {
-  review: (data, formState) => renderSettingsReview(data.project, formState, data.isAdmin),
+  review: (data, formState) =>
+    renderSettingsReview(data.project, formState, data.isAdmin, data.shelfDefaults),
   owners: (data, formState) => (
     <ComponentOwnersCard
       project={data.project}
@@ -196,10 +199,12 @@ const SECTIONS: Partial<Record<SettingsSection, SectionRenderer>> = {
     renderSettingsGeneral(data.project, formState, data.isAdmin, data.canDeleteProject),
   links: (data, formState) =>
     renderSettingsLinks(data.project, data.links, data.linkCandidates, data.isAdmin, formState),
-  thresholds: (data, formState) => renderSettingsThresholds(data.project, formState, data.isAdmin),
+  thresholds: (data, formState) =>
+    renderSettingsThresholds(data.project, formState, data.isAdmin, data.shelfDefaults),
   capture: (data, formState) =>
-    renderSettingsCapture(data.project, data.isAdmin, formState, data.targets),
-  tests: (data, formState) => renderSettingsTests(data.project, data.isAdmin, formState),
+    renderSettingsCapture(data.project, data.isAdmin, formState, data.targets, data.shelfDefaults),
+  tests: (data, formState) =>
+    renderSettingsTests(data.project, data.isAdmin, formState, data.shelfDefaults),
   ai: (data, formState) => renderSettingsAi(data.project, data.ai, formState),
   design: (data, formState) =>
     renderSettingsDesign(
