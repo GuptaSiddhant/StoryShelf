@@ -6,15 +6,22 @@ import type * as PlaywrightCoreModule from "playwright-core";
 import type { LocalTarget } from "./targets.ts";
 
 /**
- * Low-memory Chromium flags. Deliberately excludes rendering-affecting flags
- * (`--disable-gpu`, `--single-process`): they can shift pixels or crash pages,
- * which would show up as false visual diffs.
+ * Chromium flags: low-memory ones, plus one for reproducible pixels. Deliberately excludes
+ * rendering-affecting flags (`--disable-gpu`, `--single-process`): they can shift pixels or crash
+ * pages, which would show up as false visual diffs.
+ *
+ * `--disable-partial-raster` re-rasters a whole tile when part of it changes, so every pixel of a
+ * screenshot comes from the final frame. With partial raster, a pixel just outside an invalidated
+ * area keeps whatever an earlier frame drew there. With LCD text, a web font swapping in after the
+ * fallback font was painted left the fallback glyph's colour fringe behind, so two fresh loads of
+ * the same story differed by a few pixels depending on timing (#1605).
  */
-const CHROMIUM_ARGS = [
+export const CHROMIUM_ARGS: readonly string[] = [
   "--disable-dev-shm-usage",
   "--disable-extensions",
   "--disable-background-networking",
   "--mute-audio",
+  "--disable-partial-raster",
 ];
 
 /**
@@ -65,7 +72,7 @@ function launcherOf(
   return async (channel) =>
     await playwright.chromium.launch({
       ...HOST_OWNS_SIGNALS,
-      args: CHROMIUM_ARGS,
+      args: [...CHROMIUM_ARGS],
       ...(channel === undefined ? {} : { channel }),
     });
 }
