@@ -5,6 +5,7 @@ import {
   adminData,
   integrationStatuses,
   report,
+  versionViews,
   withDependencies,
 } from "../stories-fixtures/admin-system.ts";
 import { renderAdminServerPage } from "./admin-system.tsx";
@@ -97,4 +98,24 @@ export const RuntimeNeedsAttention = pageStory(() =>
       },
     }),
   ),
+);
+
+export const UpToDate = pageStory(() =>
+  renderAdminServerPage(adminData({ version: versionViews.current })),
+);
+
+export const PatchBehind = pageStory(() =>
+  renderAdminServerPage(adminData({ version: versionViews.patchBehind })),
+);
+
+export const MinorsBehind = pageStory(() =>
+  renderAdminServerPage(adminData({ version: versionViews.minorsBehind })),
+);
+
+export const UpdateCheckOff = pageStory(() =>
+  renderAdminServerPage(adminData({ version: versionViews.lookupOff })),
+);
+
+export const LatestUnknownSchemaNewer = pageStory(() =>
+  renderAdminServerPage(adminData({ version: versionViews.lookupFailed })),
 );

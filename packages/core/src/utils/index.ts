@@ -18,6 +18,14 @@ export { isStorageNotFound } from "./storage-not-found.ts";
 export { hmacSha256, randomToken, sha256, timingSafeEqualString } from "./hash.ts";
 export { HttpError } from "./http.ts";
 export {
+  RELEASE_CACHE_MS,
+  createReleaseWatch,
+  releaseStatus,
+  type PublishedReleases,
+  type ReleaseStatus,
+  type ReleaseWatch,
+} from "./latest-version.ts";
+export {
   COMMENT_CREATED,
   COMMENT_MENTIONED,
   NOTIFICATION_EVENTS,

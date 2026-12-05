@@ -567,6 +567,16 @@ Most entries an uploaded Storybook zip may hold (default 50000).
 - **Default:** `false`
 - **Example:** `true`
 
+### updateCheck
+
+#### `updateCheck.enabled`
+
+`false` turns off the daily lookup of the latest published release that the admin Server tab shows; set it on an air-gapped install. The request carries no instance id and no origin (default `true`).
+
+- **Type:** `true` or `false`
+- **Default:** `true`
+- **Example:** `false`
+
 ### AI insights
 
 #### `ai.model`

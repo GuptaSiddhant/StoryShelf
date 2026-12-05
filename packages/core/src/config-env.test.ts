@@ -25,6 +25,7 @@ const VALID: [string, string, unknown][] = [
   ["SHELF_CAPTURE_ASSET_CACHE_SECONDS", "60", { captureAssets: { cacheMaxAgeSeconds: 60 } }],
   ["SHELF_SERVER_TIMING", "true", { serverTiming: true }],
   ["SHELF_SERVER_TIMING", "false", { serverTiming: false }],
+  ["SHELF_UPDATE_CHECK", "false", { updateCheck: false }],
   [
     "SHELF_DEFAULT_VIEWPORTS",
     "desktop:1280x800, mobile:375x667",
@@ -61,7 +62,7 @@ const INVALID: [string, string][] = [
 
 describe("operator settings (#1529)", () => {
   it("has a row with docs text and an example for every setting, each example valid", () => {
-    expect(OPERATOR_SETTINGS.length).toBe(15);
+    expect(OPERATOR_SETTINGS.length).toBe(16);
     for (const setting of OPERATOR_SETTINGS) {
       expect(setting.name).toMatch(/^SHELF_[A-Z_]+$/u);
       expect(setting.description.length).toBeGreaterThan(10);

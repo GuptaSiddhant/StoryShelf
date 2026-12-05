@@ -124,3 +124,37 @@ export const integrationStatuses: IntegrationsView["statuses"] = [
   },
   { group: "design", kind: "figma", name: "Figma", state: "available" },
 ];
+
+/** Version and upgrade states for the Server and Overview stories (#1525). */
+export const versionViews = {
+  current: {
+    running: "0.8.0",
+    release: { state: "current", latest: "0.8.0", newer: [], minorsBehind: 0 },
+    schema: { recorded: "0.8.0", decision: "migrate" },
+  },
+  patchBehind: {
+    running: "0.8.0",
+    release: { state: "behind", latest: "0.8.2", newer: ["0.8.1", "0.8.2"], minorsBehind: 0 },
+    schema: { recorded: "0.8.0", decision: "migrate" },
+  },
+  minorsBehind: {
+    running: "0.6.1",
+    release: {
+      state: "behind",
+      latest: "0.8.2",
+      newer: ["0.6.2", "0.7.0", "0.7.1", "0.8.0", "0.8.1", "0.8.2"],
+      minorsBehind: 2,
+    },
+    schema: { recorded: "0.6.1", decision: "migrate" },
+  },
+  lookupOff: {
+    running: "0.8.0",
+    release: { state: "unknown", reason: "off" },
+    schema: { recorded: "0.8.0", decision: "migrate" },
+  },
+  lookupFailed: {
+    running: "0.8.0",
+    release: { state: "unknown", reason: "unavailable" },
+    schema: { recorded: "0.9.0", decision: "skip" },
+  },
+} as const satisfies Record<string, NonNullable<AdminSystemData["version"]>>;

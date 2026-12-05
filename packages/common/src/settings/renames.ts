@@ -152,6 +152,7 @@ export const REMOVED_SETTINGS = {
   SHELF_CAPTURE_ASSET_CACHE_SECONDS: "capture.assetCacheSeconds",
   SHELF_DEFAULT_VIEWPORTS: "capture.viewports",
   SHELF_SERVER_TIMING: "serverTiming",
+  SHELF_UPDATE_CHECK: "updateCheck.enabled",
   SHELF_AI_MODEL: "ai.model",
   SHELF_AI_DAILY_TOKENS: "ai.dailyTokens",
   SHELF_AI_CALLS_PER_PROJECT_PER_HOUR: "ai.callsPerProjectPerHour",

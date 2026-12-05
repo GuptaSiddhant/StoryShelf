@@ -508,6 +508,8 @@ export interface ShelfConfig {
    * Opt-in, off by default — some deployments prefer no timing headers.
    */
   serverTiming?: boolean;
+  /** `false` turns off the daily lookup of the latest published release (default on; #1525). */
+  updateCheck?: boolean;
   /** Persist gzip and brotli copies of published Storybook files, made when publishing ends (default on; `false` turns it off). */
   publishedCompression?: boolean;
   /**
@@ -690,6 +692,7 @@ export const shelfConfigSchema: z.ZodType<ShelfConfig> = z
     branchGcIntervalMs: z.number().int().positive().optional(),
     maxUploadBytes: z.number().int().positive().optional(),
     serverTiming: z.boolean().optional(),
+    updateCheck: z.boolean().optional(),
     publishedCompression: z.boolean().optional(),
     supersedeOnCreate: z.boolean().optional(),
     captureAssets: z

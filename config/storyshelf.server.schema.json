@@ -643,6 +643,18 @@
       "default": false,
       "examples": [true]
     },
+    "updateCheck": {
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "description": "`false` turns off the daily lookup of the latest published release that the admin Server tab shows; set it on an air-gapped install. The request carries no instance id and no origin (default `true`).",
+          "default": true,
+          "examples": [false]
+        }
+      },
+      "additionalProperties": false
+    },
     "ai": {
       "type": "object",
       "properties": {

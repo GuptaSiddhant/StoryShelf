@@ -4,6 +4,7 @@ import { Alert, StatTile, VStack, statusLabel } from "../ui/components.tsx";
 import { GitChannelsWarning } from "./admin-git-channels.tsx";
 import { ageLabel } from "./admin-jobs.tsx";
 import { renderAdminPage } from "./admin-layout.tsx";
+import { UpgradeAlert, upgradeAvailable } from "./admin-system-version.tsx";
 import { PausedNotices, TestingNotice, type AdminSystemData } from "./admin-system.tsx";
 import { adminHref, type AdminSection } from "./admin-tabs.ts";
 import { formatBytes } from "./insights-model.ts";
@@ -156,11 +157,13 @@ function OverviewAlerts(props: {
   const unreadable = data.credentials?.unreadable.length ?? 0;
   const undelivered = data.integrations?.channels.length ?? 0;
   const originUnconfirmed = data.publicOrigin?.resolved === null;
-  if (unreadable === 0 && undelivered === 0 && !originUnconfirmed) {
+  const release = data.version?.release;
+  if (unreadable === 0 && undelivered === 0 && !originUnconfirmed && !upgradeAvailable(release)) {
     return null;
   }
   return (
     <VStack>
+      {upgradeAvailable(release) ? <UpgradeAlert release={release} /> : null}
       {originUnconfirmed ? (
         <Alert tone="warning" title="The public origin is not confirmed">
           Links in emails, commit statuses and signed Storybook URLs are not sent until it is. See{" "}
