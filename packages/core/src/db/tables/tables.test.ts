@@ -192,6 +192,6 @@ describe("spike tables", () => {
     expect(names.indexOf("capture_attempts")).toBeLessThan(names.indexOf("capture_logs"));
     expect(names.indexOf("snapshots")).toBeLessThan(names.indexOf("comments"));
     expect(names.indexOf("users")).toBeLessThan(names.indexOf("push_subscriptions"));
-    expect(new Set(names).size).toBe(47);
+    expect(new Set(names).size).toBe(48);
   });
 });
