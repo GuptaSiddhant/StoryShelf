@@ -21,8 +21,8 @@ You need a Storybook with a `.storybook/main.*` file, and a machine to run the s
   The server starts with sign-in on and refuses to start without these.
 
   - `SHELF_SECRET`: at least 32 random characters. Generate it once and keep it; the data volume needs the same value on every start.
-  - `SHELF_PUBLIC_BASE_URL`: the address people open in a browser, for example `http://localhost:3000`.
   - `SHELF_ADMIN_PASSWORD`: the first admin's password, at least 12 characters.
+  - `publicBaseUrl`: the address people open (a [config file](/guides/config/#the-config-file) key).
 </Aside>
 
 ## 1. Start the server
@@ -33,12 +33,12 @@ You need a Storybook with a `.storybook/main.*` file, and a machine to run the s
 
     ```sh
     export SHELF_SECRET="$(openssl rand -hex 32)"
-    export SHELF_PUBLIC_BASE_URL=http://localhost:3000
     # Choose a private admin password (12 or more characters); it is not echoed.
     printf 'Admin password: '; stty -echo; read -r SHELF_ADMIN_PASSWORD; stty echo; echo
     export SHELF_ADMIN_PASSWORD
     docker run -p 127.0.0.1:3000:3000 -v storyshelf:/data \
-      -e SHELF_SECRET -e SHELF_PUBLIC_BASE_URL -e SHELF_ADMIN_PASSWORD \
+      -e SHELF_SECRET -e SHELF_ADMIN_PASSWORD \
+      -e SHELF_SERVER_CONFIG_JSON='{"publicBaseUrl":"http://localhost:3000"}' \
       ghcr.io/guptasiddhant/storyshelf
     ```
 
@@ -50,12 +50,11 @@ You need a Storybook with a `.storybook/main.*` file, and a machine to run the s
 
     <PackageManagers type="create" pkg="storyshelf" />
 
-    Accept the defaults (SQLite, local filesystem, **Local accounts**); it writes the server, `.env.example`, a README and Docker files, then prints next steps:
+    Accept the defaults (SQLite, local filesystem, **Local accounts**); it writes the server, `storyshelf.server.jsonc`, `.env.example`, a README and Docker files, then prints next steps:
 
     ```sh
     cd my-storyshelf
     export SHELF_SECRET="$(openssl rand -hex 32)"
-    export SHELF_PUBLIC_BASE_URL=http://localhost:3000
     # Choose a private admin password (12 or more characters); it is not echoed.
     printf 'Admin password: '; stty -echo; read -r SHELF_ADMIN_PASSWORD; stty echo; echo
     export SHELF_ADMIN_PASSWORD

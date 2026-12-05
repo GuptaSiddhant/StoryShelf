@@ -204,7 +204,7 @@ The old stack read the RDS-managed master password from Secrets Manager at start
 
 The module creates the instance with IAM authentication on (`iam_database_authentication_enabled`), and the migration applies that in place, with no restart of the app's data.
 
-1. Apply the migrated stack. The task role gets `rds-db:connect` for the database user the module names in its `db_iam_user` output (`shelf`), and the container starts with `SHELF_DATABASE_IAM_HOST`, `SHELF_DATABASE_IAM_USER`, `SHELF_DATABASE_IAM_NAME` and `SHELF_DATABASE_IAM_REGION` instead of `DATABASE_URL`.
+1. Apply the migrated stack. The task role gets `rds-db:connect` for the database user the module names in its `db_iam_user` output (`shelf`), and the container's config file has `database.kind` `postgres-rds-iam` with `host`, `user`, `name` and `region` instead of `DATABASE_URL`.
 2. Once, from inside the VPC, connect with the master secret (`db_master_secret_arn`) and run:
 
    ```sql

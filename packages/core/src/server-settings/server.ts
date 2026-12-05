@@ -57,7 +57,7 @@ export const SERVER_ROWS = [
     schema: z.enum(["trusted", "sandboxed", "subdomain"]),
     default: "trusted",
     description:
-      "Where published Storybooks are served and how uploaded code is isolated (ADR 0051). The environment takes `trusted` or `sandboxed` only.",
+      "Where published Storybooks are served and how uploaded code is isolated (ADR 0051).",
     example: "subdomain",
     secret: false,
     env: ["SHELF_STORYBOOK_HOSTING"],
@@ -75,7 +75,7 @@ export const SERVER_ROWS = [
     key: "outbound.allowHosts",
     schema: stringList,
     description:
-      "Exact hostnames, or `host:port`, that project URLs may reach even on a private address (comma-separated in the environment).",
+      "Exact hostnames, or `host:port`, that project URLs may reach even on a private address.",
     example: ["gitlab.internal.example.com"],
     secret: false,
     env: ["SHELF_OUTBOUND_ALLOW_HOSTS"],

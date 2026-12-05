@@ -29,12 +29,12 @@ Open `http://localhost:3000` and sign in as `admin@example.com`. `SHELF_SECRET` 
 
 ## Choose a storage mode
 
-| | `storage.mode: sqlite` (default) | `storage.mode: external` |
-| --- | --- | --- |
-| Database | SQLite at `/data/shelf.db` | `DATABASE_URL` (Postgres or MySQL) from the Secret |
-| Files | The same volume | One object store: S3-compatible, GCS or Azure Blob |
-| Replicas | Exactly 1, strategy `Recreate` | Any number, rolling update, optional autoscaler |
-| Needs | A PersistentVolume | A database, a bucket, `existingSecret` with `DATABASE_URL` |
+|          | `storage.mode: sqlite` (default) | `storage.mode: external`                                   |
+| -------- | -------------------------------- | ---------------------------------------------------------- |
+| Database | SQLite at `/data/shelf.db`       | `DATABASE_URL` (Postgres or MySQL) from the Secret         |
+| Files    | The same volume                  | One object store: S3-compatible, GCS or Azure Blob         |
+| Replicas | Exactly 1, strategy `Recreate`   | Any number, rolling update, optional autoscaler            |
+| Needs    | A PersistentVolume               | A database, a bucket, `existingSecret` with `DATABASE_URL` |
 
 SQLite lives on one volume, so a second replica cannot share it: the chart refuses `replicas` above 1 and `autoscaling.enabled` in that mode, and says so. The claim is kept when you uninstall the release, so data is never lost by accident. Use an existing claim with `storage.sqlite.persistence.existingClaim`.
 
@@ -50,7 +50,7 @@ external:
   database:
     poolMax: 10
     ca:
-      existingSecret: database-ca # a Secret with a ca.pem key, mounted as SHELF_DATABASE_CA_FILE
+      existingSecret: database-ca # a Secret with a ca.pem key, mounted as a file and rendered as `database.caFile`
   objectStorage:
     s3:
       bucket: my-storyshelf
@@ -64,34 +64,39 @@ Set exactly one of `external.objectStorage.s3`, `gcs` or `azure`. Credentials co
 
 ## Secrets
 
-| Key in the Secret (names are `secretKeys.*`) | Read when |
-| --- | --- |
-| `SHELF_SECRET` | Always when `existingSecret` is set; at least 32 characters; the same on every replica |
-| `SHELF_ADMIN_PASSWORD` | `auth.mode` is `password` (the default) |
-| `DATABASE_URL` | `storage.mode` is `external` |
+| Key in the Secret (names are `secretKeys.*`) | Read when                                                                              |
+| -------------------------------------------- | -------------------------------------------------------------------------------------- |
+| `SHELF_SECRET`                               | Always when `existingSecret` is set; at least 32 characters; the same on every replica |
+| `SHELF_ADMIN_PASSWORD`                       | `auth.mode` is `password` (the default)                                                |
+| `DATABASE_URL`                               | `storage.mode` is `external`                                                           |
 
-The chart refuses to render without the Secret it needs, naming what is missing. Set `auth.mode: none` only for a deployment behind your own access control: every route is open. Settings that carry secrets and have no chart key (SMTP, web push, a remote browser's token, the git connection) go in a Secret named in `extraEnvFrom`; the image reads `*_FILE` only for `SHELF_DATABASE_CA_FILE`, `SHELF_GITHUB_APP_PRIVATE_KEY_FILE` and `SHELF_GITLAB_TOKEN_FILE`, so mount those files yourself through a Secret volume if you use them.
+The chart refuses to render without the Secret it needs, naming what is missing. Set `auth.mode: none` only for a deployment behind your own access control: every route is open. Settings that carry secrets and have no chart key (SMTP, web push, a remote browser's token, the git connection) go in a Secret named in `extraEnvFrom`; the image reads `*_FILE` only for `SHELF_GITHUB_APP_PRIVATE_KEY_FILE` and `SHELF_GITLAB_TOKEN_FILE`, so mount those files yourself through a Secret volume if you use them.
 
 ## Server settings
 
-`config:` is a nested map keyed by option path, as the server names its options. Today the chart renders it as the `SHELF_*` environment variables the image reads; the shape will not change when a config file replaces them.
+`config:` is the content of `storyshelf.server.jsonc` (ADR 0056) written as YAML, with the file's own keys. The chart renders it into a ConfigMap, mounts that at `/app/config/storyshelf.server.jsonc` (the path the image reads) and rolls the pods when it changes. A settings change is then a diff of your `values.yaml`.
 
 ```yaml
 config:
-  trustProxy: "1"
-  purgeTtlDays: 30
-  branchTtlDays: "off" # quote off: YAML reads a bare off as false
-  maxUploadBytes: 500MB
-  viewports:
-    - { name: desktop, width: 1280, height: 800 }
-    - { name: mobile, width: 375, height: 667 }
-  captureAssets:
-    cacheMaxAgeSeconds: 60
+  trustProxy: 1
+  retention:
+    purgeTtlDays: 30
+    branchTtlDays: null # null keeps baselines
+  uploads:
+    maxBytes: 524288000
+  capture:
+    viewports:
+      - { name: desktop, width: 1280, height: 800 }
+      - { name: mobile, width: 375, height: 667 }
+    assetCacheSeconds: 60
   storybookHosting:
     mode: sandboxed
 ```
 
-`values.schema.json` accepts only the options the image reads, so a typo fails `helm install` and names the key. `extraEnv` sets anything else, one variable at a time.
+- **What the chart fills in.** `publicBaseUrl` (from `ingress.host`), `shutdownGraceSeconds`, `auth` (from `auth.mode` and `auth.adminEmail`), and `database` and `storage` (from `storage` and `external`). A key you set in `config` wins.
+- **Validation.** `values.schema.json` carries the same check as the file's [JSON Schema](/guides/config/#the-config-file), so a typo or a wrong type fails `helm install` and names the key. A secret-shaped key (`password`, `secret`, `token`, `privateKey`) is refused.
+- **What stays out.** Secrets come from the Secret above, never from `config`. `extraEnv` and `extraEnvFrom` carry platform values (`AWS_*`) and the remaining secret variables.
+- **Check it.** `helm template` shows the ConfigMap, and `kubectl exec deploy/shelf-storyshelf -- storyshelf-server config print` shows the effective settings with each value's source; `doctor` runs the same validation without starting anything. See the [configuration reference](/guides/config-reference/) for every key.
 
 ## Ingress and the proxy
 
@@ -107,8 +112,8 @@ ingress:
 
 - **`trustProxy` defaults to `1`.** Behind one Ingress controller every request arrives from the controller; without it all clients share one rate-limit count and one busy CI run can lock out the reviewers with `429`. Set the number of proxy hops, or a list of CIDRs, if you chain more (see [Behind a reverse proxy and rate limits](/guides/deployment/#behind-a-reverse-proxy-and-rate-limits)).
 - **`publicBaseUrl`** is derived from `ingress.host` when the Ingress is on. Set `config.publicBaseUrl` if a CDN or another name fronts it. Notifications carry no link without a confirmed origin.
-- **Upload size.** Uploads are zipped Storybooks. Raise your controller's body limit (for ingress-nginx, `nginx.ingress.kubernetes.io/proxy-body-size: 500m` in `ingress.annotations`) to at least `config.maxUploadBytes`.
-- **Subdomain hosting.** The image offers `trusted` and `sandboxed` hosting today (`config.storybookHosting.mode`); per-project subdomains are not offered yet, so the chart renders no wildcard host. When they land, the content domain must not share cookies with the portal: keep it on a host that shares no cookies with the portal ([Hosting uploaded Storybooks](/guides/security/#hosting-uploaded-storybooks), ADR 0051).
+- **Upload size.** Uploads are zipped Storybooks. Raise your controller's body limit (for ingress-nginx, `nginx.ingress.kubernetes.io/proxy-body-size: 500m` in `ingress.annotations`) to at least `config.uploads.maxBytes`.
+- **Subdomain hosting.** The image offers `trusted` and `sandboxed` hosting today (`config.storybookHosting.mode`). `config.storybookHosting: { mode: subdomain, baseDomain }` is accepted, but the chart renders no wildcard host: add a wildcard Ingress and certificate for the base domain yourself ([Hosting uploaded Storybooks](/guides/security/#hosting-uploaded-storybooks), ADR 0051).
 
 ## Sizing and running it
 
@@ -118,7 +123,7 @@ The container runs as the image's non-root `node` user with a read-only root fil
 
 - **Probes.** Readiness and liveness call `GET /api/v1/health`; a startup probe gives the first start five minutes for migrations.
 - **Keep one running.** Captures and publishing run in the background, so never scale to zero. SQLite mode keeps exactly one pod; see [Keep one instance running](/guides/deployment/#keep-one-instance-running).
-- **Shutdown.** `shutdownGraceSeconds` (30) is `SHELF_SHUTDOWN_GRACE_SECONDS`, and the pod's termination grace is that plus 10 seconds, so the drain ends before Kubernetes kills the pod.
+- **Shutdown.** `shutdownGraceSeconds` (30) becomes the config file's `shutdownGraceSeconds`, and the pod's termination grace is that plus 10 seconds, so the drain ends before Kubernetes kills the pod.
 
 ## Tested in CI
 

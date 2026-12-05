@@ -46,25 +46,45 @@ The provider needs `features {}`, `storage_use_azuread = true` (see [Blob access
 
 ### Inputs
 
-| Name                                                                              | Default                            | Meaning                                                                                                      |
-| --------------------------------------------------------------------------------- | ---------------------------------- | ------------------------------------------------------------------------------------------------------------ |
-| `name`                                                                            | required                           | Name prefix, 2 to 20 characters                                                                              |
-| `image_version`                                                                   | required                           | Release version of the image (no `v`)                                                                        |
-| `allowed_cidr_blocks`                                                             | required                           | Who may reach the app (the ingress IP restrictions)                                                          |
-| `location`                                                                        | `eastus`                           | Region                                                                                                       |
-| `image_repository`                                                                | `ghcr.io/guptasiddhant/storyshelf` | Registry path, for a mirror                                                                                  |
-| `cpu`, `memory`                                                                   | `2`, `4Gi`                         | Capture renders in the container, so do not go much lower                                                    |
-| `min_instances`, `max_instances`                                                  | `1`, `1`                           | Identical copies. At least 1. See [Running several instances](/guides/deployment/#running-several-instances) |
-| `database_pool_size`                                                              | `10`                               | Connections per copy. `max_instances` × this must fit the database's limit                                   |
-| `shutdown_grace_seconds`                                                          | `30`                               | Sets `SHELF_SHUTDOWN_GRACE_SECONDS` and the termination grace (see [Shutdown](#shutdown))                    |
-| `existing_database_url_secret_id`                                                 | `""`                               | A Postgres URL in Key Vault. No database is created                                                          |
-| `database_sku_name`, `database_storage_mb`                                        | `B_Standard_B1ms`, `32768`         | Created database only                                                                                        |
-| `deletion_protection`                                                             | `true`                             | Delete lock on the database, purge protection on the vault                                                   |
-| `database_init_image`                                                             | `postgres:16-alpine` by digest     | Image of the `db-init` init container. It receives the administrator's password, so pin a mirror by digest   |
-| `playwright_workspace_endpoint_secret_id`, `playwright_workspace_token_secret_id` | `""`                               | Optional Azure Playwright Workspace (secret references, both or none)                                        |
-| `admin_email`                                                                     | `admin@example.com`                | Local admin login email (`SHELF_ADMIN_EMAIL`)                                                                |
-| `log_retention_days`                                                              | `30`                               | Log Analytics retention                                                                                      |
-| `tags`                                                                            | `{}`                               | Added to every taggable resource                                                                             |
+| Name                                                                              | Default                            | Meaning                                                                                                                    |
+| --------------------------------------------------------------------------------- | ---------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `name`                                                                            | required                           | Name prefix, 2 to 20 characters                                                                                            |
+| `image_version`                                                                   | required                           | Release version of the image (no `v`)                                                                                      |
+| `allowed_cidr_blocks`                                                             | required                           | Who may reach the app (the ingress IP restrictions)                                                                        |
+| `location`                                                                        | `eastus`                           | Region                                                                                                                     |
+| `image_repository`                                                                | `ghcr.io/guptasiddhant/storyshelf` | Registry path, for a mirror                                                                                                |
+| `cpu`, `memory`                                                                   | `2`, `4Gi`                         | Capture renders in the container, so do not go much lower                                                                  |
+| `min_instances`, `max_instances`                                                  | `1`, `1`                           | Identical copies. At least 1. See [Running several instances](/guides/deployment/#running-several-instances)               |
+| `shutdown_grace_seconds`                                                          | `30`                               | Sets `shutdownGraceSeconds` in the config and the termination grace (see [Shutdown](#shutdown))                            |
+| `config`                                                                          | `{}`                               | The server's settings as one object, passed as `SHELF_SERVER_CONFIG_JSON` (see [Server settings](#server-settings-config)) |
+| `existing_database_url_secret_id`                                                 | `""`                               | A Postgres URL in Key Vault. No database is created                                                                        |
+| `database_sku_name`, `database_storage_mb`                                        | `B_Standard_B1ms`, `32768`         | Created database only                                                                                                      |
+| `deletion_protection`                                                             | `true`                             | Delete lock on the database, purge protection on the vault                                                                 |
+| `database_init_image`                                                             | `postgres:16-alpine` by digest     | Image of the `db-init` init container. It receives the administrator's password, so pin a mirror by digest                 |
+| `playwright_workspace_endpoint_secret_id`, `playwright_workspace_token_secret_id` | `""`                               | Optional Azure Playwright Workspace (secret references, both or none)                                                      |
+| `log_retention_days`                                                              | `30`                               | Log Analytics retention                                                                                                    |
+| `tags`                                                                            | `{}`                               | Added to every taggable resource                                                                                           |
+
+### Server settings (`config`)
+
+Every non-secret server setting is one `config` object: the content of the image's [`storyshelf.server.jsonc`](/guides/config/#the-config-file) (ADR 0056) as HCL. The module serializes it with `jsonencode` and passes it to the container as `SHELF_SERVER_CONFIG_JSON`, so a change is a reviewable diff of your Terraform. The keys are the file's own ([configuration reference](/guides/config-reference/)); the plan rejects an unknown top-level key and any key named like a secret, and the image refuses to start on a bad value, naming the key path and never the value.
+
+```hcl
+module "storyshelf" {
+  # ...
+  config = {
+    retention = { purgeTtlDays = 30, branchTtlDays = null } # null keeps baselines
+    uploads   = { maxBytes = 524288000 }
+    capture = {
+      concurrency = 2
+      viewports   = [{ name = "desktop", width = 1280, height = 800 }]
+    }
+    storybookHosting = { mode = "sandboxed" }
+  }
+}
+```
+
+The module fills in `publicBaseUrl`, `trustProxy`, `shutdownGraceSeconds`, `storage` and `database` from its own resources; a `database` you set is merged beneath the module's (`poolMax` defaults to 10). Secrets never go in `config`: they stay in Key Vault and reach the container as environment variables.
 
 ### Outputs
 
@@ -93,7 +113,7 @@ Review these with your platform team before the first apply. They are also what 
 
 ## Blob access
 
-Blob access uses the app's managed identity, not an account key. The image gets `SHELF_AZURE_ACCOUNT`, `SHELF_AZURE_CONTAINER` and `AZURE_CLIENT_ID`, and signs in with `DefaultAzureCredential`. No connection string or account key is stored in Key Vault or passed to the app.
+Blob access uses the app's managed identity, not an account key. The image gets `storage.account` and `storage.container` from the config file and `AZURE_CLIENT_ID` from the environment, and signs in with `DefaultAzureCredential`. No connection string or account key is stored in Key Vault or passed to the app.
 
 The storage account sets `shared_access_key_enabled = false`, so no account key or account SAS works against it, whoever holds one. The account keys and connection strings **remain in the Terraform state**, because the provider records them as computed attributes of the account, but they cannot be used. Keep the state in an encrypted backend anyway.
 
@@ -104,7 +124,7 @@ Outside Azure, the image also takes `SHELF_AZURE_CONNECTION_STRING` (a connectio
 ## Database and secrets
 
 - **Private database.** Postgres Flexible Server has no public endpoint. Only the VNet reaches it, through a private DNS zone. The module's URL says `sslmode=verify-full` and uses the server's FQDN, whose certificate chains to a public root, so the app verifies it with the system CAs. No live run has confirmed this yet. With your own database URL, see [Verify the database certificate](/guides/deployment/cloud/#verify-the-database-certificate).
-- **Sign-in.** The module generates `SHELF-ADMIN-PASSWORD` and passes it with `SHELF_ADMIN_EMAIL` (default `admin@example.com`), so sign-in is on from the first boot. Read the password from the vault with `az keyvault secret show --vault-name "$(terraform output -raw key_vault_name)" --name SHELF-ADMIN-PASSWORD --query value -o tsv`.
+- **Sign-in.** The module generates `SHELF-ADMIN-PASSWORD` and passes it with `config.auth.admin.email` (default `admin@example.com`), so sign-in is on from the first boot. Read the password from the vault with `az keyvault secret show --vault-name "$(terraform output -raw key_vault_name)" --name SHELF-ADMIN-PASSWORD --query value -o tsv`.
 - **Secrets.** `SHELF-SECRET`, `SHELF-ADMIN-PASSWORD` and `SHELF-ADMIN-TOKEN` are generated and reach the app as Container Apps secrets that are Key Vault references, resolved by the managed identity. **What lands in the Terraform state:** their values and both database passwords (the administrator's, `DATABASE-ADMIN-PASSWORD`, and the app role's, inside `DATABASE-URL`), plus the storage keys above. Keep the state in an encrypted backend with restricted access.
 - **`SHELF-OIDC-CLIENT-SECRET`** is an operator step. Terraform writes `change-me` once and never overwrites it. Put the real value in with `az keyvault secret set` and restart the revision. The image does not read OIDC settings yet.
 - **Existing database.** With `existing_database_url_secret_id` the module creates no database, subnet or private DNS zone, and runs no `db-init`, so give it a URL for an unprivileged role. The network path to that database is yours.
@@ -130,7 +150,7 @@ The capture and notify consumers poll in the background, and Container Apps stop
 
 ### Shutdown
 
-On a new revision the app gets SIGTERM and drains running captures for `SHELF_SHUTDOWN_GRACE_SECONDS` (`shutdown_grace_seconds`, 30), then hands the rest back to the queue. The container's termination grace is the grace plus 10 seconds, so it is not killed mid-drain.
+On a new revision the app gets SIGTERM and drains running captures for `shutdownGraceSeconds` (`shutdown_grace_seconds`, 30), then hands the rest back to the queue. The container's termination grace is the grace plus 10 seconds, so it is not killed mid-drain.
 
 ## Sizing and cost
 
@@ -148,15 +168,14 @@ For a small team (a few projects, a few builds a day) the defaults are the start
 If your team won't use the module, you need three things:
 
 1. **The image.** `ghcr.io/guptasiddhant/storyshelf:<version>` (`amd64` and `arm64`). It listens on port 3000 and bundles Chromium. Use at least 2 vCPU and 4 GB for capture and one replica minimum; the `-hosting` variant has no browser, for hosting without capture.
-2. **The environment.** This is what the module passes:
+2. **The settings.** One `storyshelf.server.jsonc` (mount it at `/app/config/storyshelf.server.jsonc`, or pass its content as `SHELF_SERVER_CONFIG_JSON`). The module fills `publicBaseUrl` (the public `https://` origin), `trustProxy` (`1` behind a proxy), `shutdownGraceSeconds` (below your platform's termination grace), `storage` (`kind: azure`, the account and container) and `database` (`poolMax`). **The environment** keeps what is not a setting:
 
-   | Variable                                                          | Value                                                                                                         |
-   | ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
-   | `SHELF_AZURE_ACCOUNT`, `SHELF_AZURE_CONTAINER`, `AZURE_CLIENT_ID` | The account, the container and the user-assigned identity. Setting another storage backend too stops the boot |
-   | `SHELF_PUBLIC_BASE_URL`, `SHELF_TRUST_PROXY`                      | The public `https://` origin, and `1` behind a proxy                                                          |
-   | `SHELF_SECRET`, `SHELF_ADMIN_TOKEN`                               | At least 32 random characters, the same on every copy (secret references)                                     |
-   | `DATABASE_URL`, `SHELF_DATABASE_POOL_MAX`                         | A Postgres URL (the server's private hostname), and connections per copy                                      |
-   | `SHELF_SHUTDOWN_GRACE_SECONDS`                                    | Drain time on SIGTERM. Keep it below your platform's termination grace                                        |
+   | Variable                            | Value                                                                     |
+   | ----------------------------------- | ------------------------------------------------------------------------- |
+   | `AZURE_CLIENT_ID`                   | The user-assigned identity the image signs in with                        |
+   | `SHELF_SECRET`, `SHELF_ADMIN_TOKEN` | At least 32 random characters, the same on every copy (secret references) |
+   | `SHELF_ADMIN_PASSWORD`              | Admin sign-in (a secret reference)                                        |
+   | `DATABASE_URL`                      | A Postgres URL (the server's private hostname)                            |
 
 3. **The permissions** in the section above, attached to the container's own identity. Never put cloud access keys in environment files, and turn shared keys off on the storage account.
 

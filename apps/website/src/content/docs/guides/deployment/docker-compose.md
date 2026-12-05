@@ -28,45 +28,72 @@ docker run -p 127.0.0.1:3000:3000 -v storyshelf:/data -e SHELF_SECRET -e SHELF_A
 Open `http://localhost:3000` and sign in as `admin@example.com` with your `SHELF_ADMIN_PASSWORD` (the port is
 published on this machine only; drop `127.0.0.1:` to expose it). Sign-in is on by default: without
 `SHELF_ADMIN_PASSWORD`, or with a `SHELF_SECRET` that is unset or shorter than 32 characters, the image refuses to
-start and names the variable. To try it without sign-in, set `SHELF_AUTH=none` in place of
+start and names the variable. To try it without sign-in, put `"auth": { "mode": "none" }` in the [config file](#settings) in place of
 `SHELF_ADMIN_PASSWORD` (every route is open, and the log warns that it listens on all addresses). The image keeps SQLite and uploaded files on
 the `/data` volume and captures with its bundled Chromium. It runs as a non-root user under `tini`, and its
 `HEALTHCHECK` calls `/api/v1/health`.
 
 ## Tags
 
-| Tag                                     | Contents                                                                |
-| --------------------------------------- | ----------------------------------------------------------------------- |
-| `:<version>`, `:latest`                 | The app and Chromium for server-side capture.                           |
-| `:<version>-hosting`, `:latest-hosting` | No browser, capture off (`SHELF_CAPTURE=off`): hosting and review only. |
+| Tag                                     | Contents                                                                                                         |
+| --------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `:<version>`, `:latest`                 | The app and Chromium for server-side capture.                                                                    |
+| `:<version>-hosting`, `:latest-hosting` | No browser, capture off (`capture.enabled: false`, set in the image's own config file): hosting and review only. |
 
 Pin `:<version>` in production. A `next` build is never pushed.
 
 ## Settings
 
-Everything comes from the environment:
+Every non-secret setting lives in one file, `storyshelf.server.jsonc` (ADR 0056). The environment holds
+only secrets, values the platform injects (`PORT`, `DATABASE_URL`, `AWS_*`), the file's location and a few
+break-glass switches. Each setting has one home: a key set in the file and by its old variable refuses boot.
 
-| Variable                                                                                                                                                           | Effect                                                                                                                                                                                                                                                         |
-| ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `DATABASE_URL`                                                                                                                                                     | `postgres://…` or `mysql://…`. Unset: SQLite at `/data/shelf.db`.                                                                                                                                                                                              |
-| `SHELF_DATABASE_CA` / `SHELF_DATABASE_CA_FILE`                                                                                                                     | PEM text, or a path to a PEM file, of the CA that signed the database's certificate. Set one, not both. See [Verify the database certificate](/guides/deployment/cloud/#verify-the-database-certificate).                                                      |
-| `SHELF_DATABASE_IAM_HOST`, `SHELF_DATABASE_IAM_USER`, `SHELF_DATABASE_IAM_NAME`, `SHELF_DATABASE_IAM_REGION`                                                       | RDS or Aurora Postgres with short-lived IAM tokens (task or instance role); `AWS_REGION` replaces the region, `SHELF_DATABASE_IAM_PORT` the port. Incomplete, or set together with `DATABASE_URL`: the server refuses to start, it never falls back to SQLite. |
-| `SHELF_DATABASE_POOL_MAX`                                                                                                                                          | Most Postgres connections per copy (default: the driver's).                                                                                                                                                                                                    |
-| `SHELF_S3_BUCKET`, `AWS_ENDPOINT_URL_S3`, `AWS_REGION`                                                                                                             | S3-compatible storage (credentials from the AWS SDK chain). Unset: `/data`.                                                                                                                                                                                    |
-| `SHELF_SECRET`                                                                                                                                                     | At least 32 characters; signs sessions and encrypts stored credentials. Required with sign-in.                                                                                                                                                                 |
-| `SHELF_SECRET_PREVIOUS`, `SHELF_SECRET_MIGRATE=true`                                                                                                               | Rotate `SHELF_SECRET` without losing stored credentials: see [Rotating the server secret](/guides/deployment/secret-rotation/).                                                                                                                                |
-| `SHELF_PUBLIC_BASE_URL`                                                                                                                                            | The public origin; required for notification links.                                                                                                                                                                                                            |
-| `SHELF_ADMIN_PASSWORD`, `SHELF_ADMIN_EMAIL`                                                                                                                        | Bootstrap the local admin (needs `SHELF_SECRET`). Required unless `SHELF_AUTH=none`.                                                                                                                                                                           |
-| `SHELF_AUTH=none`                                                                                                                                                  | Run without sign-in: every route is open. Refused together with `SHELF_ADMIN_PASSWORD`.                                                                                                                                                                        |
-| `SHELF_STORYBOOK_HOSTING`                                                                                                                                          | `trusted` (default) or `sandboxed`. See [Hosting uploaded Storybooks](/guides/security/#hosting-uploaded-storybooks). Any other value stops the server.                                                                                                        |
-| `SHELF_SMTP_*`                                                                                                                                                     | Email notifications and invites.                                                                                                                                                                                                                               |
-| `SHELF_VAPID_PUBLIC_KEY`, `SHELF_VAPID_PRIVATE_KEY`, `SHELF_VAPID_SUBJECT`                                                                                         | Web push; see [Web push](/guides/web-push/#operator-setup). The private key is a secret.                                                                                                                                                                       |
-| `SHELF_INTEGRATIONS_DISABLED`                                                                                                                                      | Kinds projects are not offered, comma-separated (`slack,teams,figma`). An unknown kind stops startup.                                                                                                                                                          |
-| `SHELF_GITHUB_APP_ID`, `SHELF_GITHUB_APP_PRIVATE_KEY[_FILE]`, `SHELF_GITLAB_TOKEN[_FILE]`, `SHELF_GIT_CONFIG_FILE`                                                 | A server-wide git connection for merge gates and pull-request comments: see [Server-wide connection from configuration](/guides/merge-gate/#server-wide-connection-from-configuration). Prefer the `_FILE` form for the key and the token.                     |
-| `PLAYWRIGHT_SERVICE_URL`, `PLAYWRIGHT_SERVICE_ACCESS_TOKEN`                                                                                                        | Adds `chromium@azure` (Azure Playwright Workspaces, experimental). Off unless both are set.                                                                                                                                                                    |
-| `SHELF_REMOTE_BROWSER_ENDPOINT`, `SHELF_REMOTE_BROWSER_PROTOCOL`, `SHELF_REMOTE_BROWSER_REACH`                                                                     | Adds one remote browser target, `chromium@remote`. All three are required together; see [Remote browsers](/guides/remote-browsers/#from-the-environment-the-product-image). The endpoint is a secret.                                                          |
-| `SHELF_REMOTE_BROWSER_TOKEN`, `SHELF_REMOTE_BROWSER_NAME`, `SHELF_REMOTE_BROWSER_ENGINES`, `SHELF_REMOTE_BROWSER_SESSIONS`, `SHELF_REMOTE_BROWSER_MAX_CONNECTIONS` | Optional: a Bearer token (a secret), the target name (default `remote`), engines (default `chromium`), parallel pages (default 1) and most connections per copy (default no cap).                                                                              |
-| `SHELF_CAPTURE=off`                                                                                                                                                | Hosting only: no capture, compare or baselines.                                                                                                                                                                                                                |
+- **Where the image looks**, first match wins: `SHELF_SERVER_CONFIG_JSON` (the content), `SHELF_SERVER_CONFIG`
+  (a path), then `/app/config/storyshelf.server.jsonc`. With no file every setting has its default, which is
+  why the quick start above needs only two secrets.
+- **Mount it**: put the file in your project and bind-mount it read-only. The image runs as a non-root
+  user, so make the file world-readable (`chmod 644`).
+- **Editor completion**: start the file with a `$schema` line. Your editor then completes and checks every key.
+
+```jsonc
+// storyshelf.server.jsonc
+{
+  "$schema": "https://storyshelf.dev/schema/server/0.19.json", // use your image's minor version
+  "publicBaseUrl": "http://localhost:3000",
+  "retention": { "purgeTtlDays": 30, "branchTtlDays": 30 },
+  "capture": { "concurrency": 2 },
+}
+```
+
+Every key, with its type, default and example, is in the [configuration reference](/guides/config-reference/).
+The secrets that stay in the environment:
+
+| Variable                                                                                                                     | Effect                                                                                                                                                                                                                                                        |
+| ---------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `SHELF_SECRET`                                                                                                               | At least 32 characters; signs sessions and encrypts stored credentials. Required with sign-in.                                                                                                                                                                |
+| `SHELF_SECRET_PREVIOUS`, `SHELF_SECRET_MIGRATE=true`                                                                         | Rotate `SHELF_SECRET` without losing stored credentials: see [Rotating the server secret](/guides/deployment/secret-rotation/).                                                                                                                               |
+| `SHELF_ADMIN_PASSWORD`, `SHELF_ADMIN_TOKEN`                                                                                  | Bootstrap the local admin (needs `SHELF_SECRET`), and the site-admin API token.                                                                                                                                                                               |
+| `DATABASE_URL`                                                                                                               | `postgres://…` or `mysql://…`, carrying the password. Unset: SQLite at `/data/shelf.db`. The file's `database` keys add the CA, pool size or RDS IAM login. See [Verify the database certificate](/guides/deployment/cloud/#verify-the-database-certificate). |
+| `AWS_ENDPOINT_URL_S3`, `AWS_REGION`, `AWS_*`                                                                                 | S3-compatible storage credentials and endpoint, from the AWS SDK chain. The bucket is `storage.bucket` in the file.                                                                                                                                           |
+| `SHELF_OIDC_CLIENT_SECRET`, `SHELF_SMTP_PASS`, `SHELF_SES_SMTP_PASS`, `SHELF_VAPID_PRIVATE_KEY`, `SHELF_FIGMA_CLIENT_SECRET` | Secrets of the features whose other settings are in the file (`auth.oidc`, `notifications`, `design.figma`).                                                                                                                                                  |
+| `SHELF_GITHUB_APP_PRIVATE_KEY[_FILE]`, `SHELF_GITLAB_TOKEN[_FILE]`                                                           | A server-wide git connection for merge gates and pull-request comments (the ids and hosts are `git.*` keys): see [Server-wide connection from configuration](/guides/merge-gate/#server-wide-connection-from-configuration). Prefer the `_FILE` form.         |
+| `SHELF_REMOTE_BROWSER_ENDPOINT`, `SHELF_REMOTE_BROWSER_TOKEN`                                                                | The remote browser's endpoint (it can carry a credential) and Bearer token; the rest is the `remoteBrowsers` list. See [Remote browsers](/guides/remote-browsers/).                                                                                           |
+| `PLAYWRIGHT_SERVICE_URL`, `PLAYWRIGHT_SERVICE_ACCESS_TOKEN`                                                                  | Adds `chromium@azure` (Azure Playwright Workspaces, experimental). Off unless both are set.                                                                                                                                                                   |
+| `ANTHROPIC_API_KEY`                                                                                                          | Turns AI insights on. Set it only with sign-in on.                                                                                                                                                                                                            |
+
+Check a file before you start the container, and see what the server will run with:
+
+```sh
+docker run --rm -v "$PWD/storyshelf.server.jsonc:/app/config/storyshelf.server.jsonc:ro" \
+  ghcr.io/guptasiddhant/storyshelf storyshelf-server doctor
+docker run --rm -v "$PWD/storyshelf.server.jsonc:/app/config/storyshelf.server.jsonc:ro" \
+  -e SHELF_SECRET ghcr.io/guptasiddhant/storyshelf storyshelf-server config print
+```
+
+`doctor` validates the file and the settings without starting anything. `config print` lists every
+setting with its source (`file`, `env` or `default`); a secret shows only as `set` or `unset`, and a URL
+shows its origin only. A mistyped key, a wrong type, a secret in the file or a URL that carries a credential
+refuses boot, naming the key path and never the value.
 
 ## Compose file
 
@@ -78,18 +105,21 @@ services:
       - "3000:3000"
     volumes:
       - storyshelf-data:/data
+      # The settings, one reviewable file you keep in git (see Settings).
+      - ./storyshelf.server.jsonc:/app/config/storyshelf.server.jsonc:ro
     environment:
       # Set both in the shell or an .env file; generate SHELF_SECRET once and keep it.
       - SHELF_SECRET=${SHELF_SECRET:?set SHELF_SECRET to at least 32 random characters}
-      - SHELF_PUBLIC_BASE_URL=http://localhost:3000
-      # Postgres instead of SQLite:
+      # Postgres instead of SQLite (the file's "database" keys add the CA or pool size):
       # - DATABASE_URL=postgres://storyshelf:password@db:5432/storyshelf
-      # Auth — see /guides/auth/. To run without sign-in, replace the SHELF_ADMIN_PASSWORD line below with
-      # SHELF_AUTH=none (the image refuses to start with both set).
+      # Auth — see /guides/auth/. To run without sign-in, drop the SHELF_ADMIN_PASSWORD line below and
+      # put "auth": { "mode": "none" } in the file (the image refuses to start with both).
       - SHELF_ADMIN_PASSWORD=${SHELF_ADMIN_PASSWORD:?set SHELF_ADMIN_PASSWORD (at least 12 characters)}
 volumes:
   storyshelf-data:
 ```
+
+With the file beside the Compose file, `docker compose up` needs no other settings. Only `SHELF_GITHUB_APP_PRIVATE_KEY` and `SHELF_GITLAB_TOKEN` have a `_FILE` form today (for a Docker or Kubernetes secret); the other secrets are plain variables.
 
 ## Keep it running
 
@@ -97,18 +127,22 @@ Captures run in the background after an upload. Run the container on a host that
 
 ## Published Storybook subdomains
 
-The image does not offer subdomain hosting: it reads only `SHELF_STORYBOOK_HOSTING` (`trusted` or `sandboxed`), and has no environment variable for a base domain. Per-project subdomains need a server you assemble yourself, with `storybookHosting: { mode: "subdomain", baseDomain }` in its config (see [Deployment](/guides/deployment/#published-storybook-subdomains)); setting the legacy `publishedBaseDomain` together with `storybookHosting` stops boot (ADR 0051). That setup also needs a wildcard DNS record + TLS cert:
+Subdomain hosting is one block of the file, with a wildcard DNS record and TLS certificate for the base domain (ADR 0051):
+
+```jsonc
+{ "storybookHosting": { "mode": "subdomain", "baseDomain": "stories.example.com" } }
+```
 
 ```txt
 *.stories.example.com  →  your.server
 ```
 
-Then `https://<lowercase-build-id>.stories.example.com` serves one build (one DNS label under the base domain, so the single wildcard record and certificate cover it), and `https://<slug>.stories.example.com` redirects to the project on the portal (ADR 0051).
+Then `https://<lowercase-build-id>.stories.example.com` serves one build (one DNS label under the base domain, so the single wildcard record and certificate cover it), and `https://<slug>.stories.example.com` redirects to the project on the portal. The same key also works in the Terraform `config` object and the Helm `config` value. See [Deployment](/guides/deployment/#published-storybook-subdomains).
 
 ## Auth
 
-- **Local accounts** — invite-only (`SHELF_ADMIN_PASSWORD` ≥ 12 bootstraps the first admin).
+- **Local accounts** — invite-only (`SHELF_ADMIN_PASSWORD` ≥ 12 bootstraps the first admin; its email is `auth.admin.email`).
 - **Social / enterprise SSO / passkeys** — GitHub, Google, Entra, Keycloak, Okta, SAML, WebAuthn (see [Auth](/guides/auth/)).
-- **None** — for VPN-protected deployments: set `SHELF_AUTH=none` explicitly; the image never turns sign-in off because a variable is missing.
+- **None** — for VPN-protected deployments: set `auth.mode` to `none` in the file explicitly; the image never turns sign-in off because a variable is missing.
 
 For cloud targets see [AWS](/guides/deployment/aws/), [Azure](/guides/deployment/azure/), and [GCP](/guides/deployment/gcp/). The [cloud assembly guide](/guides/deployment/cloud/) covers swapping each layer independently across Vercel, Cloudflare, Bun, and Lambda.

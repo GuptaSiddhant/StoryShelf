@@ -268,7 +268,7 @@
             "mode": {
               "type": "string",
               "enum": ["trusted", "sandboxed", "subdomain"],
-              "description": "Where published Storybooks are served and how uploaded code is isolated (ADR 0051). The environment takes `trusted` or `sandboxed` only.",
+              "description": "Where published Storybooks are served and how uploaded code is isolated (ADR 0051).",
               "default": "trusted",
               "examples": ["subdomain"]
             },
@@ -290,7 +290,7 @@
                 "type": "string",
                 "minLength": 1
               },
-              "description": "Exact hostnames, or `host:port`, that project URLs may reach even on a private address (comma-separated in the environment).",
+              "description": "Exact hostnames, or `host:port`, that project URLs may reach even on a private address.",
               "examples": [["gitlab.internal.example.com"]]
             },
             "allowHttp": {
@@ -326,7 +326,7 @@
             "kind": {
               "type": "string",
               "enum": ["sqlite", "postgres", "mysql", "postgres-rds-iam"],
-              "description": "Which database: SQLite on the data directory (default), Postgres or MySQL at `DATABASE_URL`, or Postgres with RDS IAM login. The environment picks it from `DATABASE_URL`'s scheme or the `SHELF_DATABASE_IAM_*` variables.",
+              "description": "Which database: SQLite on the data directory (default), Postgres or MySQL at `DATABASE_URL`, or Postgres with RDS IAM login. Unset, it follows the scheme of the platform's `DATABASE_URL`, else SQLite.",
               "default": "sqlite",
               "examples": ["postgres"]
             },
@@ -390,7 +390,7 @@
             "kind": {
               "type": "string",
               "enum": ["local", "s3", "gcs", "azure"],
-              "description": "Which object store: the data directory (default), S3-compatible, Google Cloud Storage or Azure Blob. The environment picks it from the bucket variable that is set.",
+              "description": "Which object store: the data directory (default), S3-compatible, Google Cloud Storage or Azure Blob. Unset, it is the data directory, or S3 where Fly's `BUCKET_NAME` is set.",
               "default": "local",
               "examples": ["s3"]
             },
@@ -446,7 +446,7 @@
                 "format": "email",
                 "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
               },
-              "description": "Emails of shared accounts that sign in and read but never write (comma-separated in the environment).",
+              "description": "Emails of shared accounts that sign in and read but never write.",
               "examples": [["demo@example.com"]]
             },
             "oidc": {
@@ -566,7 +566,7 @@
           "properties": {
             "enabled": {
               "type": "boolean",
-              "description": "`false` runs hosting only, with no browser (`SHELF_CAPTURE=off`; the `-hosting` image sets it).",
+              "description": "`false` runs hosting only, with no browser (the `-hosting` image sets it).",
               "default": true,
               "examples": [false]
             },
@@ -629,7 +629,7 @@
                 "required": ["name", "width", "height"],
                 "additionalProperties": false
               },
-              "description": "Default viewports, each a name with a width and height (`name:WIDTHxHEIGHT`, comma-separated, in the environment).",
+              "description": "Default viewports, each a name with a width and height (`name:WIDTHxHEIGHT`).",
               "examples": [
                 [
                   {
@@ -676,7 +676,7 @@
               "kind": {
                 "type": "string",
                 "enum": ["remote", "azure-playwright"],
-                "description": "Which remote browser: `remote` (Playwright or CDP at an endpoint) or `azure-playwright` (an Azure Playwright Workspace). Today the `SHELF_REMOTE_BROWSER_*` variables make one `remote` entry.",
+                "description": "Which remote browser: `remote` (Playwright or CDP at an endpoint) or `azure-playwright` (an Azure Playwright Workspace).",
                 "examples": ["remote"]
               },
               "protocol": {
@@ -705,7 +705,7 @@
                   "type": "string",
                   "enum": ["chromium", "firefox", "webkit", "chrome"]
                 },
-                "description": "The engines the remote browser runs (comma-separated in the environment).",
+                "description": "The engines the remote browser runs.",
                 "default": ["chromium"],
                 "examples": [["chromium", "firefox"]]
               },
@@ -750,7 +750,7 @@
                   "type": "null"
                 }
               ],
-              "description": "Days a branch's baselines are kept after its last build (default 30). `null` (`off` in the environment) keeps them.",
+              "description": "Days a branch's baselines are kept after its last build (default 30). `null` keeps them.",
               "default": 30,
               "examples": [14]
             },
@@ -765,7 +765,7 @@
                   "type": "null"
                 }
               ],
-              "description": "Days insight rows are kept (default 180). `null` (`off` in the environment) keeps them.",
+              "description": "Days insight rows are kept (default 180). `null` keeps them.",
               "default": 180,
               "examples": [90]
             },
@@ -780,7 +780,7 @@
                   "type": "null"
                 }
               ],
-              "description": "Days AI usage rows are kept (default 400). `null` (`off` in the environment) keeps them.",
+              "description": "Days AI usage rows are kept (default 400). `null` keeps them.",
               "default": 400,
               "examples": [400]
             },
@@ -795,7 +795,7 @@
                   "type": "null"
                 }
               ],
-              "description": "Days after expiry that session and verification rows are deleted (default 7). `null` (`off` in the environment) keeps them.",
+              "description": "Days after expiry that session and verification rows are deleted (default 7). `null` keeps them.",
               "default": 7,
               "examples": [7]
             }
@@ -809,7 +809,7 @@
               "type": "integer",
               "exclusiveMinimum": 0,
               "maximum": 9007199254740991,
-              "description": "Largest upload the server accepts, in bytes (default 1 GiB). The environment also takes a unit (500MB, 2GiB).",
+              "description": "Largest upload the server accepts, in bytes (default 1 GiB).",
               "default": 1073741824,
               "examples": [500000000]
             },
@@ -817,7 +817,7 @@
               "type": "integer",
               "exclusiveMinimum": 0,
               "maximum": 9007199254740991,
-              "description": "Most uncompressed bytes an uploaded Storybook zip may expand to (default 2 GiB). The environment also takes a unit.",
+              "description": "Most uncompressed bytes an uploaded Storybook zip may expand to (default 2 GiB).",
               "default": 2147483648,
               "examples": [4294967296]
             },
@@ -974,7 +974,7 @@
                 "type": "string",
                 "minLength": 1
               },
-              "description": "Built-in integration kinds not offered (`slack`, `teams`, `figma`, …; comma-separated in the environment).",
+              "description": "Built-in integration kinds not offered (`slack`, `teams`, `figma`, …).",
               "examples": [["teams", "figma"]]
             }
           },

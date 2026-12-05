@@ -25,7 +25,7 @@ const RETENTION_SETTINGS = [
     schema: daysOrOff,
     default: 30,
     description:
-      "Days a branch's baselines are kept after its last build (default 30). `null` (`off` in the environment) keeps them.",
+      "Days a branch's baselines are kept after its last build (default 30). `null` keeps them.",
     example: 14,
     secret: false,
     env: ["SHELF_BRANCH_TTL_DAYS"],
@@ -35,8 +35,7 @@ const RETENTION_SETTINGS = [
     key: "retention.insightsTtlDays",
     schema: daysOrOff,
     default: 180,
-    description:
-      "Days insight rows are kept (default 180). `null` (`off` in the environment) keeps them.",
+    description: "Days insight rows are kept (default 180). `null` keeps them.",
     example: 90,
     secret: false,
     env: ["SHELF_INSIGHTS_TTL_DAYS"],
@@ -46,8 +45,7 @@ const RETENTION_SETTINGS = [
     key: "retention.aiUsageTtlDays",
     schema: daysOrOff,
     default: 400,
-    description:
-      "Days AI usage rows are kept (default 400). `null` (`off` in the environment) keeps them.",
+    description: "Days AI usage rows are kept (default 400). `null` keeps them.",
     example: 400,
     secret: false,
     env: ["SHELF_AI_USAGE_TTL_DAYS"],
@@ -58,7 +56,7 @@ const RETENTION_SETTINGS = [
     schema: daysOrOff,
     default: 7,
     description:
-      "Days after expiry that session and verification rows are deleted (default 7). `null` (`off` in the environment) keeps them.",
+      "Days after expiry that session and verification rows are deleted (default 7). `null` keeps them.",
     example: 7,
     secret: false,
     env: ["SHELF_EXPIRED_AUTH_TTL_DAYS"],
@@ -71,8 +69,7 @@ const UPLOAD_SETTINGS = [
     key: "uploads.maxBytes",
     schema: positiveInt,
     default: 1024 ** 3,
-    description:
-      "Largest upload the server accepts, in bytes (default 1 GiB). The environment also takes a unit (500MB, 2GiB).",
+    description: "Largest upload the server accepts, in bytes (default 1 GiB).",
     example: 500_000_000,
     secret: false,
     env: ["SHELF_MAX_UPLOAD_BYTES"],
@@ -82,8 +79,7 @@ const UPLOAD_SETTINGS = [
     key: "uploads.maxUnzippedBytes",
     schema: positiveInt,
     default: 2 * 1024 ** 3,
-    description:
-      "Most uncompressed bytes an uploaded Storybook zip may expand to (default 2 GiB). The environment also takes a unit.",
+    description: "Most uncompressed bytes an uploaded Storybook zip may expand to (default 2 GiB).",
     example: 4 * 1024 ** 3,
     secret: false,
     env: ["SHELF_MAX_UNZIPPED_BYTES"],
@@ -127,8 +123,7 @@ const SERVING_SETTINGS = [
   {
     key: "capture.viewports",
     schema: viewports,
-    description:
-      "Default viewports, each a name with a width and height (`name:WIDTHxHEIGHT`, comma-separated, in the environment).",
+    description: "Default viewports, each a name with a width and height (`name:WIDTHxHEIGHT`).",
     example: [
       { name: "desktop", width: 1280, height: 800 },
       { name: "mobile", width: 375, height: 667 },

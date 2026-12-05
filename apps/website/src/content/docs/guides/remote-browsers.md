@@ -72,29 +72,44 @@ Presets validate when the runner is created, not when the first build runs: a ba
 
 The presets other than `playwrightServer` follow each vendor's published connection format and have been checked against a mock, not against a live account (BrowserStack and Azure accounts are not available to this project's tests); report differences you meet.
 
-## From the environment (the product image)
+## From the config file (the product image)
 
-The product image builds no code of yours, so it reads one generic remote browser from its environment and adds it beside the bundled Chromium as `chromium@remote` (the name is configurable). Nothing is on unless a `SHELF_REMOTE_BROWSER_*` variable is set.
+The product image builds no code of yours, so it reads generic remote browsers from the `remoteBrowsers` list of `storyshelf.server.jsonc` and adds each beside the bundled Chromium as `chromium@remote` (the name is configurable). Nothing is on unless the list has an entry. The endpoint and token are secrets, so they stay in the environment; each entry's other keys are in the file:
 
-| Variable                               | Meaning                                                                                                                    |
-| -------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| `SHELF_REMOTE_BROWSER_ENDPOINT`        | Required. `ws(s)://...` (CDP also takes `http(s)://...`). It can carry a key: keep it in your platform's secret store.     |
-| `SHELF_REMOTE_BROWSER_PROTOCOL`        | Required, declared: `playwright` or `cdp` (Chromium only).                                                                 |
-| `SHELF_REMOTE_BROWSER_REACH`           | Required, declared: `loopback` (the service routes back to the host; `playwright` only) or `url` (a signed Storybook URL). |
-| `SHELF_REMOTE_BROWSER_TOKEN`           | Optional. Sent as `Authorization: Bearer <token>`. A secret.                                                               |
-| `SHELF_REMOTE_BROWSER_NAME`            | Target name half, default `remote`. Not `azure` while an Azure Playwright Workspace is configured.                         |
-| `SHELF_REMOTE_BROWSER_ENGINES`         | Comma-separated engines, default `chromium`.                                                                               |
-| `SHELF_REMOTE_BROWSER_SESSIONS`        | Parallel pages the plan allows, per process; default 1.                                                                    |
-| `SHELF_REMOTE_BROWSER_MAX_CONNECTIONS` | Most connections this process holds at once; default no cap.                                                               |
+```jsonc
+{
+  "remoteBrowsers": [
+    {
+      "kind": "remote",
+      "protocol": "playwright",
+      "reach": "loopback",
+      "name": "remote",
+      "engines": ["chromium"],
+      "sessions": 2,
+    },
+  ],
+}
+```
 
-`protocol` and `reach` are declared, never inferred. With `reach` set to `url` the image also needs `SHELF_SECRET` and `SHELF_PUBLIC_BASE_URL` (see below). A half-set, unknown or malformed configuration stops the server at boot with a message naming the variable and never its value. The endpoint and token are removed from every message the runner surfaces and are never logged; the startup log lists only the names of the remote targets. The Terraform modules take the endpoint and token as secret references (`remote_browser_*`, see [AWS](/guides/deployment/aws/) and [GCP](/guides/deployment/gcp/)), and `PLAYWRIGHT_SERVICE_URL` with `PLAYWRIGHT_SERVICE_ACCESS_TOKEN` still adds `chromium@azure`.
+| Setting                               | Meaning                                                                                                                    |
+| ------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `SHELF_REMOTE_BROWSER_ENDPOINT` (env) | Required. `ws(s)://...` (CDP also takes `http(s)://...`). It can carry a key: keep it in your platform's secret store.     |
+| `remoteBrowsers[].protocol`           | Required, declared: `playwright` or `cdp` (Chromium only).                                                                 |
+| `remoteBrowsers[].reach`              | Required, declared: `loopback` (the service routes back to the host; `playwright` only) or `url` (a signed Storybook URL). |
+| `SHELF_REMOTE_BROWSER_TOKEN` (env)    | Optional. Sent as `Authorization: Bearer <token>`. A secret.                                                               |
+| `remoteBrowsers[].name`               | Target name half, default `remote`. Not `azure` while an Azure Playwright Workspace is configured.                         |
+| `remoteBrowsers[].engines`            | A list of engines, default `["chromium"]`.                                                                                 |
+| `remoteBrowsers[].sessions`           | Parallel pages the plan allows, per process; default 1.                                                                    |
+| `remoteBrowsers[].maxConnections`     | Most connections this process holds at once; default no cap.                                                               |
+
+`protocol` and `reach` are declared, never inferred. With `reach` set to `url` the image also needs `SHELF_SECRET` and `publicBaseUrl` (see below). A half-set, unknown or malformed configuration stops the server at boot, naming the key and never a value. The endpoint and token are removed from every message the runner surfaces and are never logged; the startup log lists only the names of the remote targets. The Terraform modules take the endpoint and token as secret references (`remote_browser_*_secret_*`) and the rest as `config.remoteBrowsers` (see [AWS](/guides/deployment/aws/) and [GCP](/guides/deployment/gcp/)), and `PLAYWRIGHT_SERVICE_URL` with `PLAYWRIGHT_SERVICE_ACCESS_TOKEN` still adds `chromium@azure`.
 
 ## How the browser reaches the Storybook
 
 The Storybook is extracted on the host and served on `127.0.0.1`, which a remote browser cannot open on its own. There are two ways in (ADR 0007, decision 5):
 
 - **`exposeNetwork`** (Playwright's own protocol, on a self-hosted Playwright server and Azure Playwright Workspaces): the runner connects with `exposeNetwork: "<loopback>"`, and the remote browser's requests for `127.0.0.1` are routed back through the connection to the host, so the static server works unchanged and nothing new is exposed. Every asset crosses the WebSocket, so a remote render is slower per page than a local one.
-- **A Storybook URL** (CDP-only services and providers that cannot route back such as BrowserStack): the runner is given an absolute, signed URL to the build's published Storybook and navigates there. This needs a `secret` and a confirmed [public origin](/guides/config/#public-origin) (a detected, unconfirmed address does not count). Until both exist such a target is `unavailable` on **System → Capture browsers** with the reason ("no secret: set the server secret, it signs the Storybook URL the remote browser opens" or "no public origin: set SHELF_PUBLIC_BASE_URL, or confirm the detected origin on the System page"), settings saves naming it are refused, and a build that still reaches one (a project saved before the origin went away) fails at once with that reason before anything renders: no story runs on the other targets first, and no partial result is stored. Fix the reason and retry the build.
+- **A Storybook URL** (CDP-only services and providers that cannot route back such as BrowserStack): the runner is given an absolute, signed URL to the build's published Storybook and navigates there. This needs a `secret` and a confirmed [public origin](/guides/config/#public-origin) (a detected, unconfirmed address does not count). Until both exist such a target is `unavailable` on **System → Capture browsers** with the reason ("no secret: set the server secret, it signs the Storybook URL the remote browser opens" or "no public origin: set publicBaseUrl, or confirm the detected origin on the System page"), settings saves naming it are refused, and a build that still reaches one (a project saved before the origin went away) fails at once with that reason before anything renders: no story runs on the other targets first, and no partial result is stored. Fix the reason and retry the build.
 
 ### Signed Storybook URLs
 

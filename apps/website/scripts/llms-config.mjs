@@ -38,10 +38,8 @@ export const BUNDLES = [
   {
     file: "llms-deploy.txt",
     title: "StoryShelf: deployment and operations",
-    about:
-      "Running a StoryShelf server: deployment, sizing, configuration, secrets, observability.",
-    covers:
-      "run a server: deployment overview, Docker Compose, sizing, configuration, observability",
+    about: "Running a StoryShelf server: deployment, sizing, secrets, observability.",
+    covers: "run a server: deployment overview, Docker Compose, sizing, observability",
     groups: ["Deploy & operate"],
     // A one-off migration guide, the three per-cloud pages and the Kubernetes page (inputs, permissions, costs) and a
     // long page for adapter authors, each one link away in llms.txt: the budget leaves no room.
@@ -52,7 +50,20 @@ export const BUNDLES = [
       "/guides/deployment/azure/",
       "/guides/deployment/kubernetes/",
       "/guides/custom-adapters/",
+      // The server configuration guide and the generated key reference have a bundle of their own.
+      "/guides/config/",
+      "/guides/config-reference/",
     ],
+    budget: 25_000,
+  },
+  {
+    file: "llms-config.txt",
+    title: "StoryShelf: server configuration",
+    about:
+      "Configuring a server: storyshelf.server.jsonc, what stays in the environment, and every key with its type and default.",
+    covers: "server configuration: the config file, the environment, every key",
+    groups: [],
+    pages: ["/guides/config/", "/guides/config-reference/"],
     budget: 25_000,
   },
   {

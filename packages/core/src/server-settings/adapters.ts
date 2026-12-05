@@ -12,7 +12,7 @@ export const DATABASE_ROWS = [
     schema: z.enum(["sqlite", "postgres", "mysql", "postgres-rds-iam"]),
     default: "sqlite",
     description:
-      "Which database: SQLite on the data directory (default), Postgres or MySQL at `DATABASE_URL`, or Postgres with RDS IAM login. The environment picks it from `DATABASE_URL`'s scheme or the `SHELF_DATABASE_IAM_*` variables.",
+      "Which database: SQLite on the data directory (default), Postgres or MySQL at `DATABASE_URL`, or Postgres with RDS IAM login. Unset, it follows the scheme of the platform's `DATABASE_URL`, else SQLite.",
     example: "postgres",
     secret: false,
     env: [],
@@ -91,7 +91,7 @@ export const STORAGE_ROWS = [
     schema: z.enum(["local", "s3", "gcs", "azure"]),
     default: "local",
     description:
-      "Which object store: the data directory (default), S3-compatible, Google Cloud Storage or Azure Blob. The environment picks it from the bucket variable that is set.",
+      "Which object store: the data directory (default), S3-compatible, Google Cloud Storage or Azure Blob. Unset, it is the data directory, or S3 where Fly's `BUCKET_NAME` is set.",
     example: "s3",
     secret: false,
     env: [],

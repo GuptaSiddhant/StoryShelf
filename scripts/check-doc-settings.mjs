@@ -43,6 +43,9 @@ const ALLOWED_EXACT = new Set([
   "PLAYWRIGHT_SERVICE_URL",
   "PLAYWRIGHT_SERVICE_ACCESS_TOKEN",
   "PLAYWRIGHT_BROWSERS_PATH",
+  // The provider's own key, and the bucket name Fly's Tigris sets: the image reads them with the platform's meaning.
+  "ANTHROPIC_API_KEY",
+  "BUCKET_NAME",
   "STORYSHELF_TOKEN",
   "STORYSHELF_URL",
   // A shell variable in the API guide's curl example, and a Cloud SQL SSL mode.

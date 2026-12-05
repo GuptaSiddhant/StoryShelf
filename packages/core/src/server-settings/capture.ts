@@ -12,8 +12,7 @@ export const CAPTURE_ROWS = [
     key: "capture.enabled",
     schema: z.boolean(),
     default: true,
-    description:
-      "`false` runs hosting only, with no browser (`SHELF_CAPTURE=off`; the `-hosting` image sets it).",
+    description: "`false` runs hosting only, with no browser (the `-hosting` image sets it).",
     example: false,
     secret: false,
     env: ["SHELF_CAPTURE"],
@@ -76,7 +75,7 @@ export const REMOTE_BROWSER_ROWS = [
     key: "remoteBrowsers[].kind",
     schema: z.enum(["remote", "azure-playwright"]),
     description:
-      "Which remote browser: `remote` (Playwright or CDP at an endpoint) or `azure-playwright` (an Azure Playwright Workspace). Today the `SHELF_REMOTE_BROWSER_*` variables make one `remote` entry.",
+      "Which remote browser: `remote` (Playwright or CDP at an endpoint) or `azure-playwright` (an Azure Playwright Workspace).",
     example: "remote",
     secret: false,
     env: [],
@@ -128,7 +127,7 @@ export const REMOTE_BROWSER_ROWS = [
     key: "remoteBrowsers[].engines",
     schema: z.array(browserEngine).min(1),
     default: ["chromium"],
-    description: "The engines the remote browser runs (comma-separated in the environment).",
+    description: "The engines the remote browser runs.",
     example: ["chromium", "firefox"],
     secret: false,
     env: ["SHELF_REMOTE_BROWSER_ENGINES"],

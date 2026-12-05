@@ -47,28 +47,45 @@ Or let the CLI write this for you: `npx create-storyshelf --cloud gcp` writes a 
 
 ### Inputs
 
-| Name                                                                                  | Default                        | Meaning                                                                                                                                |
-| ------------------------------------------------------------------------------------- | ------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------- |
-| `name`                                                                                | required                       | Name prefix, 2 to 20 characters                                                                                                        |
-| `project_id`                                                                          | required                       | The GCP project                                                                                                                        |
-| `image_version`                                                                       | required                       | Release version of the image (no `v`)                                                                                                  |
-| `region`                                                                              | `us-central1`                  | Must match the provider's region                                                                                                       |
-| `image_repository`                                                                    | `""`                           | A full registry path (your mirror). Empty creates the ghcr.io proxy                                                                    |
-| `public_base_url`                                                                     | `""`                           | `SHELF_PUBLIC_BASE_URL`, for a domain you map yourself; empty means the service's `run.app` URL                                        |
-| `admin_email`                                                                         | `admin@example.com`            | Local admin login email (`SHELF_ADMIN_EMAIL`)                                                                                          |
-| `network`, `subnetwork`                                                               | `""`                           | An existing VPC and subnet (self links). Empty creates them                                                                            |
-| `cpu`, `memory`                                                                       | `2`, `4Gi`                     | Capture renders in the container, so do not go much lower                                                                              |
-| `min_instances`, `max_instances`                                                      | `1`, `1`                       | Identical copies. At least 1 (validated). See [Running several instances](/guides/deployment/#running-several-instances)               |
-| `database_pool_size`                                                                  | `10`                           | Connections per copy. `max_instances` × this must fit the database's limit                                                             |
-| `remote_browser_endpoint_secret_id`, `remote_browser_token_secret_id`                 | `""`                           | Optional [remote browser](/guides/remote-browsers/#from-the-environment-the-product-image) as secret references. The token is optional |
-| `remote_browser_protocol`, `remote_browser_reach`                                     | `""`                           | Declared with the endpoint: `playwright` or `cdp`, `loopback` or `url`                                                                 |
-| `remote_browser_engines`, `remote_browser_sessions`, `remote_browser_max_connections` | `""`, `0`, `0`                 | Engines, parallel pages and most connections per copy (`0`: the image's default)                                                       |
-| `shutdown_grace_seconds`                                                              | `8`                            | Sets `SHELF_SHUTDOWN_GRACE_SECONDS`, 1 to 9 (see [Shutdown](#shutdown))                                                                |
-| `existing_database_url_secret_id`                                                     | `""`                           | A Postgres URL in Secret Manager. No database is created                                                                               |
-| `database_tier`, `database_disk_size_gb`                                              | `db-custom-1-3840`, `10`       | Created database only                                                                                                                  |
-| `deletion_protection`                                                                 | `true`                         | Protects the database and service. `false` also empties the bucket on destroy                                                          |
-| `database_init_image`                                                                 | `postgres:16-alpine` by digest | Image of the `db-init` job. It receives the admin password, so pin a mirror by digest                                                  |
-| `labels`                                                                              | `{}`                           | Added to every resource that supports them                                                                                             |
+| Name                                                                  | Default                        | Meaning                                                                                                                                |
+| --------------------------------------------------------------------- | ------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `name`                                                                | required                       | Name prefix, 2 to 20 characters                                                                                                        |
+| `project_id`                                                          | required                       | The GCP project                                                                                                                        |
+| `image_version`                                                       | required                       | Release version of the image (no `v`)                                                                                                  |
+| `region`                                                              | `us-central1`                  | Must match the provider's region                                                                                                       |
+| `image_repository`                                                    | `""`                           | A full registry path (your mirror). Empty creates the ghcr.io proxy                                                                    |
+| `network`, `subnetwork`                                               | `""`                           | An existing VPC and subnet (self links). Empty creates them                                                                            |
+| `cpu`, `memory`                                                       | `2`, `4Gi`                     | Capture renders in the container, so do not go much lower                                                                              |
+| `min_instances`, `max_instances`                                      | `1`, `1`                       | Identical copies. At least 1 (validated). See [Running several instances](/guides/deployment/#running-several-instances)               |
+| `remote_browser_endpoint_secret_id`, `remote_browser_token_secret_id` | `""`                           | Optional [remote browser](/guides/remote-browsers/#from-the-config-file-the-product-image) as secret references. The token is optional |
+| `shutdown_grace_seconds`                                              | `8`                            | Sets `shutdownGraceSeconds` in the config, 1 to 9 (see [Shutdown](#shutdown))                                                          |
+| `config`                                                              | `{}`                           | The server's settings as one object, passed as `SHELF_SERVER_CONFIG_JSON` (see [Server settings](#server-settings-config))             |
+| `existing_database_url_secret_id`                                     | `""`                           | A Postgres URL in Secret Manager. No database is created                                                                               |
+| `database_tier`, `database_disk_size_gb`                              | `db-custom-1-3840`, `10`       | Created database only                                                                                                                  |
+| `deletion_protection`                                                 | `true`                         | Protects the database and service. `false` also empties the bucket on destroy                                                          |
+| `database_init_image`                                                 | `postgres:16-alpine` by digest | Image of the `db-init` job. It receives the admin password, so pin a mirror by digest                                                  |
+| `labels`                                                              | `{}`                           | Added to every resource that supports them                                                                                             |
+
+### Server settings (`config`)
+
+Every non-secret server setting is one `config` object: the content of the image's [`storyshelf.server.jsonc`](/guides/config/#the-config-file) (ADR 0056) as HCL. The module serializes it with `jsonencode` and passes it to the container as `SHELF_SERVER_CONFIG_JSON`, so a change is a reviewable diff of your Terraform. The keys are the file's own ([configuration reference](/guides/config-reference/)); the plan rejects an unknown top-level key and any key named like a secret, and the image refuses to start on a bad value, naming the key path and never the value.
+
+```hcl
+module "storyshelf" {
+  # ...
+  config = {
+    retention = { purgeTtlDays = 30, branchTtlDays = null } # null keeps baselines
+    uploads   = { maxBytes = 524288000 }
+    capture = {
+      concurrency = 2
+      viewports   = [{ name = "desktop", width = 1280, height = 800 }]
+    }
+    storybookHosting = { mode = "sandboxed" }
+  }
+}
+```
+
+The module fills in `publicBaseUrl` (the service's `run.app` URL), `trustProxy`, `shutdownGraceSeconds`, `storage` and `database` from its own resources; a `config.publicBaseUrl` you set (a domain you map yourself) wins, and a `database` you set is merged beneath the module's (`poolMax` defaults to 10). Secrets never go in `config`: they stay in Secret Manager and reach the container as environment variables.
 
 ### Outputs
 
@@ -99,7 +116,7 @@ Review these with your platform team before the first apply. They are also what 
 
 ## Database and secrets
 
-- **Private database.** Cloud SQL has no public IP, takes a private address from a reserved range through private services access, and requires TLS. The instance uses a CAS-issued server certificate, which names its private IP; the module's URL says `?sslmode=verify-full` and passes the instance's CA as `SHELF_DATABASE_CA`, so the app verifies the certificate. No live run has confirmed this yet. With your own database URL, see [Verify the database certificate](/guides/deployment/cloud/#verify-the-database-certificate).
+- **Private database.** Cloud SQL has no public IP, takes a private address from a reserved range through private services access, and requires TLS. The instance uses a CAS-issued server certificate, which names its private IP; the module's URL says `?sslmode=verify-full` and passes the instance's CA as `database.ca` in the config, so the app verifies the certificate. No live run has confirmed this yet. With your own database URL, see [Verify the database certificate](/guides/deployment/cloud/#verify-the-database-certificate).
 - **Secrets.** `SHELF_SECRET`, `SHELF_ADMIN_PASSWORD`, `SHELF_ADMIN_TOKEN` and both database passwords (the admin's and the app role's) are generated, and the app's reach Cloud Run as Secret Manager references. **What lands in the Terraform state:** all of these values, so keep the state in an encrypted backend with restricted access. Sign in as `admin@example.com` (or `admin_email`) with the password from `gcloud secrets versions access latest --secret "$(terraform output -raw admin_password_secret_id)"`; the break-glass admin token is `admin_token_secret_id`.
 - **Existing database.** Put a `postgres://` URL in a secret and pass its id as `existing_database_url_secret_id`. The module creates no database or private services range and runs no `db-init`, so give it a URL for an unprivileged role. Set `network` and `subnetwork` if the database is private; the network path is yours.
 
@@ -124,7 +141,7 @@ Capture runs in the background, so the service sets `cpu_idle = false` (CPU stay
 
 ### Shutdown
 
-Cloud Run sends SIGTERM and stops the container 10 seconds later. That window is not configurable. The app drains running captures for `SHELF_SHUTDOWN_GRACE_SECONDS` (`shutdown_grace_seconds`, 1 to 8, default 8), then hands the rest back to the queue. The process exits when that bounded shutdown ends, so even the largest value leaves 2 seconds of margin. A copy killed anyway loses its lease: the job is retried unless that attempt was its last, in which case the job and its build fail and admins are alerted.
+Cloud Run sends SIGTERM and stops the container 10 seconds later. That window is not configurable. The app drains running captures for `shutdownGraceSeconds` (`shutdown_grace_seconds`, 1 to 8, default 8), then hands the rest back to the queue. The process exits when that bounded shutdown ends, so even the largest value leaves 2 seconds of margin. A copy killed anyway loses its lease: the job is retried unless that attempt was its last, in which case the job and its build fail and admins are alerted.
 
 ## Sizing and cost
 
@@ -141,16 +158,15 @@ For a small team (a few projects, a few builds a day) the defaults are the start
 If your team won't use the module, you need three things:
 
 1. **The image.** `ghcr.io/guptasiddhant/storyshelf:<version>` (`amd64` and `arm64`). It listens on port 3000 and bundles Chromium. Use at least 2 vCPU and 4 GB for capture, CPU always allocated and one instance minimum; the `-hosting` variant has no browser, for hosting without capture.
-2. **The environment.** This is what the module passes:
+2. **The settings.** One `storyshelf.server.jsonc` (mount it at `/app/config/storyshelf.server.jsonc`, or pass its content as `SHELF_SERVER_CONFIG_JSON`). The module fills `publicBaseUrl` (the public `https://` origin), `trustProxy` (`1` behind a proxy), `shutdownGraceSeconds` (below the platform's 10 second window), `storage` (`kind: gcs`, the bucket) and `database` (`poolMax`). **The environment** keeps what is not a setting:
 
-   | Variable                                     | Value                                                                                                                                                                            |
-   | -------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-   | `SHELF_GCS_BUCKET`, `GOOGLE_CLOUD_PROJECT`   | The bucket and project. Credentials come from the service account (Application Default Credentials). Setting another storage backend too stops the boot                          |
-   | `SHELF_PUBLIC_BASE_URL`, `SHELF_TRUST_PROXY` | The public `https://` origin, and `1` behind a proxy                                                                                                                             |
-   | `SHELF_SECRET`, `SHELF_ADMIN_TOKEN`          | At least 32 random characters, the same on every copy (secret references)                                                                                                        |
-   | `DATABASE_URL`, `SHELF_DATABASE_POOL_MAX`    | A Postgres URL (the Cloud SQL private IP), and connections per copy                                                                                                              |
-   | `SHELF_REMOTE_BROWSER_*`                     | Optional remote browser: the endpoint and token as secret references, the rest declared (see [Remote browsers](/guides/remote-browsers/#from-the-environment-the-product-image)) |
-   | `SHELF_SHUTDOWN_GRACE_SECONDS`               | Drain time on SIGTERM, below the platform's 10 second window                                                                                                                     |
+   | Variable                                  | Value                                                                                                                                                                     |
+   | ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+   | `GOOGLE_CLOUD_PROJECT`                    | The project. Credentials come from the service account (Application Default Credentials)                                                                                  |
+   | `SHELF_SECRET`, `SHELF_ADMIN_TOKEN`       | At least 32 random characters, the same on every copy (secret references)                                                                                                 |
+   | `SHELF_ADMIN_PASSWORD`                    | Admin sign-in (a secret reference)                                                                                                                                        |
+   | `DATABASE_URL`                            | A Postgres URL (the Cloud SQL private IP)                                                                                                                                 |
+   | `SHELF_REMOTE_BROWSER_ENDPOINT`, `_TOKEN` | Optional remote browser: the endpoint and token as secret references; the rest is the `remoteBrowsers` list in the file (see [Remote browsers](/guides/remote-browsers/)) |
 
 3. **The permissions** in the section above, attached to the container's own identity. Never put cloud access keys in environment files.
 

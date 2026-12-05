@@ -1,9 +1,11 @@
 ---
 title: Upgrading guide
-description: Every change in 0.14 and 0.15 that needs action from you, with who is affected and the exact steps. Start here when you move from 0.13 or 0.14.
+description: Every change in 0.14 and later that needs action from you, with who is affected and the exact steps, including the move of server settings to storyshelf.server.jsonc.
 ---
 
 This page lists the changes that need something from you, one section per release, newest first. Nothing here replaces the [changelog](/changelog/), which lists every change. For what every release promises (in-place upgrades, one release of rollback, breaking changes only in a minor), see [Upgrading and support](/guides/support/#what-a-release-promises).
+
+**Moving to the config file?** Every deployment of the image, the Helm chart and the Terraform modules needs the steps in [Settings move to `storyshelf.server.jsonc`](#settings-move-to-storyshelfserverjsonc).
 
 Before any upgrade, [back up](/guides/backup-restore/) the database and the storage, then follow the steps in [Upgrading and support](/guides/support/#upgrading). Coming from 0.12 or older? Read the changelog for each release in between as well.
 
@@ -17,6 +19,91 @@ Until 1 January 2027, every 0.x release can break things, and nothing old is kep
 
 From 2027-01-01 the compatibility rules apply again: one release of rollback, expand-then-contract schema changes and one minor release of deprecated re-exports.
 
+## Settings move to `storyshelf.server.jsonc`
+
+This is a `Breaking:` release for every deployment of the image, the Helm chart and the Terraform modules. Every non-secret server setting moved out of the environment into one file, `storyshelf.server.jsonc` (ADR 0056). The environment keeps only secrets, values the platform injects (`PORT`, `DATABASE_URL`, `AWS_*`), the file's location and a few break-glass switches. Read [Configuration](/guides/config/#the-config-file) for how the file is found and checked, and the [configuration reference](/guides/config-reference/) for every key.
+
+**Who is affected:** everyone who runs the stock image, the Fly demo setup, the Helm chart or a Terraform module, and everyone who sets a `SHELF_*` variable that is not a secret. A code project that builds its own options in `defineShelfInstance` is affected only if it reads the removed names itself.
+
+### What stops working
+
+- **Removed names refuse boot.** The 83 server variables that `config migrate` knows (every non-secret setting, from `SHELF_DATA_DIR` to `SHELF_SMTP_HOST`) are no longer read. The image, `storyshelf-server serve` and the other instance commands refuse to start while one is set, naming the variable and the key it moved to, never its value.
+- **`SHELF_ALLOW_OLD_NAMES=1` does not apply to them.** It still turns the older renames (the `STORYSHELF_*` and unprefixed names from 0.15) into a warning, but a removed name always refuses boot. An ignored setting would fall back to its default unnoticed, and for a security setting such as `SHELF_STORYBOOK_HOSTING=sandboxed` that default is `trusted`.
+- **A key in the file and its variable both set** refuses boot too: each setting has one home.
+- The image no longer bakes `SHELF_DATA_DIR=/data` or `SHELF_CAPTURE=off`. `/data` is the default; the `-hosting` image ships its own file with `capture.enabled: false`, and capture stays off even when your file replaces it.
+
+### Steps
+
+1. **Generate the file from your current environment**, before you pull the new image. Run it with the same environment your server has now (the new command is in the new release, so use the new image once with the variables set, or `npx` the new `@storyshelf/app` in your project):
+
+   ```sh
+   storyshelf-server config migrate > storyshelf.server.jsonc
+   ```
+
+   It prints the file on standard output. The leading comments name the secret variables that stay in the environment and the moved variables to unset, **names only, never values**. A value that no key accepts is reported by its variable's name and key, so you set that key by hand.
+
+2. **Put the file in place.** Mount it at `/app/config/storyshelf.server.jsonc`, or pass its path in `SHELF_SERVER_CONFIG`, or its content in `SHELF_SERVER_CONFIG_JSON`. Add the `$schema` line your editor uses for completion.
+3. **Unset the moved variables** the comment lists. Keep the secrets.
+4. **Check before you start.** `storyshelf-server doctor` validates the file and the settings, and `storyshelf-server config print` shows each value with its source (file, environment or default).
+
+### Terraform
+
+The AWS, GCP and Azure modules take one `config` object instead of per-setting variables, and pass it as `SHELF_SERVER_CONFIG_JSON`. These variables are gone from the modules that had them (no alias): move each into `config`.
+
+| Removed variable                                                                                                                         | Now                                                                                                         |
+| ---------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `operator_settings`                                                                                                                      | The matching keys of `config` (`retention.*`, `uploads.*`, `capture.*`, `builds.*`, `serverTiming`, `ai.*`) |
+| `database_pool_size`                                                                                                                     | `config.database.poolMax`                                                                                   |
+| `admin_email`                                                                                                                            | `config.auth.admin.email`                                                                                   |
+| `public_base_url` (GCP)                                                                                                                  | `config.publicBaseUrl`                                                                                      |
+| `github_app_id`, `github_api_url`                                                                                                        | `config.git.github.appId`, `config.git.github.apiUrl`                                                       |
+| `gitlab_host`, `gitlab_token_expires`                                                                                                    | `config.git.gitlab.host`, `config.git.gitlab.tokenExpires`                                                  |
+| `remote_browser_protocol`, `remote_browser_reach`, `remote_browser_engines`, `remote_browser_sessions`, `remote_browser_max_connections` | An entry of `config.remoteBrowsers` (the endpoint and token stay secret references)                         |
+
+The secret references (`github_app_private_key_secret_*`, `gitlab_token_secret_*`, `remote_browser_*_secret_*`) are unchanged. The plan rejects an unknown top-level key and any key named like a secret. Run `terraform plan` and read the diff of the container's environment: the old variables disappear and `SHELF_SERVER_CONFIG_JSON` appears. See [AWS](/guides/deployment/aws/#server-settings-config), [GCP](/guides/deployment/gcp/#server-settings-config) or [Azure](/guides/deployment/azure/#server-settings-config).
+
+### Helm
+
+The chart's `config` value is now the file's own content as YAML, rendered into a ConfigMap and mounted at `/app/config/storyshelf.server.jsonc`; the chart no longer renders `SHELF_*` variables from it. Rename the keys you set:
+
+| Old `config` key                                                                           | New                                                                                                                 |
+| ------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------- |
+| `trustProxy: "1"`                                                                          | `trustProxy: 1` (a number)                                                                                          |
+| `publicBaseUrl`                                                                            | unchanged; derived from `ingress.host` when unset                                                                   |
+| `purgeTtlDays`, `branchTtlDays`, `insightsTtlDays`, `aiUsageTtlDays`, `expiredAuthTtlDays` | `retention.purgeTtlDays` and the same names under `retention` (`off` is `null`)                                     |
+| `maxUploadBytes`, `maxUnzippedBytes`, `maxZipEntries`                                      | `uploads.maxBytes`, `uploads.maxUnzippedBytes`, `uploads.maxZipEntries` (plain byte counts: `500MB` is `524288000`) |
+| `supersedeOnCreate`                                                                        | `builds.supersedeOnCreate`                                                                                          |
+| `viewports`, `captureAssets.cacheMaxAgeSeconds`                                            | `capture.viewports`, `capture.assetCacheSeconds`                                                                    |
+| `serverTiming`                                                                             | unchanged                                                                                                           |
+| `ai.*`                                                                                     | `ai.model`, `ai.dailyTokens`, `ai.callsPerProjectPerHour`                                                           |
+
+`values.schema.json` checks the new shape, so an old key fails `helm install` and names itself. Settings you passed through `extraEnv` (`SHELF_SMTP_HOST`, remote browser names, …) move into `config` too; keep only secrets and platform values in `extraEnv` and `extraEnvFrom`.
+
+### Docker, Compose and the Fly demo
+
+Mount your file read-only at `/app/config/storyshelf.server.jsonc` and drop the moved variables from `environment:`. On Fly, deliver it with a `[[files]]` entry in `fly.toml` and keep the secrets as Fly secrets. A `create-storyshelf` project gets a starter `storyshelf.server.jsonc` beside `package.json`; its `src/index.ts` reads it through `defineShelfInstance(async (env, file) => options)`.
+
+### Bundling `@storyshelf/core` yourself
+
+The file loader needs `jsonc-parser`. If you bundle `@storyshelf/core`, alias it to its ES module build, as `apps/server-image` and `apps/fly-app` do: see [Settings and bundling in your own assembly](/guides/deployment/cloud/#settings-and-bundling-in-your-own-assembly).
+
+### Every removed variable and its key
+
+`storyshelf-server config migrate` is the authority for your environment: it maps each variable you set to its key. The refusal at boot names the same key, and the [configuration reference](/guides/config-reference/) lists every key with its type and default. Secrets (`SHELF_SECRET`, `SHELF_ADMIN_PASSWORD`, `SHELF_SMTP_PASS`, …) did not move. A few examples:
+
+| Variable                                        | Key in `storyshelf.server.jsonc`                     |
+| ----------------------------------------------- | ---------------------------------------------------- |
+| `SHELF_PUBLIC_BASE_URL`                         | `publicBaseUrl`                                      |
+| `SHELF_TRUST_PROXY`                             | `trustProxy`                                         |
+| `SHELF_STORYBOOK_HOSTING`                       | `storybookHosting.mode`                              |
+| `SHELF_PURGE_TTL_DAYS`, `SHELF_BRANCH_TTL_DAYS` | `retention.purgeTtlDays`, `retention.branchTtlDays`  |
+| `SHELF_CAPTURE_CONCURRENCY`                     | `capture.concurrency`                                |
+| `SHELF_S3_BUCKET`, `SHELF_GCS_BUCKET`           | `storage.bucket` (with `storage.kind`)               |
+| `SHELF_AUTH`, `SHELF_ADMIN_EMAIL`               | `auth.mode`, `auth.admin.email`                      |
+| `SHELF_OIDC_ISSUER`, `SHELF_OIDC_CLIENT_ID`     | `auth.oidc.issuer`, `auth.oidc.clientId`             |
+| `SHELF_SMTP_HOST`, `SHELF_SMTP_FROM`            | `notifications.smtp.host`, `notifications.smtp.from` |
+| `SHELF_DATABASE_CA`, `SHELF_DATABASE_CA_FILE`   | `database.ca`, `database.caFile`                     |
+
 ## 0.15.0 (in progress)
 
 0.15.0 is not released yet. This section lists what is already decided and will change as the release firms up. Each rename below has no alias: the old name stops working in 0.15.0.
@@ -27,12 +114,12 @@ From 2027-01-01 the compatibility rules apply again: one release of rollback, ex
 
 The commands have no alias and fail as unknown commands. Use their new homes:
 
-| Before | Now |
-| --- | --- |
-| `npx storyshelf server init` | `npm create storyshelf` (or `npx create-storyshelf`) |
-| `npx storyshelf server init --cloud aws` | `npx create-storyshelf --cloud aws` |
-| `npx storyshelf mcp init` | `npx @storyshelf/mcp init` |
-| `npx storyshelf mcp serve` | `npx @storyshelf/mcp serve` |
+| Before                                   | Now                                                  |
+| ---------------------------------------- | ---------------------------------------------------- |
+| `npx storyshelf server init`             | `npm create storyshelf` (or `npx create-storyshelf`) |
+| `npx storyshelf server init --cloud aws` | `npx create-storyshelf --cloud aws`                  |
+| `npx storyshelf mcp init`                | `npx @storyshelf/mcp init`                           |
+| `npx storyshelf mcp serve`               | `npx @storyshelf/mcp serve`                          |
 
 `create-storyshelf` has no dependencies and writes the same project as before: a `defineShelfInstance` module that `storyshelf-server` runs. It also takes `--install`, which installs with the package manager that launched it. Servers you generated earlier keep working and need no change.
 
