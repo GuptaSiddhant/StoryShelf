@@ -14,7 +14,7 @@ import { ulid } from "@storyshelf/core/utils";
 import { betterAuth } from "better-auth";
 import { baseAuthDateFields, baseAuthTables } from "./auth-tables.ts";
 import { createShelfDbBridge } from "./db-bridge.ts";
-import { buildAdapter, mirrorUser } from "./engine/adapter-bridge.ts";
+import { buildAdapter, mirrorUser, recordSignIn } from "./engine/adapter-bridge.ts";
 import { assertBaseUrl } from "./engine/base-url.ts";
 import {
   assertNoReservedEndpointCollision,
@@ -120,6 +120,13 @@ function buildAuthInstance(options: ShelfAuthOptions, db: DatabaseAdapter): Shel
         create: {
           after: async (created: unknown): Promise<void> => {
             await mirrorUser(db, created, options);
+          },
+        },
+      },
+      session: {
+        create: {
+          after: async (created: unknown): Promise<void> => {
+            await recordSignIn(db, created, options);
           },
         },
       },

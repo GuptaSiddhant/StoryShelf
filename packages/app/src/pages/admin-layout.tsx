@@ -17,6 +17,7 @@ export function renderAdminPage(
   const items = adminSectionsShown({
     testing: testingEnabled(store),
     aiEnabled: store.ai !== undefined,
+    authEnabled: store.authEnabled,
   }).map((entry) => ({
     label: ADMIN_LABELS[entry],
     href: adminHref(entry),
