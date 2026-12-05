@@ -111,4 +111,35 @@ describe("the Jobs section", () => {
     const off = await boot({ testing: false, auth: false });
     expect((await off.request("/admin/jobs")).status).toBe(404);
   });
+
+  it("refuses a member and an anonymous visitor, and shows an admin", async () => {
+    const { db } = makeDatabase();
+    const { storage } = makeStorage();
+    const make = (user: { role: "admin" | "member" } | null) =>
+      createShelfApp({
+        database: db,
+        storage,
+        logger: silentLogger,
+        testing: { runner: runner() },
+        auth: stubAuth(user && { id: "u1", email: "a@example.com", name: "A", ...user }),
+      });
+    const admin = make({ role: "admin" });
+    await admin.lifecycle.setup();
+    expect((await admin.request("/admin/jobs")).status).toBe(200);
+    expect((await make({ role: "member" }).request("/admin/jobs")).status).toBe(403);
+    const anonymous = await make(null).request("/admin/jobs");
+    expect(anonymous.status).toBe(302);
+    expect(anonymous.headers.get("location")).toContain("/login");
+  });
+
+  it("answers 400 for a page that is not a whole number from 1 to 10000", async () => {
+    const app = await boot({ testing: true, auth: false });
+    const statuses = await Promise.all(
+      ["abc", "0", "-1", "1e308", "2.5", "10001"].map(
+        async (page) => (await app.request(`/admin/jobs?page=${page}`)).status,
+      ),
+    );
+    expect(statuses).toEqual([400, 400, 400, 400, 400, 400]);
+    expect((await app.request("/admin/jobs?page=1")).status).toBe(200);
+  });
 });

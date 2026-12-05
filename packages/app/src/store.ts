@@ -43,6 +43,8 @@ export interface Store {
   buildState?: BuildStatePublisher;
   /** Explicit `testing.concurrency`; unset means sized from the hardware. */
   captureConcurrency?: number;
+  /** `testing.leaseSeconds`; unset means the default lease (the Jobs tab flags jobs older than it). */
+  leaseSeconds?: number | undefined;
   /**
    * The capture runner (`options.testing.runner`): its targets decide which browsers a project may
    * pick, and its image engine re-diffs, thumbnails and reports on the health page.

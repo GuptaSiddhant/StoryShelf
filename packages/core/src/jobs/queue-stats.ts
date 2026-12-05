@@ -26,8 +26,15 @@ export interface QueueStats {
   exhausted24h: number;
 }
 
-/** Health of every queue at `now`; counts only, through the existing indexes. */
-export async function queueStats(db: DatabaseAdapter, now: Date): Promise<QueueStats[]> {
+/**
+ * Health of every queue at `now`; counts only, through the existing indexes. `summaryOnly` (the
+ * Overview tile) skips the running and expired-lease counts and reports them as 0.
+ */
+export async function queueStats(
+  db: DatabaseAdapter,
+  now: Date,
+  options: { summaryOnly?: boolean } = {},
+): Promise<QueueStats[]> {
   const jobs = new CaptureJobModel(db);
   const since = new Date(now.getTime() - STATS_WINDOW_MS).toISOString();
   return await Promise.all(
@@ -36,7 +43,9 @@ export async function queueStats(db: DatabaseAdapter, now: Date): Promise<QueueS
       const perKind = await Promise.all(
         kinds.map(async (kind) => ({
           queued: await jobs.countByStatus(kind, ["queued"]),
-          running: await jobs.countByStatus(kind, ["running", "exhausting"]),
+          running: options.summaryOnly
+            ? 0
+            : await jobs.countByStatus(kind, ["running", "exhausting"]),
           oldest: await jobs.oldestQueuedVisibleAt(kind),
         })),
       );
@@ -49,7 +58,7 @@ export async function queueStats(db: DatabaseAdapter, now: Date): Promise<QueueS
         queued: perKind.reduce((sum, entry) => sum + entry.queued, 0),
         running: perKind.reduce((sum, entry) => sum + entry.running, 0),
         oldestQueuedAt: oldest ?? null,
-        leasesExpired24h: await jobs.countExpiredAttempts(kinds, since),
+        leasesExpired24h: options.summaryOnly ? 0 : await jobs.countExpiredAttempts(kinds, since),
         exhausted24h: await jobs.countExhausted(kinds, since),
       };
     }),

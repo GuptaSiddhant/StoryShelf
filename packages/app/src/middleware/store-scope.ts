@@ -35,6 +35,8 @@ export interface StoreScopeDeps {
   cancelBuildJobs?: (buildId: string) => Promise<boolean>;
   buildState?: BuildStatePublisher;
   captureConcurrency?: number;
+  /** `testing.leaseSeconds`; unset means the default lease. */
+  leaseSeconds?: number | undefined;
   runner?: Pick<CaptureRunner, "metadata" | "images"> | undefined;
   publicOrigin?: PublicOriginResolver | undefined;
   design: DesignProvider[];
@@ -73,6 +75,7 @@ export function storeScope(deps: StoreScopeDeps) {
         cancelBuildJobs: deps.cancelBuildJobs,
         buildState: deps.buildState,
         captureConcurrency: deps.captureConcurrency,
+        leaseSeconds: deps.leaseSeconds,
         runner: deps.runner,
         publicOrigin: deps.publicOrigin,
         design: deps.design,

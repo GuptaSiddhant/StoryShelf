@@ -477,7 +477,7 @@ export class CaptureJobModel {
     return rows[0]?.visibleAt ?? null;
   }
 
-  /** Attempt rows of `kinds` whose lease expired since `since` (by creation, `capture_jobs_entry_created_idx`). */
+  /** Attempt rows of `kinds` whose lease expired since `since` (by when they expired; the creation bound keeps it a range of `capture_jobs_entry_created_idx`). */
   async countExpiredAttempts(kinds: readonly CaptureJobKind[], since: string): Promise<number> {
     return await this.#db.count(
       this.#table,
@@ -485,7 +485,8 @@ export class CaptureJobModel {
         eq(this.#c.entry, "attempt"),
         kindFilter(this.#c, kinds),
         eq(this.#c.status, "expired"),
-        gte(this.#c.createdAt, since),
+        gte(this.#c.createdAt, createdBound(since)),
+        gte(this.#c.finishedAt, since),
       ),
     );
   }
@@ -496,7 +497,8 @@ export class CaptureJobModel {
       jobEntries(this.#c),
       kindFilter(this.#c, kinds),
       eq(this.#c.status, "failed"),
-      gte(this.#c.updatedAt, since),
+      gte(this.#c.createdAt, createdBound(since)),
+      gte(this.#c.finishedAt, since),
       gte(this.#c.attempt, this.#c.maxAttempts),
     );
   }
@@ -514,7 +516,7 @@ export class CaptureJobModel {
   ): Promise<CaptureJobRow[]> {
     return (await this.#db.list(this.#table, {
       where: this.#exhausted(kinds, since),
-      orderBy: desc(this.#c.updatedAt),
+      orderBy: desc(this.#c.finishedAt),
       ...page,
     })) as unknown as CaptureJobRow[];
   }
@@ -600,7 +602,7 @@ interface JobColumns {
   attempt: Column;
   visibleAt: Column;
   createdAt: Column;
-  updatedAt: Column;
+  finishedAt: Column;
   maxAttempts: Column;
 }
 
@@ -617,7 +619,7 @@ function jobColumns(table: Table): JobColumns {
     attempt: col(table, "attempt"),
     visibleAt: col(table, "visibleAt"),
     createdAt: col(table, "createdAt"),
-    updatedAt: col(table, "updatedAt"),
+    finishedAt: col(table, "finishedAt"),
     maxAttempts: col(table, "maxAttempts"),
   };
 }
@@ -650,6 +652,14 @@ function sameInstant(left: string, right: string): boolean {
 
 function allOf(first: SQL, ...rest: SQL[]): SQL {
   return and(first, ...rest) ?? first;
+}
+
+/** How long before a window a job may have been created and still finish inside it (retries back off at most this long). */
+const CREATED_BEFORE_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
+
+/** The earliest creation time a job finishing at or after `since` can have: bounds the scan to a range of `capture_jobs_entry_created_idx`. */
+function createdBound(since: string): string {
+  return new Date(Date.parse(since) - CREATED_BEFORE_WINDOW_MS).toISOString();
 }
 
 function kindFilter(c: JobColumns, kinds: readonly CaptureJobKind[]): SQL {

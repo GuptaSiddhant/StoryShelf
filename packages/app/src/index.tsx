@@ -61,6 +61,7 @@ import { linkHeader } from "./middleware/link-header.ts";
 import { isHealthRead, signedInImageRead } from "./middleware/rate-limit.ts";
 import { serverTiming } from "./middleware/server-timing.ts";
 import { setupGate, type MiddlewareWiring } from "./middleware/setup-gate.ts";
+import type { StoreScopeDeps } from "./middleware/store-scope.ts";
 import { packageVersion } from "./package-version.ts";
 import { registerAdminGit } from "./routers/admin-git.ts";
 import { registerAdminInvites } from "./routers/admin-invites.tsx";
@@ -395,6 +396,17 @@ function mountGuards(app: ShelfRouter, config: ShelfConfig, options: ResolvedShe
   mountCsrf(app, config.secret);
 }
 
+/** What the request-scoped store reads from `options.testing`. */
+function testingSettings(
+  testing: ResolvedShelfOptions["testing"],
+): Pick<StoreScopeDeps, "captureConcurrency" | "leaseSeconds" | "runner"> {
+  return {
+    captureConcurrency: testing?.concurrency,
+    leaseSeconds: testing?.leaseSeconds,
+    runner: testing?.runner,
+  };
+}
+
 /** Mount the request-scoped store (db/storage/config/user/adapters). */
 function mountStoreScope(app: ShelfRouter, wiring: MiddlewareWiring): void {
   const {
@@ -431,8 +443,7 @@ function mountStoreScope(app: ShelfRouter, wiring: MiddlewareWiring): void {
       publish,
       cancelBuildJobs,
       buildState,
-      captureConcurrency: options.testing?.concurrency,
-      runner: options.testing?.runner,
+      ...testingSettings(options.testing),
       publicOrigin,
       design,
       notifiers,

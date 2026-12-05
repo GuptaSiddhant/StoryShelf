@@ -61,7 +61,8 @@ async function adminReport(
 
 /** What every System section reads: the health report, the safe config and the capture view. */
 async function systemData(deps: AdminPageDeps, auth?: Auth): Promise<AdminSystemData> {
-  const { authEnabled, config, db, capturesHere, captureConcurrency, testing } = getStore();
+  const { authEnabled, config, db, capturesHere, captureConcurrency, leaseSeconds, testing } =
+    getStore();
   const credentials = await loadCredentialProbe(db, config);
   const report = await adminReport(deps, credentials);
   const authMethods = auth?.loginMethods().map((method) => method.label);
@@ -78,7 +79,7 @@ async function systemData(deps: AdminPageDeps, auth?: Auth): Promise<AdminSystem
     // Only a host that runs capture jobs (one with `testing`) is sized here.
     capture: capturesHere === true ? describeCaptureHost(captureConcurrency) : null,
     gitChannels: { count: await gitChannelCount(), release: GIT_CHANNELS_STOP_RELEASE },
-    jobs: testing ? await jobsSummary(db, new Date()) : undefined,
+    jobs: testing ? await jobsSummary(db, new Date(), leaseSeconds) : undefined,
   };
 }
 
@@ -134,15 +135,30 @@ export function registerAdminPages(app: ShelfRouter, deps: AdminPageDeps, auth?:
 function registerJobsPage(app: ShelfRouter): void {
   app.get("/admin/jobs", async (c) => {
     requireSiteAdmin(c);
-    const { db, config } = getStore();
-    const raw = c.req.query("page");
-    const parsed = Number(raw);
-    const page = raw === undefined ? null : Number.isInteger(parsed) && parsed >= 1 ? parsed : 1;
+    const { db, config, leaseSeconds } = getStore();
+    const page = jobsPage(c.req.query("page"));
+    if (page === "invalid") {
+      return c.json({ error: "page must be a whole number from 1 to 10000" }, 400);
+    }
     c.header("Cache-Control", "no-store");
     return c.html(
-      renderAdminJobsPage(await adminJobsView(db, new Date(), page, config.publishedBaseDomain)),
+      renderAdminJobsPage(
+        await adminJobsView(db, new Date(), page, {
+          publishedBaseDomain: config.publishedBaseDomain,
+          leaseSeconds,
+        }),
+      ),
     );
   });
+}
+
+/** The `page` query of the Jobs tab: absent is the top of the list, else a whole number from 1 to 10000. */
+function jobsPage(raw: string | undefined): number | null | "invalid" {
+  if (raw === undefined) {
+    return null;
+  }
+  const parsed = Number(raw);
+  return /^\d+$/u.test(raw) && parsed >= 1 && parsed <= 10_000 ? parsed : "invalid";
 }
 
 function reencryptMessage(result: { reencrypted: number; failed: number }): string {
