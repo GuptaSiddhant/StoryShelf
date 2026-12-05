@@ -854,7 +854,13 @@ jobs:
             --from-literal=SHELF_SECRET='ci-only-secret-0123456789abcdef0123456789abcdef'
           kubectl --namespace external create secret generic s3-credentials \
             --from-literal=AWS_ACCESS_KEY_ID=test --from-literal=AWS_SECRET_ACCESS_KEY=test
-          kubectl --namespace external rollout status deployment/postgres deployment/s3 --timeout=3m
+          # LocalStack is a ~1 GB image pulled on the runner: allow for a slow pull and say why on a miss.
+          if ! kubectl --namespace external rollout status deployment/postgres deployment/s3 --timeout=8m; then
+            kubectl --namespace external get pods -o wide || true
+            kubectl --namespace external describe pods || true
+            kubectl --namespace external logs deployment/s3 --tail=100 || true
+            exit 1
+          fi
           helm install shelf deploy/helm/storyshelf --namespace external \
             -f deploy/helm/storyshelf/ci/external-values.yaml --wait --timeout 8m
           kubectl --namespace external port-forward service/shelf-storyshelf 8082:80 > pf-external.log 2>&1 &
