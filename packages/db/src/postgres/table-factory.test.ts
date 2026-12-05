@@ -235,6 +235,9 @@ describe("Postgres table factory (spike #800)", () => {
     expectTypeOf(pgTableOf(ns.pushSubscriptions, resolve).$inferSelect).toEqualTypeOf<
       typeof schema.pushSubscriptions.$inferSelect
     >();
+    expectTypeOf(pgTableOf(ns.deliveryLog, resolve).$inferSelect).toEqualTypeOf<
+      typeof schema.deliveryLog.$inferSelect
+    >();
   });
 
   it("maps json<T> to TEXT that parses on read", async () => {

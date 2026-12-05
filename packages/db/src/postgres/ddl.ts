@@ -435,6 +435,19 @@ CREATE TABLE IF NOT EXISTS push_subscriptions (
   last_success_at TIMESTAMPTZ,
   failure_count INTEGER NOT NULL DEFAULT 0
 );
+CREATE TABLE IF NOT EXISTS delivery_log (
+  id TEXT PRIMARY KEY,
+  project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  target_kind TEXT NOT NULL,
+  target_id TEXT NOT NULL,
+  event TEXT NOT NULL,
+  outcome TEXT NOT NULL,
+  http_status INTEGER,
+  error TEXT,
+  created_at TIMESTAMPTZ NOT NULL
+);
+CREATE INDEX IF NOT EXISTS delivery_log_target_idx ON delivery_log (project_id, target_kind, target_id, created_at);
+CREATE INDEX IF NOT EXISTS delivery_log_created_idx ON delivery_log (created_at);
 CREATE TABLE IF NOT EXISTS insights (
   id TEXT PRIMARY KEY,
   project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,

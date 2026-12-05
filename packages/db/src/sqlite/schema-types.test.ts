@@ -103,6 +103,7 @@ const DDL_TABLES = [
   "notification_channels",
   "notification_subscriptions",
   "push_subscriptions",
+  "delivery_log",
   "insights",
   "ai_usage",
   "ai_budget_alerts",

@@ -26,6 +26,7 @@ export {
   type SweepTables,
 } from "./screenshot-sweep.ts";
 import { col } from "../models/columns.ts";
+export { purgeDeliveryLog } from "./delivery-log.ts";
 export { purgeAiData, STALE_RUN_MS, type AiPurgeResult, type AiRetention } from "./ai.ts";
 export {
   deleteClaimedBuild,

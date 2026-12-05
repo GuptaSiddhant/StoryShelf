@@ -60,6 +60,8 @@ export type {
 } from "./insight.ts";
 /** Notification channel and per-user subscription rows. */
 export type { NotificationChannelRow, NotificationSubscriptionRow } from "./notification.ts";
+/** One send attempt to a webhook or git link. */
+export type { DeliveryLogRow, DeliveryOutcome, DeliveryTargetKind } from "./delivery-log.ts";
 /** A device registered for web push. */
 export type { PushSubscriptionRow } from "./push.ts";
 /** Project row and its embedded Storybook metadata. */

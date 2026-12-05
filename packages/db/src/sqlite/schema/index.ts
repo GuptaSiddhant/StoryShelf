@@ -21,6 +21,7 @@ import { captureShards as captureShardsTable } from "./capture-shard.ts";
 import { comments as commentsTable } from "./comment.ts";
 import { userConnections as userConnectionsTable } from "./connection.ts";
 import { contentUses as contentUsesTable } from "./content-uses.ts";
+import { deliveryLog as deliveryLogTable } from "./delivery-log.ts";
 import {
   designLinks as designLinksTable,
   designCredentials as designCredentialsTable,
@@ -73,6 +74,7 @@ export { userConnections } from "./connection.ts";
 export { designCredentials, designLinks, designNodes } from "./design.ts";
 export { aiBudgetAlerts, aiUsage, insights } from "./insight.ts";
 export { notificationChannels, notificationSubscriptions } from "./notification.ts";
+export { deliveryLog } from "./delivery-log.ts";
 export { pushSubscriptions } from "./push.ts";
 export { projectGroupMappings } from "./project-group-mapping.ts";
 export { projects } from "./project.ts";
@@ -157,6 +159,7 @@ export const schema: {
   notificationChannels: AnySQLiteTable;
   notificationSubscriptions: AnySQLiteTable;
   pushSubscriptions: AnySQLiteTable;
+  deliveryLog: AnySQLiteTable;
   users: AnySQLiteTable;
   userInviteTokens: AnySQLiteTable;
   projectMembers: AnySQLiteTable;
@@ -194,6 +197,7 @@ export const schema: {
   notificationChannels: notificationChannelsTable,
   notificationSubscriptions: notificationSubscriptionsTable,
   pushSubscriptions: pushSubscriptionsTable,
+  deliveryLog: deliveryLogTable,
   users: usersTable,
   userInviteTokens: userInviteTokensTable,
   projectMembers: projectMembersTable,

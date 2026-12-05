@@ -159,6 +159,17 @@ export {
   type PushSubscriptionInput,
   type PushSubscriptionTables,
 } from "./push-subscription.ts";
+export {
+  DELIVERY_ERROR_MAX_LENGTH,
+  DELIVERY_LOG_RETENTION_DAYS,
+  DELIVERY_PAGE_SIZE,
+  DeliveryLogModel,
+  redactDeliveryError,
+  type DeliveryPage,
+  type DeliveryRecord,
+  type DeliverySummary,
+  type DeliveryTarget,
+} from "./delivery-log.ts";
 export { ProjectModel, type ProjectCreateInput } from "./project.ts";
 export { ProjectGroupMappingModel } from "./project-group-mapping.ts";
 export { SnapshotModel, type SnapshotCreateInput, type SnapshotSummary } from "./snapshot.ts";
