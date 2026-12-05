@@ -26,6 +26,7 @@ import type { Context } from "hono";
 import { credentialKeys } from "../credential-keys.ts";
 import { unofferedIntegrations, unofferedReason } from "../integrations.ts";
 import { notificationsPaused } from "../notifications-pause.ts";
+import { hostOfTarget } from "../pages/delivery-log.tsx";
 import {
   insightsShown,
   renderProjectSettingsPage,
@@ -55,6 +56,7 @@ import { filterVisible } from "../project-visibility.ts";
 import { readShelfDefaults } from "../shelf-defaults.ts";
 import { getStore } from "../store.ts";
 import { runnerTargets } from "../targets.ts";
+import { loadDeliveryViews } from "./delivery-views.ts";
 import { notFound, tokenProjectRole } from "./helpers.ts";
 import { isSiteAdmin } from "./insights.handlers.ts";
 import { loadGitSection } from "./settings-git-data.ts";
@@ -101,10 +103,18 @@ async function loadWebhookSummaries(
   projectId: string,
 ): Promise<SettingsWebhook[]> {
   const webhooksDb = await new WebhookModel(db).list(projectId);
+  const deliveries = await loadDeliveryViews(
+    db,
+    projectId,
+    "webhook",
+    webhooksDb.map((webhook) => webhook.id),
+  );
   return webhooksDb.map((webhook) => ({
     id: webhook.id,
     url: maskUrlForDisplay(webhook.url),
     events: WebhookModel.eventsOf(webhook),
+    host: hostOfTarget(webhook.url),
+    deliveries: deliveries.get(webhook.id) ?? [],
   }));
 }
 
