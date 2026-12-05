@@ -105,8 +105,45 @@ const accessTokens = [
 
 /** Webhook URLs reach the page already masked (`maskUrlForDisplay`, #1473): origin and a short tail. */
 const accessWebhooks = [
-  { id: "w1", url: "https://hooks.slack.com/…/9xQz", events: [] },
-  { id: "w2", url: "https://ci.example.com/…", events: ["build.approved", "build.rejected"] },
+  {
+    id: "w1",
+    url: "https://hooks.slack.com/…/9xQz",
+    events: [],
+    host: "hooks.slack.com",
+    deliveries: [
+      {
+        id: "d3",
+        at: hoursAgo(1),
+        event: "build:approved",
+        outcome: "delivered",
+        httpStatus: 200,
+        error: null,
+      },
+      {
+        id: "d2",
+        at: hoursAgo(5),
+        event: "build:created",
+        outcome: "failed",
+        httpStatus: 503,
+        error: "HTTP 503: upstream unavailable",
+      },
+      {
+        id: "d1",
+        at: hoursAgo(30),
+        event: "build:created",
+        outcome: "failed",
+        httpStatus: null,
+        error: "request to https://hooks.slack.com timed out",
+      },
+    ],
+  },
+  {
+    id: "w2",
+    url: "https://ci.example.com/…",
+    events: ["build.approved", "build.rejected"],
+    host: "ci.example.com",
+    deliveries: [],
+  },
 ];
 
 /** Access with members, group mappings, tokens and webhooks listed. */

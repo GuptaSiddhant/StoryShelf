@@ -11,6 +11,7 @@ import {
   VStack,
   type SummaryItem,
 } from "../ui/components.tsx";
+import { DeliveryLog, type DeliveryView } from "./delivery-log.tsx";
 import { FormDialog } from "./dialog-form.tsx";
 import { ADD_WEBHOOK_DIALOG } from "./token-forms.tsx";
 
@@ -20,6 +21,10 @@ export interface SettingsWebhook {
   /** The URL as `maskUrlForDisplay` shows it: never the full secret path (#1473). */
   url: string;
   events: string[];
+  /** The webhook's host (never the path, which can be the secret). */
+  host: string | null;
+  /** Its last attempts, newest first. */
+  deliveries: DeliveryView[];
 }
 
 function webhookItems(
@@ -32,7 +37,16 @@ function webhookItems(
     return {
       id: webhook.id,
       name: webhook.url,
-      details: webhook.events.length === 0 ? "All events" : webhook.events.join(", "),
+      details: (
+        <>
+          {webhook.events.length === 0 ? "All events" : webhook.events.join(", ")}
+          <DeliveryLog
+            label={webhook.host ?? "this webhook"}
+            host={webhook.host}
+            rows={webhook.deliveries}
+          />
+        </>
+      ),
       actions: isAdmin ? (
         <form
           method="post"

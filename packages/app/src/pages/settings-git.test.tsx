@@ -13,6 +13,7 @@ const link: SettingsGitLink = {
   lastDeliveredAt: null,
   outputs: { storybook: true, comment: "always", annotations: true },
   commentAllowed: true,
+  deliveries: [],
 };
 
 describe("link states", () => {
