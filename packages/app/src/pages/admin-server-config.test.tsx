@@ -36,9 +36,9 @@ describe("ConfigurationCard", () => {
     const secret = SERVER_SETTINGS.find((row) => row.secret && row.env.length > 0);
     const name = secret?.env[0] ?? "";
     const set = await html(true, { [name]: SENTINEL });
-    expect(set).toContain(">set<");
+    expect(set).toContain(">Set<");
     const unset = await html(true, {});
-    expect(unset).not.toContain(">set<");
+    expect(unset).not.toContain(">Set<");
   });
 
   it("shows the source: file, env with its variable, or default", async () => {
@@ -47,9 +47,9 @@ describe("ConfigurationCard", () => {
       { SHELF_DATA_DIR: "/srv" },
       { publicBaseUrl: "https://a.example" },
     );
-    expect(out).toContain(">file<");
-    expect(out).toContain("env SHELF_DATA_DIR");
-    expect(out).toContain(">default<");
+    expect(out).toContain(">File<");
+    expect(out).toContain("Env SHELF_DATA_DIR");
+    expect(out).toContain(">Default<");
   });
 
   it("shows only the top groups until all settings are asked for", () => {

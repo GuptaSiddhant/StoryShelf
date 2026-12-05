@@ -61,7 +61,8 @@ function docsLink(key: string): string {
 }
 
 function sourceOf(row: EffectiveSetting): string {
-  return row.source === "env" && row.envName !== undefined ? `env ${row.envName}` : row.source;
+  if (row.source === "env") return row.envName === undefined ? "Env" : `Env ${row.envName}`;
+  return row.source === "file" ? "File" : "Default";
 }
 
 function SettingRow(props: {
@@ -80,7 +81,7 @@ function SettingRow(props: {
         {unset ? (
           <Absent />
         ) : row.secret ? (
-          <Badge tone="success">set</Badge>
+          <Badge tone="success">Set</Badge>
         ) : (
           <code>{row.display}</code>
         )}
@@ -96,7 +97,7 @@ function GroupTable(props: { group: GroupView }): HtmlEscapedString | Promise<Ht
   const { group } = props;
   return (
     <div>
-      <SectionTitle>{group.title}</SectionTitle>
+      <SectionTitle level={3}>{group.title}</SectionTitle>
       <Table label={group.title}>
         <table>
           <thead>
