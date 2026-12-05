@@ -21,8 +21,11 @@ import { uploadCommand } from "./get-started.tsx";
 import type { SettingsMember } from "./settings-members.tsx";
 import { CREATE_TOKEN_DIALOG } from "./token-forms.tsx";
 
-/** A token row for the settings page: no hash, plus the role it acts with (null when denied). */
-export type TokenSummary = Omit<Token, "hash"> & { role: ProjectRole | null };
+/**
+ * A token row for the settings page: no hash, plus the role it acts with (null when denied;
+ * "unrestricted" when the instance has no auth adapter, where any project token may do anything).
+ */
+export type TokenSummary = Omit<Token, "hash"> & { role: ProjectRole | "unrestricted" | null };
 
 /** A token unused for this many days is flagged as stale. */
 const STALE_DAYS = 90;
@@ -42,12 +45,20 @@ function creatorOf(token: Pick<Token, "userId">, members: readonly SettingsMembe
   return members.find((member) => member.userId === token.userId)?.name ?? "Another user";
 }
 
+/** The role a token acts with, as words. */
+function roleLabel(role: TokenSummary["role"]): string {
+  if (role === "unrestricted") {
+    return "Unrestricted (no sign-in configured)";
+  }
+  return role ? statusLabel(role) : "No access";
+}
+
 /** Creator, role, age and last use of one token; timestamps are `RelativeTime` (exact on focus). */
 function tokenDetails(token: TokenSummary, members: readonly SettingsMember[]): unknown {
   return (
     <>
-      By {creatorOf(token, members)} · {token.role ? statusLabel(token.role) : "No access"} ·
-      Created <RelativeTime value={token.createdAt} /> ·{" "}
+      By {creatorOf(token, members)} · {roleLabel(token.role)} · Created{" "}
+      <RelativeTime value={token.createdAt} /> ·{" "}
       {token.lastUsedAt ? (
         <>
           Last used <RelativeTime value={token.lastUsedAt} />

@@ -21,7 +21,6 @@ import type { Project } from "@storyshelf/core/schema";
 import type { ProjectGroupMapping } from "@storyshelf/core/schema";
 import type { Token } from "@storyshelf/core/schema";
 import type { AuthUser } from "@storyshelf/core/types";
-import type { ProjectRole } from "@storyshelf/core/types";
 import { maskUrlForDisplay, sanitizeErrorText, type SecretInput } from "@storyshelf/core/utils";
 import type { Context } from "hono";
 import { credentialKeys } from "../credential-keys.ts";
@@ -80,14 +79,17 @@ export interface SettingsData {
 /** Tokens without hashes for the settings UI. */
 async function loadTokenSummaries(db: DatabaseAdapter, projectId: string): Promise<TokenSummary[]> {
   const tokensDb = await new TokenModel(db).list(projectId);
+  // With no auth adapter a project token may do anything (`authorizeToken`), whatever its owner's role.
   const roles = await Promise.all(
-    tokensDb.map(async (token) => await tokenProjectRole(token, projectId)),
+    tokensDb.map(async (token) =>
+      getStore().authEnabled ? await tokenProjectRole(token, projectId) : "unrestricted",
+    ),
   );
   return tokensDb.map((token, index) => summarizeToken(token, roles[index] ?? null));
 }
 
 /** A token row without its hash, plus the role it acts with. */
-function summarizeToken(token: Token, role: ProjectRole | null): TokenSummary {
+function summarizeToken(token: Token, role: TokenSummary["role"]): TokenSummary {
   const { hash: _hash, ...rest } = token;
   return Object.assign(rest, { role });
 }

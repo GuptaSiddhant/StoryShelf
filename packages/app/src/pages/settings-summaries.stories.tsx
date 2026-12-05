@@ -132,6 +132,15 @@ export const AccessTokenHygiene = pageStory(() =>
   page("access", { members: accessMembers, tokens: accessTokens }),
 );
 
+/** No auth adapter: a project token may do anything, so its role reads "Unrestricted". */
+export const AccessTokensUnrestricted = pageStory(() =>
+  page("access", {
+    tokens: accessTokens.map((token) =>
+      Object.assign({}, token, { role: "unrestricted" as const }),
+    ),
+  }),
+);
+
 /** A member whose account row is gone: the roster says so, never the user id. */
 export const AccessMemberUnknown = pageStory(() =>
   page("access", {
