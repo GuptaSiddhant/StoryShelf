@@ -25,16 +25,11 @@ describe("jobsSummary", () => {
     const jobs = new CaptureJobModel(db);
     await jobs.create({ id: "x", kind: "capture", maxAttempts: 1 }, RECENT);
     await db.update(db.tables.captureJobs, "x", { attempt: 1 });
-    await jobs.finishJob(
-      "x",
-      "failed",
-      RECENT,
-      "boom /_s/sst_abcdefghijklmnopqrstuvwxyz0123456789/",
-    );
+    await jobs.finishJob("x", "failed", RECENT, "boom https://x.test/cb?token=hunter2abc&next=/");
     expect((await jobsSummary(db, NOW)).warn).toBe(true);
     const view = await adminJobsView(db, NOW, null);
     expect(view.exhausted.total).toBe(1);
     expect(view.exhausted.pageSize).toBe(TOP_EXHAUSTED);
-    expect(view.exhausted.rows[0]?.error).not.toContain("abcdefghijklmnop");
+    expect(view.exhausted.rows[0]?.error).not.toContain("hunter2abc");
   });
 });
