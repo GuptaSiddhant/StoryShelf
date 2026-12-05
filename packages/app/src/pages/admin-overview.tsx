@@ -70,6 +70,16 @@ function jobsTile(jobs: NonNullable<AdminSystemData["jobs"]>): OverviewTile {
   };
 }
 
+function deliveriesTile(failed: number): OverviewTile {
+  return {
+    section: "deliveries",
+    title: "Deliveries",
+    ...(failed > 0 ? { status: { label: "Needs attention", tone: "warning" as const } } : {}),
+    stat: { label: "Failed (24 h)", value: String(failed) },
+    linkLabel: "Open Deliveries",
+  };
+}
+
 function gitTile(data: AdminSystemData): OverviewTile {
   const moving = data.gitChannels?.count ?? 0;
   return {
@@ -83,7 +93,7 @@ function gitTile(data: AdminSystemData): OverviewTile {
 
 /** The tiles the overview offers, one entry per section (later areas add theirs here). */
 function tilesOf(data: AdminSystemData): OverviewTile[] {
-  const tiles = [serverTile(data), gitTile(data)];
+  const tiles = [serverTile(data), deliveriesTile(data.deliveries?.failed24h ?? 0), gitTile(data)];
   if (data.testing !== false) {
     tiles.splice(1, 0, captureTile(data));
     if (data.jobs) {
@@ -130,7 +140,7 @@ function OverviewAlerts(props: {
       {undelivered > 0 ? (
         <Alert tone="warning" title="Some channels are not delivered to">
           {undelivered} stored channel(s) belong to a kind this server does not offer. See{" "}
-          <a href="/admin/server#integrations">Server › Integrations</a>.
+          <a href="/admin/deliveries#integrations">Deliveries › Integrations</a>.
         </Alert>
       ) : null}
     </VStack>

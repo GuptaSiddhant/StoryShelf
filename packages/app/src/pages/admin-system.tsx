@@ -27,7 +27,7 @@ import {
 } from "../ui/components.tsx";
 import { renderAdminPage } from "./admin-layout.tsx";
 import { UnverifiedDefaultNotice, type UnverifiedDefaultProject } from "./admin-system-branch.tsx";
-import { IntegrationsCard, type IntegrationsView } from "./admin-system-integrations.tsx";
+import type { IntegrationsView } from "./admin-system-integrations.tsx";
 import { PublicOriginCard, type PublicOriginView } from "./admin-system-origin.tsx";
 import { RuntimeStatusCard } from "./admin-system-status.tsx";
 import { CaptureTargetsCard, type UnreachableView } from "./admin-system-targets.tsx";
@@ -68,6 +68,8 @@ export interface AdminSystemData {
   gitChannels?: { count: number; release: string } | undefined;
   /** Queue totals for the Overview tile (counts only); absent with testing off. */
   jobs?: { queued: number; oldestAgeSecs: number | null; warn: boolean } | undefined;
+  /** Failed deliveries in the last 24 hours, for the Overview tile. */
+  deliveries?: { failed24h: number } | undefined;
 }
 
 /** What the deployment has paused and why: notifications (no public URL) and build retention. */
@@ -347,19 +349,7 @@ function RuntimeSection(props: {
   return <RuntimeStatusCard rows={props.rows} />;
 }
 
-/** The integrations card, anchored for the settings pages' link; absent when no status is known. */
-function IntegrationsSection(props: {
-  view: IntegrationsView | undefined;
-}): HtmlEscapedString | Promise<HtmlEscapedString> | null {
-  const { view } = props;
-  return view && view.statuses.length > 0 ? (
-    <div id="integrations">
-      <IntegrationsCard view={view} />
-    </div>
-  ) : null;
-}
-
-/** System → Server: the facts, public origin, runtime, credentials, integrations and adapters. */
+/** System → Server: the facts, public origin, runtime, credentials and adapters. */
 export function renderAdminServerPage(data: AdminSystemData): RenderedContent {
   const { report, config, credentials } = data;
   return renderAdminPage(
@@ -373,7 +363,6 @@ export function renderAdminServerPage(data: AdminSystemData): RenderedContent {
           <CredentialsCard probe={credentials} config={config} />
         </div>
       ) : null}
-      <IntegrationsSection view={data.integrations} />
       <div>
         <Card>
           <SectionTitle>Adapters</SectionTitle>

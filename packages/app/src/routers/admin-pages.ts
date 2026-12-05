@@ -9,6 +9,11 @@ import {
 } from "@storyshelf/core/models";
 import { createUrlBuilder } from "@storyshelf/core/urls";
 import { describeCaptureHost } from "@storyshelf/core/utils";
+import {
+  adminDeliveriesView,
+  DELIVERIES_PAGE_SIZE,
+  deliveriesSummary,
+} from "../admin-deliveries-data.ts";
 import { adminJobsView, EXHAUSTED_PAGE_SIZE, jobsSummary } from "../admin-jobs-data.ts";
 import type { ShelfRouter } from "../app-types.ts";
 import { loadCredentialProbe, reencryptWithCurrent } from "../credentials.ts";
@@ -19,6 +24,7 @@ import { buildUsageReport } from "../insights/usage-report.ts";
 import { offeredKinds, unofferedIntegrations, unofferedReason } from "../integrations.ts";
 import { pausedBannerShown } from "../notifications-pause.ts";
 import { renderAdminAiPage } from "../pages/admin-ai.tsx";
+import { renderAdminDeliveriesPage } from "../pages/admin-deliveries.tsx";
 import { renderAdminJobsPage } from "../pages/admin-jobs.tsx";
 import { renderAdminOverviewPage } from "../pages/admin-overview.tsx";
 import type { IntegrationsView } from "../pages/admin-system-integrations.tsx";
@@ -81,6 +87,7 @@ async function systemData(deps: AdminPageDeps, auth?: Auth): Promise<AdminSystem
     capture: capturesHere === true ? describeCaptureHost(captureConcurrency) : null,
     gitChannels: { count: await gitChannelCount(), release: GIT_CHANNELS_STOP_RELEASE },
     jobs: testing ? await jobsSummary(db, new Date(), leaseSeconds) : undefined,
+    deliveries: await deliveriesSummary(db, new Date()),
   };
 }
 
@@ -108,6 +115,7 @@ export function registerAdminPages(app: ShelfRouter, deps: AdminPageDeps, auth?:
   });
 
   registerJobsPage(app);
+  registerDeliveriesPage(app);
 
   app.get("/admin/ai", async (c) => {
     requireSiteAdmin(c);
@@ -155,16 +163,40 @@ function registerJobsPage(app: ShelfRouter): void {
   });
 }
 
-/** The last page whose row offset is still a safe integer, so a Next link never points at a refused page. */
-const MAX_JOBS_PAGE = Math.floor(Number.MAX_SAFE_INTEGER / EXHAUSTED_PAGE_SIZE);
+/** `GET /admin/deliveries`: no `page` shows the top of the list, `?page=N` pages through all of it. */
+function registerDeliveriesPage(app: ShelfRouter): void {
+  app.get("/admin/deliveries", async (c) => {
+    requireSiteAdmin(c);
+    const { db } = getStore();
+    const page = jobsPage(c.req.query("page"), DELIVERIES_PAGE_SIZE);
+    if (page === "invalid") {
+      return c.json({ error: "page must be a whole number of 1 or more" }, 400);
+    }
+    const integrations = await integrationsView(db);
+    const names = new Map(integrations.statuses.map((status) => [status.kind, status.name]));
+    c.header("Cache-Control", "no-store");
+    return c.html(
+      renderAdminDeliveriesPage({
+        failed: await adminDeliveriesView(db, new Date(), page, names),
+        integrations,
+      }),
+    );
+  });
+}
 
-/** The `page` query of the Jobs tab: absent is the top of the list, else a whole number from 1 up. */
-function jobsPage(raw: string | undefined): number | null | "invalid" {
+/** The last page whose row offset is still a safe integer, so a Next link never points at a refused page. */
+const maxPage = (pageSize: number): number => Math.floor(Number.MAX_SAFE_INTEGER / pageSize);
+
+/** The `page` query of an admin list: absent is the top of the list, else a whole number from 1 up. */
+function jobsPage(
+  raw: string | undefined,
+  pageSize = EXHAUSTED_PAGE_SIZE,
+): number | null | "invalid" {
   if (raw === undefined) {
     return null;
   }
   const parsed = Number(raw);
-  return /^\d+$/u.test(raw) && parsed >= 1 && parsed <= MAX_JOBS_PAGE ? parsed : "invalid";
+  return /^\d+$/u.test(raw) && parsed >= 1 && parsed <= maxPage(pageSize) ? parsed : "invalid";
 }
 
 function reencryptMessage(result: { reencrypted: number; failed: number }): string {

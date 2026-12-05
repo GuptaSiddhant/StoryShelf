@@ -64,6 +64,14 @@ export {
 } from "./consumer/index.ts";
 export type { LeaseRenewal, PollableCaptureQueue, PollableJob } from "../adapters/capture-queue.ts";
 export {
+  failedDeliveries,
+  failedDeliveryCount,
+  DELIVERIES_TILE_WINDOW_MS,
+  DELIVERIES_WINDOW_MS,
+  type FailedDelivery,
+  type FailedDeliveryKind,
+} from "./failed-deliveries.ts";
+export {
   exhaustedJobs,
   QUEUE_KINDS,
   queueStats,

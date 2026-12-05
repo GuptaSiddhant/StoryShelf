@@ -24,7 +24,7 @@ export function UnofferedNotice(props: {
   return (
     <Alert tone="info">
       {props.area} not offered to projects on this server: {missing}. See{" "}
-      <a href="/admin#integrations">System</a>.
+      <a href="/admin/deliveries#integrations">Deliveries</a>.
     </Alert>
   );
 }

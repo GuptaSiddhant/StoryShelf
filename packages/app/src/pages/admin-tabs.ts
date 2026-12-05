@@ -1,7 +1,15 @@
 /** The sections of the System area (issue #1520): one entry each in the page's section list. */
 
 /** A section of System; the URL is `/admin` for the overview and `/admin/<section>` for the rest. */
-export type AdminSection = "overview" | "server" | "capture" | "jobs" | "git" | "defaults" | "ai";
+export type AdminSection =
+  | "overview"
+  | "server"
+  | "capture"
+  | "jobs"
+  | "deliveries"
+  | "git"
+  | "defaults"
+  | "ai";
 
 /** The sections in the order the list shows them. */
 export const ADMIN_SECTIONS: readonly AdminSection[] = [
@@ -9,6 +17,7 @@ export const ADMIN_SECTIONS: readonly AdminSection[] = [
   "server",
   "capture",
   "jobs",
+  "deliveries",
   "git",
   "defaults",
   "ai",
@@ -20,6 +29,7 @@ export const ADMIN_LABELS: Record<AdminSection, string> = {
   server: "Server",
   capture: "Capture",
   jobs: "Jobs",
+  deliveries: "Deliveries",
   git: "Git",
   defaults: "Defaults",
   ai: "AI usage",
