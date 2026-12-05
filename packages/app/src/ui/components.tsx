@@ -26,6 +26,7 @@ export {
 export { CheckField, Field, Form, FormActions, SelectField, TextareaField } from "./forms.tsx";
 export { Card, CardSection, PageHeader, SectionTitle } from "./layout.tsx";
 export { HStack, VStack } from "./stacks.tsx";
+export { StatTile } from "./stat-tile.tsx";
 export { Avatar, AvatarGroup } from "./avatar.tsx";
 export { DefinitionList, Disclosure } from "./disclosure.tsx";
 export { Dialog, DialogLink } from "./dialog.tsx";

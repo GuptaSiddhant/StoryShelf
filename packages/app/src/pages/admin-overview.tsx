@@ -1,16 +1,6 @@
 import type { HtmlEscapedString } from "hono/utils/html";
 import type { RenderedContent } from "../shell/document.tsx";
-import {
-  Alert,
-  Badge,
-  Button,
-  Card,
-  HStack,
-  SectionTitle,
-  Stat,
-  VStack,
-  statusLabel,
-} from "../ui/components.tsx";
+import { Alert, StatTile, VStack, statusLabel } from "../ui/components.tsx";
 import { GitChannelsWarning } from "./admin-git-channels.tsx";
 import { renderAdminPage } from "./admin-layout.tsx";
 import { PausedNotices, TestingNotice, type AdminSystemData } from "./admin-system.tsx";
@@ -92,24 +82,6 @@ function tilesOf(data: AdminSystemData): OverviewTile[] {
   return tiles;
 }
 
-function Tile(props: { tile: OverviewTile }): HtmlEscapedString | Promise<HtmlEscapedString> {
-  const { tile } = props;
-  return (
-    <Card>
-      <HStack justify="between">
-        <SectionTitle>{tile.title}</SectionTitle>
-        {tile.status ? <Badge tone={tile.status.tone}>{tile.status.label}</Badge> : null}
-      </HStack>
-      <Stat label={tile.stat.label} value={tile.stat.value} />
-      <div>
-        <Button variant="secondary" size="sm" href={adminHref(tile.section)}>
-          {tile.linkLabel}
-        </Button>
-      </div>
-    </Card>
-  );
-}
-
 /** Alerts collected from every section: unreadable credentials and channels not delivered to. */
 function OverviewAlerts(props: {
   data: AdminSystemData;
@@ -117,11 +89,18 @@ function OverviewAlerts(props: {
   const { data } = props;
   const unreadable = data.credentials?.unreadable.length ?? 0;
   const undelivered = data.integrations?.channels.length ?? 0;
-  if (unreadable === 0 && undelivered === 0) {
+  const originUnconfirmed = data.publicOrigin?.resolved === null;
+  if (unreadable === 0 && undelivered === 0 && !originUnconfirmed) {
     return null;
   }
   return (
     <VStack>
+      {originUnconfirmed ? (
+        <Alert tone="warning" title="The public origin is not confirmed">
+          Links in emails, commit statuses and signed Storybook URLs are not sent until it is. See{" "}
+          <a href="/admin/server">Server</a>.
+        </Alert>
+      ) : null}
       {unreadable > 0 ? (
         <Alert tone="danger" title="Some credentials cannot be decrypted">
           {unreadable} stored credential(s) match no configured secret. See{" "}
@@ -152,7 +131,14 @@ export function renderAdminOverviewPage(data: AdminSystemData): RenderedContent 
       <TestingNotice data={data} />
       <OverviewAlerts data={data} />
       {tilesOf(data).map((tile) => (
-        <Tile key={tile.section} tile={tile} />
+        <StatTile
+          key={tile.section}
+          title={tile.title}
+          status={tile.status}
+          stat={tile.stat}
+          href={adminHref(tile.section)}
+          linkLabel={tile.linkLabel}
+        />
       ))}
     </VStack>,
   );
