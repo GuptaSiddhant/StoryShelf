@@ -9,6 +9,7 @@ import {
 } from "@storyshelf/core/models";
 import { createUrlBuilder } from "@storyshelf/core/urls";
 import { describeCaptureHost } from "@storyshelf/core/utils";
+import { adminJobsView, jobsSummary } from "../admin-jobs-data.ts";
 import type { ShelfRouter } from "../app-types.ts";
 import { loadCredentialProbe, reencryptWithCurrent } from "../credentials.ts";
 import { gitChannelCount } from "../git-channels-admin.ts";
@@ -18,6 +19,7 @@ import { buildUsageReport } from "../insights/usage-report.ts";
 import { offeredKinds, unofferedIntegrations, unofferedReason } from "../integrations.ts";
 import { pausedBannerShown } from "../notifications-pause.ts";
 import { renderAdminAiPage } from "../pages/admin-ai.tsx";
+import { renderAdminJobsPage } from "../pages/admin-jobs.tsx";
 import { renderAdminOverviewPage } from "../pages/admin-overview.tsx";
 import type { IntegrationsView } from "../pages/admin-system-integrations.tsx";
 import {
@@ -76,6 +78,7 @@ async function systemData(deps: AdminPageDeps, auth?: Auth): Promise<AdminSystem
     // Only a host that runs capture jobs (one with `testing`) is sized here.
     capture: capturesHere === true ? describeCaptureHost(captureConcurrency) : null,
     gitChannels: { count: await gitChannelCount(), release: GIT_CHANNELS_STOP_RELEASE },
+    jobs: testing ? await jobsSummary(db, new Date()) : undefined,
   };
 }
 
@@ -102,6 +105,8 @@ export function registerAdminPages(app: ShelfRouter, deps: AdminPageDeps, auth?:
     return c.html(renderAdminCapturePage(data));
   });
 
+  registerJobsPage(app);
+
   app.get("/admin/ai", async (c) => {
     requireSiteAdmin(c);
     const aiDeps = insightDepsFromStore();
@@ -122,6 +127,21 @@ export function registerAdminPages(app: ShelfRouter, deps: AdminPageDeps, auth?:
     const result = await reencryptWithCurrent(db, config);
     flash(c, reencryptMessage(result), result.failed > 0 ? "warning" : "success");
     return hxRedirect(c, "/admin");
+  });
+}
+
+/** `GET /admin/jobs`: no `page` shows the top of the list, `?page=N` pages through all of it. */
+function registerJobsPage(app: ShelfRouter): void {
+  app.get("/admin/jobs", async (c) => {
+    requireSiteAdmin(c);
+    const { db, config } = getStore();
+    const raw = c.req.query("page");
+    const parsed = Number(raw);
+    const page = raw === undefined ? null : Number.isInteger(parsed) && parsed >= 1 ? parsed : 1;
+    c.header("Cache-Control", "no-store");
+    return c.html(
+      renderAdminJobsPage(await adminJobsView(db, new Date(), page, config.publishedBaseDomain)),
+    );
   });
 }
 

@@ -1,13 +1,14 @@
 /** The sections of the System area (issue #1520): one entry each in the page's section list. */
 
 /** A section of System; the URL is `/admin` for the overview and `/admin/<section>` for the rest. */
-export type AdminSection = "overview" | "server" | "capture" | "git" | "ai";
+export type AdminSection = "overview" | "server" | "capture" | "jobs" | "git" | "ai";
 
 /** The sections in the order the list shows them. */
 export const ADMIN_SECTIONS: readonly AdminSection[] = [
   "overview",
   "server",
   "capture",
+  "jobs",
   "git",
   "ai",
 ];
@@ -17,6 +18,7 @@ export const ADMIN_LABELS: Record<AdminSection, string> = {
   overview: "Overview",
   server: "Server",
   capture: "Capture",
+  jobs: "Jobs",
   git: "Git",
   ai: "AI usage",
 };
@@ -30,7 +32,7 @@ export interface AdminSectionContext {
 /** The sections this instance offers: Capture needs testing, AI usage needs AI. */
 export function adminSectionsShown(context: AdminSectionContext): AdminSection[] {
   return ADMIN_SECTIONS.filter((section) => {
-    if (section === "capture") {
+    if (section === "capture" || section === "jobs") {
       return context.testing;
     }
     return section !== "ai" || (context.testing && context.aiEnabled);

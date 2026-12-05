@@ -43,6 +43,7 @@ describe("adminSectionsShown", () => {
       "overview",
       "server",
       "capture",
+      "jobs",
       "git",
     ]);
     expect(adminSectionsShown({ testing: true, aiEnabled: true })).toContain("ai");
@@ -98,5 +99,16 @@ describe("the System sections", () => {
     expect(html).toContain('href="/admin/server"');
     expect(html).toContain('href="/admin/capture"');
     expect(html).toContain('href="/admin/git"');
+  });
+});
+
+describe("the Jobs section", () => {
+  it("renders for a site admin with testing on and is hidden with testing off", async () => {
+    const on = await boot({ testing: true, auth: false });
+    const res = await on.request("/admin/jobs");
+    expect(res.status).toBe(200);
+    expect(await res.text()).toContain("Out of retries");
+    const off = await boot({ testing: false, auth: false });
+    expect((await off.request("/admin/jobs")).status).toBe(404);
   });
 });
