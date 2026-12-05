@@ -101,7 +101,7 @@ describe("validateAdapter", () => {
 
   it("rejects a database missing tables", () => {
     const bad = database();
-    bad.tables = { projects: {} };
+    bad["tables"] = { projects: {} };
     expect(validateAdapter(bad, "database", "database").join(";")).toContain("missing tables");
   });
 

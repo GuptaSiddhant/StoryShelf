@@ -145,20 +145,20 @@ describe("createLocalStorage", () => {
 
   it("lifecycle setup is idempotent and health reflects root presence", async () => {
     const storage = createLocalStorage(dir);
-    await storage.lifecycle?.setup?.({} as never);
-    await storage.lifecycle?.setup?.({} as never);
-    await expect(storage.lifecycle?.health?.()).resolves.toEqual({ ok: true });
+    await storage.lifecycle?.setup({} as never);
+    await storage.lifecycle?.setup({} as never);
+    await expect(storage.lifecycle?.health()).resolves.toEqual({ ok: true });
 
     await rm(dir, { recursive: true, force: true });
-    await expect(storage.lifecycle?.health?.()).resolves.toEqual({ ok: false });
+    await expect(storage.lifecycle?.health()).resolves.toEqual({ ok: false });
 
-    await storage.lifecycle?.setup?.({} as never);
-    await expect(storage.lifecycle?.health?.()).resolves.toEqual({ ok: true });
+    await storage.lifecycle?.setup({} as never);
+    await expect(storage.lifecycle?.health()).resolves.toEqual({ ok: true });
   });
 
   it("lifecycle teardown is a repeatable no-op", async () => {
     const storage = createLocalStorage(dir);
-    await storage.lifecycle?.teardown?.();
-    await expect(storage.lifecycle?.teardown?.()).resolves.toBeUndefined();
+    await storage.lifecycle?.teardown();
+    await expect(storage.lifecycle?.teardown()).resolves.toBeUndefined();
   });
 });

@@ -168,6 +168,7 @@
         "packages/auth/**",
         "packages/cli/**",
         "packages/common/**",
+        "packages/core/**",
         "packages/create-storyshelf/**",
         "packages/db/**",
         "packages/mcp/**",

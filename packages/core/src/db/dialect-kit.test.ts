@@ -100,7 +100,7 @@ describe("dialect kit", () => {
       (table, resolve) => {
         seen.push(table.name);
         if (table.name === "two") {
-          expect(resolve("one")).toBe(made.one);
+          expect(resolve("one")).toBe(made["one"]);
           expect(resolve("parents")).toBe(parents);
         }
         made[table.name] = sqliteTable(table.name, { n: integer("n") });

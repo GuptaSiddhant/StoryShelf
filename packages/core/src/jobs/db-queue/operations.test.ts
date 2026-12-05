@@ -74,7 +74,7 @@ describe("database queue operations", () => {
     // its worker ends it before running (see capture-handler's `superseded`).
     expect(entries).toHaveLength(2);
     const rows = await db.list(db.tables.captureJobs);
-    const generations = rows.map((row) => decodePayload(row.payload).data?.["generation"]);
+    const generations = rows.map((row) => decodePayload(row["payload"]).data?.["generation"]);
     expect(generations).toContain(1);
     expect(generations).toContain(3);
     expect((await builds.get(build.id))?.captureGeneration).toBe(3);
@@ -91,7 +91,7 @@ describe("database queue operations", () => {
 
     const jobs = await db.list(db.tables.captureJobs);
     expect(jobs).toHaveLength(1);
-    expect((await builds.get(build.id))?.captureJobId).toBe(jobs[0]?.jobId);
+    expect((await builds.get(build.id))?.captureJobId).toBe(jobs[0]?.["jobId"]);
     expect((await builds.get(build.id))?.captureGeneration).toBe(1);
   });
 
@@ -107,8 +107,8 @@ describe("database queue operations", () => {
     await q.enqueue({ buildId: "b1" });
     await q.enqueue({ buildId: "b1", shard: "s1" });
     // The build is missing, so nothing was claimed and the own job carries no generation.
-    const own = (await db.list(db.tables.captureJobs)).find((row) => row.shardId === null);
-    expect(decodePayload(own?.payload ?? null).data?.["generation"]).toBeUndefined();
+    const own = (await db.list(db.tables.captureJobs)).find((row) => row["shardId"] === null);
+    expect(decodePayload(own?.["payload"] ?? null).data?.["generation"]).toBeUndefined();
     expect(await q.status("b1")).toMatchObject({ buildId: "b1", status: "queued" });
     expect((await q.status("b1"))?.shard).toBeUndefined();
     const shards = (await q.active()).map((entry) => entry.shard ?? "own");
