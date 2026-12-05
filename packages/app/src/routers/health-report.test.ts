@@ -149,6 +149,17 @@ const failingAiHealth = async (): Promise<{ ok: boolean; detail: string }> => ({
 });
 
 describe("dependency probes", () => {
+  it("shows the AI package version on the AI row", async () => {
+    const ai = { health: async () => ({ ok: true as const }), version: () => "0.20.0" };
+    const report = await collectHealthReport(
+      { ...sources(), ai: ai as never },
+      { ok: true, failures: [] },
+      Date.now(),
+      "0.0.0",
+    );
+    expect(report.adapters.find((a) => a.category === "ai")?.version).toBe("0.20.0");
+  });
+
   it("probes the AI adapter through its free health() and reports it as ai/ai", async () => {
     const health = vi.fn(async () => ({ ok: true as const }));
     const report = await collectHealthReport(

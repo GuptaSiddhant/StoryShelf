@@ -69,6 +69,26 @@ function InsightBody(props: {
   );
 }
 
+/** First poll delay, in seconds. */
+const POLL_MIN_SECONDS = 3;
+/** Longest poll delay, in seconds. */
+const POLL_MAX_SECONDS = 10;
+/** Seconds of running time that add one second to the delay. */
+const POLL_STEP_SECONDS = 10;
+
+/**
+ * Seconds to wait before the next progress poll: about 3 s at first, one more second per 10 s the
+ * work has been running, capped at 10 s. The poll stops when the work leaves its running state.
+ */
+export function pollDelaySeconds(
+  startedAt: string | null | undefined,
+  now: number = Date.now(),
+): number {
+  const elapsed = startedAt ? Math.max(0, (now - Date.parse(startedAt)) / 1000) : 0;
+  const steps = Number.isFinite(elapsed) ? Math.floor(elapsed / POLL_STEP_SECONDS) : 0;
+  return Math.min(POLL_MAX_SECONDS, POLL_MIN_SECONDS + steps);
+}
+
 /** Props for the AI triage panel on the build review page. */
 export interface InsightPanelProps {
   project: Project;
@@ -85,7 +105,11 @@ export function InsightPanel(
   const latest = data.latest;
   const inFlight = latest?.status === "pending" || latest?.status === "running";
   const poll = inFlight
-    ? { "hx-get": `${base}/panel`, "hx-trigger": "load delay:3s", "hx-swap": "outerHTML" }
+    ? {
+        "hx-get": `${base}/panel`,
+        "hx-trigger": `load delay:${pollDelaySeconds(latest?.createdAt)}s`,
+        "hx-swap": "outerHTML",
+      }
     : {};
   return (
     <div id="insight-panel" {...poll}>

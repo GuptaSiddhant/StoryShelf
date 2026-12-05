@@ -97,8 +97,25 @@ export interface AiHealth {
   detail?: string;
 }
 
+/** One configured profile as the System page shows it: never a key, endpoint or header. */
+export interface AiProfileInfo {
+  name: string;
+  /** Provider and model of the profile's triage model (`provider:model`). */
+  model: string;
+  /** Reasoning or thinking setting, when the profile sets one (for example `budget 2000`). */
+  thinking?: string;
+  /** Whether the profile sends images, and with which model when it differs. */
+  images: "off" | "on";
+  /** Vision model, when the profile uses a separate one. */
+  imageModel?: string;
+}
+
 /** The AI surface consumed by `ShelfOptions.ai`. */
 export interface Ai {
+  /** Version of the package providing this surface (absent on test doubles). */
+  version?(): string;
+  /** Read-only description of the configured profiles (absent on test doubles). */
+  describeProfiles?(): AiProfileInfo[];
   /** Run one structured summarize call against a profile's model. */
   summarize<T>(input: AiSummarizeInput<T>): Promise<AiSummarizeResult<T>>;
   /** Configured profile names. */

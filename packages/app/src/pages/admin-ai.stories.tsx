@@ -14,8 +14,24 @@ const usage: UsageReport = {
     { day: "2026-01-13", tokens: 9_870, calls: 22, failed: 3 },
   ],
   profiles: [
-    { profile: "insight", tokens: 61_200, calls: 139 },
-    { profile: "design-summary", tokens: 19_420, calls: 42 },
+    {
+      profile: "insight",
+      tokens: 61_200,
+      calls: 139,
+      configured: {
+        name: "insight",
+        model: "anthropic.messages:claude-sonnet-5-5",
+        thinking: "enabled, budget 2000",
+        images: "on",
+      },
+    },
+    {
+      profile: "design-summary",
+      tokens: 19_420,
+      calls: 42,
+      configured: { name: "design-summary", model: "openai.chat:gpt-5-mini", images: "off" },
+    },
+    { profile: "retired", tokens: 1_200, calls: 3, configured: null },
   ],
   todayTokens: 18_450,
   dailyTokens: 100_000,

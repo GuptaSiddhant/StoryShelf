@@ -176,10 +176,9 @@ interface BuildDetailsProps {
   tests: ReturnType<typeof parseTestResults>;
 }
 
-/** The collapsed details panel: numbers, changes, stale baseline, tests, latest attempt, review state. */
+/** The collapsed details panel: metadata only (numbers, changes, stale baseline, tests, latest attempt). */
 export function BuildDetails(props: BuildDetailsProps): Rendered {
   const { project, build, details, staleCount, canReview } = props;
-  const { review } = details;
   return (
     <Disclosure title="Build details" open={build.status === "failed"}>
       <VStack>
@@ -198,23 +197,26 @@ export function BuildDetails(props: BuildDetailsProps): Rendered {
             canReview={canReview}
           />
         ) : null}
-        {review ? <ChangesetCard data={review} /> : null}
+        {details.review ? <ChangesetCard data={details.review} /> : null}
         <TestsCard results={props.tests} />
-        {review && details.testing ? <VerdictCard data={review} /> : null}
-        {review ? <ChangeRequestsCard data={review} /> : null}
-        {review && details.testing ? <CommentsCard data={review} /> : null}
       </VStack>
     </Disclosure>
   );
 }
 
-/** Review-only builds (capture off) keep the verdict and discussion in view, not behind the panel. */
-export function ReviewOnlySection(props: { details: BuildDetailsData }): Rendered | null {
-  const { review, testing } = props.details;
-  return review && !testing ? (
+/** The verdict and requested changes, with the build's header and status where the verdict is. */
+export function ReviewActionsSection(props: { details: BuildDetailsData }): Rendered | null {
+  const { review } = props.details;
+  return review ? (
     <VStack gap="lg">
       <VerdictCard data={review} />
-      <CommentsCard data={review} />
+      <ChangeRequestsCard data={review} />
     </VStack>
   ) : null;
+}
+
+/** The build's discussion: its own section below the details and the review stage. */
+export function BuildCommentsSection(props: { details: BuildDetailsData }): Rendered | null {
+  const { review } = props.details;
+  return review ? <CommentsCard data={review} /> : null;
 }
