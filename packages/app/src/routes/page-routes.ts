@@ -63,6 +63,7 @@ export const PAGE_ROUTE_CLASSES: Readonly<Record<string, RouteClass>> = {
   "GET /admin": "hosting",
   "GET /admin/server": "hosting",
   "GET /admin/capture": "testing",
+  "GET /admin/jobs": "testing",
   "GET /admin/defaults": "hosting",
   "POST /admin/defaults": "hosting",
   "POST /admin/credentials/reencrypt": "hosting",

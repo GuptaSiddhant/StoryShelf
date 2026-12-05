@@ -134,6 +134,10 @@ function matchChunk(
     return inArrayMatches(chunks, row, table);
   }
   if (text.includes(" >= ")) {
+    const pair = columnPair(chunks, table, row);
+    if (pair !== null) {
+      return pair[0] >= pair[1];
+    }
     return !ltMatches(chunks, row, table);
   }
   if (text.includes(" <= ")) {
@@ -143,6 +147,21 @@ function matchChunk(
     return ltMatches(chunks, row, table);
   }
   return eqMatches(chunks, row, table);
+}
+
+/** The two numeric cells of a `column >= column` comparison, or null when it compares a value. */
+function columnPair(
+  chunks: SqlChunk[],
+  table: Table,
+  row: Record<string, unknown>,
+): [number, number] | null {
+  const cells = chunks
+    .filter((chunk) => typeof chunk.name === "string" && chunk.table !== undefined)
+    .map((chunk) => row[columnKey(table, chunk.name as string)]);
+  const [left, right] = cells;
+  return cells.length === 2 && typeof left === "number" && typeof right === "number"
+    ? [left, right]
+    : null;
 }
 
 /** Match `is null` / `is not null` predicates (no value argument). */

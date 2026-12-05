@@ -2,6 +2,7 @@ import type { HtmlEscapedString } from "hono/utils/html";
 import type { RenderedContent } from "../shell/document.tsx";
 import { Alert, StatTile, VStack, statusLabel } from "../ui/components.tsx";
 import { GitChannelsWarning } from "./admin-git-channels.tsx";
+import { ageLabel } from "./admin-jobs.tsx";
 import { renderAdminPage } from "./admin-layout.tsx";
 import { PausedNotices, TestingNotice, type AdminSystemData } from "./admin-system.tsx";
 import { adminHref, type AdminSection } from "./admin-tabs.ts";
@@ -53,6 +54,22 @@ function captureTile(data: AdminSystemData): OverviewTile {
   };
 }
 
+function jobsTile(jobs: NonNullable<AdminSystemData["jobs"]>): OverviewTile {
+  return {
+    section: "jobs",
+    title: "Jobs",
+    ...(jobs.warn ? { status: { label: "Needs attention", tone: "warning" as const } } : {}),
+    stat: {
+      label: "Queued",
+      value:
+        jobs.oldestAgeSecs === null
+          ? String(jobs.queued)
+          : `${jobs.queued}, oldest ${ageLabel(jobs.oldestAgeSecs)}`,
+    },
+    linkLabel: "Open Jobs",
+  };
+}
+
 function gitTile(data: AdminSystemData): OverviewTile {
   const moving = data.gitChannels?.count ?? 0;
   return {
@@ -69,6 +86,9 @@ function tilesOf(data: AdminSystemData): OverviewTile[] {
   const tiles = [serverTile(data), gitTile(data)];
   if (data.testing !== false) {
     tiles.splice(1, 0, captureTile(data));
+    if (data.jobs) {
+      tiles.splice(2, 0, jobsTile(data.jobs));
+    }
   }
   if (data.testing !== false && data.aiEnabled) {
     tiles.push({

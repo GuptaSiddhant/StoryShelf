@@ -63,3 +63,11 @@ export {
   type RetryConfig,
 } from "./consumer/index.ts";
 export type { LeaseRenewal, PollableCaptureQueue, PollableJob } from "../adapters/capture-queue.ts";
+export {
+  exhaustedJobs,
+  QUEUE_KINDS,
+  queueStats,
+  STATS_WINDOW_MS,
+  type QueueName,
+  type QueueStats,
+} from "./queue-stats.ts";

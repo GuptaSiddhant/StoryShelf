@@ -129,6 +129,7 @@ const DDL_INDEXES = [
   "capture_jobs_job_id_idx",
   "capture_jobs_build_id_idx",
   "capture_jobs_entry_created_idx",
+  "capture_jobs_entry_status_finished_idx",
   "snapshots_build_id_idx",
   "baselines_project_story_idx",
   "comments_build_id_idx",

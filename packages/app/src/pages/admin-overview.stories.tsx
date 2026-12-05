@@ -82,3 +82,7 @@ export const OriginNotConfirmed = pageStory(() =>
     adminData({ publicOrigin: { resolved: null, stored: null, learns: true } }),
   ),
 );
+
+export const JobsNeedAttention = pageStory(() =>
+  renderAdminOverviewPage(adminData({ jobs: { queued: 14, oldestAgeSecs: 5400, warn: true } })),
+);
