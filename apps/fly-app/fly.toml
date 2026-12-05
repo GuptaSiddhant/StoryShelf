@@ -28,9 +28,11 @@ SHELF_AUTH_HELP_TEXT = "Demo: sign in as demo@storyshelf.js.org (read-only). The
 
 # Every non-secret setting is one reviewable file (ADR 0056, #1601): the official image reads it at
 # /app/config/storyshelf.server.jsonc. Secrets stay Fly secrets (`fly secrets set`), never in this file.
+# flyctl reads `local_path` from the directory it runs in, not this file's: every deploy runs from the
+# repository root (`--config apps/fly-app/fly.toml`), so the path starts there (fly-toml.test.ts).
 [[files]]
 guest_path = '/app/config/storyshelf.server.jsonc'
-local_path = 'storyshelf.server.jsonc'
+local_path = 'apps/fly-app/storyshelf.server.jsonc'
 
 [[mounts]]
 source = 'storyshelf_data'
