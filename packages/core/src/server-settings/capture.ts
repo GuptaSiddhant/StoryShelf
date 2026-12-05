@@ -1,6 +1,7 @@
 /**
- * Capture: whether it runs, the runner's tunables, the image engine, and the one generic remote
- * browser (ADR 0050).
+ * Capture: whether it runs, the runner's tunables, the image engine, and the remote browsers
+ * (ADR 0050). `remoteBrowsers` is a list; today's `SHELF_REMOTE_BROWSER_*` variables describe one
+ * entry of kind `remote`.
  */
 import { z } from "zod";
 import { browserEngine, nonNegativeInt, positiveInt, text } from "./schemas.ts";
@@ -72,16 +73,25 @@ export const CAPTURE_ROWS = [
 
 export const REMOTE_BROWSER_ROWS = [
   {
-    key: "remoteBrowser.endpoint",
+    key: "remoteBrowsers[].kind",
+    schema: z.enum(["remote", "azure-playwright"]),
+    description:
+      "Which remote browser: `remote` (Playwright or CDP at an endpoint) or `azure-playwright` (an Azure Playwright Workspace). Today the `SHELF_REMOTE_BROWSER_*` variables make one `remote` entry.",
+    example: "remote",
+    secret: false,
+    env: [],
+  },
+  {
+    key: "remoteBrowsers[].endpoint",
     schema: z.string().regex(/^(?:wss?|https?):\/\//u),
     description:
-      "The remote browser's endpoint (`ws(s)://`, or `http(s)://` with CDP). Setting any `remoteBrowser` key turns it on.",
+      "The remote browser's endpoint (`ws(s)://`, or `http(s)://` with CDP). A secret: its query or user info can carry a credential.",
     example: "wss://browsers.example.com/playwright",
-    secret: false,
+    secret: true,
     env: ["SHELF_REMOTE_BROWSER_ENDPOINT"],
   },
   {
-    key: "remoteBrowser.token",
+    key: "remoteBrowsers[].token",
     schema: text,
     description: "Bearer token sent to the remote browser endpoint.",
     example: "<token>",
@@ -89,7 +99,7 @@ export const REMOTE_BROWSER_ROWS = [
     env: ["SHELF_REMOTE_BROWSER_TOKEN"],
   },
   {
-    key: "remoteBrowser.protocol",
+    key: "remoteBrowsers[].protocol",
     schema: z.enum(["playwright", "cdp"]),
     description: "How the endpoint is driven; declared, never inferred.",
     example: "playwright",
@@ -97,7 +107,7 @@ export const REMOTE_BROWSER_ROWS = [
     env: ["SHELF_REMOTE_BROWSER_PROTOCOL"],
   },
   {
-    key: "remoteBrowser.reach",
+    key: "remoteBrowsers[].reach",
     schema: z.enum(["loopback", "url"]),
     description:
       "How the browser reaches the Storybook: through the connection (`loopback`, Playwright only) or a signed URL on the public origin (`url`).",
@@ -106,7 +116,7 @@ export const REMOTE_BROWSER_ROWS = [
     env: ["SHELF_REMOTE_BROWSER_REACH"],
   },
   {
-    key: "remoteBrowser.name",
+    key: "remoteBrowsers[].name",
     schema: z.string().regex(/^[a-z0-9][a-z0-9-]{0,31}$/u),
     default: "remote",
     description: "The target's name half (`chromium@<name>`); never `azure`.",
@@ -115,7 +125,7 @@ export const REMOTE_BROWSER_ROWS = [
     env: ["SHELF_REMOTE_BROWSER_NAME"],
   },
   {
-    key: "remoteBrowser.engines",
+    key: "remoteBrowsers[].engines",
     schema: z.array(browserEngine).min(1),
     default: ["chromium"],
     description: "The engines the remote browser runs (comma-separated in the environment).",
@@ -124,7 +134,7 @@ export const REMOTE_BROWSER_ROWS = [
     env: ["SHELF_REMOTE_BROWSER_ENGINES"],
   },
   {
-    key: "remoteBrowser.sessions",
+    key: "remoteBrowsers[].sessions",
     schema: positiveInt,
     default: 1,
     description: "Browser sessions the endpoint may run at once.",
@@ -133,7 +143,7 @@ export const REMOTE_BROWSER_ROWS = [
     env: ["SHELF_REMOTE_BROWSER_SESSIONS"],
   },
   {
-    key: "remoteBrowser.maxConnections",
+    key: "remoteBrowsers[].maxConnections",
     schema: positiveInt,
     description: "Most connections this process opens to the endpoint at once.",
     example: 2,

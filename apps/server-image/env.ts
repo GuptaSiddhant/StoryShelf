@@ -360,18 +360,18 @@ export function storybookHostingFromEnv(env: Env): { mode: "trusted" | "sandboxe
 
 /** The variables that describe the one generic remote browser; any one of them set turns it on. */
 const REMOTE_VARIABLES = [
-  envNameOf("remoteBrowser.endpoint"),
-  envNameOf("remoteBrowser.token"),
-  envNameOf("remoteBrowser.protocol"),
-  envNameOf("remoteBrowser.reach"),
-  envNameOf("remoteBrowser.name"),
-  envNameOf("remoteBrowser.engines"),
-  envNameOf("remoteBrowser.sessions"),
-  envNameOf("remoteBrowser.maxConnections"),
+  envNameOf("remoteBrowsers[].endpoint"),
+  envNameOf("remoteBrowsers[].token"),
+  envNameOf("remoteBrowsers[].protocol"),
+  envNameOf("remoteBrowsers[].reach"),
+  envNameOf("remoteBrowsers[].name"),
+  envNameOf("remoteBrowsers[].engines"),
+  envNameOf("remoteBrowsers[].sessions"),
+  envNameOf("remoteBrowsers[].maxConnections"),
 ] as const;
 
 /** The target name half of the generic remote browser when `SHELF_REMOTE_BROWSER_NAME` is unset. */
-const DEFAULT_REMOTE_NAME = serverSetting("remoteBrowser.name").default;
+const DEFAULT_REMOTE_NAME = serverSetting("remoteBrowsers[].name").default;
 
 /** The name half `azurePlaywright` takes; a generic remote browser never shares it. */
 const AZURE_NAME = "azure";
@@ -408,7 +408,7 @@ function remoteCount(env: Env, name: (typeof REMOTE_VARIABLES)[number]): number 
 
 /** `SHELF_REMOTE_BROWSER_ENGINES`: a comma-separated list of engines, default `chromium`. */
 function remoteEngines(env: Env, protocol: RemoteProtocol): BrowserName[] {
-  const raw = nonEmpty(readSetting(env, envNameOf("remoteBrowser.engines"))) ?? "chromium";
+  const raw = nonEmpty(readSetting(env, envNameOf("remoteBrowsers[].engines"))) ?? "chromium";
   const engines: BrowserName[] = [];
   for (const part of raw.split(",").map((engine) => engine.trim())) {
     if (!isBrowserName(part) || engines.includes(part)) {
@@ -431,7 +431,8 @@ function remoteEngines(env: Env, protocol: RemoteProtocol): BrowserName[] {
 
 /** The target name half: `SHELF_REMOTE_BROWSER_NAME`, default `remote`; never `azure`, which `azurePlaywright` owns. */
 function remoteName(env: Env): string {
-  const name = nonEmpty(readSetting(env, envNameOf("remoteBrowser.name"))) ?? DEFAULT_REMOTE_NAME;
+  const name =
+    nonEmpty(readSetting(env, envNameOf("remoteBrowsers[].name"))) ?? DEFAULT_REMOTE_NAME;
   if (!TARGET_NAME_PATTERN.test(name)) {
     throw new BootRefusal(
       "SHELF_REMOTE_BROWSER_NAME must be lowercase letters, digits and hyphens, start with a letter or digit and be at most 32 characters",
@@ -461,7 +462,7 @@ function assertUrlReach(env: Env): void {
 
 /** The endpoint, which can carry a key: only its scheme is checked, and only the variable is named. */
 function remoteEndpoint(env: Env, protocol: RemoteProtocol): string {
-  const endpoint = nonEmpty(readSetting(env, envNameOf("remoteBrowser.endpoint")));
+  const endpoint = nonEmpty(readSetting(env, envNameOf("remoteBrowsers[].endpoint")));
   if (endpoint === undefined) {
     throw new BootRefusal(
       "SHELF_REMOTE_BROWSER_ENDPOINT is unset: it is required with the other SHELF_REMOTE_BROWSER_* variables",
@@ -485,11 +486,14 @@ export function remoteBrowserFromEnv(env: Env): RemoteBrowser | undefined {
   if (REMOTE_VARIABLES.every((name) => nonEmpty(readSetting(env, name)) === undefined)) {
     return undefined;
   }
-  const protocol = declaredChoice(env, envNameOf("remoteBrowser.protocol"), ["playwright", "cdp"]);
-  const reach = declaredChoice(env, envNameOf("remoteBrowser.reach"), ["loopback", "url"]);
+  const protocol = declaredChoice(env, envNameOf("remoteBrowsers[].protocol"), [
+    "playwright",
+    "cdp",
+  ]);
+  const reach = declaredChoice(env, envNameOf("remoteBrowsers[].reach"), ["loopback", "url"]);
   assertReach(env, protocol, reach);
   const endpoint = remoteEndpoint(env, protocol);
-  const token = nonEmpty(readSetting(env, envNameOf("remoteBrowser.token")));
+  const token = nonEmpty(readSetting(env, envNameOf("remoteBrowsers[].token")));
   return buildRemote(env, { protocol, reach, endpoint, token });
 }
 
@@ -525,8 +529,8 @@ function buildRemote(
     engines: remoteEngines(env, protocol),
     protocol,
     reach,
-    sessions: remoteCount(env, envNameOf("remoteBrowser.sessions")) ?? 1,
-    maxConnections: remoteCount(env, envNameOf("remoteBrowser.maxConnections")),
+    sessions: remoteCount(env, envNameOf("remoteBrowsers[].sessions")) ?? 1,
+    maxConnections: remoteCount(env, envNameOf("remoteBrowsers[].maxConnections")),
     connect: {
       endpoint,
       ...(token === undefined ? {} : { headers: { authorization: `Bearer ${token}` } }),

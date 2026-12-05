@@ -1,6 +1,7 @@
 /**
  * The JSON Schema of `storyshelf.server.jsonc` (ADR 0056, decision 1), generated from the registry:
- * one nested, closed object per key path, each leaf the setting's zod schema with its docs text.
+ * one nested, closed object per key path (a `name[]` segment is a list of closed objects that each
+ * name their `kind`), each leaf the setting's zod schema with its docs text.
  * Secrets never appear. `config/storyshelf.server.schema.json` is the committed copy; a test fails
  * when the two drift (`nub packages/core/scripts/server-config-schema.ts` rewrites it).
  */
@@ -38,12 +39,27 @@ function leafOf(setting: ServerSetting): JsonSchema {
   };
 }
 
+/** A `name[]` segment: a list of closed objects, each naming its `kind`. */
+const LIST_SEGMENT = /^(?<name>\w+)\[\]$/u;
+
+/** The child object of `node` at `segment`, made on the way; a list segment yields its item. */
+function childOf(node: ObjectNode, segment: string): ObjectNode {
+  const list = LIST_SEGMENT.exec(segment)?.groups?.["name"];
+  if (list === undefined) {
+    return (node.properties[segment] ??= objectNode()) as ObjectNode;
+  }
+  const array = (node.properties[list] ??= {
+    type: "array",
+    items: { ...objectNode(), required: ["kind"] },
+  }) as JsonSchema & { items: ObjectNode };
+  return array.items;
+}
+
 /** The object node at `path` under `root`, made on the way. */
 function parentOf(root: ObjectNode, path: readonly string[]): ObjectNode {
   let node = root;
   for (const segment of path) {
-    const next = (node.properties[segment] ??= objectNode()) as ObjectNode;
-    node = next;
+    node = childOf(node, segment);
   }
   return node;
 }

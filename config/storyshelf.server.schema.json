@@ -461,62 +461,66 @@
       },
       "additionalProperties": false
     },
-    "remoteBrowser": {
-      "type": "object",
-      "properties": {
-        "endpoint": {
-          "type": "string",
-          "pattern": "^(?:wss?|https?):\\/\\/",
-          "description": "The remote browser's endpoint (`ws(s)://`, or `http(s)://` with CDP). Setting any `remoteBrowser` key turns it on.",
-          "examples": ["wss://browsers.example.com/playwright"]
-        },
-        "protocol": {
-          "type": "string",
-          "enum": ["playwright", "cdp"],
-          "description": "How the endpoint is driven; declared, never inferred.",
-          "examples": ["playwright"]
-        },
-        "reach": {
-          "type": "string",
-          "enum": ["loopback", "url"],
-          "description": "How the browser reaches the Storybook: through the connection (`loopback`, Playwright only) or a signed URL on the public origin (`url`).",
-          "examples": ["loopback"]
-        },
-        "name": {
-          "type": "string",
-          "pattern": "^[a-z0-9][a-z0-9-]{0,31}$",
-          "description": "The target's name half (`chromium@<name>`); never `azure`.",
-          "default": "remote",
-          "examples": ["grid"]
-        },
-        "engines": {
-          "minItems": 1,
-          "type": "array",
-          "items": {
+    "remoteBrowsers": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "kind": {
             "type": "string",
-            "enum": ["chromium", "firefox", "webkit", "chrome"]
+            "enum": ["remote", "azure-playwright"],
+            "description": "Which remote browser: `remote` (Playwright or CDP at an endpoint) or `azure-playwright` (an Azure Playwright Workspace). Today the `SHELF_REMOTE_BROWSER_*` variables make one `remote` entry.",
+            "examples": ["remote"]
           },
-          "description": "The engines the remote browser runs (comma-separated in the environment).",
-          "default": ["chromium"],
-          "examples": [["chromium", "firefox"]]
+          "protocol": {
+            "type": "string",
+            "enum": ["playwright", "cdp"],
+            "description": "How the endpoint is driven; declared, never inferred.",
+            "examples": ["playwright"]
+          },
+          "reach": {
+            "type": "string",
+            "enum": ["loopback", "url"],
+            "description": "How the browser reaches the Storybook: through the connection (`loopback`, Playwright only) or a signed URL on the public origin (`url`).",
+            "examples": ["loopback"]
+          },
+          "name": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]{0,31}$",
+            "description": "The target's name half (`chromium@<name>`); never `azure`.",
+            "default": "remote",
+            "examples": ["grid"]
+          },
+          "engines": {
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": ["chromium", "firefox", "webkit", "chrome"]
+            },
+            "description": "The engines the remote browser runs (comma-separated in the environment).",
+            "default": ["chromium"],
+            "examples": [["chromium", "firefox"]]
+          },
+          "sessions": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991,
+            "description": "Browser sessions the endpoint may run at once.",
+            "default": 1,
+            "examples": [4]
+          },
+          "maxConnections": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991,
+            "description": "Most connections this process opens to the endpoint at once.",
+            "examples": [2]
+          }
         },
-        "sessions": {
-          "type": "integer",
-          "exclusiveMinimum": 0,
-          "maximum": 9007199254740991,
-          "description": "Browser sessions the endpoint may run at once.",
-          "default": 1,
-          "examples": [4]
-        },
-        "maxConnections": {
-          "type": "integer",
-          "exclusiveMinimum": 0,
-          "maximum": 9007199254740991,
-          "description": "Most connections this process opens to the endpoint at once.",
-          "examples": [2]
-        }
-      },
-      "additionalProperties": false
+        "additionalProperties": false,
+        "required": ["kind"]
+      }
     },
     "retention": {
       "type": "object",

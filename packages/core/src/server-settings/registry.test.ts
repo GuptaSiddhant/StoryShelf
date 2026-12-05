@@ -31,6 +31,7 @@ const ADR_SECRETS = [
   "SHELF_FIGMA_CLIENT_SECRET",
   "SHELF_VAPID_PRIVATE_KEY",
   "SHELF_REMOTE_BROWSER_TOKEN",
+  "SHELF_REMOTE_BROWSER_ENDPOINT",
   "SHELF_AZURE_CONNECTION_STRING",
   "ANTHROPIC_API_KEY",
 ];
@@ -49,7 +50,7 @@ describe("server settings registry", () => {
 
   it("names keys as camelCase paths and environment names as SHELF_* (or the provider's key)", () => {
     for (const setting of SERVER_SETTINGS) {
-      expect(setting.key).toMatch(/^\$?[a-z][A-Za-z]*(?:\.[a-z][A-Za-z]*)*$/u);
+      expect(setting.key).toMatch(/^[a-z][A-Za-z]*(?:\[\])?(?:\.[a-z][A-Za-z]*(?:\[\])?)*$/u);
       for (const name of setting.env) {
         expect(name === "ANTHROPIC_API_KEY" || /^SHELF_[A-Z0-9_]+$/u.test(name)).toBe(true);
       }
@@ -130,6 +131,7 @@ describe("pluggable kinds", () => {
     ["database.kind", "database"],
     ["storage.kind", "storage"],
     ["imageEngine.kind", "imageEngine"],
+    ["remoteBrowsers[].kind", "remoteBrowsers"],
   ] as const)("%s accepts exactly the kinds of its table", (key, part) => {
     const kinds = SETTING_KINDS[part].map((entry) => entry.kind);
     const schema = serverSetting(key).schema;

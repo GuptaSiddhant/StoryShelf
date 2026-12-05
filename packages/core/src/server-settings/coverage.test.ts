@@ -35,7 +35,7 @@ function trackedFiles(): string[] {
 }
 
 /** `envNameOf("key")` or `serverSetting("key")`: code that takes a row's names from the registry. */
-const KEY_READ = /\b(?:envNameOf|serverSetting)\(\s*["'`](?<key>[\w.]+)["'`]/gu;
+const KEY_READ = /\b(?:envNameOf|serverSetting)\(\s*["'`](?<key>[\w.[\]]+)["'`]/gu;
 
 const FILES = trackedFiles();
 const readText = (path: string): string => readFileSync(join(ROOT, path), "utf8");

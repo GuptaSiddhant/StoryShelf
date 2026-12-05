@@ -19,16 +19,26 @@ function propertyNames(node: JsonSchema): string[] {
   const properties = (node["properties"] ?? {}) as Record<string, JsonSchema>;
   const names: string[] = [];
   for (const [name, child] of Object.entries(properties)) {
-    names.push(name, ...propertyNames(child));
+    const item = (child["items"] ?? child) as JsonSchema;
+    names.push(name, ...propertyNames(item));
   }
   return names;
+}
+
+/** The object node under `node` at one key path segment; `name[]` steps into the list's item. */
+function stepInto(node: JsonSchema | undefined, segment: string): JsonSchema | undefined {
+  const properties = node?.["properties"] as Record<string, JsonSchema> | undefined;
+  if (!segment.endsWith("[]")) {
+    return properties?.[segment];
+  }
+  return properties?.[segment.slice(0, -2)]?.["items"] as JsonSchema | undefined;
 }
 
 /** The node at a key path, or undefined. */
 function nodeAt(schema: JsonSchema, key: string): JsonSchema | undefined {
   let node: JsonSchema | undefined = schema;
   for (const segment of key.split(".")) {
-    node = (node?.["properties"] as Record<string, JsonSchema> | undefined)?.[segment];
+    node = stepInto(node, segment);
   }
   return node;
 }
@@ -63,9 +73,20 @@ describe("the config file's JSON Schema", () => {
     expect(propertyNames(generated).filter((name) => SECRET_SHAPED.test(name))).toEqual([]);
   });
 
+  it("makes remoteBrowsers a list whose entries name their kind", () => {
+    const list = (generated["properties"] as Record<string, JsonSchema>)["remoteBrowsers"];
+    expect(list?.["type"]).toBe("array");
+    expect(nodeAt(generated, "remoteBrowsers[]")?.["required"]).toEqual(["kind"]);
+    expect(nodeAt(generated, "remoteBrowsers[].endpoint")).toBeUndefined();
+  });
+
   it("closes every object, so an unknown key is refused", () => {
     const open: string[] = [];
     const visit = (node: JsonSchema, path: string): void => {
+      if (node["type"] === "array" && typeof node["items"] === "object") {
+        visit(node["items"] as JsonSchema, `${path}[]`);
+        return;
+      }
       if (node["type"] !== "object" || !("properties" in node)) {
         return;
       }

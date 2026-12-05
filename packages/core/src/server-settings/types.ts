@@ -74,7 +74,6 @@ export type NonConfigReason =
   | "cli"
   | "break-glass"
   | "config-location"
-  | "migration"
   | "internal"
   | "test-harness"
   | "bench"

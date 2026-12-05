@@ -38,8 +38,8 @@ export const NON_CONFIG_NAMES = [
   },
   {
     name: "SHELF_ALLOW_OLD_NAMES",
-    reason: "migration",
-    note: "Boots with a warning while renamed names are set (#1308).",
+    reason: "break-glass",
+    note: "Boots with a warning while renamed names are set (#1308); removed in the first release of 2027.",
   },
   // The server sets these for its own forked capture child.
   {
