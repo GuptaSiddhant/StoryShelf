@@ -10,6 +10,7 @@ primary_region = 'iad'
 dockerfile = 'Dockerfile'
 
 [env]
+# Legacy demo only (#1088): the official image refuses these names (ADR 0056). Delete them in the cut-over deploy.
 SHELF_DATA_DIR = '/data'
 # 1 GB VM: cap the Node heap so Chromium keeps the rest.
 NODE_OPTIONS = '--max-old-space-size=384'
@@ -24,6 +25,12 @@ SHELF_SERVER_TIMING = 'true'
 # SHELF_DEMO_VIEWER_PASSWORD (set by the owner; never put it here).
 SHELF_READ_ONLY_ACCOUNTS = 'demo@storyshelf.js.org'
 SHELF_AUTH_HELP_TEXT = "Demo: sign in as demo@storyshelf.js.org (read-only). The password is on the website's demo page."
+
+# Every non-secret setting is one reviewable file (ADR 0056, #1601): the official image reads it at
+# /app/config/storyshelf.server.jsonc. Secrets stay Fly secrets (`fly secrets set`), never in this file.
+[[files]]
+guest_path = '/app/config/storyshelf.server.jsonc'
+local_path = 'storyshelf.server.jsonc'
 
 [[mounts]]
 source = 'storyshelf_data'

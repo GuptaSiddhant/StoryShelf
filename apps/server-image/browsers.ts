@@ -43,9 +43,10 @@ function entryOf(
     throw new BootRefusal(`remoteBrowsers: list at most one entry of kind ${kind}`);
   }
   const [index] = indexes;
-  return index === undefined
+  const entry = index === undefined ? undefined : entries[index];
+  return index === undefined || entry === undefined
     ? undefined
-    : { entry: entries[index], at: `remoteBrowsers[${index}]` };
+    : { entry, at: `remoteBrowsers[${index}]` };
 }
 
 /** What the declared reach needs: CDP cannot loop back, and a URL needs a secret and an origin. */

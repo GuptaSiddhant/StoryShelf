@@ -26,26 +26,18 @@ locals {
   secret_versions = local.create_database ? { DATABASE_URL = google_secret_manager_secret_version.database_url[0].version } : {}
 
   # The created database's CA (a public certificate, not a secret): the app verifies the server
-  # certificate against it (SHELF_DATABASE_CA), so the password is never sent to an unverified peer.
-  database_env = local.create_database ? { SHELF_DATABASE_CA = google_sql_database_instance.main[0].server_ca_cert[0].cert } : {}
+  # certificate against it (`database.ca`), so the password is never sent to an unverified peer.
+  database_config = local.create_database ? { ca = google_sql_database_instance.main[0].server_ca_cert[0].cert } : {}
 
-  # Git connections (ADR 0054): plain values only; the key and the token are in secret_env.
-  git_env = { for name, value in {
-    SHELF_GITHUB_APP_ID        = var.github_app_id
-    SHELF_GITHUB_API_URL       = var.github_api_url
-    SHELF_GITLAB_TOKEN_EXPIRES = var.gitlab_token_expires
-    SHELF_GITLAB_HOST          = var.gitlab_host
-  } : name => value if value != "" }
-
-  # Remote browsers (ADR 0050): on only with an endpoint; the endpoint and the token are in
-  # secret_env, and protocol and reach are declared, never inferred.
-  remote_browser_env = var.remote_browser_endpoint_secret_id == "" ? {} : { for name, value in {
-    SHELF_REMOTE_BROWSER_PROTOCOL        = var.remote_browser_protocol
-    SHELF_REMOTE_BROWSER_REACH           = var.remote_browser_reach
-    SHELF_REMOTE_BROWSER_ENGINES         = var.remote_browser_engines
-    SHELF_REMOTE_BROWSER_SESSIONS        = var.remote_browser_sessions == 0 ? "" : tostring(var.remote_browser_sessions)
-    SHELF_REMOTE_BROWSER_MAX_CONNECTIONS = var.remote_browser_max_connections == 0 ? "" : tostring(var.remote_browser_max_connections)
-  } : name => value if value != "" }
+  # One config file for the image (ADR 0056): the operator's `config` object, with the keys this
+  # module derives from its own resources laid over it. Secrets never go in it; they are `secret_env`.
+  server_config = merge(var.config, {
+    publicBaseUrl        = local.public_base_url
+    trustProxy           = try(var.config.trustProxy, 1)
+    shutdownGraceSeconds = var.shutdown_grace_seconds
+    storage              = { kind = "gcs", bucket = google_storage_bucket.storybook.name }
+    database             = merge({ poolMax = 10 }, try(var.config.database, {}), local.database_config)
+  })
 }
 
 # Cloud Run cannot pull from ghcr.io. A remote repository proxies the published image through
@@ -129,74 +121,13 @@ resource "google_cloud_run_v2_service" "app" {
       }
 
       env {
-        name  = "SHELF_GCS_BUCKET"
-        value = google_storage_bucket.storybook.name
-      }
-
-      env {
         name  = "GOOGLE_CLOUD_PROJECT"
         value = var.project_id
       }
 
       env {
-        name  = "SHELF_TRUST_PROXY"
-        value = "1"
-      }
-
-      env {
-        name  = "SHELF_SHUTDOWN_GRACE_SECONDS"
-        value = tostring(var.shutdown_grace_seconds)
-      }
-
-      env {
-        name  = "SHELF_DATABASE_POOL_MAX"
-        value = tostring(var.database_pool_size)
-      }
-
-      env {
-        name  = "SHELF_PUBLIC_BASE_URL"
-        value = local.public_base_url
-      }
-
-      env {
-        name  = "SHELF_ADMIN_EMAIL"
-        value = var.admin_email
-      }
-
-      dynamic "env" {
-        for_each = local.database_env
-
-        content {
-          name  = env.key
-          value = env.value
-        }
-      }
-
-      dynamic "env" {
-        for_each = var.operator_settings
-
-        content {
-          name  = env.key
-          value = env.value
-        }
-      }
-
-      dynamic "env" {
-        for_each = local.git_env
-
-        content {
-          name  = env.key
-          value = env.value
-        }
-      }
-
-      dynamic "env" {
-        for_each = local.remote_browser_env
-
-        content {
-          name  = env.key
-          value = env.value
-        }
+        name  = "SHELF_SERVER_CONFIG_JSON"
+        value = jsonencode(local.server_config)
       }
 
       dynamic "env" {

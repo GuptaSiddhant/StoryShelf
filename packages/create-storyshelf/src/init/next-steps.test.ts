@@ -60,10 +60,10 @@ describe("printNextSteps", () => {
     expect(printed).toContain("  pnpm start\n");
   });
 
-  it("names the three variables before npm start with local accounts", () => {
+  it("names the two secrets before npm start with local accounts", () => {
     printNextSteps(answers({ auth: "password" }), "npm");
     expect(printed).toContain("export SHELF_SECRET=");
-    expect(printed).toContain("export SHELF_PUBLIC_BASE_URL=http://localhost:3000");
+    expect(printed).not.toContain("SHELF_PUBLIC_BASE_URL");
     expect(printed).toContain("export SHELF_ADMIN_PASSWORD=");
     expect(printed.indexOf("export SHELF_ADMIN_PASSWORD=")).toBeLessThan(
       printed.indexOf("npm start"),

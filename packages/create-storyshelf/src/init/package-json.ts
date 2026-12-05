@@ -115,7 +115,7 @@ function dockerScripts(answers: Answers): Record<string, string> {
     answers.auth === "password" ? "-e SHELF_SECRET -e SHELF_ADMIN_PASSWORD" : "-e SHELF_SECRET";
   return {
     "docker:build": `docker build -t ${answers.name} .`,
-    "docker:run": `docker run --rm -p 3000:3000 -v ${answers.name}-data:/data ${env} ${answers.name}`,
+    "docker:run": `docker run --rm -p 3000:3000 -v ${answers.name}-data:/app/data ${env} ${answers.name}`,
   };
 }
 

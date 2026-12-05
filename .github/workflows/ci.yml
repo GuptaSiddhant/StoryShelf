@@ -744,7 +744,7 @@ jobs:
             helm template storyshelf "$chart" -f "$values" --set variant=hosting > /dev/null
             echo "::endgroup::"
           done
-          helm template storyshelf "$chart" -f "$chart/ci/password-values.yaml" | grep -E 'SHELF_(BRANCH_TTL_DAYS|MAX_UPLOAD_BYTES|DEFAULT_VIEWPORTS|STORYBOOK_HOSTING)' -A1
+          helm template storyshelf "$chart" -f "$chart/ci/password-values.yaml" | grep -E '"(branchTtlDays|maxBytes|viewports|mode)"' -A1
 
       - name: The chart refuses what it must
         if: steps.filter.outputs.run == 'true'
@@ -771,10 +771,13 @@ jobs:
           # shellcheck disable=SC2086
           refuse "nope" $sqlite --set config.nope=1
           # shellcheck disable=SC2086
-          refuse "nope" $sqlite --set config.captureAssets.nope=1
+          refuse "nope" $sqlite --set config.capture.nope=1
           # A secret value has no place in the values: the schema has no key for one (the unknown key is refused).
           # shellcheck disable=SC2086
           refuse "SHELF_SECRET" $sqlite --set SHELF_SECRET=x
+          # The config schema has no key for a secret either: a secret-shaped key under `config` is refused.
+          # shellcheck disable=SC2086
+          refuse "clientSecret" $sqlite --set config.auth.oidc.clientSecret=x
 
   helm-kind:
     name: helm-kind

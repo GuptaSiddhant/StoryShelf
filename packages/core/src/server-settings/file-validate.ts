@@ -26,10 +26,7 @@ function issueLine(path: string, issue: z.core.$ZodIssue): string {
   const inner = issue.path.map((part) =>
     typeof part === "number" ? `[${part}]` : `.${String(part)}`,
   );
-  const expected =
-    "expected" in issue && issue.expected !== undefined
-      ? `, expected ${String(issue.expected)}`
-      : "";
+  const expected = "expected" in issue ? `, expected ${String(issue.expected)}` : "";
   return `${path}${inner.join("")}: invalid value (${issue.code}${expected})`;
 }
 

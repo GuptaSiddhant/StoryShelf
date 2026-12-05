@@ -25,8 +25,8 @@ locals {
   labels = merge(var.labels, { app = "storyshelf" })
 
   # Cloud Run's deterministic URL, known before the service exists, so the app always gets an https
-  # SHELF_PUBLIC_BASE_URL (secure session cookies, correct links) even without public_base_url.
-  public_base_url = var.public_base_url != "" ? var.public_base_url : "https://${var.name}-app-${data.google_project.this.number}.${var.region}.run.app"
+  # `publicBaseUrl` (secure session cookies, correct links) even without config.publicBaseUrl.
+  public_base_url = try(var.config.publicBaseUrl, "") != "" ? var.config.publicBaseUrl : "https://${var.name}-app-${data.google_project.this.number}.${var.region}.run.app"
 }
 
 data "google_project" "this" {

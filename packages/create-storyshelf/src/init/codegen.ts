@@ -111,7 +111,7 @@ const CONFIG_AND_SETUP_LINES = [
   `  config: {`,
   `    // Lets \`storyshelf create --token $SHELF_ADMIN_TOKEN\` bootstrap projects; unset disables it.`,
   `    adminToken: process.env.SHELF_ADMIN_TOKEN || undefined,`,
-  `    publicBaseUrl: process.env.SHELF_PUBLIC_BASE_URL || undefined,`,
+  `    publicBaseUrl,`,
   `    secret: process.env.SHELF_SECRET,`,
   `    previousSecret: process.env.SHELF_SECRET_PREVIOUS || undefined,`,
   `    migrateCredentialsOnBoot: process.env.SHELF_SECRET_MIGRATE === "true",`,
@@ -123,10 +123,11 @@ const CONFIG_AND_SETUP_LINES = [
 /** Runs after setup, only under \`storyshelf-server serve\`: the admin needs the migrated database. */
 const PASSWORD_ADMIN_HOOK_LINES = [
   `{`,
-  `  afterSetup: async ({ options }) => {`,
-  `    // Provision the env-driven local admin (SHELF_ADMIN_PASSWORD, at least 12 chars).`,
+  `  afterSetup: async ({ options, file }) => {`,
+  `    // The email is auth.admin.email in storyshelf.server.jsonc; the password is SHELF_ADMIN_PASSWORD (12+ chars).`,
+  `    const admin = (file["auth"] as { admin?: { email?: string } } | undefined)?.admin;`,
   `    await ensurePasswordAdmin(options.database, {`,
-  `      email: process.env.SHELF_ADMIN_EMAIL ?? "admin@example.com",`,
+  `      email: admin?.email ?? "admin@example.com",`,
   `      password: process.env.SHELF_ADMIN_PASSWORD!,`,
   `    });`,
   `  },`,
@@ -152,7 +153,7 @@ function authLines(answers: Answers): string[] {
     `  auth: createShelfAuth({`,
     `    db: database,`,
     `    secret: process.env.SHELF_SECRET!,`,
-    `    baseURL: process.env.SHELF_PUBLIC_BASE_URL!,`,
+    `    baseURL: publicBaseUrl!,`,
     ...(wantsNotifications(answers) ? AUTH_NOTIFICATION_LINES : []),
     ...provider,
     `  }).adapter,`,
@@ -167,7 +168,7 @@ const AUTH_NOTIFICATION_LINES = [
 
 /** The variables the server cannot start without, for the chosen auth and database. */
 export function requiredEnv(answers: Answers): string[] {
-  const names = answers.auth === "none" ? [] : ["SHELF_SECRET", "SHELF_PUBLIC_BASE_URL"];
+  const names = answers.auth === "none" ? [] : ["SHELF_SECRET"];
   if (answers.auth === "password") {
     names.push("SHELF_ADMIN_PASSWORD");
   }
@@ -180,8 +181,17 @@ export function requiredEnv(answers: Answers): string[] {
 /** One clear line when a required variable is unset (the bin prints it and exits 1), instead of a stack trace deep in a library. */
 function envCheckLines(answers: Answers): string[] {
   const names = requiredEnv(answers);
+  const missingFile =
+    answers.auth === "none"
+      ? []
+      : [
+          `if (!publicBaseUrl) {`,
+          `  throw new Error("Set publicBaseUrl in storyshelf.server.jsonc before starting (see README.md).");`,
+          `}`,
+          ``,
+        ];
   if (names.length === 0) {
-    return [];
+    return missingFile;
   }
   return [
     `const missing = [${names.map((name) => `"${name}"`).join(", ")}].filter((name) => !process.env[name]);`,
@@ -189,13 +199,16 @@ function envCheckLines(answers: Answers): string[] {
     `  throw new Error(\`Set \${missing.join(", ")} before starting (see .env.example and README.md).\`);`,
     `}`,
     ``,
+    ...missingFile,
   ];
 }
 
 /** The module body: the factory's statements, then the options it returns. */
 function factoryBody(answers: Answers): string[] {
   return [
-    `const dataDir = process.env.SHELF_DATA_DIR || "./data";`,
+    `// Settings live in storyshelf.server.jsonc (ADR 0056); the environment holds only secrets.`,
+    `const dataDir = (file["dataDir"] as string | undefined) ?? "./data";`,
+    `const publicBaseUrl = file["publicBaseUrl"] as string | undefined;`,
     ``,
     ...envCheckLines(answers),
     ...buildAdapterLines(answers),
@@ -215,7 +228,7 @@ export function generateServer(answers: Answers): string {
     ...buildImports(answers),
     ``,
     `export default defineShelfInstance(`,
-    `  async () => {`,
+    `  async (_env, file) => {`,
     ...body.map((line) => (line === "" ? line : `  ${line}`)),
     `  },`,
     ...hooks.map((line) => `  ${line}`),

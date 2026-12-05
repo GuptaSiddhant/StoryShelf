@@ -25,7 +25,7 @@ export interface CloudAnswers {
   projectId?: string;
   /** The public domain; empty leaves the stack on the cloud's default hostname. AWS only. */
   domainName?: string;
-  /** The public origin (`public_base_url`); empty uses the Cloud Run origin. GCP only. */
+  /** The public origin (`config.publicBaseUrl`); empty uses the Cloud Run origin. GCP only. */
   publicBaseUrl?: string;
   /** The IPv4 CIDR ranges allowed to reach the app, comma-separated; AWS and Azure. */
   allowedCidrBlocks?: string;
@@ -42,26 +42,44 @@ const LOCATION: Record<Cloud, { variable: string; message: string; initial: stri
 /** The module inputs beyond `name` and the location, as each module declares them. */
 const EXTRA_INPUTS: Record<Cloud, string[]> = {
   aws: ["allowed_cidr_blocks", "domain_name"],
-  gcp: ["project_id", "public_base_url"],
+  gcp: ["project_id"],
   azure: ["allowed_cidr_blocks"],
 };
 
 /** Inputs that may stay empty: the module has a default for them. */
 const OPTIONAL_INPUTS = new Set(["domain_name", "public_base_url"]);
 
+/**
+ * The module's `config` argument (ADR 0056): every non-secret server setting as one object that the
+ * module hands to the image as its config file. GCP's public origin is the one setting a prompt asks.
+ */
+function configLines(cloud: Cloud): string[] {
+  const origin = cloud === "gcp" ? ["    publicBaseUrl = var.public_base_url"] : [];
+  return [
+    `  # Server settings (the keys of storyshelf.server.jsonc, see config/storyshelf.server.schema.json).`,
+    `  config = {`,
+    ...origin,
+    `    # retention = { purgeTtlDays = 30 }`,
+    `  }`,
+  ];
+}
+
 /** The `main.tf` that pins the module at the CLI's own release tag. */
 export function generateMainTf(cloud: Cloud, version: string): string {
   const { variable } = LOCATION[cloud];
   const inputs = ["name", variable, ...EXTRA_INPUTS[cloud]];
+  const variables = cloud === "gcp" ? [...inputs, "public_base_url"] : inputs;
   const lines = [
     `module "storyshelf" {`,
     `  source        = "${REPOSITORY}//deploy/terraform/${cloud}?ref=v${version}"`,
     `  image_version = "${version}"`,
     ...inputs.map((input) => `  ${input.padEnd(13)} = var.${input}`),
+    ``,
+    ...configLines(cloud),
     `}`,
     ``,
   ];
-  for (const input of inputs) {
+  for (const input of variables) {
     const optional = OPTIONAL_INPUTS.has(input) ? ['  default     = ""'] : [];
     const type = input === "allowed_cidr_blocks" ? "list(string)" : "string";
     lines.push(`variable "${input}" {`, `  type = ${type}`, ...optional, `}`, ``);
