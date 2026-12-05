@@ -5,6 +5,7 @@
  */
 
 import type { RenderedSnapshot } from "@storyshelf/core/adapter/capture-runner";
+import { randomUUID } from "node:crypto";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 
@@ -55,10 +56,17 @@ export function evidenceDir(env: Record<string, string | undefined> = process.en
 
 /**
  * One gate execution's own folder under `base`, so repeated or concurrent runs never overwrite or
- * mix each other's files: `gate-<ISO time>-<pid>`.
+ * mix each other's files: `gate-<ISO time>-<pid>-<random>`. The random part covers two processes
+ * in different PID namespaces that share a PID and a millisecond. Created only when a mismatch is
+ * written, so a passing run leaves nothing behind.
  */
-export function executionDir(base: string, now = new Date(), pid = process.pid): string {
-  return join(base, `gate-${now.toISOString().replaceAll(":", "-")}-${String(pid)}`);
+export function executionDir(
+  base: string,
+  now = new Date(),
+  pid = process.pid,
+  token = randomUUID().slice(0, 8),
+): string {
+  return join(base, `gate-${now.toISOString().replaceAll(":", "-")}-${String(pid)}-${token}`);
 }
 
 /** A file-name-safe stem for one comparison, e.g. `run-1--components-button--flaky-tag_narrow`. */

@@ -104,11 +104,21 @@ describe("evidenceDir", () => {
 });
 
 describe("executionDir", () => {
-  it("names one folder per execution, by time and process", () => {
+  it("names one folder per execution, by time, process and a random token", () => {
     const at = new Date("2026-12-05T12:51:38.123Z");
 
-    expect(executionDir("/ci/gate", at, 42)).toBe("/ci/gate/gate-2026-12-05T12-51-38.123Z-42");
-    expect(executionDir("/ci/gate", at, 43)).not.toBe(executionDir("/ci/gate", at, 42));
+    expect(executionDir("/ci/gate", at, 42, "abcd1234")).toBe(
+      "/ci/gate/gate-2026-12-05T12-51-38.123Z-42-abcd1234",
+    );
+    expect(executionDir("/ci/gate", at, 43, "abcd1234")).not.toBe(
+      executionDir("/ci/gate", at, 42, "abcd1234"),
+    );
+  });
+
+  it("differs between two executions with the same time and process", () => {
+    const at = new Date("2026-12-05T12:51:38.123Z");
+
+    expect(executionDir("/ci/gate", at, 42)).not.toBe(executionDir("/ci/gate", at, 42));
   });
 });
 
