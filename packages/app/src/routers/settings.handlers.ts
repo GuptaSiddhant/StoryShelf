@@ -52,6 +52,7 @@ import {
 import type { TokenSummary } from "../pages/settings-tokens.tsx";
 import type { SettingsWebhook } from "../pages/settings-webhooks.tsx";
 import { filterVisible } from "../project-visibility.ts";
+import { readShelfDefaults } from "../shelf-defaults.ts";
 import { getStore } from "../store.ts";
 import { runnerTargets } from "../targets.ts";
 import { notFound, tokenProjectRole } from "./helpers.ts";
@@ -407,6 +408,7 @@ export async function renderSettingsPage(
       ai: aiSettingsData(c),
       targets: await runnerTargets(),
       unoffered: unofferedFor(c),
+      shelfDefaults: await readShelfDefaults(),
     },
     formState,
   );

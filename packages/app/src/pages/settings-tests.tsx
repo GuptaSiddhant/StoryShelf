@@ -1,3 +1,4 @@
+import type { ShelfDefaults } from "@storyshelf/core/models";
 import type { Project } from "@storyshelf/core/schema";
 import { csrfField } from "../shell/csrf-field.tsx";
 import {
@@ -11,6 +12,7 @@ import {
   SectionTitle,
   Form,
 } from "../ui/components.tsx";
+import { differsNote } from "./shelf-defaults-view.ts";
 
 type Rendered = ReturnType<typeof Card>;
 
@@ -19,6 +21,7 @@ export function renderSettingsTests(
   project: Project,
   isAdmin: boolean,
   formState?: { globalError?: string },
+  defaults?: ShelfDefaults,
 ): unknown {
   return (
     <div class="grid">
@@ -44,15 +47,19 @@ export function renderSettingsTests(
           and is reported as passed or failed on the build. A failing test fails the build like a
           failing <code>play</code> function. Storybook 8 and 9 builds have none.
         </Meta>
-        <TestsForm project={project} isAdmin={isAdmin} />
+        <TestsForm project={project} isAdmin={isAdmin} defaults={defaults} />
       </Card>
       <HowToMarkCard />
     </div>
   );
 }
 
-function TestsForm(props: { project: Project; isAdmin: boolean }): Rendered {
-  const { project, isAdmin } = props;
+function TestsForm(props: {
+  project: Project;
+  isAdmin: boolean;
+  defaults?: ShelfDefaults | undefined;
+}): Rendered {
+  const { project, isAdmin, defaults } = props;
   return (
     <Form
       method="post"
@@ -62,7 +69,7 @@ function TestsForm(props: { project: Project; isAdmin: boolean }): Rendered {
       hx-swap="outerHTML"
     >
       {csrfField()}
-      <TestChecks project={project} isAdmin={isAdmin} />
+      <TestChecks project={project} isAdmin={isAdmin} defaults={defaults} />
       <Field
         label="Play timeout (ms)"
         name="playTimeoutMs"
@@ -72,7 +79,7 @@ function TestsForm(props: { project: Project; isAdmin: boolean }): Rendered {
         step="1000"
         value={String(project.playTimeoutMs)}
         disabled={!isAdmin}
-        hint="Timeout for each play function (1000–30000 ms, default 10000)."
+        hint={`Timeout for each play function (1000–30000 ms, default 10000).${differsNote(project, "playTimeoutMs", defaults)}`}
       />
       {isAdmin ? (
         <FormActions>
@@ -114,8 +121,12 @@ parameters: { chromatic: { flakyTest: true } }
   );
 }
 
-function TestChecks(props: { project: Project; isAdmin: boolean }): Rendered {
-  const { project, isAdmin } = props;
+function TestChecks(props: {
+  project: Project;
+  isAdmin: boolean;
+  defaults?: ShelfDefaults | undefined;
+}): Rendered {
+  const { project, isAdmin, defaults } = props;
   return (
     <>
       <CheckField
@@ -124,7 +135,7 @@ function TestChecks(props: { project: Project; isAdmin: boolean }): Rendered {
         value="true"
         checked={project.executePlay ? true : undefined}
         disabled={!isAdmin}
-        hint="When enabled, failing play blocks the build (failed). Flaky stories show warnings but status stays successful."
+        hint={`When enabled, failing play blocks the build (failed). Flaky stories show warnings but status stays successful.${differsNote(project, "executePlay", defaults)}`}
       />
       <CheckField
         label="Run Storybook tests (.test())"
@@ -132,7 +143,7 @@ function TestChecks(props: { project: Project; isAdmin: boolean }): Rendered {
         value="true"
         checked={project.runTests === true ? true : undefined}
         disabled={!isAdmin}
-        hint="Off by default, because it changes what a build contains. When enabled, each .test() entry runs once on the primary browser and a failing test fails the build (flaky stories excepted)."
+        hint={`Off by default, because it changes what a build contains. When enabled, each .test() entry runs once on the primary browser and a failing test fails the build (flaky stories excepted).${differsNote(project, "runTests", defaults)}`}
       />
       <CheckField
         label="Accessibility checks (axe)"
@@ -140,7 +151,7 @@ function TestChecks(props: { project: Project; isAdmin: boolean }): Rendered {
         value="true"
         checked={project.runA11y === false ? undefined : true}
         disabled={!isAdmin}
-        hint="On by default. Each story is scanned with axe-core (WCAG A/AA and best-practice rules). Violations are shown on the snapshot in review and never block the build."
+        hint={`On by default. Each story is scanned with axe-core (WCAG A/AA and best-practice rules). Violations are shown on the snapshot in review and never block the build.${differsNote(project, "runA11y", defaults)}`}
       />
       <CheckField
         label="Detect unstable renders"
@@ -148,16 +159,27 @@ function TestChecks(props: { project: Project; isAdmin: boolean }): Rendered {
         value="true"
         checked={project.detectUnstable === false ? undefined : true}
         disabled={!isAdmin}
-        hint="On by default. A snapshot that differs from its baseline is rendered once more; if the two renders differ, it is flagged as a likely flaky story. It stays a change to review and never changes the build status. Costs one extra render per changed snapshot."
+        hint={`On by default. A snapshot that differs from its baseline is rendered once more; if the two renders differ, it is flagged as a likely flaky story. It stays a change to review and never changes the build status. Costs one extra render per changed snapshot.${differsNote(project, "detectUnstable", defaults)}`}
       />
-      <CheckField
-        label="Verify default-branch builds with the git host"
-        name="requireVerifiedDefault"
-        value="true"
-        checked={project.requireVerifiedDefault === false ? undefined : true}
-        disabled={!isAdmin}
-        hint={`On by default. A build that names ${project.gitDefaultBranch} auto-approves and moves the default-branch baselines only after a git channel confirms the commit is on ${project.gitDefaultBranch}. Turn it off only for a project with no git host: its default-branch builds then count unverified, and anyone with an upload token can move the baselines.`}
-      />
+      <VerifiedDefaultCheck project={project} isAdmin={isAdmin} defaults={defaults} />
     </>
+  );
+}
+
+function VerifiedDefaultCheck(props: {
+  project: Project;
+  isAdmin: boolean;
+  defaults?: ShelfDefaults | undefined;
+}): Rendered {
+  const { project, isAdmin, defaults } = props;
+  return (
+    <CheckField
+      label="Verify default-branch builds with the git host"
+      name="requireVerifiedDefault"
+      value="true"
+      checked={project.requireVerifiedDefault === false ? undefined : true}
+      disabled={!isAdmin}
+      hint={`On by default. A build that names ${project.gitDefaultBranch} auto-approves and moves the default-branch baselines only after a git channel confirms the commit is on ${project.gitDefaultBranch}. Turn it off only for a project with no git host: its default-branch builds then count unverified, and anyone with an upload token can move the baselines.${differsNote(project, "requireVerifiedDefault", defaults)}`}
+    />
   );
 }

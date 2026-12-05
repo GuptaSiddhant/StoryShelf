@@ -8,7 +8,7 @@ import { assertTargetsSelectable } from "./targets.ts";
 type CreateInput = Parameters<ProjectModel["create"]>[0];
 
 /** Settings only a testing deployment uses: stored always, copied only with `testing` on. */
-const TESTING_ONLY: ReadonlySet<string> = new Set([
+export const TESTING_ONLY: ReadonlySet<string> = new Set([
   "pixelThreshold",
   "maxDiffRatio",
   "browsers",
