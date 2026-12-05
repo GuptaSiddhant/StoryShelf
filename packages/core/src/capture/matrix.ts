@@ -435,8 +435,8 @@ function renderRequest(
     stories,
     viewports: input.viewports,
     logger: progress.mirror.logger,
-    executePlay: project.executePlay ?? false,
-    playTimeoutMs: project.playTimeoutMs ?? 10_000,
+    executePlay: project.executePlay,
+    playTimeoutMs: project.playTimeoutMs,
     runA11y: (project.runA11y ?? true) && browser === primaryTargetOf(resolveBrowsers(project)),
     target: browser,
   };

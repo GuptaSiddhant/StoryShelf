@@ -8,7 +8,7 @@ import { defineConfig } from "rolldown";
 // `pg`'s CommonJS `require` gets a module namespace instead of the class (`Class extends value #<Object>`).
 const EXTERNAL = /^(?:pino(?:\/|$)|pg(?:\/|$)|playwright(?:-core)?(?:\/|$)|sharp(?:\/|$))/u;
 
-const root = resolve(import.meta.dirname ?? ".", "../..");
+const root = resolve(import.meta.dirname, "../..");
 
 // The bundle inlines workspace sources, so stamp the `@storyshelf/app` version the health
 // endpoint reports (what tsdown's `libConfig` does for published builds).

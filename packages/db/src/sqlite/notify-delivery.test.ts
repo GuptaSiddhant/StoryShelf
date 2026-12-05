@@ -83,7 +83,7 @@ describe("git-state delivery through the durable queue on SQLite", () => {
       await publisher.request(buildId);
       await publisher.request(buildId); // coalesced into the waiting job
       expect(await notifyStatuses(child)).toEqual(["queued"]);
-      await child.lifecycle?.teardown?.();
+      await child.lifecycle?.teardown();
 
       // The parent opens the same file later: the job is still there, and nothing was delivered inline.
       const parent = await open(path);
@@ -107,7 +107,7 @@ describe("git-state delivery through the durable queue on SQLite", () => {
       );
       await consumer.stop();
       await started;
-      await parent.lifecycle?.teardown?.();
+      await parent.lifecycle?.teardown();
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

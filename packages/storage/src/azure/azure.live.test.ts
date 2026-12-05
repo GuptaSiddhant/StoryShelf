@@ -45,7 +45,7 @@ function runPrefix(): string {
 
 describe.skipIf(!LIVE)("azure blob live (LIVE_CLOUD=1 or EMULATED_CLOUD=1)", () => {
   const prefix = runPrefix();
-  let storage: StorageAdapter;
+  let storage: StorageAdapter | undefined;
 
   function activeStorage(): StorageAdapter {
     if (!storage) {
@@ -70,7 +70,7 @@ describe.skipIf(!LIVE)("azure blob live (LIVE_CLOUD=1 or EMULATED_CLOUD=1)", () 
       // oxlint-disable-next-line eslint/no-await-in-loop -- cleanup is sequential by design
       await target.delete(path);
     }
-    await target.lifecycle?.teardown?.();
+    await target.lifecycle?.teardown();
   });
 
   it("writes, reads back, and deletes a blob", async () => {

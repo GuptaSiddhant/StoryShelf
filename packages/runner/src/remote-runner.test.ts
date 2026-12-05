@@ -29,6 +29,9 @@ const fake = vi.hoisted(() => {
     dropAfterScreenshots: null as number | null,
   };
   const page = {
+    // Playwright's page events: the crash watcher subscribes on every capture.
+    on: (): void => {},
+    off: (): void => {},
     goto: async (url: string): Promise<void> => {
       state.gotos.push(url);
       await state.gate;

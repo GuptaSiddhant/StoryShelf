@@ -209,7 +209,9 @@ export async function inPageWaitSettled({
   });
   if (!state) return report(false, false);
   // After `load` every script has run: no channel by now means there will never be one.
-  if (!state.hook() && globalThis.document?.readyState === "complete") return report(false, false);
+  // Optional: this also runs outside a page (the unit tests run it in Node), where there is none.
+  const page = globalThis as unknown as { document?: { readyState: string } };
+  if (!state.hook() && page.document?.readyState === "complete") return report(false, false);
   while (performance.now() - started < timeoutMs) {
     if (state.settled && (!requireFinished || state.finished || state.renderError !== undefined)) {
       return report(true, true);

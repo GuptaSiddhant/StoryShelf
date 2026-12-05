@@ -1,5 +1,6 @@
 import type { Logger } from "pino";
 import { sanitizeErrorText } from "../utils/redact.ts";
+import { unrefTimer } from "../utils/unref-timer.ts";
 import type { AdapterLifecycle, AdapterMetadata, AdapterSetupContext } from "./metadata.ts";
 import type {
   AdapterSetupFailure,
@@ -171,7 +172,7 @@ async function runHooks(
       );
     }
   }, slowMs);
-  timer.unref?.();
+  unrefTimer(timer);
   try {
     const outcomes = await Promise.allSettled(
       entries.map(async (entry) => {

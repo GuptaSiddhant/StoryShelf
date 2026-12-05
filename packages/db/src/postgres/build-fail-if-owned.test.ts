@@ -20,6 +20,6 @@ describe("BuildModel.failIfOwnedBy on Postgres", () => {
     expect(own.build?.status).toBe("failed");
     // The column comes back in Postgres' own form, which is what a string compare got wrong.
     expect(own.build?.updatedAt).not.toContain("T");
-    await db.lifecycle?.teardown?.();
+    await db.lifecycle?.teardown();
   }, 30_000);
 });

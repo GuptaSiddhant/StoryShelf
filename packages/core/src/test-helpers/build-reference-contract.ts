@@ -428,7 +428,7 @@ export function buildReferenceContractSuite(
           "protected",
         );
         // The rejected contender left no reference behind.
-        const lostBuild = attempts[0]?.status === "rejected" ? buildIds[0] : buildIds[1];
+        const lostBuild = attempts[0].status === "rejected" ? buildIds[0] : buildIds[1];
         expect(await first.claimDeletion(owner.projectId, lostBuild)).toBe("claimed");
       });
     });

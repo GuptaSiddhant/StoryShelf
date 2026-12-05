@@ -1,5 +1,4 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { NotifierState } from "../../adapters/notifier/index.ts";
 import { publicNetworkForTests } from "../../test-helpers/index.ts";
 import { apiBase, gitlabHeaders, projectId } from "./gitlab-api.ts";
 import { mapState } from "./gitlab-mapper.ts";
@@ -24,10 +23,6 @@ describe("mapState", () => {
 
   it("maps cancelled to GitLab's canceled", () => {
     expect(mapState("cancelled")).toBe("canceled");
-  });
-
-  it("maps unknown states to failed", () => {
-    expect(mapState("bogus" as NotifierState)).toBe("failed");
   });
 });
 

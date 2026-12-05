@@ -68,13 +68,14 @@ export async function onConnection<R>(
   fn: (connection: LifecycleConnection, broken: () => void) => Promise<R>,
 ): Promise<R> {
   const connection = await pool.getConnection();
-  let healthy = true;
+  // A property, not a `let`: `broken` flips it from inside `fn`, which narrowing cannot see.
+  const state = { healthy: true };
   try {
     return await fn(connection, () => {
-      healthy = false;
+      state.healthy = false;
     });
   } finally {
-    if (healthy) connection.release();
+    if (state.healthy) connection.release();
     else connection.destroy();
   }
 }
