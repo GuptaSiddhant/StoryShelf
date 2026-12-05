@@ -63,6 +63,11 @@ export const NON_CONFIG_NAMES = [
     reason: "test-harness",
     note: "Where the peer-isolation tests log resolved modules.",
   },
+  {
+    name: "SHELF_GATE_ARTIFACTS_DIR",
+    reason: "test-harness",
+    note: "Where the story-switching gate writes both images of a difference (#1605).",
+  },
   { name: "SHELF_BENCH_CORE_ENTRY", reason: "bench", note: "The core build the bench loads." },
   // The Fly demo's own instance (apps/fly-app), not the image.
   { name: "SHELF_ALLOW_NO_AUTH", reason: "demo", note: "Lets the demo run without sign-in." },
