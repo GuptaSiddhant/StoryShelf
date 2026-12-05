@@ -7,10 +7,13 @@
 import type { Ai, AiBudget, AiTask } from "@storyshelf/core/ai";
 import type { Logger } from "@storyshelf/core/logger";
 import { modelId, pickDefaultProfile, validateOptions } from "./client.ts";
+import { describeProfiles } from "./describe.ts";
 import { health, setup } from "./lifecycle.ts";
 import { slotFor, summarize } from "./operations.ts";
 import type { AiState } from "./state.ts";
 import type { CreateAiOptions } from "./types.ts";
+
+declare const __PKG_VERSION__: string | undefined;
 
 /** Create the AI surface from named profiles of deployer-supplied models. */
 export function createAi<const P extends string>(options: CreateAiOptions<P>): Ai {
@@ -29,6 +32,8 @@ export function createAi<const P extends string>(options: CreateAiOptions<P>): A
   ): ReturnType<typeof slotFor> => slotFor(state, profile, task, withImages);
   return {
     summarize: async (input) => await summarize(state, input, () => logger),
+    version: () => (typeof __PKG_VERSION__ === "string" ? __PKG_VERSION__ : "0.0.0"),
+    describeProfiles: () => describeProfiles(state),
     profileNames: () => Object.keys(state.profiles),
     defaultProfile: () => state.defaultProfile,
     hasVision: (profile, task) => slot(profile, task, true).vision,

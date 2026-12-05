@@ -42,6 +42,7 @@ import {
 import { getStore } from "../store.ts";
 import { runnerTargets, unreachableTargets } from "../targets.ts";
 import { registerAdminDefaultsPage } from "./admin-defaults-page.ts";
+import { aiOffEntry } from "./ai-off-entry.ts";
 import { flash } from "./flash.ts";
 import { collectHealthReport } from "./health-report.ts";
 import { collectStatusRows } from "./health-status.ts";
@@ -62,7 +63,7 @@ async function adminReport(
   credentials: CredentialProbe | null,
 ): ReturnType<typeof collectHealthReport> {
   const { config, publicOrigin, runner } = getStore();
-  return await collectHealthReport(
+  const report = await collectHealthReport(
     deps.sources,
     deps.getSettled(),
     deps.bootTimeMs,
@@ -70,6 +71,9 @@ async function adminReport(
     credentials,
     await collectStatusRows({ env: process.env, config, publicOrigin, images: runner?.images }),
   );
+  return deps.sources.ai === undefined
+    ? { ...report, adapters: [...report.adapters, aiOffEntry()] }
+    : report;
 }
 
 /** What every System section reads: the health report, the safe config and the capture view. */
