@@ -176,7 +176,8 @@
         "packages/storage/**",
         "packages/storybook-addon/**",
         "apps/dev-server/**",
-        "apps/fly-app/**"
+        "apps/fly-app/**",
+        "apps/server-image/**"
       ],
       "rules": {
         "typescript/no-unnecessary-condition": [
