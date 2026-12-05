@@ -142,7 +142,7 @@ export class DeliveryLogModel {
         eq(this.col("targetKind"), target.targetKind),
         eq(this.col("targetId"), target.targetId),
       ),
-      orderBy: desc(this.col("createdAt")),
+      orderBy: this.newestFirst(),
       limit: limit + 1,
       offset: paging.offset ?? 0,
     })) as unknown as DeliveryLogRow[];
@@ -159,7 +159,7 @@ export class DeliveryLogModel {
   ): Promise<Map<string, DeliverySummary>> {
     const rows = (await this.db.list(this.tables.deliveryLog, {
       where: and(eq(this.col("projectId"), projectId), eq(this.col("targetKind"), targetKind)),
-      orderBy: desc(this.col("createdAt")),
+      orderBy: this.newestFirst(),
       limit: SUMMARY_READ_LIMIT,
     })) as unknown as DeliveryLogRow[];
     const summaries = new Map<string, DeliverySummary>();
@@ -187,7 +187,7 @@ export class DeliveryLogModel {
   ): Promise<DeliveryLogRow[]> {
     return (await this.db.list(this.tables.deliveryLog, {
       where: this.failedSince(sinceIso),
-      orderBy: desc(this.col("createdAt")),
+      orderBy: this.newestFirst(),
       ...paging,
     })) as unknown as DeliveryLogRow[];
   }
@@ -195,6 +195,15 @@ export class DeliveryLogModel {
   /** How many attempts {@link listFailed} would list. */
   async countFailed(sinceIso: string): Promise<number> {
     return await this.db.count(this.tables.deliveryLog, this.failedSince(sinceIso));
+  }
+
+  /**
+   * Newest first, by id. Two attempts can end in the same millisecond (a refusal and its retry), and
+   * `created_at` alone left their order to the database. Ids are monotonic ULIDs that carry the
+   * time they were made, so their order is the order the rows were written.
+   */
+  private newestFirst(): SQL {
+    return desc(this.col("id"));
   }
 
   private failedSince(sinceIso: string): SQL {
