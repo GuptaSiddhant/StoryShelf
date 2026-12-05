@@ -125,7 +125,6 @@ describe("old settings, labels and jobs URLs", () => {
     "/projects/docs/settings/members": "/projects/docs/settings/access#members",
     "/projects/docs/settings/tokens": "/projects/docs/settings/access#tokens",
     "/projects/docs/settings/webhooks": "/projects/docs/settings/review#webhooks",
-    "/projects/docs/jobs": "/projects/docs/settings/insights",
   };
 
   it("redirect to the tab that holds them", async () => {
@@ -146,7 +145,7 @@ describe("old settings, labels and jobs URLs", () => {
     expect(response.status).toBe(200);
   });
 
-  it("still serve the jobs queue fragment the Insights tab refreshes", async () => {
+  it("still serve the jobs queue fragment the Activity page refreshes", async () => {
     const { app, ready } = boot();
     await ready;
     const response = await app.request("/projects/docs/jobs?partial=queue");
@@ -162,13 +161,29 @@ describe("old settings, labels and jobs URLs", () => {
 });
 
 describe("Insights tab", () => {
-  it("starts with the empty state, then the jobs list, and no longer sits on the Builds page", async () => {
+  it("starts with the empty state, holds no jobs list, and no longer sits on the Builds page", async () => {
     const insights = await get("/projects/docs/settings/insights");
     expect(insights).toContain("No captured builds yet");
-    expect(insights).toContain("Active queue");
-    expect(insights).toContain("Recent builds");
+    expect(insights).not.toContain("Active queue");
+    expect(insights).not.toContain("Recent builds");
     const builds = await get("/projects/docs/builds");
     expect(builds).not.toContain("Average inherited share per build");
     expect(builds).not.toContain("Active queue");
+  });
+});
+
+describe("Activity page", () => {
+  it("is the jobs URL, shows the queue, recent builds and the trend cards, and is the Activity tab", async () => {
+    const html = await get("/projects/docs/jobs");
+    for (const text of [
+      "Active queue",
+      "Recent builds",
+      "Capture time",
+      "Most unstable stories",
+      "Baseline coverage",
+    ]) {
+      expect(html, text).toContain(text);
+    }
+    expect(html).toMatch(/href="[^"]*\/projects\/docs\/jobs"[^>]*aria-current/u);
   });
 });

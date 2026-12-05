@@ -1,11 +1,16 @@
 /** Handlers for the server-rendered project, build and label pages registered by `ui.ts`. */
-import { BuildModel, LabelModel, ProjectModel } from "@storyshelf/core/models";
-import { createUrlBuilder } from "@storyshelf/core/urls";
+import {
+  BuildModel,
+  LabelModel,
+  ProjectActivityModel,
+  ProjectModel,
+} from "@storyshelf/core/models";
 import type { Context } from "hono";
 import { renderSkippedBuildPage } from "../pages/build-detail-skipped.tsx";
 import { renderComponentPage } from "../pages/component-detail.tsx";
 import { renderActiveQueue } from "../pages/compute-jobs.tsx";
 import { renderLabelDetailPage } from "../pages/label-detail.tsx";
+import { renderProjectActivityPage } from "../pages/project-activity.tsx";
 import { renderProjectCreatePage } from "../pages/project-create.tsx";
 import { createProjectWithDefaults } from "../shelf-defaults.ts";
 import { getStore } from "../store.ts";
@@ -14,7 +19,7 @@ import { flash } from "./flash.ts";
 import { publicMessage } from "./helpers.ts";
 import { hxRedirect } from "./htmx.ts";
 import { answerReviewPage } from "./review-page.ts";
-import { getQueueView } from "./settings-insights.ts";
+import { canManageJobs, getQueueView } from "./settings-insights.ts";
 
 /** The trimmed string of a form field, or `undefined` for a missing or non-text entry. */
 export function asString(value: FormDataEntryValue | null): string | undefined {
@@ -77,7 +82,7 @@ export async function createProjectFromForm(c: Context): Promise<Response> {
   }
 }
 
-/** `GET /projects/:slug/jobs`: the queue partial, else a redirect to the Insights tab. */
+/** `GET /projects/:slug/jobs`: the project's Activity page, or just the queue card for its refresh. */
 export async function answerJobsPage(c: Context): Promise<Response> {
   const slug = c.req.param("slug") ?? "";
   const project = await new ProjectModel(getStore().db).getBySlug(slug);
@@ -87,7 +92,19 @@ export async function answerJobsPage(c: Context): Promise<Response> {
   if (c.req.query("partial") === "queue") {
     return c.html(renderActiveQueue(slug, await getQueueView(project.id)));
   }
-  return c.redirect(createUrlBuilder("/").settingsTab(slug, "insights"), 302);
+  const activity = new ProjectActivityModel(getStore().db);
+  const branch = project.gitDefaultBranch;
+  return c.html(
+    renderProjectActivityPage({
+      project,
+      builds: await new BuildModel(getStore().db).list(project.id, { limit: 20 }),
+      queue: await getQueueView(project.id),
+      canRetry: await canManageJobs(project.id),
+      trend: await activity.captureTrend(project.id, branch),
+      unstable: await activity.unstableStories(project.id),
+      coverage: await activity.baselineCoverage(project.id, branch),
+    }),
+  );
 }
 
 /** `GET /projects/:slug/builds/:buildId/diff`: the review stage, or the skipped-build page. */

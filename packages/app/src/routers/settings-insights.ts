@@ -53,7 +53,7 @@ async function loadStorage(projectId: string): Promise<StorageUsageView | null> 
 }
 
 /**
- * What the Insights tab shows. The capture numbers and the jobs list load only for the Insights
+ * What the Insights tab shows. The capture numbers load only for the Insights
  * tab itself and with testing on; any other tab asks with `full: false` just to know whether to
  * show the tab.
  */
@@ -69,8 +69,6 @@ export async function loadSettingsInsights(
       testing: testingEnabled(),
       health,
       latest: null,
-      queue: [],
-      canRetry: false,
       storage,
     };
   }
@@ -80,8 +78,6 @@ export async function loadSettingsInsights(
     testing: true,
     health,
     latest: await loadLatest(builds),
-    queue: await getQueueView(project.id),
-    canRetry: await canManageJobs(project.id),
     storage,
   };
 }

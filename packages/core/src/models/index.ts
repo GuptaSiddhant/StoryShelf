@@ -114,6 +114,19 @@ export {
   type BuildComponentInput,
   type BuildComponentTables,
 } from "./build-component.ts";
+export {
+  ProjectActivityModel,
+  medianOf,
+  staleBranchesOf,
+  ACTIVITY_BUILD_WINDOW,
+  STALE_BASELINE_DAYS,
+  UNSTABLE_STORY_LIMIT,
+  type BaselineCoverage,
+  type CapturePoint,
+  type CaptureTrend,
+  type StaleBranch,
+  type UnstableStory,
+} from "./project-activity.ts";
 export { ConnectionModel, type ConnectionTables } from "./connections.ts";
 export { DesignModel, type DesignTables } from "./design.ts";
 export {
