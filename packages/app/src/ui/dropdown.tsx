@@ -1,4 +1,5 @@
 import type { FC } from "hono/jsx";
+import { externalLinkAttrs } from "./buttons.tsx";
 import { css } from "./css.ts";
 import { Icon } from "./icons/icon.tsx";
 import type { IconName } from "./icons/paths.ts";
@@ -183,7 +184,14 @@ export const DropdownItem: FC<{
   const aria = current ? "true" : undefined;
   if (href) {
     return (
-      <a class={dropdownItem} role="menuitem" href={href} aria-current={aria} {...rest}>
+      <a
+        class={dropdownItem}
+        role="menuitem"
+        href={href}
+        aria-current={aria}
+        {...rest}
+        {...externalLinkAttrs(icon)}
+      >
         {content}
       </a>
     );

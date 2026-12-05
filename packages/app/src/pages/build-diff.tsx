@@ -11,7 +11,12 @@ import { DocumentLayout, type NavConfig, type RenderedContent } from "../shell/d
 import { Alert, EmptyState, type ImageSize } from "../ui/components.tsx";
 import { canvasColumn, comparisonCard, workspace } from "../ui/styles/review-layout.ts";
 import { a11ySummaryOf } from "./a11y-violations.tsx";
-import { BuildDetails, ReviewOnlySection, type BuildDetailsData } from "./build-detail.tsx";
+import {
+  BuildCommentsSection,
+  BuildDetails,
+  ReviewActionsSection,
+  type BuildDetailsData,
+} from "./build-detail.tsx";
 import { DiffActionBar } from "./build-diff-actions.tsx";
 import { DiffComments } from "./build-diff-comments.tsx";
 import { BuildEmptyState } from "./build-diff-empty.tsx";
@@ -281,11 +286,12 @@ export function renderBuildDiffPage(data: BuildDiffData): RenderedContent {
         drifted={drifted}
         canReview={canReview}
       />
+      {data.details ? <ReviewActionsSection details={data.details} /> : null}
       <InsightSlot project={project} build={build} data={data.insight} />
       {noSnapshots ? <Stage data={data} selected={selected} /> : null}
       <DetailsPanel data={data} />
-      {data.details ? <ReviewOnlySection details={data.details} /> : null}
       {noSnapshots ? null : <Stage data={data} selected={selected} />}
+      {data.details ? <BuildCommentsSection details={data.details} /> : null}
     </DocumentLayout>
   );
 }

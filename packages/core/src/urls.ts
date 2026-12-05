@@ -40,6 +40,8 @@ export interface UrlBuilder {
   /** The one build page (overview and review). `GET /projects/:slug/builds/:id` still redirects to it for old links. */
   build(slug: string, buildId: string): string;
   buildDiff(slug: string, buildId: string): string;
+  /** The API route that re-diffs a build's undecided snapshots against the current baselines (`POST`). */
+  buildRediff(slug: string, buildId: string): string;
   /** Review page of one snapshot: the build's diff page with that snapshot selected. */
   snapshot(slug: string, buildId: string, snapshotId: string): string;
   library(slug: string): string;
@@ -134,6 +136,7 @@ export function createUrlBuilder(baseUrl: string, contentHosts?: string): UrlBui
     buildsCancel: (slug) => `${root}/projects/${slug}/builds/cancel`,
     build: (slug, buildId) => `${root}/projects/${slug}/builds/${buildId}/diff`,
     buildDiff: (slug, buildId) => `${root}/projects/${slug}/builds/${buildId}/diff`,
+    buildRediff: (slug, buildId) => `${root}/api/v1/projects/${slug}/builds/${buildId}/rediff`,
     snapshot: (slug, buildId, snapshotId) =>
       `${root}/projects/${slug}/builds/${buildId}/diff?snapshot=${encodeURIComponent(snapshotId)}`,
     library: (slug) => `${root}/projects/${slug}/library`,
