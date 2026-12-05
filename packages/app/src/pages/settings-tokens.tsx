@@ -1,5 +1,6 @@
 import type { Project } from "@storyshelf/core/schema";
 import type { Token } from "@storyshelf/core/schema";
+import type { ProjectRole } from "@storyshelf/core/types";
 import { csrfField } from "../shell/csrf-field.tsx";
 import {
   Alert,
@@ -8,17 +9,20 @@ import {
   CodeBlock,
   DialogLink,
   Meta,
+  RelativeTime,
   SectionTitle,
   SummaryList,
   VStack,
-  formatAbsolute,
-  formatRelative,
+  statusLabel,
   type SummaryItem,
 } from "../ui/components.tsx";
 import { FormDialog } from "./dialog-form.tsx";
 import { uploadCommand } from "./get-started.tsx";
 import type { SettingsMember } from "./settings-members.tsx";
 import { CREATE_TOKEN_DIALOG } from "./token-forms.tsx";
+
+/** A token row for the settings page: no hash, plus the role it acts with (null when denied). */
+export type TokenSummary = Omit<Token, "hash"> & { role: ProjectRole | null };
 
 /** A token unused for this many days is flagged as stale. */
 const STALE_DAYS = 90;
@@ -30,17 +34,34 @@ export function tokenIsStale(token: Pick<Token, "createdAt" | "lastUsedAt">, now
   return now.getTime() - since > STALE_DAYS * DAY_MS;
 }
 
-/** Who made a token: the member's name, "Admin token" for an ownerless one, else a generic label. */
+/** Who made a token: the member's name, else a neutral label (an ownerless token has no known creator). */
 function creatorOf(token: Pick<Token, "userId">, members: readonly SettingsMember[]): string {
   if (!token.userId) {
-    return "Admin token";
+    return "Unknown creator";
   }
   return members.find((member) => member.userId === token.userId)?.name ?? "Another user";
 }
 
+/** Creator, role, age and last use of one token; timestamps are `RelativeTime` (exact on focus). */
+function tokenDetails(token: TokenSummary, members: readonly SettingsMember[]): unknown {
+  return (
+    <>
+      By {creatorOf(token, members)} · {token.role ? statusLabel(token.role) : "No access"} ·
+      Created <RelativeTime value={token.createdAt} /> ·{" "}
+      {token.lastUsedAt ? (
+        <>
+          Last used <RelativeTime value={token.lastUsedAt} />
+        </>
+      ) : (
+        "Never used"
+      )}
+    </>
+  );
+}
+
 function tokenItems(
   project: Project,
-  tokens: Omit<Token, "hash">[],
+  tokens: TokenSummary[],
   isAdmin: boolean,
   members: readonly SettingsMember[],
   now: Date,
@@ -53,9 +74,7 @@ function tokenItems(
       ...(tokenIsStale(token, now)
         ? { state: { label: `Not used in ${STALE_DAYS} days`, tone: "warning" as const } }
         : {}),
-      details: `By ${creatorOf(token, members)} · Created ${formatAbsolute(token.createdAt, "date")} (${formatRelative(token.createdAt, now)}) · ${
-        token.lastUsedAt ? `Last used ${formatRelative(token.lastUsedAt, now)}` : "Never used"
-      }`,
+      details: tokenDetails(token, members),
       actions: isAdmin ? (
         <form
           method="post"
@@ -77,7 +96,7 @@ function tokenItems(
 /** Tokens settings tab: project CLI tokens as a summary; creating one opens a dialog. */
 export function renderSettingsTokens(
   project: Project,
-  tokens: Omit<Token, "hash">[],
+  tokens: TokenSummary[],
   isAdmin: boolean,
   members: readonly SettingsMember[],
   formState?: { globalError?: string; secret?: string; origin?: string },

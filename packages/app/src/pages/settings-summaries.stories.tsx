@@ -76,6 +76,7 @@ const accessMembers = [
 const accessTokens = [
   {
     id: "t1",
+    role: "developer",
     projectId: project.id,
     name: "ci",
     userId: "ana-id",
@@ -84,6 +85,7 @@ const accessTokens = [
   },
   {
     id: "t2",
+    role: "viewer",
     projectId: project.id,
     name: "release",
     userId: null,
@@ -92,6 +94,7 @@ const accessTokens = [
   },
   {
     id: "t3",
+    role: "admin",
     projectId: project.id,
     name: "old-deploy",
     userId: "gone-id",

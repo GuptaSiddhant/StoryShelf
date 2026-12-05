@@ -129,7 +129,10 @@ async function recordTokenUse(token: Token): Promise<void> {
  * Tokens without an owner (legacy pre-binding rows) resolve as viewer;
  * tokens whose owner no longer exists resolve to null (deny).
  */
-async function tokenProjectRole(token: Token, projectId: string): Promise<ProjectRole | null> {
+export async function tokenProjectRole(
+  token: Token,
+  projectId: string,
+): Promise<ProjectRole | null> {
   if (!token.userId) {
     return "viewer";
   }
