@@ -265,3 +265,17 @@ describe("admin overview tiles", () => {
     expect(html).not.toContain("Open Capture");
   });
 });
+
+describe("admin Server page version card", () => {
+  it("shows the running version, with the latest unknown for a source run, without calling out", async () => {
+    const { db } = makeDatabase();
+    const { storage } = makeStorage();
+    const app = createShelfApp({ database: db, storage, logger: silentLogger });
+    await app.lifecycle.setup();
+    const html = await (await app.request("/admin/server")).text();
+    expect(html).toContain("Version and upgrades");
+    expect(html).toContain("does not run a published release");
+    const overview = await (await app.request("/admin")).text();
+    expect(overview).not.toContain("Upgrade available");
+  });
+});

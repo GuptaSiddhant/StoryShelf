@@ -72,6 +72,7 @@ StoryShelf makes outbound connections only for the integrations you configure:
 - the design provider (Figma), if enabled
 - an AI provider, if you configure one: AI is off until a site admin picks a profile for a project, and only that provider receives data. See [Privacy and safety](/ai/privacy/)
 - remote browsers or a Playwright farm, if you use them
+- the npm registry, once a day, to show the latest published release on the admin Server tab. The request is a plain read of the `@storyshelf/app` package page: it carries no instance id, no origin and no project data, and a failure is silent. Set `updateCheck.enabled` to `false` in `storyshelf.server.jsonc` on an air-gapped install and nothing is sent
 - your own OpenTelemetry collector, if you set an endpoint: traces and metrics go there and nowhere else. See [Observability](/guides/observability/)
 
 ### URLs that projects set
@@ -80,7 +81,7 @@ Project admins set some of those URLs: webhooks, Slack and Teams channels, GitLa
 
 URLs the operator configures (AI providers, remote browsers, storage endpoints, SMTP) are not affected. To let projects reach a self-hosted GitLab, GitHub Enterprise Server or Mattermost on a private network, list its exact host (or `host:port`) in `outbound.allowHosts` of the config file (or `config.outbound.allowHosts` in code). The list is opt-in and exact (no wildcards or ranges), and the server logs it at startup as host names. A listed host may resolve to a private address, and it may use plain `http` only when `outbound.allowHttp` is also `true`. A cloud metadata service (`169.254.169.254`, `fd00:ec2::254`, `metadata.google.internal`) is refused even when listed, and every redirect hop is checked again against the list. See [Configuration](/guides/config/#outbound-urls-set-by-projects).
 
-There is no analytics, telemetry or update check in the server. The web UI ships its own scripts, styles and fonts and loads nothing from a CDN; the only content it can show from elsewhere is a profile picture, when your sign-in provider supplies one.
+There is no analytics or telemetry in the server, and the only update check is the opt-out lookup above. The web UI ships its own scripts, styles and fonts and loads nothing from a CDN; the only content it can show from elsewhere is a profile picture, when your sign-in provider supplies one.
 
 ## Hardening checklist
 

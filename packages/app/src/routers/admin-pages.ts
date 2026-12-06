@@ -1,4 +1,8 @@
-import type { DatabaseAdapter } from "@storyshelf/core/adapter/database";
+import {
+  decideMigration,
+  readSchemaRelease,
+  type DatabaseAdapter,
+} from "@storyshelf/core/adapter/database";
 import type { AdapterSetupResult, AdapterSetupSources } from "@storyshelf/core/adapter/setup";
 import type { Auth } from "@storyshelf/core/auth";
 import {
@@ -10,7 +14,7 @@ import {
 } from "@storyshelf/core/models";
 import { Retention } from "@storyshelf/core/retention";
 import { createUrlBuilder } from "@storyshelf/core/urls";
-import { describeCaptureHost } from "@storyshelf/core/utils";
+import { createReleaseWatch, describeCaptureHost, type ReleaseWatch } from "@storyshelf/core/utils";
 import {
   adminDeliveriesView,
   DELIVERIES_PAGE_SIZE,
@@ -35,6 +39,7 @@ import { renderAdminPeoplePage } from "../pages/admin-people.tsx";
 import type { ServerConfigView } from "../pages/admin-server-config.tsx";
 import { renderAdminStoragePage } from "../pages/admin-storage.tsx";
 import type { IntegrationsView } from "../pages/admin-system-integrations.tsx";
+import type { VersionView } from "../pages/admin-system-version.tsx";
 import {
   renderAdminCapturePage,
   renderAdminServerPage,
@@ -79,6 +84,25 @@ async function adminReport(
     : report;
 }
 
+/** The one cached latest-release lookup of this process; it is on unless `config.updateCheck` is false. */
+const RELEASES: ReleaseWatch = createReleaseWatch({
+  enabled: () => getStore().config.updateCheck !== false,
+});
+
+/** The running version, the cached latest-release lookup and the schema the database records. */
+async function versionView(
+  running: string,
+  releases: ReleaseWatch,
+  db: DatabaseAdapter,
+): Promise<VersionView> {
+  const recorded = await readSchemaRelease(db);
+  return {
+    running,
+    release: await releases.status(running),
+    schema: { recorded, decision: decideMigration(running, recorded) },
+  };
+}
+
 /** The Server tab, with the Configuration card when the app was given its loaded config file. */
 function serverPage(data: AdminSystemData, deps: AdminPageDeps, all: boolean): RenderedContent {
   const configuration = deps.serverConfig;
@@ -111,6 +135,7 @@ async function systemData(deps: AdminPageDeps, auth?: Auth): Promise<AdminSystem
     jobs: testing ? await jobsSummary(db, new Date(), leaseSeconds) : undefined,
     storage: await storageSummary(db),
     deliveries: await deliveriesSummary(db, new Date()),
+    version: await versionView(deps.version, RELEASES, db),
     people: authEnabled ? await new UserDirectoryModel(db).counts(new Date()) : undefined,
   };
 }

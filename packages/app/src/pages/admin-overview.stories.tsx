@@ -1,7 +1,7 @@
 // oxlint-disable typescript/promise-function-async -- story factories return Hono JSX (a Promise<HtmlEscapedString>)
 import type { Meta } from "@storybook/html-vite";
 import { pageStory } from "../../.storybook/page.tsx";
-import { adminData, integrationStatuses } from "../stories-fixtures/admin-system.ts";
+import { adminData, integrationStatuses, versionViews } from "../stories-fixtures/admin-system.ts";
 import { renderAdminOverviewPage } from "./admin-overview.tsx";
 
 const meta: Meta = { title: "Pages/Admin/Overview" };
@@ -85,4 +85,12 @@ export const OriginNotConfirmed = pageStory(() =>
 
 export const JobsNeedAttention = pageStory(() =>
   renderAdminOverviewPage(adminData({ jobs: { queued: 14, oldestAgeSecs: 5400, warn: true } })),
+);
+
+export const UpgradeAvailable = pageStory(() =>
+  renderAdminOverviewPage(adminData({ version: versionViews.minorsBehind })),
+);
+
+export const PatchBehindNoAlert = pageStory(() =>
+  renderAdminOverviewPage(adminData({ version: versionViews.patchBehind })),
 );

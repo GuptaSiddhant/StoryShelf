@@ -32,6 +32,7 @@ import type { IntegrationsView } from "./admin-system-integrations.tsx";
 import { PublicOriginCard, type PublicOriginView } from "./admin-system-origin.tsx";
 import { RuntimeStatusCard } from "./admin-system-status.tsx";
 import { CaptureTargetsCard, type UnreachableView } from "./admin-system-targets.tsx";
+import { VersionCard, type VersionView } from "./admin-system-version.tsx";
 import { NotificationsPausedNotice } from "./notifications-paused.tsx";
 import { RetentionPausedNotice } from "./retention-paused.tsx";
 /** Data for the site-admin System page (adapters, health, safe config). */
@@ -75,6 +76,8 @@ export interface AdminSystemData {
   deliveries?: { failed24h: number } | undefined;
   /** User and invite counts for the Overview tile (counts only); absent with sign-in off. */
   people?: { users: number; pendingInvites: number; inactive: number } | undefined;
+  /** Running and latest published version and the schema state (#1525); absent in older fixtures. */
+  version?: VersionView | undefined;
   /** The effective configuration with each value's source (Server tab); absent without a loaded file. */
   configuration?: ServerConfigView | undefined;
 }
@@ -363,6 +366,7 @@ export function renderAdminServerPage(data: AdminSystemData, allSettings = false
     "server",
     <VStack gap="lg">
       <ServerFacts data={data} />
+      {data.version ? <VersionCard version={data.version} /> : null}
       <OriginSection origin={data.publicOrigin} />
       <RuntimeSection rows={report.statuses} />
       {data.configuration ? (

@@ -218,6 +218,7 @@ variable "config" {
         "uploads",
         "builds",
         "serverTiming",
+        "updateCheck",
         "ai",
         "notifications",
         "integrations",
