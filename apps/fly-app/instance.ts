@@ -57,6 +57,7 @@ import {
   runnerOptionsFrom,
   trustProxyFrom,
   uiFrom,
+  refuseAdminAsReadOnly,
   refusePlaceholders,
   type DemoFile,
 } from "./file-settings.ts";
@@ -224,6 +225,7 @@ function refuseBadSettings(env: Env, raw: ServerConfigFile): void {
   refuseLegacyVariables(env);
   requireAuthOnFly(env);
   refusePlaceholders(raw);
+  refuseAdminAsReadOnly(demoFile(raw));
 }
 
 /** Email, git, design and notifications, from the file's keys (as core's readers take them) and the secrets. */

@@ -4,6 +4,7 @@ import {
   aiSettingsFrom,
   coreEnv,
   dataDirOf,
+  refuseAdminAsReadOnly,
   refusePlaceholders,
   operatorConfigFrom,
   runnerOptionsFrom,
@@ -97,6 +98,30 @@ describe("refusePlaceholders", () => {
   it("passes a file without one", () => {
     expect(() =>
       refusePlaceholders({ storage: { bucket: "real" }, serverTiming: true }),
+    ).not.toThrow();
+  });
+});
+
+describe("refuseAdminAsReadOnly", () => {
+  it("refuses the admin email in the read-only list, whatever its case", () => {
+    expect(() =>
+      refuseAdminAsReadOnly({
+        auth: {
+          admin: { email: "Demo@Storyshelf.js.org" },
+          readOnlyAccounts: ["demo@storyshelf.js.org"],
+        },
+      }),
+    ).toThrow("auth.admin.email is also listed in auth.readOnlyAccounts");
+  });
+
+  it("passes a separate admin", () => {
+    expect(() =>
+      refuseAdminAsReadOnly({
+        auth: {
+          admin: { email: "owner@example.com" },
+          readOnlyAccounts: ["demo@storyshelf.js.org"],
+        },
+      }),
     ).not.toThrow();
   });
 });

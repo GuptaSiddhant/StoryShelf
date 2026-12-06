@@ -196,3 +196,18 @@ export function refusePlaceholders(file: ServerConfigFile): void {
     );
   }
 }
+
+/**
+ * Refuses an `auth.admin.email` that is also a read-only account (#1088). The boot's
+ * `ensurePasswordAdmin` keeps an existing user's role and only sets its password, so that would hand
+ * the admin password to the published demo account without making it an admin.
+ */
+export function refuseAdminAsReadOnly(file: DemoFile): void {
+  const admin = adminEmailOf(file).trim().toLowerCase();
+  const readOnly = (file.auth?.readOnlyAccounts ?? []).map((email) => email.trim().toLowerCase());
+  if (readOnly.includes(admin)) {
+    throw new Error(
+      "auth.admin.email is also listed in auth.readOnlyAccounts; give the admin its own email",
+    );
+  }
+}
