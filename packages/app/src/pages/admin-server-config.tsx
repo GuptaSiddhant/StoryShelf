@@ -51,7 +51,10 @@ export function groupSettings(settings: readonly EffectiveSetting[], all: boolea
 }
 
 /** The reference page's anchor for a key (a list item's index reads as `[]`). */
-function docsLink(key: string): string {
+function docsLink(row: EffectiveSetting): string {
+  // A secret has no heading of its own: the reference lists them under one.
+  if (row.secret) return docsUrl("guides/config-reference/#secrets-in-the-environment");
+  const key = row.key;
   const slug = key
     .replaceAll(/\[\d+\]/gu, "[]")
     .toLowerCase()
@@ -73,7 +76,7 @@ function SettingRow(props: {
   return (
     <tr>
       <td>
-        <a href={docsLink(row.key)} rel="noopener">
+        <a href={docsLink(row)} rel="noopener">
           <code>{row.key}</code>
         </a>
       </td>

@@ -66,3 +66,12 @@ describe("ConfigurationCard", () => {
     expect(await render(ConfigurationCard({ config, all: false }))).toContain("No config file");
   });
 });
+
+describe("docs links", () => {
+  it("links a secret to the reference's one secrets section and a setting to its own heading", async () => {
+    const secretRow = SERVER_SETTINGS.find((row) => row.secret && row.env.length > 0);
+    const out = await html(true, { [secretRow?.env[0] ?? ""]: SENTINEL });
+    expect(out).toContain("#secrets-in-the-environment");
+    expect(out).toContain("config-reference/#publicbaseurl");
+  });
+});

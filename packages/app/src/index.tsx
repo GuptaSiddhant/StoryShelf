@@ -10,12 +10,7 @@ import {
   resolveShelfOptions,
   sequentialTransactionsWarning,
 } from "@storyshelf/core/config";
-import type {
-  LoadedServerConfig,
-  ResolvedShelfOptions,
-  ShelfConfig,
-  ShelfOptions,
-} from "@storyshelf/core/config";
+import type { ResolvedShelfOptions, ShelfConfig, ShelfOptions } from "@storyshelf/core/config";
 import type { Logger } from "@storyshelf/core/logger";
 /**
  * StoryShelf app: compose database, storage, capture, auth, and notifier
@@ -68,6 +63,7 @@ import { serverTiming } from "./middleware/server-timing.ts";
 import { setupGate, type MiddlewareWiring } from "./middleware/setup-gate.ts";
 import type { StoreScopeDeps } from "./middleware/store-scope.ts";
 import { packageVersion } from "./package-version.ts";
+import type { ServerConfigView } from "./pages/admin-server-config.tsx";
 import { registerAdminDefaults } from "./routers/admin-defaults.ts";
 import { registerAdminGit } from "./routers/admin-git.ts";
 import { registerAdminInvites } from "./routers/admin-invites.tsx";
@@ -170,7 +166,7 @@ function assembleApp(
   options: ResolvedShelfOptions,
   scoped: ResolvedShelfOptions,
   mode: ShelfAppMode,
-  serverConfig?: LoadedServerConfig,
+  serverConfig?: ServerConfigView,
 ): void {
   const runtime = resolveRuntime(options);
   warnOnServerless(options, runtime.logger);

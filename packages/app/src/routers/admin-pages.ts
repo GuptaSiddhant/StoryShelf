@@ -1,7 +1,6 @@
 import type { DatabaseAdapter } from "@storyshelf/core/adapter/database";
 import type { AdapterSetupResult, AdapterSetupSources } from "@storyshelf/core/adapter/setup";
 import type { Auth } from "@storyshelf/core/auth";
-import { effectiveSettings, type LoadedServerConfig } from "@storyshelf/core/config";
 import {
   type CredentialProbe,
   GIT_CHANNELS_STOP_RELEASE,
@@ -58,7 +57,7 @@ export interface AdminPageDeps {
   getSettled: () => AdapterSetupResult | null;
   bootTimeMs: number;
   version: string;
-  serverConfig?: LoadedServerConfig | undefined;
+  serverConfig?: ServerConfigView | undefined;
 }
 
 /** The full report with the admin-only status rows. */
@@ -80,19 +79,9 @@ async function adminReport(
     : report;
 }
 
-/** The Configuration card's data: the file's location and each setting's safe line; none without a loaded file. */
-function serverConfigView(loaded: LoadedServerConfig | undefined): ServerConfigView | undefined {
-  return loaded === undefined
-    ? undefined
-    : {
-        location: loaded.location ?? null,
-        settings: effectiveSettings(loaded.file, process.env),
-      };
-}
-
 /** The Server tab, with the Configuration card when the app was given its loaded config file. */
 function serverPage(data: AdminSystemData, deps: AdminPageDeps, all: boolean): RenderedContent {
-  const configuration = serverConfigView(deps.serverConfig);
+  const configuration = deps.serverConfig;
   return renderAdminServerPage(
     configuration === undefined ? data : { ...data, configuration },
     all,
