@@ -1,8 +1,17 @@
 {
-  // The demo's settings (ADR 0056). `fly.toml` delivers this file to /app/config/storyshelf.server.jsonc
-  // with [[files]]; the official image reads it. Secrets are Fly secrets, never here:
-  // SHELF_SECRET, SHELF_ADMIN_PASSWORD, SHELF_ADMIN_TOKEN, ANTHROPIC_API_KEY and the Tigris AWS_* values.
+  // The demo's settings (ADR 0056, #1088). `fly.toml` delivers this file to /app/config/storyshelf.server.jsonc
+  // with [[files]]; the demo's instance (and the official image) reads it, and refuses a setting that is
+  // also set in the environment. Secrets are Fly secrets, never here: SHELF_SECRET, SHELF_ADMIN_PASSWORD,
+  // SHELF_ADMIN_TOKEN, SHELF_DEMO_VIEWER_PASSWORD, ANTHROPIC_API_KEY, FLY_SPRITES_TOKEN,
+  // SPRITE_BROWSER_SECRET and the Tigris AWS_* values. A `REPLACE-ME` value refuses boot until it is filled.
   "publicBaseUrl": "https://storyshelf.fly.dev",
+
+  // SQLite and the scratch space on the Fly volume (`[[mounts]]` in fly.toml).
+  "dataDir": "/data",
+
+  // Objects on Tigris (S3-compatible). The endpoint, region and keys are the AWS_* Fly secrets. With
+  // kind s3 a missing bucket refuses boot instead of writing to the volume.
+  "storage": { "kind": "s3", "bucket": "REPLACE-ME-tigris-bucket" },
 
   // Daily purge of builds older than 7 days (baselines and pinned builds are kept; ADR 0039).
   "retention": { "purgeTtlDays": 7 },
@@ -10,9 +19,16 @@
   // Server-Timing headers (#872, #1548).
   "serverTiming": true,
 
-  // The demo's one published read-only account (#1275, #1274). Its password is the Fly secret
-  // SHELF_DEMO_VIEWER_PASSWORD (set by the owner; never put it here).
-  "auth": { "readOnlyAccounts": ["demo@storyshelf.js.org"] },
+  // AI insights (ADR 0016): on only with the ANTHROPIC_API_KEY secret. The model the demo has always run.
+  "ai": { "model": "claude-haiku-5-5" },
+
+  "auth": {
+    // The local admin; the password is the SHELF_ADMIN_PASSWORD secret.
+    "admin": { "email": "REPLACE-ME@storyshelf.js.org" },
+    // The demo's one published read-only account (#1275, #1274). Its password is the Fly secret
+    // SHELF_DEMO_VIEWER_PASSWORD (set by the owner; never put it here).
+    "readOnlyAccounts": ["demo@storyshelf.js.org"],
+  },
 
   "branding": {
     "signIn": {

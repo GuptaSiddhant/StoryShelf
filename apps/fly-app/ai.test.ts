@@ -2,7 +2,7 @@ import { createAi } from "@storyshelf/ai";
 import type * as AiModule from "@storyshelf/ai";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
-  aiFromEnv,
+  aiFrom,
   aiLogFields,
   CALLS_PER_PROJECT_PER_HOUR,
   DEFAULT_AI_MODEL,
@@ -26,17 +26,17 @@ beforeEach(() => {
   vi.mocked(createAi).mockClear();
 });
 
-describe("aiFromEnv", () => {
+describe("aiFrom", () => {
   it.each([{}, { ANTHROPIC_API_KEY: "" }, { ANTHROPIC_API_KEY: undefined }])(
     "gives no AI without the key, so the demo boots as before (%o)",
     (env) => {
-      expect(aiFromEnv(env)).toBeUndefined();
+      expect(aiFrom(env)).toBeUndefined();
       expect(createAi).not.toHaveBeenCalled();
     },
   );
 
   it("gives one `default` profile with images off and the budget defaults", () => {
-    const ai = aiFromEnv(withKey);
+    const ai = aiFrom(withKey);
 
     expect(ai?.profileNames()).toEqual(["default"]);
     expect(ai?.defaultProfile()).toBe("default");
@@ -53,7 +53,7 @@ describe("aiFromEnv", () => {
   });
 
   it("hands the engine the text-only profile and the small output caps", () => {
-    aiFromEnv(withKey);
+    aiFrom(withKey);
 
     const [options] = vi.mocked(createAi).mock.calls[0] ?? [];
     const profile = options?.profiles["default"];
@@ -69,29 +69,40 @@ describe("aiFromEnv", () => {
   });
 
   it("passes the boot check without a billed call", async () => {
-    const ai = aiFromEnv(withKey);
+    const ai = aiFrom(withKey);
 
     // The pinned provider's model specification must be one the pinned `ai` core can drive.
     await expect(ai?.setup()).resolves.toBeUndefined();
     await expect(ai?.health()).resolves.toEqual({ ok: true });
   });
 
-  it("ignores SHELF_AI_MODEL and SHELF_AI_DAILY_TOKENS: the demo's model and budget are fixed", () => {
-    const ai = aiFromEnv({
+  it("takes the model and the budget from the file's ai.* keys", () => {
+    const ai = aiFrom(withKey, {
+      model: "claude-sonnet-5-5",
+      dailyTokens: 250_000,
+      callsPerProjectPerHour: 2,
+    });
+
+    expect(ai?.modelId("default", "triage")).toBe(idOf("claude-sonnet-5-5"));
+    expect(ai?.modelId("default", "health")).toBe(idOf("claude-sonnet-5-5"));
+    expect(ai?.budget()).toMatchObject({ dailyTokens: 250_000, perProjectCallsPerHour: 2 });
+  });
+
+  it("never reads SHELF_AI_* from the environment (boot refuses those names instead)", () => {
+    const ai = aiFrom({
       ...withKey,
       SHELF_AI_MODEL: "claude-sonnet-5-5",
-      SHELF_AI_DAILY_TOKENS: "250000",
+      SHELF_AI_DAILY_TOKENS: "1",
     });
 
     expect(ai?.modelId("default", "triage")).toBe(idOf(DEFAULT_AI_MODEL));
-    expect(ai?.modelId("default", "health")).toBe(idOf(DEFAULT_AI_MODEL));
     expect(ai?.budget().dailyTokens).toBe(DEFAULT_DAILY_TOKENS);
   });
 });
 
 describe("what reaches a log", () => {
   it("names the model and never the key", async () => {
-    const ai = aiFromEnv(withKey);
+    const ai = aiFrom(withKey);
 
     expect(aiLogFields(ai)).toEqual({ aiModel: idOf("claude-haiku-5-5") });
     // Nothing the demo logs or serves about the AI carries the key, and none of it is built from it.

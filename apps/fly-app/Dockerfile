@@ -58,7 +58,8 @@ RUN printf '#!/bin/sh\nexec node /app/dist/bin.mjs "$@"\n' > /usr/local/bin/stor
 RUN node node_modules/playwright-core/cli.js install --with-deps --only-shell chromium
 ENV NODE_ENV=production
 ENV PORT=3000
-ENV SHELF_DATA_DIR=/data
+# No StoryShelf setting here: the data directory (`dataDir`, default /data) and every other setting
+# are in storyshelf.server.jsonc, and a variable that sets one refuses boot (ADR 0056, #1088).
 EXPOSE 3000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
   CMD node -e "fetch('http://127.0.0.1:'+(process.env.PORT||3000)+'/api/v1/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
