@@ -697,6 +697,13 @@ jobs:
             echo "::endgroup::"
           done
 
+      - name: terraform test (rendered server config keeps its types)
+        if: steps.filter.outputs.run == 'true'
+        run: |
+          set -e
+          terraform -chdir=deploy/terraform/aws init -backend=false -input=false
+          terraform -chdir=deploy/terraform/aws test
+
   # The Helm chart under deploy/helm (#1558, ADR 0050): lint, render every values file against
   # values.schema.json, refuse what the chart must refuse, then install it in kind in both storage
   # modes with the image built from this commit and run scripts/smoke.sh against the Service.
