@@ -14,3 +14,17 @@ describe("serverConfigView", () => {
     expect(view.location).toBe("/p/x.jsonc");
   });
 });
+
+describe("renamed settings", () => {
+  it("shows nothing for an old variable name, and nothing for a name that is not in the registry", () => {
+    const view = serverConfigView(
+      { origin: "none", file: {} },
+      { DATA_DIR: "/old", PUBLIC_BASE_URL: "https://old.example.com", SHELF_NOT_A_SETTING: "x" },
+    );
+    const dataDir = view.settings.find((setting) => setting.key === "dataDir");
+    expect(dataDir).toMatchObject({ source: "default" });
+    expect(JSON.stringify(view)).not.toMatch(
+      /\/old|old\.example\.com|SHELF_NOT_A_SETTING|DATA_DIR\b/u,
+    );
+  });
+});
