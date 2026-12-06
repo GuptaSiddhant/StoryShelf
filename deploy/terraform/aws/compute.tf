@@ -11,14 +11,19 @@ locals {
 
   # The module owns the database block when it creates the database (RDS with IAM sign-in); the
   # operator's own `config.database` keys (poolMax, ca, ...) are merged beneath it.
-  database_config = local.create_database ? {
+  #
+  # The block is built through JSON on purpose: the two branches of a conditional between an object
+  # and `{}` have different types, so Terraform unifies them to `map(string)` and `port` would be
+  # written as "5432", which the image's strict config validation refuses (#1630). `jsondecode`
+  # keeps each value's own type.
+  database_config = jsondecode(local.create_database ? jsonencode({
     kind   = "postgres-rds-iam"
     host   = aws_db_instance.main[0].address
     port   = aws_db_instance.main[0].port
     user   = local.database_user
     name   = local.database_name
     region = var.region
-  } : {}
+  }) : "{}")
 
   # One config file for the image (ADR 0056): the operator's `config` object, with the keys this
   # module derives from its own resources laid over it. Secrets never go in it; they are the
