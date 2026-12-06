@@ -75,4 +75,10 @@ describe("operatorConfigFrom and aiSettingsFrom", () => {
     expect(aiSettingsFrom(file)).toEqual({ model: "claude-sonnet-5-5", dailyTokens: 5 });
     expect(operatorConfigFrom({})).toEqual({});
   });
+
+  it("puts updateCheck.enabled from the file at config.updateCheck, and nothing when unset", () => {
+    expect(operatorConfigFrom({ updateCheck: { enabled: false } })).toEqual({ updateCheck: false });
+    expect(operatorConfigFrom({ updateCheck: { enabled: true } })).toEqual({ updateCheck: true });
+    expect(operatorConfigFrom({})).toEqual({});
+  });
 });

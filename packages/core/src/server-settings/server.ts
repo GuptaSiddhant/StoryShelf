@@ -90,6 +90,16 @@ export const SERVER_ROWS = [
     env: ["SHELF_OUTBOUND_ALLOW_HTTP"],
   },
   {
+    key: "updateCheck.enabled",
+    schema: z.boolean(),
+    default: true,
+    description:
+      "`false` turns off the daily lookup of the latest published release that the admin Server tab shows; set it on an air-gapped install. The request carries no instance id and no origin (default `true`). Only the config file can set it.",
+    example: false,
+    secret: false,
+    env: [],
+  },
+  {
     key: "observability.enabled",
     schema: z.boolean(),
     description:

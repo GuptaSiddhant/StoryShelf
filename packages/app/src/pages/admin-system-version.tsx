@@ -30,7 +30,7 @@ export function upgradeAvailable(
 }
 
 const UNKNOWN_TEXT = {
-  off: "The latest-version check is off (updateCheck.enabled / SHELF_UPDATE_CHECK).",
+  off: "The latest-version check is off (`updateCheck.enabled` in the config file).",
   unavailable: "The latest version could not be looked up. It is checked again tomorrow.",
   "not-a-release": "This server does not run a published release, so there is nothing to compare.",
 } as const;

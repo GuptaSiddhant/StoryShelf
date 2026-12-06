@@ -10,6 +10,7 @@
 import type { AdapterSetupResult, AdapterSetupSources } from "@storyshelf/core/adapter/setup";
 import type { ShelfRouter } from "../app-types.ts";
 import { loadCredentialProbe } from "../credentials.ts";
+import type { ServerConfigView } from "../pages/admin-server-config.tsx";
 import { getStore, testingEnabled } from "../store.ts";
 import { targetStates } from "../targets.ts";
 import { collectHealthReport, type AdapterState } from "./health-report.ts";
@@ -22,6 +23,8 @@ export interface HealthDeps {
   getSettled: () => AdapterSetupResult | null;
   bootTimeMs: number;
   version: string;
+  /** The loaded config file, for the admin Server tab's Configuration card. */
+  serverConfig?: ServerConfigView | undefined;
 }
 
 /** Liveness body: process-level only, safe for unauthenticated probes. */

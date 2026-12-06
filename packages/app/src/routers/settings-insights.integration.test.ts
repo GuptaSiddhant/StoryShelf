@@ -32,9 +32,9 @@ async function bootTwoProjects() {
 }
 
 describe("Insights queue isolation between projects", () => {
-  it("lists only the project's own queued builds on the Insights tab", async () => {
+  it("lists only the project's own queued builds on the Activity page", async () => {
     const { app, docsBuild, shopBuild } = await bootTwoProjects();
-    const html = await (await app.request("/projects/docs/settings/insights")).text();
+    const html = await (await app.request("/projects/docs/jobs")).text();
     expect(html).toContain(docsBuild.id);
     expect(html).not.toContain(shopBuild.id);
   });
@@ -48,7 +48,7 @@ describe("Insights queue isolation between projects", () => {
 
   it("answers 404 for a project that does not exist, on both views", async () => {
     const { app } = await bootTwoProjects();
-    expect((await app.request("/projects/ghost/settings/insights")).status).toBe(404);
+    expect((await app.request("/projects/ghost/jobs")).status).toBe(404);
     expect((await app.request("/projects/ghost/jobs?partial=queue")).status).toBe(404);
   });
 });

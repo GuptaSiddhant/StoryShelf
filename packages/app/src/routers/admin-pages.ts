@@ -36,6 +36,7 @@ import { renderAdminDeliveriesPage } from "../pages/admin-deliveries.tsx";
 import { renderAdminJobsPage } from "../pages/admin-jobs.tsx";
 import { renderAdminOverviewPage } from "../pages/admin-overview.tsx";
 import { renderAdminPeoplePage } from "../pages/admin-people.tsx";
+import type { ServerConfigView } from "../pages/admin-server-config.tsx";
 import { renderAdminStoragePage } from "../pages/admin-storage.tsx";
 import type { IntegrationsView } from "../pages/admin-system-integrations.tsx";
 import type { VersionView } from "../pages/admin-system-version.tsx";
@@ -44,6 +45,7 @@ import {
   renderAdminServerPage,
   type AdminSystemData,
 } from "../pages/admin-system.tsx";
+import type { RenderedContent } from "../shell/document.tsx";
 import { getStore } from "../store.ts";
 import { runnerTargets, unreachableTargets } from "../targets.ts";
 import { registerAdminDefaultsPage } from "./admin-defaults-page.ts";
@@ -60,6 +62,7 @@ export interface AdminPageDeps {
   getSettled: () => AdapterSetupResult | null;
   bootTimeMs: number;
   version: string;
+  serverConfig?: ServerConfigView | undefined;
 }
 
 /** The full report with the admin-only status rows. */
@@ -98,6 +101,15 @@ async function versionView(
     release: await releases.status(running),
     schema: { recorded, decision: decideMigration(running, recorded) },
   };
+}
+
+/** The Server tab, with the Configuration card when the app was given its loaded config file. */
+function serverPage(data: AdminSystemData, deps: AdminPageDeps, all: boolean): RenderedContent {
+  const configuration = deps.serverConfig;
+  return renderAdminServerPage(
+    configuration === undefined ? data : { ...data, configuration },
+    all,
+  );
 }
 
 /** What every System section reads: the health report, the safe config and the capture view. */
@@ -141,7 +153,7 @@ export function registerAdminPages(app: ShelfRouter, deps: AdminPageDeps, auth?:
     requireSiteAdmin(c);
     const data = await systemData(deps, auth);
     c.header("Cache-Control", "no-store");
-    return c.html(renderAdminServerPage(data));
+    return c.html(serverPage(data, deps, c.req.query("all") === "1"));
   });
 
   app.get("/admin/capture", async (c) => {

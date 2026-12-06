@@ -72,7 +72,7 @@ StoryShelf makes outbound connections only for the integrations you configure:
 - the design provider (Figma), if enabled
 - an AI provider, if you configure one: AI is off until a site admin picks a profile for a project, and only that provider receives data. See [Privacy and safety](/ai/privacy/)
 - remote browsers or a Playwright farm, if you use them
-- the npm registry, once a day, to show the latest published release on the admin Server tab. The request is a plain read of the `@storyshelf/app` package page: it carries no instance id, no origin and no project data, and a failure is silent. Set `updateCheck.enabled` to `false` (`SHELF_UPDATE_CHECK=false`) on an air-gapped install and nothing is sent
+- the npm registry, once a day, to show the latest published release on the admin Server tab. The request is a plain read of the `@storyshelf/app` package page: it carries no instance id, no origin and no project data, and a failure is silent. Set `updateCheck.enabled` to `false` in `storyshelf.server.jsonc` on an air-gapped install and nothing is sent
 - your own OpenTelemetry collector, if you set an endpoint: traces and metrics go there and nowhere else. See [Observability](/guides/observability/)
 
 ### URLs that projects set

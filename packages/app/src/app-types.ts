@@ -7,6 +7,7 @@ import type { StorageAdapter } from "@storyshelf/core/adapter/storage";
 import type { ShelfConfig, UIConfig } from "@storyshelf/core/config";
 import type { createShelfLogger, Logger } from "@storyshelf/core/logger";
 import type { AuthUser } from "@storyshelf/core/types";
+import type { ServerConfigView } from "./pages/admin-server-config.tsx";
 
 /** Per-request shelf context (adapters, config, user, capture queue). */
 export interface ShelfContext {
@@ -40,6 +41,8 @@ export type ShelfAppMode = "serve" | "migrate" | "tool";
 export interface ShelfAppOptions {
   /** Default `serve`. */
   mode?: ShelfAppMode;
+  /** The loaded config file (ADR 0056): the admin Server tab shows where each setting came from. */
+  serverConfig?: ServerConfigView;
 }
 
 /** App-scoped adapter lifecycle namespace (single `lifecycle` prop avoids Hono collisions). */

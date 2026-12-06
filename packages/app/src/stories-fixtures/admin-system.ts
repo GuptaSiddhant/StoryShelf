@@ -1,3 +1,5 @@
+import { effectiveSettings } from "@storyshelf/core/config";
+import type { ServerConfigView } from "../pages/admin-server-config.tsx";
 import type { IntegrationsView } from "../pages/admin-system-integrations.tsx";
 import type { AdminSystemData } from "../pages/admin-system.tsx";
 import type { HealthReport } from "../routers/health-report.ts";
@@ -158,3 +160,15 @@ export const versionViews = {
     schema: { recorded: "0.9.0", decision: "skip" },
   },
 } as const satisfies Record<string, NonNullable<AdminSystemData["version"]>>;
+
+/** The Configuration card's data: a file setting, an env setting, a set secret and defaults. */
+export const configurationView = (secretSet = true): ServerConfigView => ({
+  location: "/app/config/storyshelf.server.jsonc",
+  settings: effectiveSettings(
+    { publicBaseUrl: "https://shelf.example.com", retention: { purgeTtlDays: 45 } },
+    {
+      SHELF_MAX_UPLOAD_BYTES: "500MB",
+      ...(secretSet ? { SHELF_SECRET: "story-fixture-secret-value" } : {}),
+    },
+  ),
+});

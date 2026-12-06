@@ -147,17 +147,6 @@ const SERVING_SETTINGS = [
     env: ["SHELF_SERVER_TIMING"],
     operator: { option: "serverTiming", kind: "boolean", envExample: "true" },
   },
-  {
-    key: "updateCheck.enabled",
-    schema: z.boolean(),
-    default: true,
-    description:
-      "`false` turns off the daily lookup of the latest published release that the admin Server tab shows; set it on an air-gapped install. The request carries no instance id and no origin (default `true`).",
-    example: false,
-    secret: false,
-    env: ["SHELF_UPDATE_CHECK"],
-    operator: { option: "updateCheck", kind: "boolean", envExample: "false" },
-  },
 ] as const satisfies readonly ServerSetting[];
 
 const AI_SETTINGS = [

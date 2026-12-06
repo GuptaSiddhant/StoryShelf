@@ -1,7 +1,11 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { SERVER_CONFIG_REFERENCE_PATH, serverConfigReference } from "./reference.ts";
+import {
+  SERVER_CONFIG_REFERENCE_PATH,
+  serverConfigReference,
+  settingGroupOf,
+} from "./reference.ts";
 import { FILE_SETTINGS, SERVER_SECRETS } from "./registry.ts";
 
 const ROOT = join(import.meta.dirname, "../../../..");
@@ -25,5 +29,16 @@ describe("the configuration reference page", () => {
     for (const name of SERVER_SECRETS) {
       expect(generated).toContain(`\`${name}\``);
     }
+  });
+});
+
+describe("settingGroupOf", () => {
+  it("names the docs group of a key, and of a list item", () => {
+    expect(settingGroupOf("publicBaseUrl")).toEqual({ id: "", title: "Server" });
+    expect(settingGroupOf("capture.concurrency").title).toBe("Capture");
+    expect(settingGroupOf("remoteBrowsers[2].name")).toEqual({
+      id: "remoteBrowsers",
+      title: "Remote browsers",
+    });
   });
 });

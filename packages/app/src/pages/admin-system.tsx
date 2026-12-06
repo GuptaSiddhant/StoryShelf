@@ -26,6 +26,7 @@ import {
   valueWithUnit,
 } from "../ui/components.tsx";
 import { renderAdminPage } from "./admin-layout.tsx";
+import { ConfigurationCard, type ServerConfigView } from "./admin-server-config.tsx";
 import { UnverifiedDefaultNotice, type UnverifiedDefaultProject } from "./admin-system-branch.tsx";
 import type { IntegrationsView } from "./admin-system-integrations.tsx";
 import { PublicOriginCard, type PublicOriginView } from "./admin-system-origin.tsx";
@@ -77,6 +78,8 @@ export interface AdminSystemData {
   people?: { users: number; pendingInvites: number; inactive: number } | undefined;
   /** Running and latest published version and the schema state (#1525); absent in older fixtures. */
   version?: VersionView | undefined;
+  /** The effective configuration with each value's source (Server tab); absent without a loaded file. */
+  configuration?: ServerConfigView | undefined;
 }
 
 /** What the deployment has paused and why: notifications (no public URL) and build retention. */
@@ -357,7 +360,7 @@ function RuntimeSection(props: {
 }
 
 /** System → Server: the facts, public origin, runtime, credentials and adapters. */
-export function renderAdminServerPage(data: AdminSystemData): RenderedContent {
+export function renderAdminServerPage(data: AdminSystemData, allSettings = false): RenderedContent {
   const { report, config, credentials } = data;
   return renderAdminPage(
     "server",
@@ -366,6 +369,11 @@ export function renderAdminServerPage(data: AdminSystemData): RenderedContent {
       {data.version ? <VersionCard version={data.version} /> : null}
       <OriginSection origin={data.publicOrigin} />
       <RuntimeSection rows={report.statuses} />
+      {data.configuration ? (
+        <div>
+          <ConfigurationCard config={data.configuration} all={allSettings} />
+        </div>
+      ) : null}
       {credentials ? (
         <div>
           <CredentialsCard probe={credentials} config={config} />

@@ -39,6 +39,12 @@ const GROUP_TITLES: Readonly<Record<string, string>> = {
   git: "Git hosts",
 };
 
+/** The group of a key (`capture.concurrency`, or a list item `remoteBrowsers[0].name`): id and docs title. */
+export function settingGroupOf(key: string): { id: string; title: string } {
+  const id = groupOf(key.replaceAll(/\[\d+\]/gu, "[]"));
+  return { id, title: GROUP_TITLES[id] ?? id };
+}
+
 function code(text: string): string {
   return `\`${text}\``;
 }

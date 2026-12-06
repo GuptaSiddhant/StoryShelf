@@ -89,6 +89,16 @@ Exact hostnames, or `host:port`, that project URLs may reach even on a private a
 - **Default:** `false`
 - **Example:** `true`
 
+### updateCheck
+
+#### `updateCheck.enabled`
+
+`false` turns off the daily lookup of the latest published release that the admin Server tab shows; set it on an air-gapped install. The request carries no instance id and no origin (default `true`). Only the config file can set it.
+
+- **Type:** `true` or `false`
+- **Default:** `true`
+- **Example:** `false`
+
 ### Observability
 
 #### `observability.enabled`
@@ -566,16 +576,6 @@ Most entries an uploaded Storybook zip may hold (default 50000).
 - **Type:** `true` or `false`
 - **Default:** `false`
 - **Example:** `true`
-
-### updateCheck
-
-#### `updateCheck.enabled`
-
-`false` turns off the daily lookup of the latest published release that the admin Server tab shows; set it on an air-gapped install. The request carries no instance id and no origin (default `true`).
-
-- **Type:** `true` or `false`
-- **Default:** `true`
-- **Example:** `false`
 
 ### AI insights
 

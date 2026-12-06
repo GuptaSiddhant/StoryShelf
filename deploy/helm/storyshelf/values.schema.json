@@ -855,7 +855,7 @@
           "properties": {
             "enabled": {
               "type": "boolean",
-              "description": "`false` turns off the daily lookup of the latest published release that the admin Server tab shows; set it on an air-gapped install. The request carries no instance id and no origin (default `true`).",
+              "description": "`false` turns off the daily lookup of the latest published release that the admin Server tab shows; set it on an air-gapped install. The request carries no instance id and no origin (default `true`). Only the config file can set it.",
               "default": true,
               "examples": [false]
             }

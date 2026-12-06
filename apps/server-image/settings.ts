@@ -83,7 +83,12 @@ function operatorOptions(
 export function operatorConfigFrom(file: ServerConfigFile): ShelfConfig {
   const config = operatorOptions(file, "config") as ShelfConfig;
   const { outbound } = imageFile(file);
-  return outbound === undefined ? config : { ...config, outbound };
+  const updateCheck = fileValue(file, "updateCheck.enabled");
+  return {
+    ...config,
+    ...(outbound === undefined ? {} : { outbound }),
+    ...(typeof updateCheck === "boolean" ? { updateCheck } : {}),
+  };
 }
 
 /** The AI settings (`ai.model`, `ai.dailyTokens`, `ai.callsPerProjectPerHour`) the file sets. */

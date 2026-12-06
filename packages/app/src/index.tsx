@@ -63,6 +63,7 @@ import { serverTiming } from "./middleware/server-timing.ts";
 import { setupGate, type MiddlewareWiring } from "./middleware/setup-gate.ts";
 import type { StoreScopeDeps } from "./middleware/store-scope.ts";
 import { packageVersion } from "./package-version.ts";
+import type { ServerConfigView } from "./pages/admin-server-config.tsx";
 import { registerAdminDefaults } from "./routers/admin-defaults.ts";
 import { registerAdminGit } from "./routers/admin-git.ts";
 import { registerAdminInvites } from "./routers/admin-invites.tsx";
@@ -165,6 +166,7 @@ function assembleApp(
   options: ResolvedShelfOptions,
   scoped: ResolvedShelfOptions,
   mode: ShelfAppMode,
+  serverConfig?: ServerConfigView,
 ): void {
   const runtime = resolveRuntime(options);
   warnOnServerless(options, runtime.logger);
@@ -189,6 +191,7 @@ function assembleApp(
       getSettled: () => cell.settled,
       bootTimeMs: Date.now(),
       version: packageVersion(),
+      serverConfig,
     },
     runtime.logger,
   );
@@ -219,7 +222,13 @@ export function createShelfApp(
   const app = new OpenAPIHono<{ Variables: ShelfContext }>({
     defaultHook: rejectInvalidRequest,
   }) as ShelfApp;
-  assembleApp(app, options, instrumentedOptions(options), appOptions.mode ?? "serve");
+  assembleApp(
+    app,
+    options,
+    instrumentedOptions(options),
+    appOptions.mode ?? "serve",
+    appOptions.serverConfig,
+  );
 
   return app;
 }

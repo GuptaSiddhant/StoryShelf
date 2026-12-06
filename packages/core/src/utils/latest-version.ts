@@ -1,6 +1,6 @@
 /**
  * The latest published release of `@storyshelf/app`, for the admin Server tab and Overview (#1525).
- * Opt-out (`updateCheck.enabled`, `SHELF_UPDATE_CHECK=false`) for air-gapped installs, cached for a day, failing quietly:
+ * Opt-out (`updateCheck.enabled` in the config file) for air-gapped installs, cached for a day, failing quietly:
  * a lookup that is off or fails reads as "unknown", never an error. The request carries no instance
  * id and no origin, only the package name in the URL.
  */
