@@ -34,6 +34,7 @@ export {
   displayValue,
   effectiveSettings,
   envConflicts,
+  settingGroupOf,
   envNameOf,
   FILE_SETTINGS,
   fileValue,

@@ -3,6 +3,7 @@ import type { Meta } from "@storybook/html-vite";
 import { pageStory } from "../../.storybook/page.tsx";
 import {
   adminData,
+  configurationView,
   integrationStatuses,
   report,
   withDependencies,
@@ -97,4 +98,16 @@ export const RuntimeNeedsAttention = pageStory(() =>
       },
     }),
   ),
+);
+
+export const ConfigurationTop = pageStory(() =>
+  renderAdminServerPage(adminData({ configuration: configurationView() })),
+);
+
+export const ConfigurationAllSettings = pageStory(() =>
+  renderAdminServerPage(adminData({ configuration: configurationView(false) }), true),
+);
+
+export const ConfigurationNoFile = pageStory(() =>
+  renderAdminServerPage(adminData({ configuration: { ...configurationView(), location: null } })),
 );

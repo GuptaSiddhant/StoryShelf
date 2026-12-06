@@ -17,6 +17,7 @@ import { appsConstructed } from "../app-count.ts";
 import type { ShelfApp, ShelfAppMode } from "../app-types.ts";
 import { createShelfApp } from "../index.tsx";
 import { isShelfInstance, type InstanceEnv, type ShelfInstance } from "../instance-definition.ts";
+import { serverConfigView } from "../server-config-view.ts";
 import { missingPeerHint } from "./missing-peer.ts";
 
 /** Entry filenames tried in order, relative to the instance directory, when nothing names the module. */
@@ -154,7 +155,12 @@ export async function buildInstance(
   if (appsConstructed() !== loaded.appsBefore) {
     throw new Error(`${loaded.entry} constructed an app besides the bin's. ${CONTRACT}`);
   }
-  return { ...loaded, options, config, app: createShelfApp(options, { mode }) };
+  return {
+    ...loaded,
+    options,
+    config,
+    app: createShelfApp(options, { mode, serverConfig: serverConfigView(config, env) }),
+  };
 }
 
 /**

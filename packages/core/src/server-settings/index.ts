@@ -20,7 +20,11 @@ export {
   serverConfigJsonSchema,
   type JsonSchema,
 } from "./json-schema.ts";
-export { SERVER_CONFIG_REFERENCE_PATH, serverConfigReference } from "./reference.ts";
+export {
+  SERVER_CONFIG_REFERENCE_PATH,
+  serverConfigReference,
+  settingGroupOf,
+} from "./reference.ts";
 export type {
   NonConfigName,
   NonConfigReason,
