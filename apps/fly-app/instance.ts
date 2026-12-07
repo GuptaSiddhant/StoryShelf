@@ -53,6 +53,7 @@ import {
   coreEnv,
   dataDirOf,
   demoFile,
+  imageOptionsFrom,
   operatorConfigFrom,
   runnerOptionsFrom,
   trustProxyFrom,
@@ -136,7 +137,7 @@ function openParts(
   const ai = aiFrom(env, aiSettingsFrom(raw));
   logParts(logger, storageLog, sprite !== null, ai);
   const runner = createCaptureRunner({ browsers: browsersFor(sprite), ...runnerOptionsFrom(file) });
-  return { database, storage, testing: { runner }, ai };
+  return { database, storage, testing: { runner, ...imageOptionsFrom(file) }, ai };
 }
 
 interface AuthParts {

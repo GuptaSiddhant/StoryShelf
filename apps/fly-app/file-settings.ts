@@ -10,6 +10,7 @@
  * app's files are not there. This file goes with the rest of `apps/fly-app` once the demo runs the
  * official image.
  */
+import type { ShelfOptions } from "@storyshelf/core/config";
 import {
   FILE_SETTINGS,
   fileValue,
@@ -38,6 +39,7 @@ export interface DemoFile {
   storage?: { kind?: string; bucket?: string };
   auth?: { admin?: { email?: string }; readOnlyAccounts?: string[] };
   branding?: { name?: string; logoUrl?: string; signIn?: SignInFile };
+  imageEngine?: { kind?: "pngjs" | "sharp"; diffWorkers?: number };
   capture?: {
     concurrency?: number;
     navigationTimeoutMs?: number;
@@ -144,6 +146,17 @@ export function aiSettingsFrom(file: ServerConfigFile): AiSettings {
 export function runnerOptionsFrom(file: DemoFile): NonNullable<DemoFile["capture"]> {
   // A JSON file holds no `undefined`, so every key the file sets is a value.
   return { ...file.capture };
+}
+
+/** `testing.images` and `testing.compare` from `imageEngine` (the engine and the diff workers; 0 is kept). */
+export function imageOptionsFrom(
+  file: DemoFile,
+): Pick<NonNullable<ShelfOptions["testing"]>, "images" | "compare"> {
+  const { kind, diffWorkers } = file.imageEngine ?? {};
+  return {
+    ...(kind === undefined ? {} : { images: { engine: kind } }),
+    ...(diffWorkers === undefined ? {} : { compare: { threads: diffWorkers } }),
+  };
 }
 
 /** The key prefixes whose settings core reads by their environment names. */

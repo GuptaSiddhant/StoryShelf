@@ -83,12 +83,17 @@ PY
 
 # The bucket the config file names, read with the same JSONC parser the server uses.
 FILE=$(python3 -c 'import sys, tomllib; print(tomllib.load(open(sys.argv[1], "rb"))["files"][0]["local_path"])' "$TOML")
-BUCKET=$(node --input-type=module -e '
+# Also the storage kind the demo should report: "local" when the file says so (the documented
+# rollback), else "s3" once a bucket is named; the volume otherwise.
+read -r BUCKET STORAGE_KIND < <(node --input-type=module -e '
   import { createRequire } from "node:module";
   import { readFileSync } from "node:fs";
   const { parse } = createRequire(process.cwd() + "/packages/core/package.json")("jsonc-parser");
-  process.stdout.write(parse(readFileSync(process.argv[1], "utf8"))?.storage?.bucket ?? "");
+  const storage = parse(readFileSync(process.argv[1], "utf8"))?.storage ?? {};
+  const kind = storage.kind === "local" ? "local" : storage.bucket ? "s3" : (storage.kind ?? "local");
+  process.stdout.write(`${storage.kind === "local" ? "-" : (storage.bucket ?? "-")} ${kind}\n`);
 ' "$FILE")
+[ "$BUCKET" = - ] && BUCKET=""
 
 docker network create "$NET" >/dev/null
 docker run -d --name floci --network "$NET" -p 4566:4566 "$FLOCI_IMAGE" >/dev/null
@@ -107,6 +112,7 @@ docker volume create "$VOLUME" >/dev/null
 docker run -d --name "$APP" --network "$NET" -p "$HOST_PORT:$PORT" \
   "${FLY_ARGS[@]}" "${secret_args[@]}" "$IMAGE" >/dev/null
 
+mkdir -p "${RUNNER_TEMP:-.tmp}"
 healthy() {
   for _ in $(seq 1 45); do
     if curl -fsS "http://127.0.0.1:${HOST_PORT}${CHECK_PATH}" -o "${RUNNER_TEMP:-.tmp}/fly-boot-health.json" 2>/dev/null; then
@@ -141,7 +147,8 @@ health="${RUNNER_TEMP:-.tmp}/fly-boot-health.json"
 cat "$health"
 echo
 jq -e '.auth == true' "$health" >/dev/null || { echo "::error::sign-in is not on"; exit 1; }
-# The boot log says where objects go (S3 at the emulator), never a bucket or a key.
-docker logs "$APP" 2>&1 | grep '"msg":"object storage"' | jq -e 'select(.storage == "s3")' >/dev/null ||
-  { echo "::error::the demo did not open the S3 bucket"; exit 1; }
+# The boot log says where objects go (the kind the file declares), never a bucket or a key.
+docker logs "$APP" 2>&1 | grep '"msg":"object storage"' |
+  jq -e --arg kind "$STORAGE_KIND" 'select(.storage == $kind)' >/dev/null ||
+  { echo "::error::the demo did not open ${STORAGE_KIND} storage"; exit 1; }
 echo "Healthy as Fly runs it."

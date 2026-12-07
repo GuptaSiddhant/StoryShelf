@@ -4,6 +4,7 @@ import {
   aiSettingsFrom,
   coreEnv,
   dataDirOf,
+  imageOptionsFrom,
   refuseAdminAsReadOnly,
   refusePlaceholders,
   operatorConfigFrom,
@@ -62,6 +63,14 @@ describe("the demo's view of storyshelf.server.jsonc", () => {
       dailyTokens: 10,
     });
     expect(aiSettingsFrom({})).toEqual({});
+  });
+
+  it("maps imageEngine to the testing options, keeping zero diff workers", () => {
+    expect(imageOptionsFrom({ imageEngine: { kind: "sharp", diffWorkers: 0 } })).toEqual({
+      images: { engine: "sharp" },
+      compare: { threads: 0 },
+    });
+    expect(imageOptionsFrom({})).toEqual({});
   });
 
   it("passes the capture keys to the runner", () => {
