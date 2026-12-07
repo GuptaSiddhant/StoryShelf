@@ -101,7 +101,7 @@ Every refusal (`ServerConfigError`) names key paths and variables, never a value
 
 ### Behind a proxy
 
-Rate limits (`/api/v1/*`, sign-in, the signed Storybook routes) count per client IP. By default that is the socket peer, so behind a load balancer every user shares the proxy's buckets, and one client can use up sign-in for all. `ShelfConfig.trustProxy` names the proxies that may report the client; the image maps it from the config file's `trustProxy` and the Fly demo from `SHELF_TRUST_PROXY` (`parseTrustProxy` in `core/src/config.ts`):
+Rate limits (`/api/v1/*`, sign-in, the signed Storybook routes) count per client IP. By default that is the socket peer, so behind a load balancer every user shares the proxy's buckets, and one client can use up sign-in for all. `ShelfConfig.trustProxy` names the proxies that may report the client; the image and the Fly demo map it from the config file's `trustProxy` (`parseTrustProxy` in `core/src/config.ts`):
 
 | `trustProxy`                | Client IP                                                                                       | Use on                                                                                                                              |
 | --------------------------- | ----------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |

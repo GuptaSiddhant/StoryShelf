@@ -1,13 +1,14 @@
 name: Fly dry run
 
 # Reusable: proves a merge would still deploy to Fly. Builds the Fly image from the same
-# Dockerfile and context as fly.yml (no push), boots it and runs the demo seed against it (#1275: it
+# Dockerfile and context as fly.yml (no push), boots it the way Fly runs it (`boot-as-fly.sh`, #1088),
+# boots it again for the seed and runs the demo seed against it (#1275: it
 # prepares the `storyshelf-ui` project and removes the old one), always with sign-in on (#1360). Called by ci.yml and nightly.yml.
 #
 # `e2e: true` adds the browser golden path (#941) on the same container: a
-# confirmed SHELF_PUBLIC_BASE_URL and the read-only demo account are switched on at boot, and after the seed `apps/fly-app/e2e` creates
+# confirmed publicBaseUrl and the read-only demo account are switched on at boot, and after the seed `apps/fly-app/e2e` creates
 # a project of its own with one changed build, signs in, links it to a stub GitLab on the runner, approves the build with the keyboard, checks
-# that the stub received the `success` status for its commit (through SHELF_OUTBOUND_ALLOW_HOSTS, #1515), checks that a private build stays
+# that the stub received the `success` status for its commit (through outbound.allowHosts, #1515), checks that a private build stays
 # private, signs in as the read-only demo account, and runs axe on the pages it visits. Off by default;
 # ci.yml turns it on for `release/v*` PRs and manual runs, nightly.yml always.
 on:
@@ -59,28 +60,42 @@ jobs:
       - name: Build the Fly image
         run: docker build -f apps/fly-app/Dockerfile -t storyshelf-fly .
 
+      # The way Fly runs it (#1088): fly.toml's [env], its [[files]] mounted at the guest path, its
+      # volume, FLY_APP_NAME and every Fly secret name the owner has set (throwaway values; Tigris is
+      # an S3 emulator). v0.21.0 passed every check here and still crash-looped on Fly, because
+      # nothing booted it with fly.toml's own settings.
+      - name: Boot as Fly runs it, with the secrets set before the cut-over (must refuse, naming them)
+        run: apps/fly-app/boot-as-fly.sh storyshelf-fly today
+
+      - name: Boot as Fly runs it, after the cut-over runbook
+        run: apps/fly-app/boot-as-fly.sh storyshelf-fly after-runbook
+
       - name: Boot the image
         run: |
           # Sign-in is always on, as on Fly: FLY_APP_NAME makes the demo refuse to boot without
-          # SHELF_ADMIN_PASSWORD and SHELF_SECRET (#1360). SHELF_TRUST_PROXY=false keeps rate limits
-          # keyed on the socket peer, since no Fly proxy sits in front of this container.
-          extra=(-e FLY_APP_NAME=storyshelf-dry-run -e SHELF_TRUST_PROXY=false \
-            -e SHELF_SECRET="$E2E_SECRET" -e SHELF_ADMIN_EMAIL="$E2E_EMAIL" -e SHELF_ADMIN_PASSWORD="$E2E_PASSWORD")
+          # SHELF_ADMIN_PASSWORD and SHELF_SECRET (#1360). trustProxy false keeps rate limits keyed
+          # on the socket peer, since no Fly proxy sits in front of this container. Settings are a
+          # config file (ADR 0056: the demo refuses them as variables), secrets are variables.
+          config=$(jq -n --arg email "$E2E_EMAIL" '{ trustProxy: false, auth: { admin: { email: $email } } }')
+          extra=(-e FLY_APP_NAME=storyshelf-dry-run \
+            -e SHELF_SECRET="$E2E_SECRET" -e SHELF_ADMIN_PASSWORD="$E2E_PASSWORD")
           # With e2e: also a confirmed public origin and the read-only demo account, as a deployment would have,
           # and the outbound allow-list for the e2e's stub GitLab on the runner, which is also the
-          # container's env-declared GitLab connection (a configured one, #1543). The stub is plain http on a private address (the Docker host gateway), so
+          # container's configured GitLab connection (#1543). The stub is plain http on a private address (the Docker host gateway), so
           # statuses reach it only through the allow-list.
           if [ "${{ inputs.e2e }}" = "true" ]; then
             gitlab="host.docker.internal:$E2E_GITLAB_PORT"
-            extra+=(-e SHELF_PUBLIC_BASE_URL="$SHELF_URL" \
-              -e SHELF_READ_ONLY_ACCOUNTS=demo@storyshelf.js.org \
-              -e SHELF_DEMO_VIEWER_PASSWORD="$E2E_DEMO_PASSWORD" \
+            config=$(echo "$config" | jq --arg url "$SHELF_URL" --arg gitlab "$gitlab" '. * {
+              publicBaseUrl: $url,
+              auth: { readOnlyAccounts: ["demo@storyshelf.js.org"] },
+              outbound: { allowHosts: [$gitlab], allowHttp: true },
+              git: { gitlab: { host: ("http://" + $gitlab), tokenExpires: "2099-12-31" } }
+            }')
+            extra+=(-e SHELF_DEMO_VIEWER_PASSWORD="$E2E_DEMO_PASSWORD" \
               --add-host=host.docker.internal:host-gateway \
-              -e SHELF_OUTBOUND_ALLOW_HOSTS="$gitlab" -e SHELF_OUTBOUND_ALLOW_HTTP=true \
-              -e SHELF_GITLAB_HOST="http://$gitlab" -e SHELF_GITLAB_TOKEN="$E2E_GITLAB_TOKEN" \
-              -e SHELF_GITLAB_TOKEN_EXPIRES=2099-12-31)
+              -e SHELF_GITLAB_TOKEN="$E2E_GITLAB_TOKEN")
           fi
-          docker run -d --name storyshelf -p 3000:3000 \
+          docker run -d --name storyshelf -p 3000:3000 -e SHELF_SERVER_CONFIG_JSON="$config" \
             -e SHELF_ADMIN_TOKEN="$SHELF_ADMIN_TOKEN" "${extra[@]}" storyshelf-fly
           for i in $(seq 1 30); do
             curl -fsS "$SHELF_URL/api/v1/health" -o health.json && exit 0
@@ -102,7 +117,7 @@ jobs:
         run: |
           line=$(docker logs storyshelf 2>&1 | grep '"msg":"outbound allow-list"' || true)
           echo "$line"
-          echo "$line" | jq -e 'select(.allowHosts == ["host.docker.internal"] and .allowHttp == true and .source == "env")' >/dev/null \
+          echo "$line" | jq -e 'select(.allowHosts == ["host.docker.internal"] and .allowHttp == true and .source == "options")' >/dev/null \
             || { echo "::error::the boot log does not show the outbound allow-list as host names"; exit 1; }
 
       # The throwaway password makes the seed create the read-only demo account through the API
