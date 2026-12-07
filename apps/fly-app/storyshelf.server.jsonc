@@ -11,7 +11,7 @@
 
   // Objects on Tigris (S3-compatible). The endpoint, region and keys are the AWS_* Fly secrets. With
   // kind s3 a missing bucket refuses boot instead of writing to the volume.
-  "storage": { "kind": "s3", "bucket": "REPLACE-ME-tigris-bucket" },
+  "storage": { "kind": "s3", "bucket": "dark-shadow-5568" },
 
   // Daily purge of builds older than 7 days (baselines and pinned builds are kept; ADR 0039).
   "retention": { "purgeTtlDays": 7 },
@@ -24,7 +24,7 @@
 
   "auth": {
     // The local admin; the password is the SHELF_ADMIN_PASSWORD secret.
-    "admin": { "email": "REPLACE-ME@storyshelf.js.org" },
+    "admin": { "email": "admin@storyshelf.fly.dev" },
     // The demo's one published read-only account (#1275, #1274). Its password is the Fly secret
     // SHELF_DEMO_VIEWER_PASSWORD (set by the owner; never put it here).
     "readOnlyAccounts": ["demo@storyshelf.js.org"],
