@@ -55,7 +55,7 @@ jobs:
           INPUT_REF: ${{ inputs.ref }}
 
       - name: Setup Flyctl
-        uses: superfly/flyctl-actions/setup-flyctl@master
+        uses: superfly/flyctl-actions/setup-flyctl@ed8efb33836e8b2096c7fd3ba1c8afe303ebbff1 # 1.6
 
       - name: Check Fly token
         env:
