@@ -1,5 +1,5 @@
 import { and, asc, getTableColumns, gt } from "drizzle-orm";
-import type { SQL, Table } from "drizzle-orm";
+import type { Column, SQL, Table } from "drizzle-orm";
 import type { DatabaseAdapter } from "../adapters/database.ts";
 import { col } from "./columns.ts";
 
@@ -39,8 +39,7 @@ export async function* listPages<Row extends { id: string }>(
   const id = col(table, "id");
   let after: string | undefined;
   for (;;) {
-    const cursor = after === undefined ? undefined : gt(id, after);
-    const where = query.where && cursor ? and(query.where, cursor) : (query.where ?? cursor);
+    const where = pageWhere(query.where, id, after);
     // oxlint-disable-next-line no-await-in-loop -- the next page starts after the last id of this one
     const rows = (await db.list(table, {
       ...(where === undefined ? {} : { where }),
@@ -64,4 +63,10 @@ export async function listAllPaged<Row extends { id: string }>(
   const all: Row[] = [];
   for await (const page of listPages<Row>(db, table, query)) all.push(...page);
   return all;
+}
+
+/** The caller's filter, narrowed to the rows after the cursor. */
+function pageWhere(where: SQL | undefined, id: Column, after: string | undefined): SQL | undefined {
+  if (after === undefined) return where;
+  return where ? and(where, gt(id, after)) : gt(id, after);
 }
