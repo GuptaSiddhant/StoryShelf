@@ -16,6 +16,7 @@ import type { DatabaseAdapter } from "../adapters/database.ts";
 import type { StorageAdapter } from "../adapters/storage.ts";
 import type { Logger } from "../logger.ts";
 import { col } from "../models/columns.ts";
+import { presentColumns } from "../models/list-pages.ts";
 import { SiteSettingsModel } from "../models/site-settings.ts";
 import { mapLimit } from "../utils/map-limit.ts";
 import { contentKey, isContentHash, storybookDir } from "../utils/paths.ts";
@@ -110,6 +111,8 @@ export async function listPage(
     ...(after === undefined ? {} : { where: gte(id, after) }),
     orderBy: asc(id),
     limit: RECLAIM_COPIES_PAGE + 1,
+    // The row's wide JSON columns are never read here (#1636).
+    columns: presentColumns(db.tables.builds, ["projectId", "retentionState", "status"]),
   });
   return (rows as unknown as BuildRow[])
     .filter((row) => after === undefined || row.id > after)

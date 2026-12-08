@@ -146,6 +146,9 @@ function matchChunk(
   if (text.includes(" < ")) {
     return ltMatches(chunks, row, table);
   }
+  if (text.includes(" > ")) {
+    return !lteMatches(chunks, row, table);
+  }
   return eqMatches(chunks, row, table);
 }
 

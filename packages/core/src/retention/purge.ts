@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, lt } from "drizzle-orm";
+import { and, eq, inArray, lt } from "drizzle-orm";
 import type { Table } from "drizzle-orm";
 import type { Logger } from "pino";
 import type { BuildReferenceLifecycle, DatabaseAdapter } from "../adapters/database.ts";
@@ -9,6 +9,7 @@ import { BuildModel, type BuildTables } from "../models/build.ts";
 import { CaptureJobModel } from "../models/capture-job.ts";
 import { InsightModel } from "../models/insight.ts";
 import { LabelModel, type LabelTables } from "../models/label.ts";
+import { listAllPaged, listPages } from "../models/list-pages.ts";
 import { PackageUsageModel } from "../models/usage.ts";
 import type { Project } from "../schema/project.ts";
 import { TERMINAL_BUILD_STATUSES } from "../types.ts";
@@ -185,12 +186,14 @@ export class Retention {
     options: PurgeOptions,
     cutoff: string,
   ): Promise<{ buildIds: string[]; pending: number }> {
-    const candidates = await this.db.list(this.tables.builds, {
+    // Only the id is read, a page at a time: a build row carries large JSON columns (#1636).
+    const candidates = await listAllPaged<{ id: string }>(this.db, this.tables.builds, {
       where: and(
         eq(col(this.tables.builds, "projectId"), project.id),
         inArray(col(this.tables.builds, "status"), [...TERMINAL_BUILD_STATUSES]),
         lt(col(this.tables.builds, "updatedAt"), cutoff),
       ),
+      columns: [],
     });
     const keep = options.keepLatestPerBranch
       ? await this.latestPerBranch(project.id)
@@ -200,9 +203,7 @@ export class Retention {
       this.tables as unknown as LabelTables,
     ).persistentBuildIds(project.id);
     const kept = (id: string): boolean => keep.has(id) || persistent.has(id);
-    const terminal = candidates
-      .map((build) => (build as { id: string }).id)
-      .filter((id) => !kept(id));
+    const terminal = candidates.map((build) => build.id).filter((id) => !kept(id));
     // Pending builds leave on their own clock; "the latest on a branch" does not shield them.
     const pending = (await pendingCandidates(this.db, project.id, cutoff)).map(
       (candidate) => candidate.buildId,
@@ -226,9 +227,14 @@ export class Retention {
     candidates: ReadonlySet<string>,
   ): Promise<Set<string>> {
     const builds = this.tables.builds;
-    const skipped = (await this.db.list(builds, {
-      where: and(eq(col(builds, "projectId"), projectId), eq(col(builds, "status"), "skipped")),
-    })) as unknown as { id: string; skippedFromBuildId: string | null }[];
+    const skipped = await listAllPaged<{ id: string; skippedFromBuildId: string | null }>(
+      this.db,
+      builds,
+      {
+        where: and(eq(col(builds, "projectId"), projectId), eq(col(builds, "status"), "skipped")),
+        columns: ["skippedFromBuildId"],
+      },
+    );
     const persistent = await new LabelModel(
       this.db,
       this.tables as unknown as LabelTables,
@@ -284,20 +290,29 @@ export class Retention {
     return true;
   }
 
+  /**
+   * The newest build of each branch (latest `updatedAt`; the smallest id on a tie), folded over
+   * id-ordered pages of two columns, so memory is one page plus one entry per branch.
+   */
   private async latestPerBranch(projectId: string): Promise<Set<string>> {
-    const rows = (await this.db.list(this.tables.builds, {
-      where: eq(col(this.tables.builds, "projectId"), projectId),
-      orderBy: desc(col(this.tables.builds, "updatedAt")),
-    })) as unknown as { gitBranch: string; id: string }[];
-    const latest = new Map<string, string>();
-    for (const row of rows) {
-      const branch = row.gitBranch;
-      const current = latest.get(branch);
-      if (!current) {
-        latest.set(branch, row.id);
+    const latest = new Map<string, { id: string; updatedAt: string }>();
+    const pages = listPages<{ id: string; gitBranch: string; updatedAt: string }>(
+      this.db,
+      this.tables.builds,
+      {
+        where: eq(col(this.tables.builds, "projectId"), projectId),
+        columns: ["gitBranch", "updatedAt"],
+      },
+    );
+    for await (const page of pages) {
+      for (const row of page) {
+        const current = latest.get(row.gitBranch);
+        if (!current || row.updatedAt > current.updatedAt) {
+          latest.set(row.gitBranch, { id: row.id, updatedAt: row.updatedAt });
+        }
       }
     }
-    return new Set(latest.values());
+    return new Set([...latest.values()].map((entry) => entry.id));
   }
 
   private async deleteBuildFiles(projectId: string, buildId: string): Promise<number> {
@@ -315,10 +330,17 @@ export class Retention {
   /** The branches (never the default one) whose newest build is older than the window. */
   private async staleBranches(project: Project, ttlDays: number): Promise<Set<string>> {
     const cutoff = new Date(Date.now() - ttlDays * 86_400_000).toISOString();
-    const rows = (await this.db.list(this.tables.builds, {
-      where: eq(col(this.tables.builds, "projectId"), project.id),
-    })) as unknown as { gitBranch: string; updatedAt: string }[];
-    return collectStaleBranches(rows, project.gitDefaultBranch, cutoff);
+    const latestAt = new Map<string, string>();
+    const pages = listPages<{ id: string; gitBranch: string; updatedAt: string }>(
+      this.db,
+      this.tables.builds,
+      {
+        where: eq(col(this.tables.builds, "projectId"), project.id),
+        columns: ["gitBranch", "updatedAt"],
+      },
+    );
+    for await (const page of pages) foldBranchLatestAt(latestAt, page);
+    return collectStaleBranches(latestAt, project.gitDefaultBranch, cutoff);
   }
 
   async purgeStaleBranches(project: Project, ttlDays: number): Promise<BranchGcResult> {
@@ -375,11 +397,10 @@ export interface BranchGcResult {
 }
 
 function collectStaleBranches(
-  rows: { gitBranch: string; updatedAt: string }[],
+  latestAt: ReadonlyMap<string, string>,
   defaultBranch: string,
   cutoff: string,
 ): Set<string> {
-  const latestAt = branchLatestAt(rows);
   const stale = new Set<string>();
   for (const [branch, updatedAt] of latestAt) {
     if (branch !== defaultBranch && updatedAt < cutoff) {
@@ -389,13 +410,15 @@ function collectStaleBranches(
   return stale;
 }
 
-function branchLatestAt(rows: { gitBranch: string; updatedAt: string }[]): Map<string, string> {
-  const latestAt = new Map<string, string>();
+/** Keep, per branch, the newest `updatedAt` seen so far. */
+function foldBranchLatestAt(
+  latestAt: Map<string, string>,
+  rows: readonly { gitBranch: string; updatedAt: string }[],
+): void {
   for (const row of rows) {
     const current = latestAt.get(row.gitBranch);
     if (!current || row.updatedAt > current) {
       latestAt.set(row.gitBranch, row.updatedAt);
     }
   }
-  return latestAt;
 }
