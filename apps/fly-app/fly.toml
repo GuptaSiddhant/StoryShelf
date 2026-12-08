@@ -13,7 +13,9 @@ dockerfile = 'Dockerfile'
 # Only what is not a StoryShelf setting. Every setting is in storyshelf.server.jsonc (below), and the
 # server refuses boot when a variable sets one too (ADR 0056, #1088); fly-toml.test.ts keeps it so.
 # 1 GB VM: cap the Node heap so Chromium keeps the rest.
-NODE_OPTIONS = '--max-old-space-size=384'
+# Raised from 384 as a stopgap for #1636: the retention sweep read whole `builds` rows and ran the
+# heap out an hour after every boot. The sweep's reads are bounded now; this is headroom, not the fix.
+NODE_OPTIONS = '--max-old-space-size=700'
 PORT = '3000'
 
 # Every non-secret setting is one reviewable file (ADR 0056, #1601): the official image reads it at

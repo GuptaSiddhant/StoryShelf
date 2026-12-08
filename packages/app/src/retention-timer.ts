@@ -1,4 +1,4 @@
-import type { DatabaseAdapter } from "@storyshelf/core/adapter/database";
+import type { BuildReferenceLifecycle, DatabaseAdapter } from "@storyshelf/core/adapter/database";
 import type { StorageAdapter } from "@storyshelf/core/adapter/storage";
 import type { Auth } from "@storyshelf/core/auth";
 import type { ShelfConfig } from "@storyshelf/core/config";
@@ -185,8 +185,13 @@ async function sweepExpiredAuth(context: SweepContext): Promise<void> {
   }
 }
 
-/** Run one stage of the sweep; a failure is logged and leaves the next stage to run. */
+/**
+ * Run one stage of the sweep; a failure is logged and leaves the next stage to run. The start is
+ * logged too, so a crash that kills the process mid-stage (an out-of-memory abort logs nothing
+ * else) still names the stage it died in (#1636).
+ */
 async function stage(context: SweepContext, name: string, run: () => Promise<void>): Promise<void> {
+  context.logger.info({ stage: name }, "retention sweep stage start");
   try {
     await run();
   } catch (error) {
@@ -211,11 +216,15 @@ function retentionFor(context: SweepContext): Retention {
 async function sweepBranches(context: SweepContext, ttlDays: number): Promise<void> {
   const retention = retentionFor(context);
   const projects = await new ProjectModel(context.db).list();
-  const results = await Promise.all(
-    projects.map((project) => retention.purgeStaleBranches(project, ttlDays)),
-  );
-  const totalBranches = results.reduce((sum, result) => sum + result.removedBranches, 0);
-  const totalBaselines = results.reduce((sum, result) => sum + result.removedBaselines, 0);
+  let totalBranches = 0;
+  let totalBaselines = 0;
+  // One project at a time: each project's pages are read, used and dropped before the next (#1636).
+  for (const project of projects) {
+    // oxlint-disable-next-line no-await-in-loop -- sequential on purpose; see above
+    const result = await retention.purgeStaleBranches(project, ttlDays);
+    totalBranches += result.removedBranches;
+    totalBaselines += result.removedBaselines;
+  }
   if (totalBranches > 0 || totalBaselines > 0) {
     context.logger.info({ totalBranches, totalBaselines }, "branch GC daily sweep complete");
   }
@@ -229,15 +238,29 @@ async function sweepBuilds(context: SweepContext, ttlDays: number): Promise<void
     warnNoCapability(context, ttlDays);
     return;
   }
+  const removedBuilds = await purgeProjects(context, ttlDays, lifecycle);
+  await finishSweep(context, removedBuilds, ttlDays);
+}
+
+/** Purge one project at a time, so the peak memory is one project's, not all projects' (#1636). */
+async function purgeProjects(
+  context: SweepContext,
+  ttlDays: number,
+  lifecycle: BuildReferenceLifecycle,
+): Promise<number> {
   const retention = retentionFor(context);
   const projects = await new ProjectModel(context.db).list();
-  const results = await Promise.all(
-    projects.map((project) =>
-      retention.purge(project, { ttlDays, keepLatestPerBranch: true, lifecycle }),
-    ),
-  );
-  const removedBuilds = results.reduce((sum, result) => sum + result.removedBuilds, 0);
-  await finishSweep(context, removedBuilds, ttlDays);
+  let removedBuilds = 0;
+  for (const project of projects) {
+    // oxlint-disable-next-line no-await-in-loop -- sequential on purpose; see above
+    const result = await retention.purge(project, {
+      ttlDays,
+      keepLatestPerBranch: true,
+      lifecycle,
+    });
+    removedBuilds += result.removedBuilds;
+  }
+  return removedBuilds;
 }
 
 /** Remember the run for the Storage tab, and log it when it removed anything. */
