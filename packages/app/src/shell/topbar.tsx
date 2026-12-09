@@ -11,7 +11,7 @@ import { css } from "../ui/css.ts";
 import { Dropdown, DropdownDivider, DropdownItem } from "../ui/dropdown.tsx";
 import { Icon } from "../ui/icons/icon.tsx";
 import { csrfField } from "./csrf-field.tsx";
-import { breadcrumbs, projectTabs, type NavConfig, type NavCrumb, type ProjectTab } from "./nav.ts";
+import { projectTabs, type NavConfig, type ProjectTab } from "./nav.ts";
 
 /**
  * The top bar (epic #1534): one sticky row (logo, project picker, the project's tabs, System,
@@ -167,53 +167,6 @@ const shellTopbar = css`
       padding: 0 var(--space-6) 0 var(--space-4);
       /* A fade at the right edge says the row scrolls. */
       mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent);
-    }
-  }
-`;
-
-/** The ancestors of the current page, a slim row under the bar that scrolls away with the page. */
-const crumbsRoot = css`
-  /* shell-crumbs */
-  padding: var(--space-2) var(--space-6) 0;
-  .crumbs {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--space-1);
-    margin: 0 auto;
-    padding: 0;
-    max-width: 1440px;
-    list-style: none;
-    color: var(--text-secondary);
-    font-size: var(--text-base);
-  }
-  .crumbs li {
-    display: flex;
-    align-items: center;
-    gap: var(--space-1);
-    min-width: 0;
-  }
-  .crumbs li::before {
-    content: "›";
-    color: var(--text-muted);
-  }
-  .crumbs a {
-    overflow: hidden;
-    max-width: 28ch;
-    color: var(--text-secondary);
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .crumbs a:hover {
-    color: var(--text-primary);
-    text-decoration: none;
-  }
-  @media (max-width: 880px) {
-    & {
-      padding: var(--space-2) var(--space-4) 0;
-    }
-    & .crumbs li:not(:last-child) {
-      display: none;
     }
   }
 `;
@@ -505,28 +458,6 @@ const Brand: FC<{ name: string; logo?: string; href: string }> = ({ name, logo, 
       )}
       <span class="topbar__name">{name}</span>
     </a>
-  );
-};
-
-/** Ancestor trail under the bar; the page itself is named by its heading. */
-export const Breadcrumbs: FC<{ nav?: NavConfig }> = ({ nav }) => {
-  const urls = createUrlBuilder("/", contentHostSuffix(getStore().config));
-  const crumbs: NavCrumb[] = breadcrumbs(nav, urls);
-  if (crumbs.length === 0) {
-    return null;
-  }
-  return (
-    <div class={crumbsRoot}>
-      <nav aria-label="Breadcrumb">
-        <ol class="crumbs">
-          {crumbs.map((crumb) => (
-            <li key={crumb.href}>
-              <a href={crumb.href}>{crumb.label}</a>
-            </li>
-          ))}
-        </ol>
-      </nav>
-    </div>
   );
 };
 
