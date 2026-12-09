@@ -214,18 +214,36 @@ function copyPart(): string {
 /** Client-side list filtering for `[data-filter-input]` boxes. */
 function filterPart(): string {
   return `
+    // A jump link (data-filter-reveal) clears the page filter, so its target card is not hidden.
+    document.addEventListener('click',function(e){
+      var link=e.target instanceof Element ? e.target.closest('[data-filter-reveal]') : null;
+      if(!link) return;
+      document.querySelectorAll('[data-filter-input]').forEach(function(box){
+        if(box.closest('[data-filter-scope]')||!box.value) return;
+        box.value='';
+        box.dispatchEvent(new Event('input',{bubbles:true}));
+      });
+    });
     document.addEventListener('input',function(e){
       var input=e.target instanceof Element ? e.target.closest('[data-filter-input]') : null;
       if(!input) return;
-      var scope=input.closest('[data-filter-scope]')||document;
+      var home=input.closest('[data-filter-scope]');
+      var scope=home||document;
+      // A nested [data-filter-scope] (a sidebar inside the page) belongs to its own input only.
+      var own=function(el){ return el.closest('[data-filter-scope]')===home; };
       var query=input.value.trim().toLowerCase();
       var shown=0;
       scope.querySelectorAll('[data-filter-item]').forEach(function(item){
+        if(!own(item)) return;
         var match=!query||(item.getAttribute('data-filter-text')||'').toLowerCase().indexOf(query)>-1;
         item.hidden=!match;
         if(match) shown++;
       });
-      scope.querySelectorAll('[data-filter-empty]').forEach(function(el){ el.hidden=shown>0; });
+      scope.querySelectorAll('[data-filter-empty]').forEach(function(el){ if(own(el)) el.hidden=shown>0; });
+      // A heading group hides when all its items are hidden.
+      scope.querySelectorAll('[data-filter-group]').forEach(function(g){
+        if(own(g)) g.hidden=!g.querySelector('[data-filter-item]:not([hidden])');
+      });
     });`;
 }
 
@@ -472,6 +490,20 @@ function subnavSelectPart(): string {
     });`;
 }
 
+/** A narrow-screen collapsible (`details[data-collapse-narrow]`) is open when wide, closed when narrow. */
+function collapseNarrowPart(): string {
+  return `
+    var narrowQuery=window.matchMedia ? window.matchMedia('(max-width: 880px)') : null;
+    function collapseNarrow(){
+      if(!narrowQuery) return;
+      document.querySelectorAll('details[data-collapse-narrow]').forEach(function(d){
+        d.open=!narrowQuery.matches;
+      });
+    }
+    if(narrowQuery) narrowQuery.addEventListener('change',collapseNarrow);
+    inits.push(collapseNarrow);`;
+}
+
 /** A scrolling tab row opens with its current tab in view (a phone cuts the row; #1133). */
 function scrollActivePart(): string {
   return `
@@ -506,6 +538,7 @@ export function clientScript(): string {
     focusPart(),
     scrollActivePart(),
     subnavSelectPart(),
+    collapseNarrowPart(),
     reviewScript(),
   ];
   return `

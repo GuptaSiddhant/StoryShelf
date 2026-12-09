@@ -63,3 +63,60 @@ export function entriesFromSnapshots(snapshots: readonly Snapshot[]): CatalogEnt
   }
   return [...seen.values()];
 }
+
+/** Anchor id of a component's section: its title, slugified (`UI/Button` becomes `ui-button`). */
+export function slugifyTitle(title: string): string {
+  const slug = title
+    .toLowerCase()
+    .replaceAll(/[^\p{L}\p{N}]+/gu, "-")
+    .replaceAll(/^-+|-+$/gu, "");
+  return slug === "" ? "component" : slug;
+}
+
+/** `base`, or `base-2`, `base-3`, … for the first one not in `taken`. */
+function uniqueId(base: string, taken: ReadonlySet<string>): string {
+  let id = base;
+  let n = 1;
+  while (taken.has(id)) {
+    n += 1;
+    id = `${base}-${n}`;
+  }
+  return id;
+}
+
+/** One anchor id per group title, de-duplicated with `-2`, `-3`, … suffixes, in group order. */
+export function anchorIds(groups: readonly LibraryGroup[]): Map<string, string> {
+  const ids = new Map<string, string>();
+  const taken = new Set<string>();
+  for (const group of groups) {
+    const id = uniqueId(`library-${slugifyTitle(group.title)}`, taken);
+    taken.add(id);
+    ids.set(group.title, id);
+  }
+  return ids;
+}
+
+/** Sidebar rows under one first path segment of the titles (`A` of `A/B/C`). */
+export interface SidebarSection {
+  /** First path segment; the heading of the section. */
+  heading: string;
+  groups: LibraryGroup[];
+}
+
+function firstSegment(title: string): string {
+  const first = (title.split("/")[0] ?? "").trim();
+  return first === "" ? title : first;
+}
+
+/** Group library groups under their first title segment, in the order the segments first appear. */
+export function sidebarSections(groups: readonly LibraryGroup[]): SidebarSection[] {
+  const sections = Map.groupBy(groups, (group) => firstSegment(group.title));
+  return [...sections.entries()].map(([heading, members]) => ({ heading, groups: members }));
+}
+
+/** A sidebar row's text: the title without its section prefix, or the whole title when nothing is left. */
+export function rowLabel(title: string, bare: boolean): string {
+  if (bare) return title;
+  const rest = title.split("/").slice(1).join("/");
+  return rest === "" ? title : rest;
+}

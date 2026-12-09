@@ -14,8 +14,15 @@ import {
   SectionTitle,
   VStack,
 } from "../ui/components.tsx";
-import type { LibraryGroup } from "./library-model.ts";
+import { css } from "../ui/css.ts";
+import { anchorIds, type LibraryGroup } from "./library-model.ts";
 import { SnapshotCards, type SnapshotLayer } from "./library-snapshots.tsx";
+
+const anchorTarget = css`
+  /* library-anchor */
+  scroll-margin-top: calc(var(--topbar-height) + var(--space-4));
+`;
+
 type Rendered = HtmlEscapedString | Promise<HtmlEscapedString>;
 
 /** The component cards of a build; `layer` is present only with `testing` and captured snapshots. */
@@ -25,11 +32,13 @@ export function LibraryGrid(props: {
   build: Build;
   layer: SnapshotLayer | null;
 }): Rendered {
+  const ids = anchorIds(props.groups);
   return (
     <VStack>
       {props.groups.map((group): Rendered => (
         <LibraryCard
           key={group.title}
+          id={ids.get(group.title)}
           group={group}
           project={props.project}
           build={props.build}
@@ -41,6 +50,7 @@ export function LibraryGrid(props: {
 }
 
 function LibraryCard(props: {
+  id: string | undefined;
   group: LibraryGroup;
   project: Project;
   build: Build;
@@ -48,48 +58,63 @@ function LibraryCard(props: {
 }): Rendered {
   const { group, project, build, layer } = props;
   const href = componentHref(project, group);
+  return (
+    <div id={props.id} class={anchorTarget}>
+      <Card
+        padded={false}
+        data-filter-item
+        data-filter-text={`${group.title} ${group.stories.map((story) => story.name).join(" ")}`}
+      >
+        <CardSection divider>
+          <SectionTitle>{href ? <a href={href}>{group.title}</a> : group.title}</SectionTitle>
+          <HStack>
+            {group.tags.map((tag) => (
+              <Badge key={tag} tone="neutral">
+                {tag}
+              </Badge>
+            ))}
+            <Meta as="span">
+              {group.stories.length} {group.stories.length === 1 ? "story" : "stories"}
+            </Meta>
+            <DocsLink group={group} project={project} build={build} />
+          </HStack>
+        </CardSection>
+        <CardBody group={group} project={project} build={build} layer={layer} href={href} />
+      </Card>
+    </div>
+  );
+}
+
+function CardBody(props: {
+  group: LibraryGroup;
+  project: Project;
+  build: Build;
+  layer: SnapshotLayer | null;
+  href: string | undefined;
+}): Rendered {
+  const { group, project, build, layer, href } = props;
   const captured = layer ? group.stories.flatMap((story) => layer.byStory.get(story.id) ?? []) : [];
   const plain = group.stories.filter((story) => !layer?.byStory.has(story.id));
   return (
-    <Card
-      padded={false}
-      data-filter-item
-      data-filter-text={`${group.title} ${group.stories.map((story) => story.name).join(" ")}`}
-    >
-      <CardSection divider>
-        <SectionTitle>{href ? <a href={href}>{group.title}</a> : group.title}</SectionTitle>
-        <HStack>
-          {group.tags.map((tag) => (
-            <Badge key={tag} tone="neutral">
-              {tag}
-            </Badge>
-          ))}
-          <Meta as="span">
-            {group.stories.length} {group.stories.length === 1 ? "story" : "stories"}
-          </Meta>
-          <DocsLink group={group} project={project} build={build} />
-        </HStack>
-      </CardSection>
-      <CardSection>
-        <VStack>
-          {layer && captured.length > 0 ? (
-            <SnapshotCards
-              snapshots={captured}
-              project={project}
-              buildId={build.id}
-              layer={layer}
-              componentHref={href}
-            />
-          ) : null}
-          {plain.length > 0 ? <StoryLinks stories={plain} project={project} build={build} /> : null}
-        </VStack>
-      </CardSection>
-    </Card>
+    <CardSection>
+      <VStack>
+        {layer && captured.length > 0 ? (
+          <SnapshotCards
+            snapshots={captured}
+            project={project}
+            buildId={build.id}
+            layer={layer}
+            componentHref={href}
+          />
+        ) : null}
+        {plain.length > 0 ? <StoryLinks stories={plain} project={project} build={build} /> : null}
+      </VStack>
+    </CardSection>
   );
 }
 
 /** Component page of a group (its story file), when the index names one. */
-function componentHref(project: Project, group: LibraryGroup): string | undefined {
+export function componentHref(project: Project, group: LibraryGroup): string | undefined {
   return group.importPath
     ? createUrlBuilder("/", contentHostSuffix(getStore().config)).component(
         project.slug,

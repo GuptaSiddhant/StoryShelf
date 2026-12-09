@@ -15,6 +15,7 @@ import {
   Meta,
   PageHeader,
   SelectField,
+  SidebarLayout,
   statusLabel,
   statusTone,
   Badge,
@@ -24,8 +25,9 @@ import {
 import { ProjectDesignLinks } from "./design-links.tsx";
 import { GetStarted } from "./get-started.tsx";
 import { HealthSlot } from "./health-panel.tsx";
-import { LibraryGrid } from "./library-grid.tsx";
+import { componentHref, LibraryGrid } from "./library-grid.tsx";
 import { entriesFromSnapshots, groupLibrary, type LibraryGroup } from "./library-model.ts";
+import { LibrarySidebar } from "./library-sidebar.tsx";
 import { loadSnapshotLayer, type SnapshotLayer } from "./library-snapshots.tsx";
 import { offlineDeviceScript } from "./offline-device-script.ts";
 
@@ -62,10 +64,17 @@ export async function renderLibraryPage(
         <ProjectDesignLinks links={data.layer.design.projectLinks} />
       ) : null}
       <HealthSlot project={project} data={data.health} />
-      <LibraryGrid groups={data.groups} project={project} build={build} layer={data.layer} />
-      <div data-filter-empty hidden>
-        <Meta center>No stories match your filter.</Meta>
-      </div>
+      <SidebarLayout
+        label="Components"
+        sidebar={
+          <LibrarySidebar groups={data.groups} hrefOf={(group) => componentHref(project, group)} />
+        }
+      >
+        <LibraryGrid groups={data.groups} project={project} build={build} layer={data.layer} />
+        <div data-filter-empty hidden>
+          <Meta center>No stories match your filter.</Meta>
+        </div>
+      </SidebarLayout>
     </DocumentLayout>
   );
 }
