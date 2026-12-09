@@ -135,12 +135,9 @@ describe("review page snapshot list", () => {
 });
 
 describe("review page breadcrumb", () => {
-  it("lists Builds only: the build is the current page, so its heading names it", async () => {
+  it("shows no breadcrumb: Builds is the active tab and the build is the current page", async () => {
     const { html } = await reviewPage();
-    const topbar = html.slice(html.indexOf('aria-label="Breadcrumb"'), html.indexOf("<main"));
-    expect(topbar).toContain(">Builds</a>");
-    expect(topbar).not.toContain("feature/x · abc1234");
-    expect(topbar).not.toContain(">Review<");
+    expect(html).not.toContain('aria-label="Breadcrumb"');
   });
 
   it("has no duplicate back-to-builds link in the header (the breadcrumb is the way back)", async () => {

@@ -1,4 +1,5 @@
 import type { FC } from "hono/jsx";
+import { PageCrumbs } from "./breadcrumbs.tsx";
 import { css } from "./css.ts";
 import { Icon } from "./icons/icon.tsx";
 import type { IconName } from "./icons/paths.ts";
@@ -262,6 +263,7 @@ const StatusStrip: FC<{
   oob?: boolean;
 }> = ({ title, meta, detail, actions, status, id, oob }) => (
   <header class={stripEdge[status.tone]} id={id} hx-swap-oob={oob ? "true" : undefined}>
+    <PageCrumbs />
     <div class={stripRow}>
       <h1 class={stripTitle}>
         {status.icon ? <Icon name={status.icon} /> : null}
@@ -279,7 +281,7 @@ const StatusStrip: FC<{
 );
 
 /**
- * Page header with title, description, meta line, and actions (breadcrumbs live in the top bar).
+ * Page header with title, description, meta line, and actions (the shell's breadcrumbs sit directly above the h1).
  * With `status` it becomes the status strip: the title is the status, `detail` is the line under it
  * (progress, or the reason), and `actions` hold the one primary button.
  */
@@ -316,6 +318,7 @@ export const PageHeader: FC<{
     <div class={pageHeader}>
       <div class={pageHeaderRow}>
         <div>
+          {level === 1 ? <PageCrumbs /> : null}
           {level === 1 ? (
             <h1 class={pageHeaderTitle}>{title}</h1>
           ) : (
