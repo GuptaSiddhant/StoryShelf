@@ -8,6 +8,7 @@ import type {
 import type { StorageAdapter } from "../adapters/storage.ts";
 import type { Logger } from "../logger.ts";
 import { col } from "../models/columns.ts";
+import { listAllPaged } from "../models/list-pages.ts";
 import { deleteClaimedBuild, type DeletionStep } from "./build-deletion.ts";
 
 /** What the claimed purge needs; `afterStep` reaches the driver's fault-injection seam. */
@@ -136,12 +137,13 @@ async function claimSkippedFrom(deps: ClaimedPurgeDeps, projectId: string): Prom
   const claimed = new Set<string>();
   if (sources.length === 0) return claimed;
   const builds = deps.db.tables.builds;
-  const rows = (await deps.db.list(builds, {
+  const rows = await listAllPaged<{ id: string }>(deps.db, builds, {
     where: and(
       eq(col(builds, "projectId"), projectId),
       inArray(col(builds, "skippedFromBuildId"), sources),
     ),
-  })) as unknown as { id: string }[];
+    columns: [],
+  });
   for (const { id } of rows) {
     // oxlint-disable-next-line no-await-in-loop -- each claim is its own short transaction
     const claim = await claimOne(deps, projectId, id);

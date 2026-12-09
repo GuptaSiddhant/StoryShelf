@@ -10,6 +10,7 @@ import type {
 } from "../schema/capture-job.ts";
 import { ulid } from "../utils/ulid.ts";
 import { col } from "./columns.ts";
+import { listPages } from "./list-pages.ts";
 
 /** Tables required by {@link CaptureJobModel}. */
 export interface CaptureJobTables {
@@ -524,19 +525,25 @@ export class CaptureJobModel {
    * number of jobs removed. Running and queued jobs are never touched.
    */
   async purgeFinished(before: string): Promise<number> {
-    const rows = (await this.#db.list(this.#table, {
+    // Ids only, a page at a time: a job row carries its whole payload (#1636).
+    const pages = listPages<{ id: string }>(this.#db, this.#table, {
       where: and(
         jobEntries(this.#c),
         lt(this.#c.createdAt, before),
         inArray(this.#c.status, [...TERMINAL_JOB_STATUSES]),
       ),
-    })) as unknown as CaptureJobRow[];
-    await Promise.all(
-      rows.map(async (row) => {
-        await this.#removeJob(row.id);
-      }),
-    );
-    return rows.length;
+      columns: [],
+    });
+    let removed = 0;
+    for await (const page of pages) {
+      await Promise.all(
+        page.map(async (row) => {
+          await this.#removeJob(row.id);
+        }),
+      );
+      removed += page.length;
+    }
+    return removed;
   }
 
   /**
@@ -545,15 +552,20 @@ export class CaptureJobModel {
    * number of rows removed.
    */
   async removeForBuild(buildId: string): Promise<number> {
-    const rows = (await this.#db.list(this.#table, {
+    const pages = listPages<{ id: string }>(this.#db, this.#table, {
       where: eq(this.#c.buildId, buildId),
-    })) as unknown as CaptureJobRow[];
-    await Promise.all(
-      rows.map(async (row) => {
-        await this.#db.remove(this.#table, row.id);
-      }),
-    );
-    return rows.length;
+      columns: [],
+    });
+    let removed = 0;
+    for await (const page of pages) {
+      await Promise.all(
+        page.map(async (row) => {
+          await this.#db.remove(this.#table, row.id);
+        }),
+      );
+      removed += page.length;
+    }
+    return removed;
   }
 
   async #removeJob(jobId: string): Promise<void> {

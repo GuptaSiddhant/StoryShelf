@@ -7,6 +7,7 @@ import { PERSISTENT_LABEL_KEY, RESERVED_LABEL_KEYS, SEEDED_LABEL_KEYS } from "..
 import { ulid } from "../utils/ulid.ts";
 import { UserFacingError } from "../utils/user-facing-error.ts";
 import { col } from "./columns.ts";
+import { listAllPaged } from "./list-pages.ts";
 
 /** Tables required by {@link LabelModel}. */
 export interface LabelTables {
@@ -192,12 +193,13 @@ export class LabelModel {
 
   /** Ids of the project's builds marked persistent (exempt from retention). */
   async persistentBuildIds(projectId: string): Promise<Set<string>> {
-    const labels = (await this.db.list(this.tables.buildLabels, {
+    const labels = await listAllPaged<BuildLabel>(this.db, this.tables.buildLabels, {
       where: and(
         eq(col(this.tables.buildLabels, "projectId"), projectId),
         eq(col(this.tables.buildLabels, "typeKey"), PERSISTENT_LABEL_KEY),
       ),
-    })) as unknown as BuildLabel[];
+      columns: ["buildId"],
+    });
     return new Set(labels.map((label) => label.buildId));
   }
 }

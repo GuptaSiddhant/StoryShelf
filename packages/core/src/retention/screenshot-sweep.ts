@@ -5,6 +5,7 @@ import type { Logger } from "pino";
 import type { DatabaseAdapter } from "../adapters/database.ts";
 import type { StorageAdapter } from "../adapters/storage.ts";
 import { col } from "../models/columns.ts";
+import { listPages } from "../models/list-pages.ts";
 import { CANCELLABLE_BUILD_STATUSES } from "../types.ts";
 import { contentDir } from "../utils/paths.ts";
 import { CLAIMS_DIR } from "../utils/screenshot-store.ts";
@@ -117,18 +118,20 @@ async function deleteDue(
 }
 
 async function referencedPaths(deps: SweepDeps, projectId: string): Promise<Set<string>> {
-  const rows = await Promise.all(
-    [deps.tables.snapshots, deps.tables.baselines].map(
-      async (table) =>
-        (await deps.db.list(table, {
-          where: and(
-            eq(col(table, "projectId"), projectId),
-            like(col(table, "screenshotPath"), `${contentDir(projectId)}/%`),
-          ),
-        })) as unknown as { screenshotPath: string }[],
-    ),
-  );
-  return new Set(rows.flat().map((row) => row.screenshotPath));
+  const paths = new Set<string>();
+  for (const table of [deps.tables.snapshots, deps.tables.baselines]) {
+    // One column, a page at a time: a snapshot row carries large text columns (#1636).
+    const pages = listPages<{ id: string; screenshotPath: string }>(deps.db, table, {
+      where: and(
+        eq(col(table, "projectId"), projectId),
+        like(col(table, "screenshotPath"), `${contentDir(projectId)}/%`),
+      ),
+      columns: ["screenshotPath"],
+    });
+    // oxlint-disable-next-line no-await-in-loop -- one table at a time keeps one page in memory
+    for await (const page of pages) for (const row of page) paths.add(row.screenshotPath);
+  }
+  return paths;
 }
 
 /** Whether `path` must be kept now: referenced by a row, or reuse may be in flight. */

@@ -18,6 +18,7 @@ import { BaselineWriteConflict } from "./baseline-conflict.ts";
 import { BaselineMap } from "./baseline-map.ts";
 import { assertBuildLive, assertBuildLiveInTx, type CapturingBuild } from "./baseline-promotion.ts";
 import { col } from "./columns.ts";
+import { listPages } from "./list-pages.ts";
 import type { WebhookTables } from "./webhook.ts";
 
 /** Extra identity/metadata for {@link BaselineModel.upsert}. */
@@ -473,14 +474,23 @@ export class BaselineModel {
   }
 
   async removeForBranch(projectId: string, branch: string): Promise<number> {
-    const all = await this.list(projectId);
-    const toRemove = all.filter((baseline) => baseline.branch === branch);
-    await Promise.all(
-      toRemove.map(async (baseline) => {
-        await this.removeRecord(baseline);
-      }),
-    );
-    return toRemove.length;
+    // The branch's rows only, a page at a time; each page is removed before the next is read.
+    const pages = listPages<Baseline>(this.db, this.tables.baselines, {
+      where: and(
+        eq(col(this.tables.baselines, "projectId"), projectId),
+        eq(col(this.tables.baselines, "branch"), branch),
+      ),
+    });
+    let removed = 0;
+    for await (const page of pages) {
+      await Promise.all(
+        page.map(async (baseline) => {
+          await this.removeRecord(baseline);
+        }),
+      );
+      removed += page.length;
+    }
+    return removed;
   }
 
   // oxlint-disable-next-line eslint/require-await -- delegates to async removeForBranch via Promise.all

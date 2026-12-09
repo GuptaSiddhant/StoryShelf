@@ -5,6 +5,7 @@ import type { DatabaseAdapter } from "../adapters/database.ts";
 import type { BuildComponent } from "../schema/build-component.ts";
 import { ulid } from "../utils/ulid.ts";
 import { col } from "./columns.ts";
+import { listPages } from "./list-pages.ts";
 
 /** Tables required by {@link BuildComponentModel}. */
 export interface BuildComponentTables {
@@ -72,14 +73,19 @@ export class BuildComponentModel {
 
   /** Forget a build's rows (the foreign key cascades too; stub tables have none). */
   async removeForBuild(buildId: string): Promise<number> {
-    const rows = (await this.#db.list(this.#table, {
+    const pages = listPages<{ id: string }>(this.#db, this.#table, {
       where: eq(col(this.#table, "buildId"), buildId),
-    })) as unknown as BuildComponent[];
-    await Promise.all(
-      rows.map(async (row) => {
-        await this.#db.remove(this.#table, row.id);
-      }),
-    );
-    return rows.length;
+      columns: [],
+    });
+    let removed = 0;
+    for await (const page of pages) {
+      await Promise.all(
+        page.map(async (row) => {
+          await this.#db.remove(this.#table, row.id);
+        }),
+      );
+      removed += page.length;
+    }
+    return removed;
   }
 }
