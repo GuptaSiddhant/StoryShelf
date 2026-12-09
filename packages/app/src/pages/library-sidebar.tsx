@@ -1,9 +1,7 @@
 /** The library's component sidebar: filterable rows that jump to a card, each with an open link. */
-import type { Project } from "@storyshelf/core/schema";
 import type { HtmlEscapedString } from "hono/utils/html";
 import { Disclosure, EmptyState, FilterInput, Icon, Meta, VStack } from "../ui/components.tsx";
 import { css } from "../ui/css.ts";
-import { componentHref } from "./library-grid.tsx";
 import {
   anchorIds,
   rowLabel,
@@ -72,7 +70,11 @@ const open = css`
 `;
 
 /** Filter box and component rows; the sidebar is its own filter scope, apart from the page's. */
-export function LibrarySidebar(props: { groups: LibraryGroup[]; project: Project }): Rendered {
+export function LibrarySidebar(props: {
+  groups: LibraryGroup[];
+  /** The component page of a group, when it has one. */
+  hrefOf: (group: LibraryGroup) => string | undefined;
+}): Rendered {
   const ids = anchorIds(props.groups);
   return (
     <div data-filter-scope>
@@ -84,7 +86,7 @@ export function LibrarySidebar(props: { groups: LibraryGroup[]; project: Project
               <SidebarSectionView
                 key={section.heading}
                 section={section}
-                project={props.project}
+                hrefOf={props.hrefOf}
                 ids={ids}
               />
             ))}
@@ -100,15 +102,15 @@ export function LibrarySidebar(props: { groups: LibraryGroup[]; project: Project
 
 function SidebarSectionView(props: {
   section: SidebarSection;
-  project: Project;
+  hrefOf: (group: LibraryGroup) => string | undefined;
   ids: ReadonlyMap<string, string>;
 }): Rendered {
-  const { section, project, ids } = props;
+  const { section, hrefOf, ids } = props;
   const rows = section.groups.map((group): Rendered => (
     <SidebarRow
       key={group.title}
       group={group}
-      project={project}
+      href={hrefOf(group)}
       id={ids.get(group.title) ?? ""}
       bare={section.groups.length === 1 && group.title === section.heading}
     />
@@ -126,12 +128,11 @@ function SidebarSectionView(props: {
 
 function SidebarRow(props: {
   group: LibraryGroup;
-  project: Project;
+  href: string | undefined;
   id: string;
   bare: boolean;
 }): Rendered {
-  const { group, project } = props;
-  const href = componentHref(project, group);
+  const { group, href } = props;
   const label = rowLabel(group.title, props.bare);
   return (
     <div class={row} data-filter-item data-filter-text={group.title}>

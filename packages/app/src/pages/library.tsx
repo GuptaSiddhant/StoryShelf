@@ -25,7 +25,7 @@ import {
 import { ProjectDesignLinks } from "./design-links.tsx";
 import { GetStarted } from "./get-started.tsx";
 import { HealthSlot } from "./health-panel.tsx";
-import { LibraryGrid } from "./library-grid.tsx";
+import { componentHref, LibraryGrid } from "./library-grid.tsx";
 import { entriesFromSnapshots, groupLibrary, type LibraryGroup } from "./library-model.ts";
 import { LibrarySidebar } from "./library-sidebar.tsx";
 import { loadSnapshotLayer, type SnapshotLayer } from "./library-snapshots.tsx";
@@ -66,7 +66,9 @@ export async function renderLibraryPage(
       <HealthSlot project={project} data={data.health} />
       <SidebarLayout
         label="Components"
-        sidebar={<LibrarySidebar groups={data.groups} project={project} />}
+        sidebar={
+          <LibrarySidebar groups={data.groups} hrefOf={(group) => componentHref(project, group)} />
+        }
       >
         <LibraryGrid groups={data.groups} project={project} build={build} layer={data.layer} />
         <div data-filter-empty hidden>
