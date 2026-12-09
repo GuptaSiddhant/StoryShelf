@@ -6,6 +6,7 @@ import { css } from "../ui/css.ts";
 import { componentHref } from "./library-grid.tsx";
 import {
   anchorIds,
+  rowLabel,
   sidebarSections,
   type LibraryGroup,
   type SidebarSection,
@@ -131,10 +132,10 @@ function SidebarRow(props: {
 }): Rendered {
   const { group, project } = props;
   const href = componentHref(project, group);
-  const label = props.bare ? group.title : group.title.split("/").slice(1).join("/");
+  const label = rowLabel(group.title, props.bare);
   return (
     <div class={row} data-filter-item data-filter-text={group.title}>
-      <a class={jump} href={`#${props.id}`} title={group.title}>
+      <a class={jump} href={`#${props.id}`} title={group.title} data-filter-reveal>
         <span class={rowName}>{label}</span>
         <Meta as="span">{group.stories.length}</Meta>
       </a>

@@ -214,6 +214,16 @@ function copyPart(): string {
 /** Client-side list filtering for `[data-filter-input]` boxes. */
 function filterPart(): string {
   return `
+    // A jump link (data-filter-reveal) clears the page filter, so its target card is not hidden.
+    document.addEventListener('click',function(e){
+      var link=e.target instanceof Element ? e.target.closest('[data-filter-reveal]') : null;
+      if(!link) return;
+      document.querySelectorAll('[data-filter-input]').forEach(function(box){
+        if(box.closest('[data-filter-scope]')||!box.value) return;
+        box.value='';
+        box.dispatchEvent(new Event('input',{bubbles:true}));
+      });
+    });
     document.addEventListener('input',function(e){
       var input=e.target instanceof Element ? e.target.closest('[data-filter-input]') : null;
       if(!input) return;

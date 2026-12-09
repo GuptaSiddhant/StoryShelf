@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { anchorIds, sidebarSections, slugifyTitle, type LibraryGroup } from "./library-model.ts";
+import {
+  anchorIds,
+  rowLabel,
+  sidebarSections,
+  slugifyTitle,
+  type LibraryGroup,
+} from "./library-model.ts";
 
 function group(title: string): LibraryGroup {
   return { title, importPath: "", stories: [], docs: [], tags: [] };
@@ -36,5 +42,16 @@ describe("sidebarSections", () => {
   });
   it("keeps a single-segment title as its own section", () => {
     expect(sidebarSections([group("Intro")])[0]?.heading).toBe("Intro");
+  });
+});
+
+describe("rowLabel", () => {
+  it("drops the section prefix", () => {
+    expect(rowLabel("UI/Button", false)).toBe("Button");
+    expect(rowLabel("UI/Forms/Field", false)).toBe("Forms/Field");
+  });
+  it("keeps the whole title for a bare row or a title that is only its section", () => {
+    expect(rowLabel("Intro", true)).toBe("Intro");
+    expect(rowLabel("UI", false)).toBe("UI");
   });
 });

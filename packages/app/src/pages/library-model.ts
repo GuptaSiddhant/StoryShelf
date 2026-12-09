@@ -113,3 +113,10 @@ export function sidebarSections(groups: readonly LibraryGroup[]): SidebarSection
   const sections = Map.groupBy(groups, (group) => firstSegment(group.title));
   return [...sections.entries()].map(([heading, members]) => ({ heading, groups: members }));
 }
+
+/** A sidebar row's text: the title without its section prefix, or the whole title when nothing is left. */
+export function rowLabel(title: string, bare: boolean): string {
+  if (bare) return title;
+  const rest = title.split("/").slice(1).join("/");
+  return rest === "" ? title : rest;
+}
