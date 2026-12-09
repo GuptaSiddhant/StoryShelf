@@ -54,4 +54,4 @@ export { CodeBlock, Command } from "./code-block.tsx";
 export { LogView, type LogViewRow } from "./log-view.tsx";
 export { FilterInput } from "./filter-input.tsx";
 export { RelativeTime, Time, formatAbsolute, formatRelative } from "./time.tsx";
-export { SubNavLayout, type SubNavItem } from "./subnav.tsx";
+export { SidebarLayout, SubNavLayout, type SubNavItem } from "./subnav.tsx";

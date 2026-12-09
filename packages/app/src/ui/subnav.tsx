@@ -139,3 +139,70 @@ export const SubNavLayout: FC<{ items: SubNavItem[]; label: string; children?: u
     </div>
   );
 };
+
+const sidebar = css`
+  /* sidebar-layout-nav */
+  position: sticky;
+  top: calc(var(--topbar-height) + var(--space-4));
+  max-height: calc(100vh - var(--topbar-height) - var(--space-8));
+  overflow: auto;
+  @media (max-width: 880px) {
+    & {
+      position: static;
+      max-height: none;
+    }
+  }
+`;
+
+const sidebarSummary = css`
+  /* sidebar-layout-summary */
+  display: none;
+  min-height: var(--control-touch);
+  align-items: center;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface-card);
+  font-weight: var(--weight-medium);
+  cursor: pointer;
+  @media (max-width: 880px) {
+    & {
+      display: flex;
+    }
+  }
+`;
+
+const sidebarBody = css`
+  /* sidebar-layout-body */
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  @media (max-width: 880px) {
+    & {
+      margin-top: var(--space-2);
+      max-height: 60vh;
+      overflow: auto;
+    }
+  }
+`;
+
+/**
+ * Two-column layout like `SubNavLayout`, with free-form sidebar content (a filter box and a long,
+ * scrolling list). The sidebar is sticky and scrolls on its own; below 880 px it becomes a
+ * `<details>` that the shell script (`[data-collapse-narrow]`) closes, open without JavaScript.
+ */
+export const SidebarLayout: FC<{ sidebar: unknown; label: string; children?: unknown }> = ({
+  sidebar: sidebarContent,
+  label,
+  children,
+}) => {
+  return (
+    <div class={layout}>
+      <details class={sidebar} open data-collapse-narrow>
+        <summary class={sidebarSummary}>{label}</summary>
+        <div class={sidebarBody}>{sidebarContent}</div>
+      </details>
+      <div>{children}</div>
+    </div>
+  );
+};
