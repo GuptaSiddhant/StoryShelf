@@ -1,18 +1,20 @@
 import { raw } from "hono/html";
-import type { FC } from "hono/jsx";
+import type { Child, FC } from "hono/jsx";
 import { assetManifest } from "../asset-manifest.ts";
 import { getCsrfToken } from "../middleware/csrf.ts";
 import { MANIFEST_PATH } from "../routers/manifest.ts";
 import { getStore } from "../store.ts";
+import { CrumbsContext } from "../ui/breadcrumbs.tsx";
 import { Style, css } from "../ui/css.ts";
 import { baseStyle } from "../ui/styles.ts";
 import { DARK_THEME, LIGHT_THEME, type BrandTheme } from "../ui/theme.ts";
 import { BareShell } from "./bare.tsx";
 import { bootScript } from "./boot-script.ts";
+import { pageCrumbs } from "./breadcrumbs.ts";
 import type { NavConfig } from "./nav.ts";
 import { ReadOnlyBanner } from "./read-only-banner.tsx";
 import { ShortcutsDialog } from "./shortcuts-dialog.tsx";
-import { Breadcrumbs, ToastRegion, TopBar } from "./topbar.tsx";
+import { ToastRegion, TopBar } from "./topbar.tsx";
 /** Active section, project, and breadcrumb trail passed to the shell. */
 export type { NavConfig };
 
@@ -115,7 +117,7 @@ const DocumentHead: FC<{
 );
 
 /**
- * The app chrome around a page: the top bar, the breadcrumb row and the content column. The skip
+ * The app chrome around a page: the top bar and the content column (the breadcrumbs are drawn by the page header). The skip
  * link (first in the body) lands on `main`, past every navigation landmark.
  */
 const AppChrome: FC<{
@@ -128,10 +130,9 @@ const AppChrome: FC<{
 }> = ({ nav, name, logo, layout, readOnly, children }) => (
   <div class={shellRoot}>
     <TopBar nav={nav} name={name} logo={logo} />
-    <Breadcrumbs nav={nav} />
     <main id="main-content" class={CONTENT_CLASS[layout]} tabindex={-1}>
       <ReadOnlyBanner readOnly={readOnly} />
-      {children}
+      <CrumbsContext.Provider value={pageCrumbs(nav)}>{children as Child}</CrumbsContext.Provider>
     </main>
     <ShortcutsDialog />
   </div>

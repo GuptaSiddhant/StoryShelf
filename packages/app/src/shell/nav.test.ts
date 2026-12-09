@@ -20,10 +20,22 @@ describe("breadcrumbs (ancestors of the current page only)", () => {
     expect(breadcrumbs({ active: "profile" }, urls)).toEqual([]);
   });
 
-  it("lists the section as the parent of a deeper page", () => {
+  it("drops the section crumb when it is the only one and the active project tab", () => {
     expect(
       breadcrumbs({ active: "settings", projectSlug: "docs", trail: [{ label: "Tokens" }] }, urls),
-    ).toEqual([{ label: "Settings", href: "/p/docs/settings" }]);
+    ).toEqual([]);
+    expect(
+      breadcrumbs({ active: "builds", projectSlug: "docs", trail: [{ label: "Build" }] }, urls),
+    ).toEqual([]);
+  });
+
+  it("keeps a lone section crumb that is not a project tab (System, Profile)", () => {
+    expect(breadcrumbs({ active: "admin", trail: [{ label: "Users" }] }, urls)).toEqual([
+      { label: "System", href: "/admin" },
+    ]);
+    expect(breadcrumbs({ active: "profile", trail: [{ label: "Tokens" }] }, urls)).toEqual([
+      { label: "Profile", href: "/profile" },
+    ]);
   });
 
   it("includes intermediate levels but not the current page", () => {
@@ -70,7 +82,7 @@ describe("breadcrumbs (ancestors of the current page only)", () => {
         },
         urls,
       ),
-    ).toEqual([{ label: "Library", href: "/p/docs/library" }]);
+    ).toEqual([]);
   });
 });
 

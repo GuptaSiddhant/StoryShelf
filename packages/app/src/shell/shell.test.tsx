@@ -45,14 +45,11 @@ describe("app shell", () => {
     expect(html).not.toContain("<aside");
   });
 
-  it("puts the skip link first and lands it on main, past the bar and the breadcrumb", async () => {
+  it("puts the skip link first and lands it on main, past the bar", async () => {
     const html = await page("/projects/alpha/settings/access", twoProjects);
     const skip = html.indexOf('class="skip-link" href="#main-content"');
     expect(skip).toBeGreaterThan(-1);
     expect(skip).toBeLessThan(html.indexOf('role="banner"'));
-    expect(html.indexOf('id="main-content"')).toBeGreaterThan(
-      html.indexOf('aria-label="Breadcrumb"'),
-    );
     expect(html.indexOf('id="main-content"')).toBeGreaterThan(html.indexOf('aria-label="Project"'));
   });
 });
@@ -213,15 +210,20 @@ describe("project picker and breadcrumb", () => {
     expect(html).toContain('href="/projects/beta/builds"');
   });
 
-  it("shows the page's ancestors in the Breadcrumb nav under the bar, not the page itself", async () => {
+  it("shows no breadcrumb on a section's own sub-page, where the tab already names it", async () => {
     const section = await page("/projects/alpha/builds", twoProjects);
     const deeper = await page("/projects/alpha/settings/access", twoProjects);
     expect(section).not.toContain('aria-label="Breadcrumb"');
-    expect(deeper).toContain('aria-label="Breadcrumb"');
-    expect(bar(deeper)).not.toContain('aria-label="Breadcrumb"');
-    const crumbs = deeper.slice(deeper.indexOf('aria-label="Breadcrumb"'), deeper.indexOf("<main"));
-    expect(crumbs).toContain(">Settings</a>");
-    expect(crumbs).not.toContain("Access");
+    expect(deeper).not.toContain('aria-label="Breadcrumb"');
+  });
+
+  it("draws a deeper page's trail directly above its h1, inside main", async () => {
+    const html = await page("/admin/storage");
+    const crumb = html.indexOf('aria-label="Breadcrumb"');
+    expect(crumb).toBeGreaterThan(html.indexOf("<main"));
+    expect(crumb).toBeLessThan(html.indexOf("<h1"));
+    expect(html.slice(crumb, html.indexOf("<h1"))).toContain(">System</a>");
+    expect(html.match(/aria-label="Breadcrumb"/gu)).toHaveLength(1);
   });
 
   it("reads 'All projects' on global pages with no breadcrumb", async () => {
