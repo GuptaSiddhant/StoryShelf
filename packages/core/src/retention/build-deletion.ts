@@ -18,6 +18,7 @@ import type {
 import type { StorageAdapter } from "../adapters/storage.ts";
 import type { Logger } from "../logger.ts";
 import { col } from "../models/columns.ts";
+import { LIST_PAGE_SIZE } from "../models/list-pages.ts";
 
 /** The recorded steps of a deletion, in order. */
 export type DeletionStep = "content" | "storage" | "rows";
@@ -117,12 +118,19 @@ async function removeBuildRows(tx: TxStore, tables: Tables, buildId: string): Pr
 }
 
 async function removeByBuild(tx: TxStore, table: Table, buildId: string): Promise<void> {
-  const rows = (await tx.list(table, {
-    where: eq(col(table, "buildId"), buildId),
-  })) as unknown as { id: string }[];
-  for (const row of rows) {
-    // oxlint-disable-next-line no-await-in-loop -- sequential removes keep the transaction simple
-    await tx.remove(table, row.id);
+  // The first page again after each removal: the removed rows leave, so it never needs a cursor.
+  for (;;) {
+    // oxlint-disable-next-line no-await-in-loop -- each page is read after the last one is gone
+    const rows = (await tx.list(table, {
+      where: eq(col(table, "buildId"), buildId),
+      limit: LIST_PAGE_SIZE,
+      columns: [],
+    })) as unknown as { id: string }[];
+    for (const row of rows) {
+      // oxlint-disable-next-line no-await-in-loop -- sequential removes keep the transaction simple
+      await tx.remove(table, row.id);
+    }
+    if (rows.length < LIST_PAGE_SIZE) return;
   }
 }
 

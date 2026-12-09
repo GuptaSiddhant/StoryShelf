@@ -161,6 +161,7 @@ const builds = defineTable("builds", {
   captureJobId: "capture_job_id",
   skippedFromBuildId: "skipped_from_build_id",
   supersededByBuildId: "superseded_by_build_id",
+  retentionState: "retention_state",
   idempotencyKey: "idempotency_key",
   manifestSha256: "manifest_sha256",
   createdAt: "created_at",

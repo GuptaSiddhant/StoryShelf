@@ -171,8 +171,12 @@ jobs:
           if [ "$FILLED" = true ]; then
             # Releases before 0.15.0 read the names from before #1308; 0.15.0 and later read only
             # the `SHELF_*` names and refuse the old ones. An official image labelled
-            # `org.storyshelf.settings=file` reads storyshelf.server.jsonc and refuses those names too.
+            # `org.storyshelf.settings=file` reads storyshelf.server.jsonc and refuses those names too,
+            # as does the Fly image from 0.21.1 on (#1634), which shipped before it carried the label.
             settings=$(docker inspect -f '{{ index .Config.Labels "org.storyshelf.settings" }}' demo-prev)
+            if [ "$(echo "${PREV#v}" | awk -F. '{ print ($1 > 0 || $2 > 21 || ($2 == 21 && $3 >= 1)) }')" = 1 ]; then
+              settings=file
+            fi
             if [ "$settings" = file ]; then
               docker run -d --name prev -p 3000:3000 -v demo-data:/data -e SHELF_SECRET="$DRY_RUN_SECRET" \
                 -e PORT=3000 -e SHELF_SERVER_CONFIG_JSON='{ "auth": { "mode": "none" } }' demo-prev

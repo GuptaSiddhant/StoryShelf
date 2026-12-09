@@ -1,0 +1,97 @@
+name: Fly Preview Deploy
+
+# Deploys an unreleased commit to the Fly demo, by hand only, to check a fix on the real machine
+# before it is released (#1636: the retention sweep's heap fix had to be seen running past the
+# first sweep). The demo otherwise runs stable releases only (ADR 0043, amendment 2026-11-10):
+# `fly.yml` deploys tags, and the next stable release (or `fly.yml` run by hand with a version)
+# puts a release back. This workflow builds the commit's `apps/fly-app/Dockerfile`, the same way
+# `fly.yml` builds a tag when the official image is not used. It does not seed: the demo's data
+# stays as the last release left it. `/api/v1/health` keeps reporting the version in the commit's
+# package.json, so the job summary records the commit that is running.
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "Branch, tag or full commit SHA of this repository to deploy (for example main)."
+        required: true
+        default: main
+        type: string
+
+permissions:
+  contents: read
+
+# The same group as `fly.yml`, so a preview never overlaps a release deploy. A running deploy is
+# never cancelled: stopping `flyctl deploy` mid-rollout can leave machines on different versions.
+concurrency:
+  group: fly
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout the ref
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+
+      - name: Resolve the commit
+        id: commit
+        run: |
+          sha=$(git rev-parse HEAD)
+          echo "sha=${sha}" >> "$GITHUB_OUTPUT"
+          {
+            echo "### Preview deploy to the Fly demo"
+            echo ""
+            echo "- Ref: \`${INPUT_REF}\`"
+            echo "- Commit: \`${sha}\`"
+            echo "- Reported version: \`$(node -p 'require("./packages/app/package.json").version')\` (from package.json, not a release)"
+            echo ""
+            echo "The next stable release redeploys a release. To go back now, run **Fly Deploy** (\`fly.yml\`) with the current version."
+          } >> "$GITHUB_STEP_SUMMARY"
+        env:
+          INPUT_REF: ${{ inputs.ref }}
+
+      - name: Setup Flyctl
+        uses: superfly/flyctl-actions/setup-flyctl@ed8efb33836e8b2096c7fd3ba1c8afe303ebbff1 # 1.6
+
+      - name: Check Fly token
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+        run: |
+          if [ -z "${FLY_API_TOKEN}" ]; then
+            echo "::error::FLY_API_TOKEN secret is not set. Create one with 'fly tokens create deploy' and add it as a repository secret."
+            exit 1
+          fi
+
+      - name: Build the commit and deploy to Fly
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+          SHA: ${{ steps.commit.outputs.sha }}
+        run: >-
+          flyctl deploy . --config apps/fly-app/fly.toml --dockerfile apps/fly-app/Dockerfile
+          --remote-only --no-cache --image-label "preview-${SHA:0:12}"
+
+      - name: Check status
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+        run: flyctl status -a storyshelf
+
+      # The same smoke as `fly.yml`: without the vendored HTMX bundle every hx-* interaction breaks.
+      - name: Smoke test health and the vendored HTMX asset
+        run: |
+          for i in $(seq 1 10); do
+            if curl -fsS https://storyshelf.fly.dev/api/v1/health \
+              && curl -fsS https://storyshelf.fly.dev/assets/htmx.js -o /tmp/htmx.js \
+              && grep -q "htmx" /tmp/htmx.js; then
+              echo ""
+              echo "Healthy; served /assets/htmx.js ($(wc -c </tmp/htmx.js) bytes)"
+              exit 0
+            fi
+            echo "Attempt $i: not ready, retrying"
+            sleep 6
+          done
+          echo "::error::the demo did not answer health or serve /assets/htmx.js"
+          exit 1

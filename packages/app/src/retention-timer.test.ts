@@ -40,7 +40,8 @@ async function arm(options: {
   });
   const warn = vi.fn();
   const error = vi.fn();
-  const logger = { info: vi.fn(), warn, error, debug: vi.fn() } as unknown as Logger;
+  const info = vi.fn();
+  const logger = { info, warn, error, debug: vi.fn() } as unknown as Logger;
   const schedule = vi.spyOn(globalThis, "setTimeout");
   const timer = startBranchGcTimer(
     db,
@@ -55,7 +56,7 @@ async function arm(options: {
     if (typeof scheduled !== "function") throw new Error("retention timer was not scheduled");
     await (scheduled as () => Promise<void>)();
   };
-  return { db, storage, objects, timer, run, purge, warn, error };
+  return { db, storage, objects, timer, run, purge, warn, error, logger: { info } };
 }
 
 describe("background retention", () => {
@@ -164,6 +165,28 @@ describe("background retention", () => {
       await run();
       expect(purge).not.toHaveBeenCalled();
       expect(warn).toHaveBeenCalledTimes(1);
+      timer?.stop();
+    });
+
+    it("logs the start of every stage, so a crash inside one names it (#1636)", async () => {
+      const { timer, run, logger } = await arm({
+        capability: true,
+        config: { purgeTtlDays: 14 },
+      });
+
+      await run();
+
+      const started = logger.info.mock.calls
+        .filter(([, message]) => message === "retention sweep stage start")
+        .map(([fields]) => (fields as { stage: string }).stage);
+      expect(started).toEqual([
+        "branch GC",
+        "build purge",
+        "build copy reclaim",
+        "AI data cleanup",
+        "delivery log",
+        "expired auth rows",
+      ]);
       timer?.stop();
     });
 
