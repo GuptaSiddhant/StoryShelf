@@ -10,6 +10,9 @@ on:
   schedule:
     - cron: "41 2 * * *"
   workflow_dispatch:
+  # TEMPORARY (#1652): proves the job on its branch; removed before the PR leaves draft.
+  push:
+    branches: [claude/1652-zap-scan]
 
 permissions:
   contents: read
