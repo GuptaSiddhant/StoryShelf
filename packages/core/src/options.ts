@@ -246,9 +246,10 @@ function assertPublicBaseUrl(value: string | undefined): void {
     return;
   }
   const url = new URL(text);
-  // `URL.search` and `URL.hash` hide an empty `?` or `#`, so the delimiters are checked on the text.
-  const rest = text.slice(url.origin.length).replace(/^\/+$/u, "");
-  if (url.username !== "" || url.password !== "" || rest !== "") {
+  // `URL.search` and `URL.hash` hide an empty `?` or `#`, so the delimiters are read from the text
+  // (not sliced at the origin's length: an internationalized host serializes longer than it is typed).
+  const delimited = /[?#]/u.test(text);
+  if (url.username !== "" || url.password !== "" || url.pathname !== "/" || delimited) {
     throw new Error(
       `config.publicBaseUrl must be an origin (${url.origin}): StoryShelf is served at the root of its host, so a path, query, fragment or credentials are not supported, and path-prefix hosting is not supported. Route the whole host, or a subdomain, to StoryShelf`,
     );

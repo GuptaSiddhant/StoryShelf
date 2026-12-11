@@ -230,6 +230,8 @@ describe("a public URL with a path", () => {
       "https://host.example.com?",
       "https://host.example.com/#",
       "https://host.example.com/#frag",
+      "https://é.fr/?",
+      "https://é.fr/#",
     ]) {
       expect(bootWith(bad)).toThrow(/must be an origin/u);
     }
@@ -240,5 +242,6 @@ describe("a public URL with a path", () => {
   it("accepts an origin, with or without a trailing slash", () => {
     expect(bootWith("https://host.example.com")).not.toThrow();
     expect(bootWith("https://host.example.com/")).not.toThrow();
+    expect(bootWith("https://é.fr/")).not.toThrow();
   });
 });
