@@ -1,3 +1,4 @@
+import { MemberModel } from "@storyshelf/core/models";
 /**
  * Private Storybook access with `testing` off (#279, ADR 0051): a hosting-only instance with sign-in
  * on and a private project serves its published Storybook to members, hides it from everyone else,
@@ -9,7 +10,7 @@ import { makeDatabase, makeStorage } from "@storyshelf/core/test-helpers";
 import { signStorybookToken, storybookDir, storybookReadPath } from "@storyshelf/core/utils";
 import { createHash } from "node:crypto";
 import { pino } from "pino";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { createShelfApp } from "./index.tsx";
 import { SANDBOX_CSP, sandboxHeaders } from "./routers/published-access.ts";
 import { stubAuth } from "./stub-auth.ts";
@@ -18,7 +19,13 @@ const SECRET = "hosting-private-secret-hosting-private-secret";
 const BUILD = "01ARZ3NDEKTSV4RRFFQ69G5FAV";
 const ASSET = Buffer.from("console.log('private asset');".repeat(20));
 const ETAG = `"${createHash("sha256").update(ASSET).digest("hex")}"`;
-const member = { id: "u1", email: "a@example.com", name: "Ada", role: "admin" as const };
+const member = { id: "u1", email: "a@example.com", name: "Ada", role: "member" as const };
+
+const apps: ReturnType<typeof createShelfApp>[] = [];
+
+afterEach(async () => {
+  await Promise.all(apps.splice(0).map(async (app) => await app.lifecycle.teardown()));
+});
 
 const PATHS = {
   "the canonical file route": `/projects/test-project/storybook/build/${BUILD}/assets/app.js`,
@@ -75,6 +82,7 @@ async function boot(options: BootOptions = {}) {
   const { storage, objects } = makeStorage();
   await db.insert(db.tables.projects, project());
   await db.insert(db.tables.builds, build(options.publicBuild === true));
+  await new MemberModel(db).set("p1", member.id, "viewer");
   const dir = storybookDir("p1", BUILD);
   objects.set(
     `${dir}/manifest.json`,
@@ -93,6 +101,7 @@ async function boot(options: BootOptions = {}) {
       ...(options.mode === undefined ? {} : { storybookHosting: { mode: options.mode } }),
     },
   });
+  apps.push(app);
   await app.lifecycle.setup();
   return app;
 }
@@ -109,7 +118,6 @@ describe("a signed-in member opens a private build with testing off", () => {
     expect(response.headers.get("cache-control")).toBe("private, no-cache");
     expect(response.headers.get("etag")).toBe(ETAG);
     expect(response.headers.get("content-security-policy")).toBeNull();
-    await app.lifecycle.teardown();
   });
 
   it("sends exactly the header sandboxHeaders names for the family and mode, never allow-same-origin", async () => {
@@ -122,7 +130,6 @@ describe("a signed-in member opens a private build with testing off", () => {
       "content-security-policy": SANDBOX_CSP,
     });
     expect(SANDBOX_CSP).not.toContain("allow-same-origin");
-    await trusted.lifecycle.teardown();
   });
 
   it("sandboxed mode sends the member to a read grant, private and unreferred", async () => {
@@ -136,7 +143,6 @@ describe("a signed-in member opens a private build with testing off", () => {
     expect(served.status).toBe(200);
     expect(served.headers.get("content-security-policy")).toBe(SANDBOX_CSP);
     expect(served.headers.get("content-security-policy")).not.toContain("allow-same-origin");
-    await app.lifecycle.teardown();
   });
 });
 
@@ -148,7 +154,6 @@ describe("an anonymous visitor to a private build", () => {
     expect(response.headers.get("location")).toBeNull();
     expect(response.headers.get("access-control-allow-origin")).toBeNull();
     expect(await response.text()).not.toContain("test-project");
-    await app.lifecycle.teardown();
   });
 });
 
@@ -161,7 +166,6 @@ describe("read grants with testing off", () => {
     expect(response.headers.get("cache-control")).toBe("private, no-store");
     expect(response.headers.get("referrer-policy")).toBe("no-referrer");
     expect(response.headers.get("content-security-policy")).toBe(SANDBOX_CSP);
-    await app.lifecycle.teardown();
   });
 
   it("refuses a capture token on /_r/ with the one identical 404, and /_s/ is no route at all", async () => {
@@ -177,7 +181,6 @@ describe("read grants with testing off", () => {
       const signed = await app.request(`/_s/${token(purpose)}/iframe.html`);
       expect(signed.status).toBe(404);
     }
-    await app.lifecycle.teardown();
   });
 });
 
@@ -188,7 +191,6 @@ describe("cross-origin loading of published files", () => {
     expect(response.status).toBe(200);
     expect(response.headers.get("access-control-allow-origin")).toBe("*");
     expect(response.headers.get("access-control-allow-credentials")).toBeNull();
-    await app.lifecycle.teardown();
   });
 
   it.each(PATH_ENTRIES)(
@@ -198,7 +200,6 @@ describe("cross-origin loading of published files", () => {
       const response = await app.request(path);
       expect(response.status).toBe(200);
       expect(response.headers.get("access-control-allow-origin")).toBeNull();
-      await app.lifecycle.teardown();
     },
   );
 
@@ -207,7 +208,6 @@ describe("cross-origin loading of published files", () => {
     const response = await app.request(`${storybookReadPath(token("read"))}assets/app.js`);
     expect(response.headers.get("access-control-allow-origin")).toBe("*");
     expect(response.headers.get("access-control-allow-credentials")).toBeNull();
-    await app.lifecycle.teardown();
   });
 });
 
@@ -220,10 +220,21 @@ const bootWith = (publicBaseUrl: string) => () => {
 describe("a public URL with a path", () => {
   it("is rejected at boot with the fix named, never trimmed", () => {
     expect(bootWith("https://host.example.com/prefix")).toThrow(
-      /publicBaseUrl "https:\/\/host\.example\.com\/prefix".*not supported.*https:\/\/host\.example\.com/u,
+      /must be an origin \(https:\/\/host\.example\.com\).*not supported/u,
     );
-    expect(bootWith("https://host.example.com/prefix/")).toThrow(/path-prefix hosting/u);
-    expect(bootWith("https://host.example.com/?x=1")).toThrow(/path, query or fragment/u);
+    expect(bootWith("https://host.example.com/prefix/")).toThrow(
+      /path-prefix hosting is not supported/u,
+    );
+    for (const bad of [
+      "https://host.example.com/?x=1",
+      "https://host.example.com?",
+      "https://host.example.com/#",
+      "https://host.example.com/#frag",
+    ]) {
+      expect(bootWith(bad)).toThrow(/must be an origin/u);
+    }
+    // Credentials never reach the message.
+    expect(bootWith("https://user:s3cret@host.example.com/prefix")).toThrow(/^(?!.*s3cret)/su);
   });
 
   it("accepts an origin, with or without a trailing slash", () => {
