@@ -249,6 +249,23 @@ An exception that matches nothing is a notice in the run summary; remove it once
 
 Run it locally with `node scripts/audit-check.mjs` (all targets), `--target storybook-11` for one, and `--today YYYY-MM-DD` to check how an expiry behaves. Its tests (`scripts/audit-check.test.mjs`, `node --test`) run in the `ci.yml` lint step and need no network.
 
+## Security scan (#1652)
+
+`.github/workflows/security-scan.yml` runs OWASP ZAP nightly (02:41 UTC) and on demand (`workflow_dispatch`), never on pull requests. It scans only the StoryShelf instance it starts itself, never a live deployment. It has `permissions: contents: read` and no secrets, and no other workflow depends on it. The ZAP image is pinned by digest and every action by commit SHA.
+
+1. It boots the dev server from source with sign-in on (`SHELF_ADMIN_PASSWORD` and `SHELF_SECRET`, both random per run and masked) and `SHELF_TRUST_PROXY=1`.
+2. `scripts/zap/seed.sh` signs in as that admin and creates one project, one project API token and one published build (a minimal Storybook uploaded with the workspace CLI), all through the public API.
+3. A **baseline scan** (passive, `zap-baseline.py`) spiders the UI with the signed-in session cookie.
+4. An **API scan** (active, `zap-api-scan.py`) imports `/api/v1/openapi.json` and attacks it with the project token as a bearer. The seeded slug and build id stand in for the path parameters.
+
+`scripts/zap/hook.py` loads `scripts/zap/spread-clients.js` into ZAP. It gives each request a random `X-Forwarded-For`, which the instance trusts for one hop, so StoryShelf's per-client rate limit (100 API requests a minute) does not turn the active scan into 429s.
+
+`config/zap-rules.tsv` sets each rule's action. Any `FAIL` alert fails the run, and every rule is `FAIL` unless the file says otherwise. `WARN` covers findings accepted for triage and rules that are informational by nature; anyone may add one and must list it in the PR. `IGNORE` follows the same policy as `scripts/audit-exceptions.json`: only the owner adds one, with a reason comment and a review date. When you bump the image, regenerate the rule list with `-g` and add any new rules as `FAIL`.
+
+The repository is public, so the job log and summary show no finding details. ZAP's output goes to files. The summary has a result and per-risk alert counts for each scan, and a high-risk alert shows only as "high finding, see artifact". The HTML and JSON reports, the ZAP logs and the server log are uploaded as the `zap-reports` artifact for 7 days. Readers of a public repository can download artifacts, so never copy a finding from it into an issue, PR or comment: report it as `SECURITY.md` says.
+
+Run it locally with Docker: boot the dev server and seed it as the workflow does, then run the same `docker run` commands, with the work directory in `.tmp/zap/`.
+
 ## Emulated cloud tests (gated: `EMULATED_CLOUD=1`, #1143)
 
 A tier between hermetic and live: real Terraform, real containers and real Postgres, but on cloud
