@@ -218,6 +218,7 @@ function assertNotificationsConfig(config: unknown): void {
  * to `trusted`.
  */
 function assertStorybookHosting(options: ShelfOptions): void {
+  assertPublicBaseUrl(options.config?.publicBaseUrl);
   const hosting = storybookHostingOf(options.config);
   if (hosting === undefined || hosting.mode === "trusted") {
     return;
@@ -231,6 +232,27 @@ function assertStorybookHosting(options: ShelfOptions): void {
     // Also checks a deprecated `publishedBaseDomain` read as the alias (decision 6).
     const { baseDomain = "" } = validateStorybookHosting(hosting);
     assertSubdomainHosting(options, baseDomain);
+  }
+}
+
+/**
+ * `config.publicBaseUrl` is an origin: StoryShelf is served at the root of its host, and
+ * reverse-proxy path-prefix hosting is not supported (#279). A URL with a path, query or fragment
+ * stops boot with the fix named, rather than being trimmed or kept and producing links that miss.
+ */
+function assertPublicBaseUrl(value: string | undefined): void {
+  const text = value?.trim();
+  if (text === undefined || text === "") {
+    return;
+  }
+  const url = new URL(text);
+  // `URL.search` and `URL.hash` hide an empty `?` or `#`, so the delimiters are read from the text
+  // (not sliced at the origin's length: an internationalized host serializes longer than it is typed).
+  const delimited = /[?#]/u.test(text);
+  if (url.username !== "" || url.password !== "" || url.pathname !== "/" || delimited) {
+    throw new Error(
+      `config.publicBaseUrl must be an origin (${url.origin}): StoryShelf is served at the root of its host, so a path, query, fragment or credentials are not supported, and path-prefix hosting is not supported. Route the whole host, or a subdomain, to StoryShelf`,
+    );
   }
 }
 
