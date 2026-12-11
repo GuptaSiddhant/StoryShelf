@@ -1,0 +1,162 @@
+name: Security scan
+
+# Nightly DAST (#1652): OWASP ZAP against a StoryShelf instance this job starts and seeds itself,
+# never a live deployment. A passive baseline scan of the UI (signed in) and an active scan of the
+# API from its OpenAPI document (with a project token). Rules and accepted findings live in
+# config/zap-rules.tsv: any FAIL-level alert fails the run. The repository is public, so the log and
+# the job summary carry no finding details: the reports are an artifact (7 days), and a high finding
+# shows in the summary only as "high finding, see artifact". See docs/testing.md, "Security scan".
+on:
+  schedule:
+    - cron: "41 2 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: security-scan-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  # 2.17.1, pinned by digest: bump both together, then regenerate config/zap-rules.tsv (`-g`).
+  ZAP_IMAGE: ghcr.io/zaproxy/zaproxy:2.17.1@sha256:d0fa70b1d435b883ed66ab97f8b50a5406dc75e9fbaeef80a8884293c8f9437c
+  PORT: "4320"
+  BASE: http://localhost:4320
+  OUT: .tmp/zap/out
+
+jobs:
+  zap:
+    name: zap
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Nub
+        uses: nubjs/setup-nub@8c7bade1432a9acf9a7ad169aa7288713d046161 # v0.6.2
+        with:
+          nub-version: "0.10.0"
+
+      - name: Install dependencies
+        run: nub ci
+
+      - name: Pull ZAP
+        run: docker pull --quiet "$ZAP_IMAGE"
+
+      - name: Boot StoryShelf (sign-in on)
+        run: |
+          set -euo pipefail
+          mkdir -p .tmp/zap/secrets "$OUT"
+          chmod 700 .tmp/zap/secrets
+          password="$(openssl rand -hex 24)"
+          secret="$(openssl rand -hex 32)"
+          echo "::add-mask::$password"
+          echo "::add-mask::$secret"
+          printf '%s' "$password" >.tmp/zap/secrets/password
+          # SHELF_TRUST_PROXY=1 lets scripts/zap/spread-clients.js give each request its own
+          # rate-limit bucket; otherwise most of the active scan would be 429s.
+          SHELF_ADMIN_PASSWORD="$password" SHELF_SECRET="$secret" SHELF_TRUST_PROXY=1 \
+            SHELF_DATA_DIR=.tmp/zap/data nohup nub ./apps/dev-server/src/server.ts \
+            >"$OUT/server.log" 2>&1 &
+          echo $! >.tmp/zap/server.pid
+
+      - name: Seed a project, a token and a published build
+        env:
+          ZAP_BASE_URL: ${{ env.BASE }}
+          ZAP_ADMIN_EMAIL: admin@example.com
+          ZAP_TOKEN_FILE: .tmp/zap/secrets/token
+          ZAP_COOKIE_FILE: .tmp/zap/secrets/cookie
+        run: |
+          set -euo pipefail
+          ZAP_ADMIN_PASSWORD="$(cat .tmp/zap/secrets/password)" bash scripts/zap/seed.sh
+          echo "::add-mask::$(cat .tmp/zap/secrets/token)"
+          echo "::add-mask::$(cut -d= -f2- .tmp/zap/secrets/cookie)"
+
+      - name: Prepare the ZAP work directory
+        run: |
+          set -euo pipefail
+          mkdir -p .tmp/zap/wrk
+          cp config/zap-rules.tsv scripts/zap/hook.py scripts/zap/spread-clients.js .tmp/zap/wrk/
+          # ZAP runs as its own user (uid 1000) and writes the reports here.
+          chmod 777 .tmp/zap/wrk
+
+      # Each scan's output goes to a file in the artifact, never the log: it names every alert.
+      - name: Baseline scan (UI, signed in)
+        run: |
+          set -uo pipefail
+          ZAP_AUTH_HEADER_VALUE="$(cat .tmp/zap/secrets/cookie)" docker run --rm --network host \
+            -v "$PWD/.tmp/zap/wrk:/zap/wrk:rw" -e ZAP_AUTH_HEADER=Cookie -e ZAP_AUTH_HEADER_VALUE \
+            "$ZAP_IMAGE" zap-baseline.py -t "$BASE/" -c zap-rules.tsv -m 3 -I \
+            --hook=/zap/wrk/hook.py -r ui.html -J ui.json >"$OUT/ui.log" 2>&1
+          echo $? >.tmp/zap/ui.exit
+          echo "baseline scan finished (exit $(cat .tmp/zap/ui.exit))"
+
+      - name: API scan (OpenAPI, project token)
+        run: |
+          set -uo pipefail
+          token="$(cat .tmp/zap/secrets/token)"
+          build="$(curl -fsS -H "Authorization: Bearer $token" "$BASE/api/v1/projects/zap-scan/builds" | jq -r '.[0].id')"
+          # Real values for the path parameters, so the scan reaches the seeded project and build.
+          fields="-config formhandler.fields.field(0).fieldId=slug -config formhandler.fields.field(0).value=zap-scan -config formhandler.fields.field(0).enabled=true"
+          fields="$fields -config formhandler.fields.field(1).fieldId=buildId -config formhandler.fields.field(1).value=$build -config formhandler.fields.field(1).enabled=true"
+          ZAP_AUTH_HEADER_VALUE="Bearer $token" docker run --rm --network host \
+            -v "$PWD/.tmp/zap/wrk:/zap/wrk:rw" -e ZAP_AUTH_HEADER=Authorization -e ZAP_AUTH_HEADER_VALUE \
+            "$ZAP_IMAGE" zap-api-scan.py -t "$BASE/api/v1/openapi.json" -f openapi -c zap-rules.tsv -I \
+            --hook=/zap/wrk/hook.py -z "$fields" -r api.html -J api.json >"$OUT/api.log" 2>&1
+          echo $? >.tmp/zap/api.exit
+          echo "API scan finished (exit $(cat .tmp/zap/api.exit))"
+
+      - name: Stop StoryShelf
+        if: always()
+        run: |
+          kill "$(cat .tmp/zap/server.pid 2>/dev/null)" 2>/dev/null || true
+          cp .tmp/zap/wrk/*.html .tmp/zap/wrk/*.json "$OUT/" 2>/dev/null || true
+
+      # Counts only: no rule names, URLs or evidence (the repository is public).
+      - name: Summary
+        if: always()
+        run: |
+          set -uo pipefail
+          verdict=0
+          {
+            echo "## ZAP security scan"
+            echo
+            echo "| Scan | Result | High | Medium | Low | Informational |"
+            echo "| --- | --- | --- | --- | --- | --- |"
+          } >>"$GITHUB_STEP_SUMMARY"
+          high_any=0
+          for scan in ui api; do
+            code="$(cat ".tmp/zap/$scan.exit" 2>/dev/null || echo missing)"
+            # zap-*.py: 0 pass, 1 a FAIL-level alert, 2 WARN-level alerts only, 3 the scan failed.
+            case "$code" in
+              0 | 2) result="passed" ;;
+              1) result="FAIL-level alert"; verdict=1 ;;
+              *) result="scan error ($code)"; verdict=1 ;;
+            esac
+            count() { jq "[.site[]?.alerts[]? | select(.riskcode == \"$1\")] | length" "$OUT/$scan.json" 2>/dev/null || echo "?"; }
+            high="$(count 3)"
+            if [ "$high" != "0" ]; then
+              high="high finding, see artifact"
+              high_any=1
+            fi
+            echo "| $scan | $result | $high | $(count 2) | $(count 1) | $(count 0) |" >>"$GITHUB_STEP_SUMMARY"
+          done
+          echo >>"$GITHUB_STEP_SUMMARY"
+          if [ "$high_any" = 1 ]; then
+            echo "High finding, see artifact. Do not discuss it in public: follow SECURITY.md." >>"$GITHUB_STEP_SUMMARY"
+          fi
+          echo "Reports: the \`zap-reports\` artifact (7 days). Rules: \`config/zap-rules.tsv\`." >>"$GITHUB_STEP_SUMMARY"
+          exit "$verdict"
+
+      - name: Upload reports
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: zap-reports
+          path: .tmp/zap/out/
+          retention-days: 7
+          if-no-files-found: warn
