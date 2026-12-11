@@ -29,6 +29,8 @@ Areas of particular interest:
 - Upload and static serving of Storybook builds, including path traversal and stored XSS in published Storybooks.
 - Server-side request forgery through webhooks or git-provider integrations.
 
+The threat model behind this scope, with each control and where it lives, is [`docs/security/threat-model.md`](docs/security/threat-model.md).
+
 Out of scope: vulnerabilities in third-party dependencies with no StoryShelf-specific exploit path (report those upstream), findings that need an already-compromised admin account, and denial of service by sheer volume.
 
 ## Known advisories
