@@ -124,6 +124,11 @@ There is no `tsdown-entry` key. Each library `package.json` `exports` map carrie
 - Real browser: `RUN_INTEGRATION=1` gates `test:integration` (Playwright + `fixtures/storybook-8` by default, `FIXTURE_DIR=` override).
 - Test-only helpers live in `packages/core/src/test-helpers/` — never in shippable `src/` modules (R2 moves `capture/fake-adapters.ts` there).
 
+## Security docs
+
+- [`security/threat-model.md`](./security/threat-model.md): assets, actors, trust boundaries and abuse cases, each control with its file and test, and the ranked plan for the abuse-case tests (#1650). Update it with any change to a boundary.
+- [`../SECURITY.md`](../SECURITY.md): reporting, scope and the tracked dependency advisories.
+
 ## Config ownership
 
 | File                                  | Owns                                                                                                                                                                                                                                                        |
