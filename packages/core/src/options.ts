@@ -218,6 +218,7 @@ function assertNotificationsConfig(config: unknown): void {
  * to `trusted`.
  */
 function assertStorybookHosting(options: ShelfOptions): void {
+  assertPublicBaseUrl(options.config?.publicBaseUrl);
   const hosting = storybookHostingOf(options.config);
   if (hosting === undefined || hosting.mode === "trusted") {
     return;
@@ -231,6 +232,24 @@ function assertStorybookHosting(options: ShelfOptions): void {
     // Also checks a deprecated `publishedBaseDomain` read as the alias (decision 6).
     const { baseDomain = "" } = validateStorybookHosting(hosting);
     assertSubdomainHosting(options, baseDomain);
+  }
+}
+
+/**
+ * `config.publicBaseUrl` is an origin: StoryShelf is served at the root of its host, and
+ * reverse-proxy path-prefix hosting is not supported (#279). A URL with a path, query or fragment
+ * stops boot with the fix named, rather than being trimmed or kept and producing links that miss.
+ */
+function assertPublicBaseUrl(value: string | undefined): void {
+  const text = value?.trim();
+  if (text === undefined || text === "") {
+    return;
+  }
+  const url = new URL(text);
+  if ((url.pathname !== "/" && url.pathname !== "") || url.search !== "" || url.hash !== "") {
+    throw new Error(
+      `config.publicBaseUrl "${text}" has a path, query or fragment: StoryShelf is served at the root of its host and path-prefix hosting is not supported. Use the origin alone (${url.origin}) and route the whole host, or a subdomain, to StoryShelf`,
+    );
   }
 }
 
