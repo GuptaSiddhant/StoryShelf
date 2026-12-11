@@ -214,7 +214,7 @@ describe("cross-origin loading of published files", () => {
 const bootWith = (publicBaseUrl: string) => () => {
   const { db } = makeDatabase();
   const { storage } = makeStorage();
-  createShelfApp({ database: db, storage, config: { publicBaseUrl } });
+  apps.push(createShelfApp({ database: db, storage, config: { publicBaseUrl } }));
 };
 
 describe("a public URL with a path", () => {
