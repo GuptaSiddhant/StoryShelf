@@ -124,7 +124,7 @@ describe("shell scripts", () => {
   it("leaves the arrow keys to a focused image pane, so it can be panned; j and k still step snapshots", () => {
     const dom = new JSDOM(
       `<body><button data-snap-next>Next</button>
-        <div data-compare><div class="stage__pane" tabindex="0"><img alt="a" /></div></div></body>`,
+        <shelf-compare><div class="stage__pane" tabindex="0"><img alt="a" /></div></shelf-compare></body>`,
       { runScripts: "outside-only" },
     );
     const { window } = dom;
@@ -164,16 +164,14 @@ describe("shell scripts", () => {
     expect(source).toContain("status===400||status===409||status===422");
   });
 
-  it("drags the wipe handle with pointer capture and zooms with +/- up to 400%", () => {
+  it("ships the compare element: pointer-capture wipe drag, defined once per document", () => {
     const source = clientScript();
     for (const hook of [
       "data-compare-knob",
       "setPointerCapture",
       "pointermove",
       "pointercancel",
-      "'fit','100','200','400'",
-      "key==='+'||key==='='",
-      "key==='-'||key==='_'",
+      "customElements.define",
     ]) {
       expect(source).toContain(hook);
     }
@@ -484,13 +482,15 @@ describe("shell focus handling", () => {
     const fresh = document.createElement("div");
     fresh.id = "review-canvas";
     fresh.innerHTML = `<h2 id="snapshot-heading" tabindex="-1" data-focus-heading>Next</h2>
-      <div data-compare data-view="side"></div><textarea autofocus></textarea>`;
+      <shelf-compare data-view="split"><div data-compare-mode><button data-view-value="diff">Diff</button></div></shelf-compare><textarea autofocus></textarea>`;
     document.querySelector("main")?.append(fresh);
     fresh.dispatchEvent(
       new CustomEvent("htmx:afterSwap", { bubbles: true, detail: { target: old } }),
     );
     expect(document.activeElement?.textContent).toBe("Next");
-    expect(fresh.querySelector<HTMLElement>("[data-compare]")?.dataset["ready"]).toBe("1");
+    // The swapped-in stage wired itself on connect (custom element), with no afterSwap re-init.
+    fresh.querySelector<HTMLElement>("[data-view-value]")?.click();
+    expect(fresh.querySelector<HTMLElement>("shelf-compare")?.dataset["view"]).toBe("diff");
   });
 
   it("merges only the missing rules of an in-place swap's stylesheet and drops the block", () => {
