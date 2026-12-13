@@ -3,8 +3,10 @@ import { css } from "./css.ts";
 import { Segmented } from "./segmented.tsx";
 /**
  * Screenshot comparison surface. All modes share one set of images; the
- * `data-view` / `data-zoom` / `data-flip` attributes on the root (driven by
- * the review script) decide what is shown. Without JS it stays side-by-side.
+ * `data-view` / `data-zoom` / `data-flip` attributes on the root decide what is shown. The root is
+ * `<shelf-compare>` (spike #1660): its behaviour is the light-DOM custom element in
+ * `compare-stage.element.ts`. Without JS it is an unknown inline element styled by its class and
+ * stays side by side.
  */
 const stageRoot = css`
   /* compare-stage */
@@ -478,8 +480,8 @@ const StageGrid: FC<CompareStageProps & { design: boolean; baselineLabel: string
 
 /**
  * A snapshot with no baseline: the current screenshot, the zoom switch and one line saying why there is
- * nothing to compare. No mode switch, diff pane, divider or range. `data-modes="split"` makes the review
- * script refuse the other mode keys, and the flip click and `t` key do nothing because the view never flips.
+ * nothing to compare. No mode switch, diff pane, divider or range. `data-modes="split"` makes the element
+ * refuse the other mode keys, and the flip click and `t` key do nothing because the view never flips.
  */
 const SingleStage: FC<{
   currentSrc: string;
@@ -488,9 +490,8 @@ const SingleStage: FC<{
   diffSrc: string | null;
   currentSize?: ImageSize | null;
 }> = ({ currentSrc, subject, emptyText, diffSrc, currentSize }) => (
-  <div
+  <shelf-compare
     class={stageRoot}
-    data-compare
     data-single=""
     data-view="split"
     data-zoom="fit"
@@ -517,7 +518,7 @@ const SingleStage: FC<{
         size={currentSize}
       />
     </div>
-  </div>
+  </shelf-compare>
 );
 
 /** Baseline / current / diff comparison with swipe, onion-skin, flip, and zoom. */
@@ -540,9 +541,8 @@ export const CompareStage: FC<CompareStageProps> = ({
     );
   }
   return (
-    <div
+    <shelf-compare
       class={stageRoot}
-      data-compare
       data-view="split"
       data-zoom="fit"
       data-flip="current"
@@ -554,6 +554,6 @@ export const CompareStage: FC<CompareStageProps> = ({
       {note ? <p class="stage__note">{note}</p> : null}
       <StageGrid {...images} design={design} baselineLabel={baselineLabel} />
       <RangeControls baselineLabel={baselineLabel} />
-    </div>
+    </shelf-compare>
   );
 };

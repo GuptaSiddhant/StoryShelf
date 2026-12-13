@@ -7,9 +7,12 @@ import { clientScript } from "../src/shell/client-script.ts";
  * opts in with `interactive: true`, and every other story stays a fixed, capturable state.
  *
  * The client script is built to run more than once: its `document` listeners bind a single time
- * (it returns early when `window.__ssInit` exists) and the per-render wiring, which marks a stage
- * `data-ready`, runs again for each new stage. So loading it for story after story neither stacks
- * listeners nor re-binds a stage that is already wired.
+ * (it returns early when `window.__ssInit` exists), and the stage is the `<shelf-compare>` custom
+ * element (spike #1660), defined once per document: every stage connected after that wires itself.
+ *
+ * A definition is permanent in the preview iframe, so after one interactive story every later
+ * stage is live too. It still shows its story's fixed state, because `jsxStory` forgets the stored
+ * choices before rendering, so the element has nothing to restore.
  */
 const STORED_CHOICES = ["ss_compare_mode", "ss_compare_zoom"];
 
@@ -33,12 +36,11 @@ function run(source: string): void {
   script.remove();
 }
 
-/** Wire the comparison stages under `root` (a story's canvas). Safe to call again for the same canvas. */
-export function loadReviewClient(root: ParentNode): void {
-  if (root.querySelector("[data-compare][data-ready]")) {
+/** Wire the comparison stages of the preview document. Safe to call again. */
+export function loadReviewClient(): void {
+  if (globalThis.customElements.get("shelf-compare")) {
     return;
   }
-  forgetStoredChoices();
   const { documentElement } = globalThis.document;
   const theme = documentElement.dataset["theme"];
   run(bootScript());

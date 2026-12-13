@@ -3,7 +3,7 @@ import { Fragment } from "hono/jsx";
 import { HtmlEscapedCallbackPhase, resolveCallback } from "hono/utils/html";
 import { Style } from "../src/ui/css.ts";
 import { type PreviewState, previewState } from "./preview-state.ts";
-import { loadReviewClient } from "./review-client.ts";
+import { forgetStoredChoices, loadReviewClient } from "./review-client.ts";
 import { withFixedScreenshots } from "./screenshots.ts";
 import { type StageState, stageState } from "./stage-state.ts";
 
@@ -111,11 +111,16 @@ export function jsxStory(factory: () => unknown, options: JsxStoryOptions = {}):
         ),
       }),
     ],
-    render: (_args, context) => String(context.loaded["html"]),
+    render: (_args, context) => {
+      // Once `<shelf-compare>` is defined every stage restores the stored choices on connect:
+      // forget them first, so each story (interactive or not) opens in its own state.
+      forgetStoredChoices();
+      return String(context.loaded["html"]);
+    },
   };
   if (options.interactive) {
-    story.play = ({ canvasElement }): void => {
-      loadReviewClient(canvasElement);
+    story.play = (): void => {
+      loadReviewClient();
     };
   }
   return story;

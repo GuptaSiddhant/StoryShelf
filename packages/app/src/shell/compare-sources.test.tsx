@@ -77,7 +77,7 @@ function reviewer(window: DOMWindow): Reviewer {
   const pane = (source: string): HTMLElement | null =>
     doc.querySelector<HTMLElement>(`[data-compare-source="${source}"]`);
   const stage = (source: string): HTMLElement | null | undefined =>
-    pane(source)?.querySelector<HTMLElement>("[data-compare]");
+    pane(source)?.querySelector<HTMLElement>("shelf-compare");
   const click = (selector: string): void => {
     doc.querySelector<HTMLElement>(selector)?.click();
   };

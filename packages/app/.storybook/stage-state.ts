@@ -11,8 +11,8 @@ export interface StageState {
   flip?: "current" | "baseline";
 }
 
-/** The opening tag of a stage root: `data-compare` as its own attribute, not `data-compare-mode`. */
-const STAGE_ROOT = /<div\b[^>]*\sdata-compare(?=[\s=>])[^>]*>/gu;
+/** The opening tag of a stage root, the `<shelf-compare>` element. */
+const STAGE_ROOT = /<shelf-compare\b[^>]*>/gu;
 
 /** A segmented control group and the pressed state of its buttons. */
 const GROUPS = {

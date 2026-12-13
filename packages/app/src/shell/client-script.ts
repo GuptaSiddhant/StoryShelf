@@ -1,3 +1,4 @@
+import { compareElementSource } from "../ui/compare-stage.element.ts";
 import { iconSpriteHref } from "../ui/icons/sprite.ts";
 import { reviewScript } from "./review-script.ts";
 
@@ -541,7 +542,8 @@ export function clientScript(): string {
     collapseNarrowPart(),
     reviewScript(),
   ];
-  return `
+  // The custom element defines itself once per document and needs no `inits` (spike #1660).
+  return `${compareElementSource()}
   (function(){
     if(window.__ssInit){ window.__ssInit(); return; }
     var shell=window.__storyshelfShell;
