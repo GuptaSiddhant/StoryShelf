@@ -1,4 +1,5 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { publicNetworkForTests } from "../../test-helpers/index.ts";
 import { planAnnotations } from "./github-check-annotations.ts";
 import { findingsHash, summaryOf } from "./github-check-mapper.ts";
 import { stubFetch } from "./test-fetch.ts";
@@ -34,6 +35,14 @@ function listing(...pages: unknown[][]) {
     Response.json(pages[Number(/[?&]page=(?<page>\d+)/u.exec(url)?.groups?.["page"]) - 1] ?? []),
   );
 }
+
+let restoreNetwork: (() => void) | undefined;
+beforeEach(() => {
+  restoreNetwork = publicNetworkForTests();
+});
+afterEach(() => {
+  restoreNetwork?.();
+});
 
 afterEach(() => {
   vi.unstubAllGlobals();

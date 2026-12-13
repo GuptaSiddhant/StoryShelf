@@ -232,7 +232,7 @@ Headers, with the target values:
 | Project path and short link, public               | `public, max-age=31536000, immutable` (slug: `max-age=60` / `3600`)              | `sandboxed` only | `Referrer-Policy` none                                             |
 | Project path and short link, session, `trusted`   | `private, no-cache`, ETag (#924 interim: `private, max-age=31536000, immutable`) | None             | None                                                               |
 | Project path and short link, session, `sandboxed` | None: a `302` to `/_r/`, `private, no-store`, `no-referrer`                      | None             | As the redirect                                                    |
-| `/_s/<token>/*`                                   | `private, no-store`, or the capture cache rule                                   | Not set          | `no-referrer`, `noindex`                                           |
+| `/_s/<token>/*`                                   | `private, no-store`, or the capture cache rule                                   | Not `trusted`    | `no-referrer`, `noindex` (amendment 2026-12-13)                    |
 | `/_r/<token>/*`                                   | `private, no-store`                                                              | Always           | `no-referrer`, `noindex`, No CORP (see amendment 2026-11-11, CORP) |
 | Exchange and portal redirect                      | `private, no-store` on the `302`                                                 | None             | `no-referrer`, navigations only                                    |
 | Content host, public                              | `public, max-age=31536000, immutable`                                            | None             | None                                                               |
@@ -297,3 +297,12 @@ answers 404.
 - A request with an `Authorization` header is never cookie-authenticated; the rule still judges its cookie.
 - `routes/write-protection.test.ts` fails on a page write with neither a token nor an origin-only entry,
   and on any cookie-carrying write a cross-site or same-site sibling origin can make.
+
+## Amendment, 2026-12-13 (signed capture answers, #1650)
+
+- In `sandboxed` and `subdomain` modes a `/_s/` answer carries `SANDBOX_CSP` like every other family
+  served from the portal origin, and a `/_s/` request that carries a portal session cookie gets the one
+  identical refusal (`refuseToken`). `trusted` mode is unchanged. `sandboxHeaders` stays the one place
+  that decides the header; `signedRefusesSession` decides the cookie rule.
+- #916 measured builds loading under the sandbox; a served `/_s/` file already answers
+  `Access-Control-Allow-Origin: *`, so a sandboxed page's module scripts still load.

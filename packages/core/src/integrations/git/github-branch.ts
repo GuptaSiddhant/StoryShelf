@@ -21,6 +21,7 @@ export async function commitOnBranch(
   const answer = await httpJson<CompareAnswer>(repoPath(repo, `/compare/${range}?per_page=1`), {
     method: "GET",
     headers: githubHeaders(repo.token),
+    destination: "project",
     logger: repo.logger,
   });
   return answer.status === "identical" || answer.status === "behind";

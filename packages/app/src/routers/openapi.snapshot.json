@@ -5146,10 +5146,11 @@
             "schema": {
               "type": "string",
               "minLength": 1,
-              "description": "Export only this branch"
+              "maxLength": 512,
+              "description": "Export only this branch; one with no baselines is refused"
             },
             "required": false,
-            "description": "Export only this branch",
+            "description": "Export only this branch; one with no baselines is refused",
             "name": "branch",
             "in": "query"
           }

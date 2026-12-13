@@ -1,5 +1,6 @@
 import { createPublicKey, createVerify } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { publicNetworkForTests } from "../../test-helpers/index.ts";
 import {
   clearInstallationTokens,
   installationToken,
@@ -17,6 +18,14 @@ function setNow(at: string | number): void {
 }
 
 const creds = { appId: "123", installationId: "456", privateKey };
+
+let restoreNetwork: (() => void) | undefined;
+beforeEach(() => {
+  restoreNetwork = publicNetworkForTests();
+});
+afterEach(() => {
+  restoreNetwork?.();
+});
 
 beforeEach(() => {
   clearInstallationTokens();

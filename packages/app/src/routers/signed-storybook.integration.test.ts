@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { createShelfApp } from "../index.tsx";
 import { stubAuth } from "../stub-auth.ts";
 import { stubRunner } from "../test-runner.ts";
+import { SANDBOX_CSP, sandboxHeaders } from "./published-access.ts";
 
 const SECRET = "signed-url-secret-signed-url-secret";
 const apps: ReturnType<typeof createShelfApp>[] = [];
@@ -100,7 +101,7 @@ async function boot(
     database: db,
     storage,
     logger: pino({ level: "silent" }),
-    auth: stubAuth(null),
+    auth: stubAuth(null, options.config?.["storybookHosting"] ? { hostSessionCookie: true } : {}),
     config: { secret: SECRET, ...options.config },
     ...(options.topLevelRateLimit === undefined
       ? {}
@@ -366,5 +367,88 @@ describe("GET /_s/:token/*", () => {
     expect((await app.request(`/_s/${t}/iframe.html`)).status).toBe(200);
     await db.remove(db.tables.builds, "b1");
     expect((await app.request(`/_s/${t}/iframe.html`)).status).toBe(404);
+  });
+});
+
+/** The headers of an answer, without the per-request id and the rate-limit counter. */
+function stableHeaders(response: Response): [string, string][] {
+  return [...response.headers].filter(
+    ([name]) => name !== "x-request-id" && !name.startsWith("x-ratelimit-"),
+  );
+}
+
+describe("GET /_s/:token/* per hosting mode", () => {
+  const PORTAL = "https://shelf.example.com";
+  const MODES = {
+    trusted: { storybookHosting: { mode: "trusted" } },
+    sandboxed: { storybookHosting: { mode: "sandboxed" } },
+    subdomain: {
+      publicBaseUrl: PORTAL,
+      storybookHosting: { mode: "subdomain", baseDomain: "shelf.example.com" },
+    },
+  } as const;
+  const COOKIES = [
+    "storyshelf_session=abc",
+    "__Secure-storyshelf_session=abc",
+    "__Host-storyshelf_session=abc",
+  ];
+
+  it("serves the capture answer unsandboxed, with or without a cookie, in trusted mode", async () => {
+    const { app, token } = await boot({ config: MODES.trusted });
+    const plain = await app.request(`/_s/${token()}/iframe.html`);
+    expect(plain.status).toBe(200);
+    expect(plain.headers.get("content-security-policy")).toBeNull();
+    const withCookie = await app.request(`/_s/${token()}/iframe.html`, {
+      headers: { cookie: COOKIES[0] ?? "" },
+    });
+    expect(withCookie.status).toBe(200);
+  });
+
+  it.each(["sandboxed", "subdomain"] as const)(
+    "sends the sandbox header on every served capture answer in %s mode",
+    async (mode) => {
+      const { app, token } = await boot({ config: MODES[mode] });
+      const paths = ["iframe.html", "assets/iframe-abc.js", "sb-common-assets/font.woff2"];
+      const responses = await Promise.all(
+        paths.map(async (path) => await app.request(`${PORTAL}/_s/${token()}/${path}`)),
+      );
+      for (const response of responses) {
+        expect(response.status).toBe(200);
+        expect(response.headers.get("content-security-policy")).toBe(SANDBOX_CSP);
+        expect(response.headers.get("access-control-allow-origin")).toBe("*");
+      }
+      expect(sandboxHeaders("signed", mode)).toEqual({ "content-security-policy": SANDBOX_CSP });
+    },
+  );
+
+  it.each(["sandboxed", "subdomain"] as const)(
+    "answers a capture request carrying a portal session cookie with the one refusal in %s mode",
+    async (mode) => {
+      const { app, token } = await boot({ config: MODES[mode] });
+      const refusal = await app.request(`${PORTAL}/_s/garbage/iframe.html`);
+      const refusalText = await refusal.text();
+      const responses = await Promise.all(
+        COOKIES.map(
+          async (cookie) =>
+            await app.request(`${PORTAL}/_s/${token()}/iframe.html`, {
+              headers: { cookie: `theme=dark; ${cookie}` },
+            }),
+        ),
+      );
+      const texts = await Promise.all(responses.map(async (response) => await response.text()));
+      expect(texts).toEqual(COOKIES.map(() => refusalText));
+      for (const response of responses) {
+        expect(response.status).toBe(404);
+        expect(stableHeaders(response)).toEqual(stableHeaders(refusal));
+      }
+      const other = await app.request(`${PORTAL}/_s/${token()}/iframe.html`, {
+        headers: { cookie: "theme=dark" },
+      });
+      expect(other.status).toBe(200);
+    },
+  );
+
+  it("never sandboxes the signed family in trusted mode", () => {
+    expect(sandboxHeaders("signed", "trusted")).toEqual({});
   });
 });

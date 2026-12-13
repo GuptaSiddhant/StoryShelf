@@ -26,6 +26,7 @@ function createThread(repo: GitHubRepo, prNumber: number): ReviewThread {
         async (page) =>
           await httpJson<IssueComment[]>(`${threadUrl}?per_page=${PAGE_SIZE}&page=${page}`, {
             headers,
+            destination: "project",
           }),
       );
       return comments.map((comment) => ({ id: comment.id, body: comment.body ?? "" }));
@@ -33,7 +34,7 @@ function createThread(repo: GitHubRepo, prNumber: number): ReviewThread {
     update: async (id, body) => {
       const updated = await httpJson<IssueComment>(
         repoPath(repo, `/issues/comments/${String(id)}`),
-        { method: "PATCH", headers, json: { body } },
+        { method: "PATCH", headers, json: { body }, destination: "project" },
       );
       return String(updated.id);
     },
@@ -42,6 +43,7 @@ function createThread(repo: GitHubRepo, prNumber: number): ReviewThread {
         method: "POST",
         headers,
         json: { body },
+        destination: "project",
       });
       return String(created.id);
     },

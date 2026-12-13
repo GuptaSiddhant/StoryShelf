@@ -1,4 +1,5 @@
 import type { Logger } from "../../logger.ts";
+import { deliveryFailureText } from "../../utils/delivery-error.ts";
 import { sanitizeErrorText } from "../../utils/redact.ts";
 import { formatNotification, formatSystemNotification } from "./format.ts";
 import { isStateProvider, type NotifierProvider } from "./provider.ts";
@@ -78,7 +79,7 @@ async function deliverReported(
     await deliver(options.notifiers, channel, formatted);
   } catch (error) {
     options.logger?.warn({ err: error, channelId: channel.id }, failure);
-    problem = sanitizeErrorText(error instanceof Error ? error.message : String(error), 500);
+    problem = sanitizeErrorText(deliveryFailureText(error), 500);
   }
   await options.onOutcome?.({
     channelId: channel.id,

@@ -14,6 +14,7 @@ import type { Logger } from "../logger.ts";
 import { DeliveryLogModel } from "../models/delivery-log.ts";
 import { GitRepositoryLinkModel } from "../models/git-repository-link.ts";
 import { NotificationChannelModel } from "../models/notification-channel.ts";
+import { deliveryFailureText } from "../utils/delivery-error.ts";
 import { HttpError } from "../utils/http.ts";
 import { sanitizeErrorText } from "../utils/redact.ts";
 import { deliverBuildState } from "./deliver.ts";
@@ -210,7 +211,7 @@ async function surfaceFailure(
   signal?: AbortSignal,
 ): Promise<void> {
   const { deps } = options;
-  const text = sanitizeErrorText(errorText(failure.error), MAX_ERROR_LENGTH);
+  const text = sanitizeErrorText(deliveryFailureText(failure.error), MAX_ERROR_LENGTH);
   const { target, buildId } = failure;
   deps.logger.error({ ...target, buildId, error: text }, "state delivery given up");
   try {
@@ -265,10 +266,6 @@ async function recordAndAlert(
     buildId: failure.buildId,
     error: failure.error,
   });
-}
-
-function errorText(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
 }
 
 function channelModel(deps: BuildStateDeps): NotificationChannelModel {

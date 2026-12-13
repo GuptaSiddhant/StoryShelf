@@ -1,5 +1,6 @@
 /** The GitHub provider in `checks` mode: a recorded GitHub answers the App and Checks APIs. */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { publicNetworkForTests } from "../../test-helpers/index.ts";
 import { clearInstallationTokens } from "./github-app.ts";
 import { gitHubNotifier } from "./github.ts";
 import { bodyOf, stubFetch } from "./test-fetch.ts";
@@ -40,6 +41,14 @@ function recordedGitHub() {
     return Response.json({ id: init.method === "POST" ? 77 : 9 });
   });
 }
+
+let restoreNetwork: (() => void) | undefined;
+beforeEach(() => {
+  restoreNetwork = publicNetworkForTests();
+});
+afterEach(() => {
+  restoreNetwork?.();
+});
 
 beforeEach(() => {
   clearInstallationTokens();

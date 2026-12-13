@@ -6,10 +6,13 @@
  * Nothing else lives under `/_s/`: no wrapper page, no API, no other build, no listing. It accepts
  * `capture` tokens only (ADR 0051, decision 8): a read grant, or a legacy token with no purpose, is
  * refused like any other bad token.
+ * In `sandboxed` and `subdomain` modes the answer carries the sandbox header (`sandboxHeaders`) and a
+ * request that carries a portal session cookie is refused (`signedRefusesSession`).
  * Answers are `private, no-store`, except a success for a capture-purpose grant when the server
  * opted in (`captureAssets.cacheMaxAgeSeconds`, see `capture-cache.ts`).
  */
 import { BuildModel, ProjectModel } from "@storyshelf/core/models";
+import { readSessionCookie } from "@storyshelf/core/types";
 import {
   STORYBOOK_TOKEN_PREFIX,
   storybookTokenPath,
@@ -19,7 +22,7 @@ import type { Context } from "hono";
 import type { ShelfRouter } from "../app-types.ts";
 import { credentialKeys } from "../credential-keys.ts";
 import { getStore } from "../store.ts";
-import { publishedAccess } from "./published-access.ts";
+import { hostingMode, publishedAccess, signedRefusesSession } from "./published-access.ts";
 import { publishedRelativePath, refuseToken, servePublishedFile } from "./published-files.ts";
 
 /** Register the signed-URL file route. */
@@ -28,6 +31,9 @@ export function registerSignedStorybook(app: ShelfRouter): void {
 }
 
 async function serveSigned(c: Context): Promise<Response> {
+  if (signedRefusesSession(hostingMode()) && readSessionCookie(c.req.header("cookie"))) {
+    return refuse(c, "session cookie on a capture URL");
+  }
   const token = c.req.param("token") ?? "";
   const rel = publishedRelativePath(c.req.path, storybookTokenPath(token));
   if (!rel) {

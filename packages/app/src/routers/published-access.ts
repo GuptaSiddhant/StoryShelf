@@ -28,18 +28,39 @@ export const SANDBOX_CSP = "sandbox allow-scripts allow-popups allow-forms";
 /**
  * The sandbox header of a published answer, from the route family and the hosting mode. A read
  * grant is always sandboxed: it is how a private build reaches a sandboxed frame, in any mode. A
- * signed capture URL never is: a renderer reads the build as the viewer's browser would not.
- * `trusted` mode serves the project path and the short link as before. A content host sends no
- * sandbox header (ADR 0051, decision 5): under one its page is opaque and sends no cookie, so the
- * exchange that isolates a private build could never work. The one place that decides.
+ * signed capture URL is sandboxed in `sandboxed` and `subdomain` modes, like every other answer
+ * served from the portal origin there; in `trusted` mode it is not. `trusted` mode serves the
+ * project path and the short link as before. A content host sends no sandbox header (ADR 0051,
+ * decision 5): under one its page is opaque and sends no cookie, so the exchange that isolates a
+ * private build could never work. The one place that decides.
  */
 export function sandboxHeaders(
   family: PublishedFamily,
   mode: StorybookHostingMode,
 ): Record<string, string> {
-  const sandboxed =
-    family === "read" || (family !== "signed" && family !== "content" && mode === "sandboxed");
-  return sandboxed ? { "content-security-policy": SANDBOX_CSP } : {};
+  return isSandboxed(family, mode) ? { "content-security-policy": SANDBOX_CSP } : {};
+}
+
+/** Per route family: whether its answer is sandboxed in `mode`. */
+const SANDBOXED: Record<PublishedFamily, (mode: StorybookHostingMode) => boolean> = {
+  read: () => true,
+  signed: (mode) => mode !== "trusted",
+  content: () => false,
+  project: (mode) => mode === "sandboxed",
+  short: (mode) => mode === "sandboxed",
+};
+
+function isSandboxed(family: PublishedFamily, mode: StorybookHostingMode): boolean {
+  return SANDBOXED[family](mode);
+}
+
+/**
+ * Whether a signed capture request that carries a portal session cookie is refused: in `sandboxed`
+ * and `subdomain` modes a capture URL is read by a renderer, which holds no portal session, so the
+ * answer is the same 404 as any other refusal. `trusted` mode is unchanged.
+ */
+export function signedRefusesSession(mode: StorybookHostingMode): boolean {
+  return mode !== "trusted";
 }
 
 /** The configured hosting mode; unset means `trusted` (ADR 0051, decision 1). */

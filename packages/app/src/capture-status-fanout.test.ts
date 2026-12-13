@@ -381,7 +381,7 @@ describe("git channel status fan-out", () => {
           lastError: string | null;
           lastErrorAt: string | null;
         }[];
-        expect(channel?.lastError).toBe("HTTP 401: Bad credentials");
+        expect(channel?.lastError).toBe("HTTP 401");
         expect(channel?.lastErrorAt).not.toBeNull();
       });
       await upTo({ app, slug: project.slug, buildId: build.id, wanted: "approved" });
