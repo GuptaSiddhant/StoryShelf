@@ -2,7 +2,6 @@
 
 import type { Viewport } from "@storyshelf/core/adapter/capture-runner";
 import type { Browser, BrowserContext, Page } from "playwright-core";
-import type { ContextGuard } from "./request-guard.ts";
 import { installSettleRecorder } from "./settle.ts";
 
 /** A page on loan for one capture; `release(false)` discards it instead of reusing it. */
@@ -13,14 +12,13 @@ export interface PageLease {
 
 /** Lease a page for `viewport`: pooled when the context has a pool, otherwise a throwaway. */
 export async function acquirePage(
-  ctx: { browser: Browser; pagePool?: PagePool; guardRequests?: ContextGuard | undefined },
+  ctx: { browser: Browser; pagePool?: PagePool },
   viewport: Viewport,
 ): Promise<PageLease> {
   if (ctx.pagePool) return await ctx.pagePool.acquire(viewport);
   const page = await ctx.browser.newPage({
     viewport: { width: viewport.width, height: viewport.height },
   });
-  await ctx.guardRequests?.(page.context());
   await installSettleRecorder(page);
   return {
     page,
@@ -46,11 +44,8 @@ export class PagePool {
 
   private readonly browser: Browser;
 
-  private readonly guardRequests: ContextGuard | undefined;
-
-  constructor(browser: Browser, guardRequests?: ContextGuard) {
+  constructor(browser: Browser) {
     this.browser = browser;
-    this.guardRequests = guardRequests;
   }
 
   async acquire(viewport: Viewport): Promise<PageLease> {
@@ -78,7 +73,6 @@ export class PagePool {
     const context = await this.browser.newContext({
       viewport: { width: viewport.width, height: viewport.height },
     });
-    await this.guardRequests?.(context);
     const page = await context.newPage();
     await installSettleRecorder(page);
     return { context, page };

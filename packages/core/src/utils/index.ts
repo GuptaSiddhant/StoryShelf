@@ -50,7 +50,6 @@ export {
   type OutboundPolicy,
   type OutboundReason,
 } from "./outbound.ts";
-export { guardedFetch, type GuardedInit } from "./outbound-fetch.ts";
 export { httpBytes, httpJson, httpStatus, httpText, redactUrlForLog } from "./http.ts";
 export {
   baselinePath,

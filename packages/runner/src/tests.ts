@@ -16,12 +16,10 @@ import {
   assertReachable,
   connectionConcurrency,
   launchContextOf,
-  localGuard,
   planRun,
   serve,
 } from "./pipeline.ts";
 import type { SessionGate } from "./remote/session-gate.ts";
-import type { ContextGuard } from "./request-guard.ts";
 import { waitForSettled, type SettleReport } from "./settle.ts";
 import type { ActiveRun, PlaywrightTestsInput, TargetDriver } from "./types.ts";
 
@@ -49,13 +47,7 @@ export async function runTestEntries(
   const server = await serve(input, browser);
   active.browser = browser;
   return await finishing(
-    async () =>
-      await runAll(
-        browser,
-        server.url,
-        { ...input, guardRequests: localGuard(remote, server.url) },
-        active,
-      ),
+    async () => await runAll(browser, server.url, input, active),
     async (failed, error) => {
       active.browser = null;
       await Promise.all([
@@ -73,7 +65,6 @@ async function runAll(
     target: CaptureTarget;
     gate?: SessionGate | undefined;
     maxPagesPerConnection?: number | undefined;
-    guardRequests?: ContextGuard | undefined;
   },
   active: ActiveRun,
 ): Promise<TestOutcome[]> {
@@ -102,10 +93,10 @@ async function runTestEntry(
   browser: Browser,
   baseUrl: string,
   test: StoryEntry,
-  input: PlaywrightTestsInput & { guardRequests?: ContextGuard | undefined },
+  input: PlaywrightTestsInput,
 ): Promise<TestOutcome & { timedOut?: boolean }> {
   const started = performance.now();
-  const lease = await acquirePage({ browser, guardRequests: input.guardRequests }, TEST_VIEWPORT);
+  const lease = await acquirePage({ browser }, TEST_VIEWPORT);
   let reusable = false;
   try {
     const report = await openAndWait(lease.page, baseUrl, test, input);

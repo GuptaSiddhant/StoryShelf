@@ -83,9 +83,6 @@ URLs the operator configures (AI providers, remote browsers, storage endpoints, 
 
 There is no analytics or telemetry in the server, and the only update check is the opt-out lookup above. The web UI ships its own scripts, styles and fonts and loads nothing from a CDN; the only content it can show from elsewhere is a profile picture, when your sign-in provider supplies one. The one exception is the API console at `/api/v1/docs`, which loads one pinned Swagger UI release from jsDelivr with Subresource Integrity hashes. Portal pages send `Content-Security-Policy: frame-ancestors 'self'` and `X-Frame-Options: DENY`, and every answer sends `X-Content-Type-Options: nosniff`.
 
-### The capture browser's network
-
-A local capture browser loads the build's own files from the runner's loopback server as they are. Every other `http(s)` request a story makes is fetched by the runner through the same outbound check as the URLs above (`https` and public addresses only, each redirect checked again) and handed back to the page, so public fonts and images still load. A request the check refuses, any other scheme and WebSockets are blocked. Remote browsers are not affected: they reach the build over their own network. Run the capture worker where its network is isolated too (see [Deployment](/guides/deployment/#capture-network)).
 
 ## Hardening checklist
 
@@ -96,9 +93,8 @@ A local capture browser loads the build's own files from the runner's loopback s
 5. **Keep tokens narrow.** A token has the role of the user who created it, so create the CI token from an account that is only a `developer` on that project, not a project or site admin. Keep `SHELF_ADMIN_TOKEN` out of routine uploads.
 6. **Limit who is a project `admin` or `approver`**, and who can reach the storage bucket and the database directly.
 7. **Pick what is public on purpose.** Leave `public_branch_regex` empty unless you want a branch's Storybook open to everyone.
-8. **Isolate the capture worker's network.** It runs uploaded code in a browser: give it egress to the internet only, with no route to internal services (see [Deployment](/guides/deployment/#capture-network)).
-9. **Back up** the database and the storage together, or use [baseline export](/guides/portability/) for the baselines.
-10. **Stay current.** StoryShelf is pre-1.0 and security fixes go into the latest release only, so upgrade before reporting an issue on an older version.
+8. **Back up** the database and the storage together, or use [baseline export](/guides/portability/) for the baselines.
+9. **Stay current.** StoryShelf is pre-1.0 and security fixes go into the latest release only, so upgrade before reporting an issue on an older version.
 
 ## Reporting a vulnerability
 
