@@ -2,6 +2,7 @@
 
 import type { Viewport } from "@storyshelf/core/adapter/capture-runner";
 import type { Browser, BrowserContext, Page } from "playwright-core";
+import type { ContextProxy } from "./egress-proxy.ts";
 import { installSettleRecorder } from "./settle.ts";
 
 /** A page on loan for one capture; `release(false)` discards it instead of reusing it. */
@@ -12,12 +13,13 @@ export interface PageLease {
 
 /** Lease a page for `viewport`: pooled when the context has a pool, otherwise a throwaway. */
 export async function acquirePage(
-  ctx: { browser: Browser; pagePool?: PagePool },
+  ctx: { browser: Browser; pagePool?: PagePool; contextProxy?: ContextProxy | undefined },
   viewport: Viewport,
 ): Promise<PageLease> {
   if (ctx.pagePool) return await ctx.pagePool.acquire(viewport);
   const page = await ctx.browser.newPage({
     viewport: { width: viewport.width, height: viewport.height },
+    ...proxyOption(ctx.contextProxy),
   });
   await installSettleRecorder(page);
   return {
@@ -44,8 +46,11 @@ export class PagePool {
 
   private readonly browser: Browser;
 
-  constructor(browser: Browser) {
+  private readonly contextProxy: ContextProxy | undefined;
+
+  constructor(browser: Browser, contextProxy?: ContextProxy) {
     this.browser = browser;
+    this.contextProxy = contextProxy;
   }
 
   async acquire(viewport: Viewport): Promise<PageLease> {
@@ -72,11 +77,17 @@ export class PagePool {
   private async open(viewport: Viewport): Promise<Entry> {
     const context = await this.browser.newContext({
       viewport: { width: viewport.width, height: viewport.height },
+      ...proxyOption(this.contextProxy),
     });
     const page = await context.newPage();
     await installSettleRecorder(page);
     return { context, page };
   }
+}
+
+/** The context option that sends a local browser's traffic through its egress proxy. */
+export function proxyOption(proxy: ContextProxy | undefined): { proxy?: ContextProxy } {
+  return proxy ? { proxy } : {};
 }
 
 /** Wipe everything a story could leave behind; false when the page can't be trusted again. */

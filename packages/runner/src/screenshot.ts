@@ -46,7 +46,11 @@ export async function captureScreenshot(
 ): Promise<CaptureResult> {
   const lease = await inStep(
     "page",
-    async () => await acquirePage(fresh ? { browser: ctx.browser } : ctx, viewport),
+    async () =>
+      await acquirePage(
+        fresh ? { browser: ctx.browser, contextProxy: ctx.contextProxy } : ctx,
+        viewport,
+      ),
   );
   return await captureLeased(ctx, inputStory, viewport, lease);
 }
