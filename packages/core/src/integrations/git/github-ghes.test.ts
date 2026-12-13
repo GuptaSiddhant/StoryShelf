@@ -1,5 +1,7 @@
 /** GitHub Enterprise Server: every call goes to the channel's `apiUrl`, not github.com. */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { publicNetworkForTests } from "../../test-helpers/index.ts";
+import { OutboundRefusedError, overrideOutboundResolver } from "../../utils/outbound.ts";
 import { clearInstallationTokens } from "./github-app.ts";
 import { githubConfigSchema } from "./github-config.ts";
 import { gitHubNotifier } from "./github.ts";
@@ -16,6 +18,14 @@ const channel = {
 };
 const GHES = "https://ghes.example.com/api/v3";
 const REPO = { owner: "acme", repo: "widgets", apiUrl: `${GHES}/` };
+
+let restoreNetwork: (() => void) | undefined;
+beforeEach(() => {
+  restoreNetwork = publicNetworkForTests();
+});
+afterEach(() => {
+  restoreNetwork?.();
+});
 
 beforeEach(() => {
   clearInstallationTokens();
@@ -88,5 +98,41 @@ describe("GitHub Enterprise Server API base", () => {
     const adapter = gitHubNotifier.create({ config: REPO, secret: "t" });
     await adapter.commitOnBranch?.({ sha: "abc", branch: "main" });
     expect(calls[0]?.url).toBe(`${GHES}/repos/acme/widgets/compare/main...abc?per_page=1`);
+  });
+
+  it("sends every request through the outbound guard: an API base on a private address is refused unsent", async () => {
+    const calls = stubFetch(() => Response.json({}));
+    const restoreResolver = overrideOutboundResolver(async () => [
+      { address: "10.0.0.5", family: 4 },
+    ]);
+    try {
+      const adapter = gitHubNotifier.create({ config: REPO, secret: "t" });
+      await expect(
+        adapter.setState({
+          channel,
+          target: { kind: "status", sha: "abc", context: "storyshelf/testing" },
+          state: "success",
+          url: "u",
+        }),
+      ).rejects.toBeInstanceOf(OutboundRefusedError);
+      await expect(adapter.commitOnBranch?.({ sha: "abc", branch: "main" })).rejects.toBeInstanceOf(
+        OutboundRefusedError,
+      );
+      const checks = gitHubNotifier.create({
+        config: { ...REPO, mode: "checks", appId: "1", installationId: "2" },
+        secret: TEST_PRIVATE_KEY,
+      });
+      await expect(
+        checks.setState({
+          channel,
+          target: { kind: "status", sha: "abc", context: "storyshelf/testing" },
+          state: "success",
+          url: "u",
+        }),
+      ).rejects.toBeInstanceOf(OutboundRefusedError);
+      expect(calls).toEqual([]);
+    } finally {
+      restoreResolver();
+    }
   });
 });

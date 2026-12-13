@@ -14,6 +14,7 @@ import type { Browser } from "playwright-core";
 import type { PagePool } from "./pages.ts";
 import type { RemoteTarget } from "./remote/remote-browser.ts";
 import type { SessionGate } from "./remote/session-gate.ts";
+import type { ContextGuard } from "./request-guard.ts";
 
 /** Input for a Playwright capture run over a built Storybook directory. */
 export interface PlaywrightRenderInput {
@@ -111,6 +112,7 @@ export type RunInput = PlaywrightRenderInput & {
   maxPagesPerConnection?: number | undefined;
   staticCompression?: boolean | undefined;
   retryRemoteCapture?: boolean | undefined;
+  guardRequests?: ContextGuard | undefined;
 };
 
 /** Browser + adapter context shared by screenshot helpers. */
@@ -118,6 +120,8 @@ export interface ScreenshotContext {
   browser: Browser;
   /** Present when page reuse is on; replaced together with the browser. */
   pagePool?: PagePool;
+  /** The network policy of a local browser's contexts (`request-guard.ts`); absent for a remote one. */
+  guardRequests?: ContextGuard | undefined;
   adapter: StorySourceAdapter;
   baseUrl: string;
 }

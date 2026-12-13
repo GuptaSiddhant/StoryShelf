@@ -6,6 +6,7 @@
  * origin is resolved it does neither (ADR 0014, decision 11): every link would be empty.
  */
 import { NotificationChannelModel } from "../models/notification-channel.ts";
+import { deliveryFailureText } from "../utils/delivery-error.ts";
 import { sanitizeErrorText } from "../utils/redact.ts";
 import { channelTargets, loadBuild, writeTo } from "./deliver.ts";
 import { approvedLinks, deliverToLink } from "./link-target.ts";
@@ -163,10 +164,7 @@ async function deliverInline(
     await writeTo(deps, loaded, where);
   } catch (writeError) {
     deps.logger.warn({ err: writeError, channelId: target.channel.id }, "state delivery failed");
-    error = sanitizeErrorText(
-      writeError instanceof Error ? writeError.message : String(writeError),
-      500,
-    );
+    error = sanitizeErrorText(deliveryFailureText(writeError), 500);
   }
   await channels.recordOutcome(target.channel.id, error).catch((recordError: unknown) => {
     deps.logger.warn(

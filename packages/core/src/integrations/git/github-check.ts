@@ -159,6 +159,7 @@ async function listRuns(
   );
   const listed = await httpJson<{ check_runs?: ExistingRun[] }>(url, {
     headers: githubHeaders(repo.token),
+    destination: "project",
   });
   const runs = listed.check_runs ?? [];
   const seen = [...at.seen, ...runs];
@@ -171,6 +172,7 @@ async function createRun(repo: CheckRepo, body: unknown): Promise<number> {
   const created = await httpJson<{ id: number }>(repoPath(repo, "/check-runs"), {
     method: "POST",
     headers: githubHeaders(repo.token),
+    destination: "project",
     json: body,
     logger: repo.logger,
   });
@@ -181,6 +183,7 @@ async function updateRun(repo: CheckRepo, id: number, body: unknown): Promise<nu
   await httpJson(repoPath(repo, `/check-runs/${String(id)}`), {
     method: "PATCH",
     headers: githubHeaders(repo.token),
+    destination: "project",
     json: body,
     logger: repo.logger,
   });

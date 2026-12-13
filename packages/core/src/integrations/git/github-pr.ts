@@ -21,7 +21,7 @@ export async function findPrNumber(opts: {
   try {
     const pulls = await httpJson<AssociatedPull[]>(
       repoPath(opts, `/commits/${encodeURIComponent(opts.sha)}/pulls`),
-      { headers: githubHeaders(opts.token) },
+      { headers: githubHeaders(opts.token), destination: "project" },
     );
     return pulls.find((pull) => isOpenPull(pull))?.number;
   } catch {

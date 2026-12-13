@@ -36,6 +36,7 @@ export async function postCommitStatus(
     await httpJson(repoPath(repo, `/statuses/${encodeURIComponent(input.sha)}`), {
       method: "POST",
       headers: githubHeaders(repo.token),
+      destination: "project",
       json: {
         state,
         ...(input.url === undefined ? {} : { target_url: input.url }),

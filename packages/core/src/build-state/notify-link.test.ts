@@ -90,7 +90,7 @@ describe("a link's notify job", () => {
       projectId: w.project.id,
       provider: "github",
       buildId: w.build.id,
-      error: "HTTP 500: boom",
+      error: "HTTP 500",
     });
     onFailed.mockClear();
     await notifyExhausted({ deps: w.deps, onFailed })(

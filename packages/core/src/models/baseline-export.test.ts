@@ -67,6 +67,14 @@ describe("exportBaselineArchive", () => {
     expect(zip.getEntries()).toHaveLength(2);
   });
 
+  it("refuses a branch that has no baselines, without repeating it", async () => {
+    const { storage } = makeStorage();
+    const attempt = (): unknown =>
+      exportBaselineArchive(storage, [row("a", "main")], { branch: "other-branch" });
+    expect(attempt).toThrow(BaselineArchiveError);
+    expect(attempt).toThrow(/^No baselines on that branch$/u);
+  });
+
   it("lists baselines with unreadable images as skipped", async () => {
     const { storage } = makeStorage();
     const parts: Buffer[] = [];

@@ -18,7 +18,7 @@ import {
 
 /** Options for {@link exportBaselineArchive}. */
 export interface BaselineExportOptions {
-  /** Export only this branch; omit (or null) for every branch. */
+  /** Export only this branch; omit (or null) for every branch. A branch with no baselines is refused. */
   branch?: string | null;
   /** Source project slug recorded in the manifest. */
   project?: string | null;
@@ -38,7 +38,8 @@ export interface BaselineExportOptions {
  * exists abort the stream, as does outgrowing the archive size limit, so a
  * truncated stream is never mistaken for a complete backup.
  *
- * @throws {BaselineArchiveError} When there are more baselines than an archive may hold.
+ * @throws {BaselineArchiveError} When there are more baselines than an archive may hold, or a
+ *   branch is named that has none.
  */
 export function exportBaselineArchive(
   storage: StorageAdapter,
@@ -49,6 +50,10 @@ export function exportBaselineArchive(
   const selected = rows
     .filter((row) => branch === null || row.branch === branch)
     .toSorted((a, b) => compareKeys(sortKey(a), sortKey(b)));
+  if (branch !== null && selected.length === 0) {
+    // The caller's text is not repeated: only a branch that has baselines reaches the manifest.
+    throw new BaselineArchiveError("No baselines on that branch");
+  }
   if (selected.length > BASELINE_ARCHIVE_LIMITS.maxBaselines) {
     throw new BaselineArchiveError(
       `Too many baselines to export (${selected.length} > ${BASELINE_ARCHIVE_LIMITS.maxBaselines}); filter by branch`,

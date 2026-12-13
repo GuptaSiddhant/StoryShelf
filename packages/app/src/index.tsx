@@ -1,4 +1,3 @@
-import { swaggerUI } from "@hono/swagger-ui";
 import { OpenAPIHono } from "@hono/zod-openapi";
 import {
   AdapterLifecycleError,
@@ -25,6 +24,7 @@ import {
 } from "@storyshelf/core/utils";
 import type { Context } from "hono";
 import { requestId } from "hono/request-id";
+import { apiDocsPage } from "./api-docs-page.ts";
 import { noteAppConstructed } from "./app-count.ts";
 import type {
   ShelfApp,
@@ -47,6 +47,7 @@ import {
   notFoundPage,
   createRateLimiter,
   hostDispatch,
+  securityHeaders,
   requireProjectVisible,
   requireReview,
   requireTesting,
@@ -236,7 +237,7 @@ export function createShelfApp(
 /** Attach global middleware: ids, logging, init gate, limits, store scope, auth gate. */
 function wireMiddleware(app: ShelfRouter, wiring: MiddlewareWiring): void {
   const { config, logger, getReady } = wiring;
-  app.use("*", requestId());
+  mountOuterLayer(app, config);
   // OTEL server spans (W3C extraction, route-template naming). Mounted right
   // after requestId so `storyshelf.req_id` resolves; `enduser.id` resolves
   // once storeScope runs downstream. Noop without an SDK.
@@ -254,6 +255,15 @@ function wireMiddleware(app: ShelfRouter, wiring: MiddlewareWiring): void {
   mountStoreScope(app, wiring);
   mountPortalBoundary(app, config);
   mountAccessGates(app, wiring.options);
+}
+
+/**
+ * The request id, then the security headers: outside everything else, so every answer (a refusal,
+ * an error, a content host) gets them.
+ */
+function mountOuterLayer(app: ShelfRouter, config: ShelfConfig): void {
+  app.use("*", requestId());
+  app.use("*", securityHeaders(config));
 }
 
 /**
@@ -621,7 +631,7 @@ function registerDocs(app: ShelfRouter): void {
       ),
     ),
   );
-  app.get("/api/v1/docs", swaggerUI({ url: "/api/v1/openapi.json" }));
+  app.get("/api/v1/docs", apiDocsPage("/api/v1/openapi.json"));
 }
 
 /**

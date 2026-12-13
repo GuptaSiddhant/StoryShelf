@@ -15,13 +15,13 @@ describe("createBuildStatePublisher", () => {
     expect((await w.channels.get(w.channelId))?.lastError).toBeNull();
   });
 
-  it("records an inline failure on the channel and never rejects", async () => {
+  it("records an inline failure on the channel as its HTTP status, and never rejects", async () => {
     const w = await world();
     w.failure.message = "HTTP 403: forbidden";
     await expect(createBuildStatePublisher({ deps: w.deps }).request(w.build.id)).resolves.toBe(
       undefined,
     );
-    expect((await w.channels.get(w.channelId))?.lastError).toBe("HTTP 403: forbidden");
+    expect((await w.channels.get(w.channelId))?.lastError).toBe("HTTP 403");
   });
 
   it("queues one job per git channel instead of delivering", async () => {

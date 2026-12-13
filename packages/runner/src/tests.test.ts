@@ -38,6 +38,7 @@ function harness(reports: Record<string, SettleReport | Error>) {
   const newPage = async () => {
     let current = "";
     return {
+      context: () => ({ route: async () => {}, routeWebSocket: async () => {} }),
       addInitScript: async (): Promise<void> => {},
       setDefaultTimeout: (ms: number): void => {
         timeouts.push(ms);
@@ -142,6 +143,7 @@ describe("runTestEntries", () => {
 
   it("fails a test whose navigation threw, and says it timed out when it did", async () => {
     const page = {
+      context: () => ({ route: async () => {}, routeWebSocket: async () => {} }),
       addInitScript: async (): Promise<void> => {},
       setDefaultTimeout: (): void => {},
       setViewportSize: async (): Promise<void> => {},

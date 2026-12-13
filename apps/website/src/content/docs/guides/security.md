@@ -77,11 +77,15 @@ StoryShelf makes outbound connections only for the integrations you configure:
 
 ### URLs that projects set
 
-Project admins set some of those URLs: webhooks, Slack and Teams channels, GitLab hosts and the GitHub Enterprise Server API base. The server refuses any of them that is not `https`, or that resolves to a loopback, private (RFC 1918), link-local (such as a cloud metadata service), unique-local, CGNAT, multicast or unspecified address, IPv4 or IPv6. A webhook is checked when it is saved and the check runs again on every send, because DNS can change. The request connects to the address that was checked, and a redirect is checked as a new destination (at most three hops). A refusal logs only the URL's origin and a reason code, never the resolved address.
+Project admins set some of those URLs: webhooks, Slack and Teams channels, GitLab hosts and the GitHub Enterprise Server API base (every GitHub request a project's integration makes, github.com included, goes through the same check). The server refuses any of them that is not `https`, or that resolves to a loopback, private (RFC 1918), link-local (such as a cloud metadata service), unique-local, CGNAT, multicast or unspecified address, IPv4 or IPv6. A webhook is checked when it is saved and the check runs again on every send, because DNS can change. The request connects to the address that was checked, and a redirect is checked as a new destination (at most three hops). A refusal logs only the URL's origin and a reason code, never the resolved address.
 
 URLs the operator configures (AI providers, remote browsers, storage endpoints, SMTP) are not affected. To let projects reach a self-hosted GitLab, GitHub Enterprise Server or Mattermost on a private network, list its exact host (or `host:port`) in `outbound.allowHosts` of the config file (or `config.outbound.allowHosts` in code). The list is opt-in and exact (no wildcards or ranges), and the server logs it at startup as host names. A listed host may resolve to a private address, and it may use plain `http` only when `outbound.allowHttp` is also `true`. A cloud metadata service (`169.254.169.254`, `fd00:ec2::254`, `metadata.google.internal`) is refused even when listed, and every redirect hop is checked again against the list. See [Configuration](/guides/config/#outbound-urls-set-by-projects).
 
-There is no analytics or telemetry in the server, and the only update check is the opt-out lookup above. The web UI ships its own scripts, styles and fonts and loads nothing from a CDN; the only content it can show from elsewhere is a profile picture, when your sign-in provider supplies one.
+There is no analytics or telemetry in the server, and the only update check is the opt-out lookup above. The web UI ships its own scripts, styles and fonts and loads nothing from a CDN; the only content it can show from elsewhere is a profile picture, when your sign-in provider supplies one. The one exception is the API console at `/api/v1/docs`, which loads one pinned Swagger UI release from jsDelivr with Subresource Integrity hashes. Portal pages send `Content-Security-Policy: frame-ancestors 'self'` and `X-Frame-Options: DENY`, and every answer sends `X-Content-Type-Options: nosniff`.
+
+### The capture browser's network
+
+A local capture browser loads the build's own files from the runner's loopback server as they are. Every other `http(s)` request a story makes is fetched by the runner through the same outbound check as the URLs above (`https` and public addresses only, each redirect checked again) and handed back to the page, so public fonts and images still load. A request the check refuses, any other scheme and WebSockets are blocked. Remote browsers are not affected: they reach the build over their own network. Run the capture worker where its network is isolated too (see [Deployment](/guides/deployment/#capture-network)).
 
 ## Hardening checklist
 
@@ -92,8 +96,9 @@ There is no analytics or telemetry in the server, and the only update check is t
 5. **Keep tokens narrow.** A token has the role of the user who created it, so create the CI token from an account that is only a `developer` on that project, not a project or site admin. Keep `SHELF_ADMIN_TOKEN` out of routine uploads.
 6. **Limit who is a project `admin` or `approver`**, and who can reach the storage bucket and the database directly.
 7. **Pick what is public on purpose.** Leave `public_branch_regex` empty unless you want a branch's Storybook open to everyone.
-8. **Back up** the database and the storage together, or use [baseline export](/guides/portability/) for the baselines.
-9. **Stay current.** StoryShelf is pre-1.0 and security fixes go into the latest release only, so upgrade before reporting an issue on an older version.
+8. **Isolate the capture worker's network.** It runs uploaded code in a browser: give it egress to the internet only, with no route to internal services (see [Deployment](/guides/deployment/#capture-network)).
+9. **Back up** the database and the storage together, or use [baseline export](/guides/portability/) for the baselines.
+10. **Stay current.** StoryShelf is pre-1.0 and security fixes go into the latest release only, so upgrade before reporting an issue on an older version.
 
 ## Reporting a vulnerability
 

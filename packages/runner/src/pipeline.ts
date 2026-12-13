@@ -39,6 +39,7 @@ import { RemoteBrowserLostError, browserLost } from "./remote-loss.ts";
 import type { RemoteTarget } from "./remote/remote-browser.ts";
 import { logRemoteSizing } from "./remote/remote-sizing.ts";
 import { sessionGateFor, type SessionGate } from "./remote/session-gate.ts";
+import { requestGuardFor, type ContextGuard } from "./request-guard.ts";
 import { createRuntimeParamsState, extractAllParameters } from "./runtime-params.ts";
 import { captureScreenshot } from "./screenshot.ts";
 import { runSession, type SwitchStats } from "./sessions.ts";
@@ -89,7 +90,11 @@ export async function renderAll(
       })
     : undefined;
   const result = await runWithBrowser(
-    { ...input, retryRemoteCapture: remote !== undefined },
+    {
+      ...input,
+      retryRemoteCapture: remote !== undefined,
+      guardRequests: localGuard(remote, server.url),
+    },
     active,
     browser,
     server,
@@ -189,7 +194,11 @@ export async function extractAll(
   const browser = await driver.launch(name, input.logger, launchContextOf(input, "extract"));
   const server = await serve(input, browser);
   return await finishing(
-    async () => await readParameters(browser, server.url, first.id, input.adapter),
+    async () =>
+      await readParameters(browser, server.url, first.id, {
+        custom: input.adapter,
+        guard: localGuard(driver.remote(name), server.url),
+      }),
     async (failed, error) => {
       await Promise.all([
         safeCloseBrowser(browser, failed ? "failed" : "finished", error),
@@ -247,14 +256,26 @@ export async function serve(
   });
 }
 
+/**
+ * The network policy of a local browser serving the build at `base`; a remote browser gets none
+ * (it reaches the build by its own network).
+ */
+export function localGuard(
+  remote: RemoteTarget | undefined,
+  base: string,
+): ContextGuard | undefined {
+  return remote === undefined ? requestGuardFor(base) : undefined;
+}
+
 async function readParameters(
   browser: Browser,
   baseUrl: string,
   storyId: string,
-  custom: StorySourceAdapter | undefined,
+  options: { custom: StorySourceAdapter | undefined; guard: ContextGuard | undefined },
 ): Promise<Record<string, StoryParameters>> {
-  const adapter: StorySourceAdapter = custom ?? new StorybookAdapter();
+  const adapter: StorySourceAdapter = options.custom ?? new StorybookAdapter();
   const page = await browser.newPage();
+  await options.guard?.(page.context());
   await page.goto(adapter.buildUrl(baseUrl, storyId), { waitUntil: "networkidle" });
   await adapter.waitForReady?.(page);
   return await extractAllParameters(page as unknown as RuntimeParamsPage);
@@ -309,7 +330,8 @@ function buildContext(browser: Browser, baseUrl: string, input: RunInput): Captu
     runA11y: input.runA11y,
     ...(input.logger ? { logger: input.logger } : {}),
     runtimeParams: createRuntimeParamsState(),
-    ...(input.reusePages ? { pagePool: new PagePool(browser) } : {}),
+    ...(input.guardRequests ? { guardRequests: input.guardRequests } : {}),
+    ...(input.reusePages ? { pagePool: new PagePool(browser, input.guardRequests) } : {}),
   };
 }
 
@@ -450,7 +472,7 @@ async function recycleBrowser(
   // A cancel that arrived while the old browser closed must not start a new one.
   throwIfCancelled(active);
   ctx.browser = await relaunch();
-  if (ctx.pagePool) ctx.pagePool = new PagePool(ctx.browser);
+  if (ctx.pagePool) ctx.pagePool = new PagePool(ctx.browser, ctx.guardRequests);
   active.browser = ctx.browser;
   logger?.info({}, "browser recycled");
 }

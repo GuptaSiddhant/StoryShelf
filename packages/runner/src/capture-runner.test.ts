@@ -28,7 +28,18 @@ const playwright = vi.hoisted(() => {
   let launchFailure: Error | null = null;
   let gate: Promise<null> | null = null;
   let held = 0;
+  /** A context's request routing (`request-guard.ts`): counted, never matched in a fake. */
+  const routing = {
+    route: async (): Promise<void> => {
+      await Promise.resolve();
+      stats.routesInstalled += 1;
+    },
+    routeWebSocket: async (): Promise<void> => {
+      await Promise.resolve();
+    },
+  };
   const makePage = () => ({
+    context: () => routing,
     // Playwright's page events: the crash watcher subscribes on every capture.
     on: (): void => {},
     off: (): void => {},
@@ -79,7 +90,7 @@ const playwright = vi.hoisted(() => {
       await Promise.resolve();
     },
   });
-  const stats = { contextsOpened: 0, contextsClosed: 0, pagesOpened: 0 };
+  const stats = { contextsOpened: 0, contextsClosed: 0, pagesOpened: 0, routesInstalled: 0 };
   const browser = {
     closed: false,
     version: (): string => "124.0.6367.29",
@@ -87,6 +98,7 @@ const playwright = vi.hoisted(() => {
       await Promise.resolve();
       stats.contextsOpened += 1;
       return {
+        ...routing,
         newPage: async (): Promise<ReturnType<typeof makePage>> => {
           await Promise.resolve();
           stats.pagesOpened += 1;
@@ -292,6 +304,10 @@ describe("createCaptureRunner.render", () => {
     // 8 captures through 2 slots: two pages are opened once and reused, then closed.
     expect(playwright.stats.pagesOpened - before.pagesOpened).toBeLessThanOrEqual(2);
     expect(playwright.stats.contextsClosed - before.contextsClosed).toBe(
+      playwright.stats.contextsOpened - before.contextsOpened,
+    );
+    // Every reused context of a local browser gets the request guard before its page opens.
+    expect(playwright.stats.routesInstalled - before.routesInstalled).toBeGreaterThanOrEqual(
       playwright.stats.contextsOpened - before.contextsOpened,
     );
   }, 30_000);
