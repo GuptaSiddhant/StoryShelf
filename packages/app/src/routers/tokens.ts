@@ -80,11 +80,9 @@ export function registerTokens(app: ShelfRouter): void {
   app.openapi(deleteTokenRoute, async (c) => {
     const { slug, tokenId } = c.req.valid("param");
     const project = await resolveAuthorizedProject(c, slug, ...ADMIN_ROLES);
-    const found = await new TokenModel(getStore().db).get(project.id, tokenId);
-    if (!found) {
+    if (!(await new TokenModel(getStore().db).remove(project.id, tokenId))) {
       notFound("Token not found");
     }
-    await new TokenModel(getStore().db).remove(found.id);
     return c.body(null, 204);
   });
 }

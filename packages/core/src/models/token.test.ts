@@ -46,9 +46,17 @@ describe("TokenModel", () => {
     const { db } = makeDatabase();
     const model = new TokenModel(db, { tokens: db.tables.tokens });
     const token = await model.create("p1", { name: "temp-token", hash: "hash-temp" });
-    await model.remove(token.id);
+    expect(await model.remove("p1", token.id)).toBe(true);
     const listed = await model.list("p1");
     expect(listed.length).toBe(0);
+  });
+
+  it("removes only a token of the given project", async () => {
+    const { db } = makeDatabase();
+    const model = new TokenModel(db, { tokens: db.tables.tokens });
+    const token = await model.create("p2", { name: "other-token", hash: "hash-other" });
+    expect(await model.remove("p1", token.id)).toBe(false);
+    expect(await model.list("p2")).toHaveLength(1);
   });
 
   it("finds a token by hash", async () => {
