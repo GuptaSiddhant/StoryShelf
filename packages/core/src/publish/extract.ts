@@ -1,7 +1,8 @@
 /**
  * Streaming, capped extraction of an uploaded Storybook zip into a directory. Entry count and
  * uncompressed bytes are counted while the archive streams (never from a header or from
- * `Content-Length`), and a path that leaves the target is refused.
+ * `Content-Length`), a path that leaves the target is refused, and so is an unsafe or repeated
+ * entry name (`EntryNames`).
  */
 import { createWriteStream } from "node:fs";
 import { mkdir } from "node:fs/promises";
@@ -9,6 +10,7 @@ import { dirname, isAbsolute, join, resolve, sep } from "node:path";
 import { Transform, type Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { Parse, type Entry } from "unzipper";
+import { EntryNames } from "./entry-names.ts";
 import { ZipInvalidError } from "./invalid-zip.ts";
 import { ZipLimitError, type ExtractionLimits } from "./limits.ts";
 
@@ -59,6 +61,7 @@ class Extraction {
   readonly root: string;
   readonly limits: ExtractionLimits;
   readonly #signal: AbortSignal | undefined;
+  readonly #names = new EntryNames();
   #failed = false;
   #fail: (error: unknown) => void = ignore;
 
@@ -128,14 +131,14 @@ class Extraction {
     this.#write(entry);
   }
 
-  #problemWith(entry: Entry): ZipLimitError | null {
+  #problemWith(entry: Entry): ZipLimitError | ZipInvalidError | null {
     if (this.entries > this.limits.maxEntries) {
       return new ZipLimitError(`Zip holds more than ${this.limits.maxEntries} entries`);
     }
     if (unsafePath(this.root, entry.path)) {
       return new ZipLimitError(`Blocked path traversal in uploaded Storybook: ${entry.path}`);
     }
-    return null;
+    return this.#names.claim(entry.path, entry.type === "Directory");
   }
 
   #write(entry: Entry): void {
