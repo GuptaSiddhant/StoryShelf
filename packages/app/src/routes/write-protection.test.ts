@@ -158,6 +158,22 @@ describe("write protection matrix (#786)", () => {
     expect(accepted).toEqual([]);
   });
 
+  it("refuses every cookie-carrying write with an opaque Origin from another site", async () => {
+    const accepted = await acceptedCrossSite({ origin: "null", "sec-fetch-site": "cross-site" });
+    expect(accepted).toEqual([]);
+  });
+
+  it("refuses every cookie-carrying write that says neither Origin nor Sec-Fetch-Site", async () => {
+    expect(await acceptedCrossSite({})).toEqual([]);
+  });
+
+  it("refuses every cookie-carrying write whose Origin only looks like the portal", async () => {
+    for (const origin of [`${PORTAL}.attacker.example`, `${PORTAL}:8443`, "https://localhost"]) {
+      // oxlint-disable-next-line eslint/no-await-in-loop -- one origin at a time keeps failures readable
+      expect(await acceptedCrossSite({ origin }), origin).toEqual([]);
+    }
+  });
+
   it("refuses a cross-site write that carries the cookie beside a bearer token", async () => {
     const accepted = await acceptedCrossSite({
       origin: "https://attacker.example",
