@@ -33,6 +33,10 @@ render_and_validate() {
   [ -e "$CHECK_MARKER" ] || { echo "the validator never ran"; return 1; }
 }
 
+# The files go into the module for this check only: the job's own apply uses the same directory.
+cleanup() { rm -rf "$MOD/zz_config_dump.tf" "$MOD/zz_config_check.sh" "$MOD/config.tftest.hcl"; }
+trap cleanup EXIT
+
 rc=0
 step "the validator refuses a bad config" validator_refuses_bad_config || rc=1
 step "render the ${CLOUD} config and validate it" render_and_validate || rc=1
