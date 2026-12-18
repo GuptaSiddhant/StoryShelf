@@ -261,8 +261,34 @@ never committed there (`deploy/` is checked by `terraform validate`).
 | Job     | Emulator                                                           | What runs                                                                                                                                                                                            |
 | ------- | ------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `aws`   | [floci](https://github.com/floci-io/floci) (MIT, no token)         | `deploy/terraform/aws/examples/minimal`: apply, boot, `GET /api/v1/health` through the ALB URL, `storyshelf upload --wait` of `fixtures/storybook-10` to a passing build, destroy; then the S3 suite |
-| `azure` | [floci-az](https://github.com/floci-io/floci-az) (no token)        | `deploy/terraform/azure/examples/minimal`: apply of every resource except the Container App, then destroy; then the Blob suite                                                                       |
-| `gcp`   | [floci-gcp](https://github.com/floci-io/floci-gcp) (MIT, no token) | the GCS suite only                                                                                                                                                                                   |
+| `azure` | [floci-az](https://github.com/floci-io/floci-az) (no token)        | the module's config check (below); `deploy/terraform/azure/examples/minimal`: apply of every resource except the Container App, then destroy; then the Blob suite                                    |
+| `gcp`   | [floci-gcp](https://github.com/floci-io/floci-gcp) (MIT, no token) | the module's config check (below); the GCS suite                                                                                                                                                     |
+
+**What each job proves.** Only AWS boots the app: it proves the module's task definition, config file
+and image start and answer health, upload and capture. Azure and GCP are storage plus config
+validation only: the storage suite, and a check that the config file the module renders is accepted by
+the image's own validator. Their boots (Azure Container App, GCP Cloud Run) are live-cloud only
+(`LIVE_CLOUD=1`).
+
+**Candidate image (#1632).** The `image` job builds the server image from the commit
+(`apps/server-image/Dockerfile`, target `full`, as `ci.yml`'s `image` job does) and never pushes it.
+The AWS job serves it to floci from a `registry:2` container on the runner (`localhost:5000`, version
+`0.0.0-candidate`), so a change to `apps/server-image`, the config loader or a module is tested on its
+own bytes before release. Nightly and on demand the job also runs the latest release image
+(`aws (floci, release image)`), which is what users run. The workflow also runs on pushes to `main`
+that touch those inputs.
+
+**Config check.** `.github/emulated-cloud/config-check.sh <azure|gcp>` applies the whole module under
+`terraform test` with mocked providers (no cloud, no credentials), hands the rendered
+`SHELF_SERVER_CONFIG_JSON` to the candidate image's `storyshelf-server config print` (the validator
+`serve` uses), and fails if it refuses. It first proves the validator refuses a string `database.port`
+(#1630). The mocks and the hook are in `.github/emulated-cloud/config/`.
+
+**Release gate.** `release.yml`'s `validate` job runs `.github/emulated-cloud/release-gate.sh`: no image
+is published unless an `aws (floci, candidate image)` job passed on `main` for the same inputs as the
+release commit (`apps/server-image`, `packages/core/src/server-settings`, `deploy/terraform/aws`,
+`.github/emulated-cloud`). It builds nothing. When it fails, run the "Emulated cloud" workflow on
+`main` and re-run the release.
 
 No job needs a token, so all three run on forks. The spike that chose these
 emulators, with wall times and every override, is on #1143.

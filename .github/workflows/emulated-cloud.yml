@@ -2,22 +2,44 @@
 # storage adapter suites on cloud emulators in Docker, with no cloud account and no bill.
 #
 # - aws: floci (no token). Apply deploy/terraform/aws/examples/minimal, boot, health through the
-#   ALB, upload fixtures/storybook-10 to a passing build, the S3 suite, destroy.
+#   ALB, upload fixtures/storybook-10 to a passing build, the S3 suite, destroy. Two legs: the
+#   CANDIDATE image built from this commit (never pushed; served from a registry on the runner) and,
+#   nightly and on demand, the latest RELEASE image, which is what users run (#1632).
 # - azure: floci-az (no token). Apply up to the Container App, the Blob suite, destroy.
 # - gcp: floci-gcp (no token). The GCS suite only.
+# - azure and gcp also render the module's server config on mocked providers and validate it with the
+#   candidate image's own validator: they cannot boot here, so this is what catches a #1630 type
+#   mistake in them.
 #
-# The modules run the latest published image, so a change to apps/server-image or the db adapter is
-# tested by ci.yml's image jobs, not here.
+# release.yml refuses to publish unless the `aws (floci, candidate image)` job passed on main for the
+# same image inputs (.github/emulated-cloud/release-gate.sh), hence the push trigger. A push to main
+# can cancel a running nightly (one concurrency group per ref); that is acceptable for the gate.
 #
 # Suites run under EMULATED_CLOUD=1, never LIVE_CLOUD=1. Scripts and override files are in
 # .github/emulated-cloud/ and are copied into a module only inside the job.
 name: Emulated cloud
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - "deploy/terraform/aws/**"
+      - "deploy/terraform/azure/**"
+      - "deploy/terraform/gcp/**"
+      - "apps/server-image/**"
+      - "packages/core/src/server-settings/**"
+      - "packages/storage/src/s3/**"
+      - "packages/storage/src/azure/**"
+      - "packages/storage/src/gcs/**"
+      - ".github/emulated-cloud/**"
+      - ".github/workflows/emulated-cloud.yml"
   pull_request:
     paths:
       - "deploy/terraform/aws/**"
       - "deploy/terraform/azure/**"
+      - "deploy/terraform/gcp/**"
+      - "apps/server-image/**"
+      - "packages/core/src/server-settings/**"
       - "packages/storage/src/s3/**"
       - "packages/storage/src/azure/**"
       - "packages/storage/src/gcs/**"
@@ -34,11 +56,47 @@ concurrency:
   group: emulated-cloud-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  CANDIDATE_TAG: storyshelf:candidate
+
 jobs:
-  aws:
-    name: aws (floci)
+  # The server image built from this commit, as ci.yml's `image` job builds it: never pushed. The
+  # jobs below load it from the artifact, so it is built once.
+  image:
+    name: candidate image
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build the image (not pushed)
+        run: |
+          set -e
+          docker buildx build -f apps/server-image/Dockerfile --target full --load -t "$CANDIDATE_TAG" .
+          docker save "$CANDIDATE_TAG" | gzip -1 > "$RUNNER_TEMP/candidate.tar.gz"
+
+      - name: Keep it for the jobs of this run
+        uses: actions/upload-artifact@v4
+        with:
+          name: candidate-image
+          path: ${{ runner.temp }}/candidate.tar.gz
+          retention-days: 1
+
+  aws:
+    name: aws (floci, ${{ matrix.image }} image)
+    needs: [image]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      # The release leg runs nightly and on demand only: a pull request tests its own image.
+      matrix: ${{ fromJSON((github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '{"image":["candidate","release"]}' || '{"image":["candidate"]}') }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -59,20 +117,37 @@ jobs:
           terraform_version: "1.9.x"
           terraform_wrapper: false
 
-      - name: Resolve the current release image
+      # The uploading CLI is always the latest release; the image is the one under test.
+      - name: Resolve the current release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -e
           tag=$(gh api "repos/${GITHUB_REPOSITORY}/releases/latest" --jq .tag_name)
+          echo "CLI_VERSION=${tag#v}" >> "$GITHUB_ENV"
           echo "TF_VAR_image_version=${tag#v}" >> "$GITHUB_ENV"
-          echo "image ${tag#v}"
+          echo "release ${tag#v}"
+
+      - name: Download the candidate image
+        if: matrix.image == 'candidate'
+        uses: actions/download-artifact@v4
+        with:
+          name: candidate-image
+          path: ${{ runner.temp }}/candidate
+
+      - name: Load the candidate image
+        if: matrix.image == 'candidate'
+        run: |
+          set -e
+          gunzip -c "$RUNNER_TEMP/candidate/candidate.tar.gz" | docker load
+          echo "CANDIDATE_IMAGE=$CANDIDATE_TAG" >> "$GITHUB_ENV"
 
       - name: Apply, boot, upload, S3 suite, destroy
         run: bash .github/emulated-cloud/aws.sh
 
   azure:
     name: azure (floci-az)
+    needs: [image]
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
@@ -98,13 +173,26 @@ jobs:
           tag=$(gh api "repos/${GITHUB_REPOSITORY}/releases/latest" --jq .tag_name)
           echo "TF_VAR_image_version=${tag#v}" >> "$GITHUB_ENV"
 
+      - name: Download the candidate image
+        uses: actions/download-artifact@v4
+        with:
+          name: candidate-image
+          path: ${{ runner.temp }}/candidate
+
+      - name: Validate the rendered config with the candidate image
+        run: |
+          set -e
+          gunzip -c "$RUNNER_TEMP/candidate/candidate.tar.gz" | docker load
+          CHECK_IMAGE="$CANDIDATE_TAG" bash .github/emulated-cloud/config-check.sh azure
+
       - name: Apply up to the Container App, Blob suite, destroy
         run: bash .github/emulated-cloud/azure.sh
 
   gcp:
     name: gcp (floci-gcp)
+    needs: [image]
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -113,6 +201,24 @@ jobs:
 
       - name: Setup workspace
         uses: ./.github/actions/setup-workspace
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd # v3.1.2
+        with:
+          terraform_version: "1.9.x"
+          terraform_wrapper: false
+
+      - name: Download the candidate image
+        uses: actions/download-artifact@v4
+        with:
+          name: candidate-image
+          path: ${{ runner.temp }}/candidate
+
+      - name: Validate the rendered config with the candidate image
+        run: |
+          set -e
+          gunzip -c "$RUNNER_TEMP/candidate/candidate.tar.gz" | docker load
+          CHECK_IMAGE="$CANDIDATE_TAG" bash .github/emulated-cloud/config-check.sh gcp
 
       - name: GCS suite
         run: bash .github/emulated-cloud/gcp.sh
