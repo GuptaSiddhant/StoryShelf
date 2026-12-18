@@ -32,8 +32,12 @@ serve_candidate() {
   [ -n "${CANDIDATE_IMAGE:-}" ] || return 0
   docker run -d --name registry -p 5000:5000 registry:2 || return 1
   for _ in $(seq 1 30); do curl -fsS http://localhost:5000/v2/ >/dev/null 2>&1 && break; sleep 1; done
-  docker tag "$CANDIDATE_IMAGE" localhost:5000/storyshelf:candidate || return 1
-  docker push localhost:5000/storyshelf:candidate || return 1
+  docker tag "$CANDIDATE_IMAGE" localhost:5000/storyshelf:0.0.0-candidate || return 1
+  docker push localhost:5000/storyshelf:0.0.0-candidate || return 1
+  # Prove the daemon itself can pull what floci will be asked for.
+  curl -fsS http://localhost:5000/v2/storyshelf/tags/list || return 1
+  docker rmi localhost:5000/storyshelf:0.0.0-candidate >/dev/null || return 1
+  docker pull localhost:5000/storyshelf:0.0.0-candidate >/dev/null || return 1
   export TF_VAR_image_repository=localhost:5000/storyshelf TF_VAR_image_version=0.0.0-candidate
   echo "serving the candidate image ${CANDIDATE_IMAGE} as ${TF_VAR_image_repository}:${TF_VAR_image_version}"
 }
