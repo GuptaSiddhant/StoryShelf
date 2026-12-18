@@ -90,14 +90,12 @@ jobs:
   aws:
     name: aws (floci, ${{ matrix.image }} image)
     needs: [image]
-    # The release leg runs nightly and on demand only: a pull request tests its own image.
-    if: matrix.image == 'candidate' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
       fail-fast: false
-      matrix:
-        image: [candidate, release]
+      # The release leg runs nightly and on demand only: a pull request tests its own image.
+      matrix: ${{ fromJSON(github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' && '{"image":["candidate","release"]}' || '{"image":["candidate"]}') }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
