@@ -12,7 +12,8 @@
 #   mistake in them.
 #
 # release.yml refuses to publish unless the `aws (floci, candidate image)` job passed on main for the
-# same image inputs (.github/emulated-cloud/release-gate.sh), hence the push trigger.
+# same image inputs (.github/emulated-cloud/release-gate.sh), hence the push trigger. A push to main
+# can cancel a running nightly (one concurrency group per ref); that is acceptable for the gate.
 #
 # Suites run under EMULATED_CLOUD=1, never LIVE_CLOUD=1. Scripts and override files are in
 # .github/emulated-cloud/ and are copied into a module only inside the job.
@@ -95,7 +96,7 @@ jobs:
     strategy:
       fail-fast: false
       # The release leg runs nightly and on demand only: a pull request tests its own image.
-      matrix: ${{ fromJSON(github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' && '{"image":["candidate","release"]}' || '{"image":["candidate"]}') }}
+      matrix: ${{ fromJSON((github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '{"image":["candidate","release"]}' || '{"image":["candidate"]}') }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
