@@ -139,7 +139,7 @@
     "@vitest/coverage-v8": "catalog:",
     "better-sqlite3": "^12.0.0",
     "drizzle-kit": "catalog:",
-    "mysql2": "^3.9.0",
+    "mysql2": "^3.25.0",
     "oxfmt": "catalog:",
     "oxlint": "catalog:",
     "oxlint-tsgolint": "catalog:",

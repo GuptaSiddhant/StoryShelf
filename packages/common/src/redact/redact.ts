@@ -14,7 +14,10 @@ import {
 } from "./storybook-prefixes.ts";
 
 const SECRET_PATTERNS: RegExp[] = [
-  /(?<scheme>:\/\/)[^/\s:]+:[^/\s@]+(?=@)/u,
+  // `://user:password@` up to the last `@` of the run, whatever the password holds; the user may be
+  // empty. A web URL's `host:port/` is not a credential (`http://localhost:3000/@scope/file.js`).
+  // Bounded, so a long text without an `@` stays cheap.
+  /(?<scheme>:\/\/)[^/\s:]{0,256}:(?!(?<=\b(?:https?|wss?):\/\/[^/\s:]{0,256}:)\d{1,5}[/?#])\S{1,2048}(?=@)/gu,
   /(?<prefix>[?&#](?:token|secret|password|api[_-]?key|auth[_-]?token|access[_-]?key)=)[^&#\s]*/giu,
   /(?<prefix>(?:password|passwd|secret|token|api[_-]?key|auth[_-]?token|client[_-]?secret|access[_-]?key|private[_-]?key)\s*[:=]\s*['"]?)[^\s'";,[\]&]+/giu,
   new RegExp(`(${STORYBOOK_TOKEN_PREFIX})${STORYBOOK_TOKEN_SOURCE}`, "gu"),
