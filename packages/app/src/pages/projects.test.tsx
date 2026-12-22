@@ -95,7 +95,7 @@ async function getSignedInNoToken(path: string): Promise<string> {
     storage,
     auth: stubAuth(user),
     logger: createShelfLogger({ level: "silent" }),
-    config: { secret: "s" },
+    config: { secret: "server-secret-of-at-least-32-characters" },
   });
   return await (await app.request(path)).text();
 }

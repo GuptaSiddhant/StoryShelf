@@ -9,7 +9,7 @@ import { getCsrfToken } from "../middleware/csrf.ts";
 import { stubAuth } from "../stub-auth.ts";
 import { stubRunner } from "../test-runner.ts";
 
-const SECRET = "design-test-secret";
+const SECRET = "design-test-secret-of-at-least-32-characters";
 const figma = createFigmaDesign();
 const NOW = "2026-01-01T00:00:00.000Z";
 const BUTTON_FIGMA = "https://www.figma.com/design/KEY/Kit?node-id=1-2";

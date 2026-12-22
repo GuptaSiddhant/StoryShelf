@@ -7,7 +7,7 @@ import { getCsrfToken } from "../middleware/csrf.ts";
 import { stubAuth } from "../stub-auth.ts";
 
 const silentLogger = pino({ level: "silent" });
-const secret = "test-secret";
+const secret = "test-secret-of-at-least-32-characters";
 
 const accountUser = {
   id: "user_1",

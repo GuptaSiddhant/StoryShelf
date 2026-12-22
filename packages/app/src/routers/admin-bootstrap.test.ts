@@ -6,7 +6,7 @@ import { createShelfApp } from "../index.tsx";
 import { stubAuth } from "../stub-auth.ts";
 
 const silentLogger = pino({ level: "silent" });
-const ADMIN_TOKEN = "adm-bootstrap-123";
+const ADMIN_TOKEN = "adm-bootstrap-123-of-at-least-32-characters";
 
 const admin = { id: "user_1", email: "ada@example.com", name: "Ada", role: "admin" as const };
 
@@ -25,7 +25,7 @@ function appWithToken() {
     storage,
     auth: passwordAuth,
     logger: silentLogger,
-    config: { adminToken: ADMIN_TOKEN, secret: "s" },
+    config: { adminToken: ADMIN_TOKEN, secret: "server-secret-of-at-least-32-characters" },
   });
   return { app, db };
 }
@@ -38,7 +38,7 @@ function appWithoutToken() {
     storage,
     auth: passwordAuth,
     logger: silentLogger,
-    config: { secret: "s" },
+    config: { secret: "server-secret-of-at-least-32-characters" },
   });
   return { app, db };
 }

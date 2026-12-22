@@ -8,7 +8,7 @@ import { stubRunner } from "../test-runner.ts";
 
 /** The design half of the addon's endpoint (ADR 0042, decision 3): only a known problem is reported. */
 
-const SECRET = "story-status-design-secret";
+const SECRET = "story-status-design-secret-of-at-least-32-characters";
 const NOW = "2026-01-01T00:00:00.000Z";
 const figma = createFigmaDesign();
 

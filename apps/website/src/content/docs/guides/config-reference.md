@@ -754,7 +754,7 @@ A secret is never in the file. Each name below is read from the environment, or 
 
 - `SHELF_SECRET` (`secret`): Signs sessions and Storybook URLs and encrypts stored credentials; at least 32 characters.
 - `SHELF_SECRET_PREVIOUS` (`previousSecret`): The secret `secret` replaced, used only to decrypt credentials during a rotation.
-- `SHELF_ADMIN_TOKEN` (`adminToken`): Bootstrap site-admin bearer token for the API and `storyshelf-server` commands; never mints sessions.
+- `SHELF_ADMIN_TOKEN` (`adminToken`): Bootstrap site-admin bearer token for the API and `storyshelf-server` commands; never mints sessions; at least 32 characters.
 - `SHELF_AZURE_CONNECTION_STRING` (`storage.connectionString`): Azure Blob: a connection string, used instead of a managed identity.
 - `SHELF_ADMIN_PASSWORD` (`auth.admin.password`): The local admin's password; required with `auth.mode` `password`.
 - `SHELF_OIDC_CLIENT_SECRET` (`auth.oidc.clientSecret`): The OIDC client secret.

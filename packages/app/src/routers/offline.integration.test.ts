@@ -99,7 +99,7 @@ async function boot(options: BootOptions = {}) {
       ? {}
       : { auth: options.hosting?.mode === "subdomain" ? subdomainAuth : auth }),
     config: {
-      secret: "s",
+      secret: "server-secret-of-at-least-32-characters",
       publicBaseUrl: "https://shelf.example",
       ...(options.hosting ? { storybookHosting: options.hosting } : {}),
       ...(options.maxOfflineDays === undefined

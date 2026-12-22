@@ -29,7 +29,7 @@ describe("invite command", () => {
     expect(await runServerBin(["migrate", "--dir", dir], mig, {}), mig.stderr.join()).toBe(0);
     const io = recordingIo();
     const code = await runServerBin(["invite", "ana@example.com", "--dir", dir], io, {
-      SHELF_ADMIN_TOKEN: "test-admin",
+      SHELF_ADMIN_TOKEN: "test-admin-of-at-least-32-characters",
     });
     expect(code).toBe(0);
     expect(io.stdout).toEqual([`/auth/invites/i1?token=${TOKEN}`]);

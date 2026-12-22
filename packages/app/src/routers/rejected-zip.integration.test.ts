@@ -17,7 +17,7 @@ vi.mock("./builds.handlers.ts", async (original) => {
 });
 
 /** A rejected inline zip ends the build failed, so its git checks resolve instead of staying pending. */
-const SECRET = "test-secret";
+const SECRET = "test-secret-of-at-least-32-characters";
 let scratchDir = "";
 /** Every app a test booted, torn down before the scratch dir goes so a failed assertion cannot leave a consumer running. */
 const apps: ReturnType<typeof createShelfApp>[] = [];

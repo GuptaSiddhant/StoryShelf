@@ -26,7 +26,11 @@ async function seed(role: AuthUser["role"], config: Record<string, unknown> = {}
     database: db,
     storage,
     logger: logger as unknown as ReturnType<typeof createShelfLogger>,
-    config: { secret: "invite-test-secret", adminToken: "adm", ...config },
+    config: {
+      secret: "invite-test-secret-of-at-least-32-characters",
+      adminToken: "adm-token-of-at-least-32-characters",
+      ...config,
+    },
     auth: stubAuth(admin(role), { issueInvite }),
   });
   await app.lifecycle.setup();
@@ -69,7 +73,7 @@ describe("site admin invites", () => {
     const response = await app.request("/api/v1/admin/invites", {
       method: "POST",
       headers: {
-        authorization: "Bearer adm",
+        authorization: "Bearer adm-token-of-at-least-32-characters",
         "content-type": "application/json",
         host: "evil.test",
       },

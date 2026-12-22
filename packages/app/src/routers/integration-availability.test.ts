@@ -11,7 +11,7 @@ import { stubAuth } from "../stub-auth.ts";
  * projects are not offered email, an existing email channel is hidden and kept, creating one is
  * refused with the reason, and site admins see what is missing.
  */
-const secret = "test-secret";
+const secret = "test-secret-of-at-least-32-characters";
 const projectAdmin = { id: "u_pa", email: "pa@example.com", name: "PA", role: "member" as const };
 const siteAdmin = { id: "u_sa", email: "sa@example.com", name: "SA", role: "admin" as const };
 const users = { pa: projectAdmin, sa: siteAdmin };

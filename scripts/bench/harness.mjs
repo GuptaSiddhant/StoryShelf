@@ -14,7 +14,7 @@ import { promisify } from "node:util";
 import { instrument } from "./instrument.mjs";
 
 export const root = join(import.meta.dirname, "../..");
-export const TOKEN = "bench-admin-token";
+export const TOKEN = "bench-admin-token-of-at-least-32-characters";
 export const SLUG = "bench";
 /** Playwright pages open at once in one render call; fixed so runs compare. */
 export const PAGES = 2;

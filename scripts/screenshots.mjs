@@ -37,6 +37,9 @@ import {
   makeStorage,
 } from "../packages/core/src/test-helpers/index.ts";
 
+/** The fixed fake server secret of the screenshot instance. */
+const SERVER_SECRET = "screenshot-secret-of-at-least-32-characters";
+
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const websiteDir = join(root, "apps/website");
 const shotsDir = join(websiteDir, "src/assets/screenshots");
@@ -247,7 +250,7 @@ async function captureApp() {
   });
 
   // Baselines on main for every story that existed before (new stories have none)
-  const baselineModel = new BaselineModel(db, undefined, storage, "test-secret");
+  const baselineModel = new BaselineModel(db, undefined, storage, SERVER_SECRET);
   for (const story of stories.filter((item) => item.status !== "new")) {
     const baselinePath = `${project.id}/baselines/main/${story.id}/${viewport.name}.png`;
     const bytes = mockPng(0);
@@ -271,7 +274,10 @@ async function captureApp() {
     // Testing on, so the pages show captures, diffs and thumbnails. Nothing is queued, so the
     // stub runner is never asked to render.
     testing: { runner: stubRunner(), concurrency: 1 },
-    config: { scratchDir: join(root, ".tmp/screenshots-scratch"), secret: "test-secret" },
+    config: {
+      scratchDir: join(root, ".tmp/screenshots-scratch"),
+      secret: SERVER_SECRET,
+    },
     ai: demoAi(),
     logger: createShelfLogger({ level: "silent" }),
   });

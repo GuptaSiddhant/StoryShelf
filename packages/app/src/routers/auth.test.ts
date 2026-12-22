@@ -17,7 +17,7 @@ const silentLogger = pino({ level: "silent" });
 afterEach(() => {
   vi.restoreAllMocks();
 });
-const SECRET = "test-secret";
+const SECRET = "test-secret-of-at-least-32-characters";
 const FAKE_ISSUER = "https://idp.example.com";
 const BASE_URL = "http://localhost:3000";
 const JSON_HEADERS = { "content-type": "application/json", origin: BASE_URL };

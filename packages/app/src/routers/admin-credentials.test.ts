@@ -6,8 +6,8 @@ import { checkCredentialsAtBoot } from "../credentials.ts";
 import { createShelfApp } from "../index.tsx";
 import { stubAuth } from "../stub-auth.ts";
 
-const OLD = "old-secret-value";
-const NEW = "new-secret-value";
+const OLD = "old-secret-value-of-at-least-32-characters";
+const NEW = "new-secret-value-of-at-least-32-characters";
 const silent = createShelfLogger({ level: "silent" });
 
 async function seedApp(options: { config: Record<string, unknown>; role?: "admin" | "member" }) {
@@ -53,7 +53,9 @@ describe("credential rotation admin", () => {
   });
 
   it("reports unreadable credentials as a failed health entry", async () => {
-    const { app } = await seedApp({ config: { secret: "something-else-entirely" } });
+    const { app } = await seedApp({
+      config: { secret: "something-else-entirely-of-at-least-32-characters" },
+    });
     const html = await (await app.request("/admin/server")).text();
     expect(html).toContain("cannot be decrypted");
   });
@@ -148,7 +150,11 @@ describe("checkCredentialsAtBoot", () => {
   it("logs an error for credentials no key can decrypt", async () => {
     const db = await dbWithOldRow();
     const log = recordingLogger();
-    await checkCredentialsAtBoot(db, { secret: "unrelated-secret" }, log.logger);
+    await checkCredentialsAtBoot(
+      db,
+      { secret: "unrelated-secret-of-at-least-32-characters" },
+      log.logger,
+    );
     expect(log.error).toHaveBeenCalled();
   });
 

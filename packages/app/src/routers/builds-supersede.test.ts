@@ -31,7 +31,11 @@ async function seed({
     database: db,
     storage,
     logger: pino({ level: "silent" }),
-    config: { secret: "s", publicBaseUrl: "https://shelf.example", supersedeOnCreate },
+    config: {
+      secret: "server-secret-of-at-least-32-characters",
+      publicBaseUrl: "https://shelf.example",
+      supersedeOnCreate,
+    },
     ...(testing ? { testing: { runner: stubRunner() } } : {}),
   });
   const build = async (

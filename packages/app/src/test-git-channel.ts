@@ -22,7 +22,11 @@ export async function seedGitChannel(
   if (project === null) {
     throw new Error(`no project ${input.project}`);
   }
-  const channels = new NotificationChannelModel(db, undefined, input.serverSecret ?? "test-secret");
+  const channels = new NotificationChannelModel(
+    db,
+    undefined,
+    input.serverSecret ?? "test-secret-of-at-least-32-characters",
+  );
   return await channels.create({
     projectId: project.id,
     provider: input.provider,
