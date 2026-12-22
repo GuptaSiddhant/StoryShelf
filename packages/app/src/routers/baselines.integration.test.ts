@@ -232,7 +232,7 @@ describe("baseline export/import permissions", () => {
       storage,
       auth: stubAuth(null),
       logger: silentLogger,
-      config: { secret: "s" },
+      config: { secret: "server-secret-of-at-least-32-characters" },
     });
     return { app };
   }

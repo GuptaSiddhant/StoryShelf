@@ -19,6 +19,17 @@ Until 1 January 2027, every 0.x release can break things, and nothing old is kep
 
 From 2027-01-01 the compatibility rules apply again: one release of rollback, expand-then-contract schema changes and one minor release of deprecated re-exports.
 
+## 0.23.0 (in progress)
+
+### Secrets need 32 characters
+
+**Who is affected:** anyone whose `SHELF_SECRET` or `SHELF_ADMIN_TOKEN` is shorter than 32 characters. The server, `storyshelf-server` commands included, refuses to start and names the setting.
+
+**What to do** before you upgrade. Generate a value with `openssl rand -hex 32`.
+
+- `SHELF_ADMIN_TOKEN`: replace it, and update the scripts and CI secrets that send it.
+- `SHELF_SECRET`: do not only replace it, or stored webhook, git and notification credentials become unreadable. Put the old value in `SHELF_SECRET_PREVIOUS` (it has no minimum) and follow [Rotating the server secret](/guides/deployment/secret-rotation/). Everyone is signed out once.
+
 ## Settings move to `storyshelf.server.jsonc`
 
 This is a `Breaking:` release for every deployment of the image, the Helm chart and the Terraform modules. Every non-secret server setting moved out of the environment into one file, `storyshelf.server.jsonc` (ADR 0056). The environment keeps only secrets, values the platform injects (`PORT`, `DATABASE_URL`, `AWS_*`), the file's location and a few break-glass switches. Read [Configuration](/guides/config/#the-config-file) for how the file is found and checked, and the [configuration reference](/guides/config-reference/) for every key.

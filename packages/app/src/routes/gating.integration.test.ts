@@ -119,7 +119,7 @@ async function bootAuth(): Promise<App> {
     database: db,
     storage,
     auth: stubAuth(null),
-    config: { secret: "gate-test-secret" },
+    config: { secret: "gate-test-secret-of-at-least-32-characters" },
   });
   apps.push(app);
   await app.lifecycle.setup();
@@ -198,7 +198,7 @@ describe("design render route", () => {
 });
 
 describe("review gate", () => {
-  const SECRET = "gate-test-secret";
+  const SECRET = "gate-test-secret-of-at-least-32-characters";
 
   /** Two projects: `off` has review off, `on` keeps the default. */
   async function bootProjects(): Promise<App> {

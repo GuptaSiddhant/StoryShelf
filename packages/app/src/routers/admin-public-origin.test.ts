@@ -46,7 +46,7 @@ async function seedApp(options: {
     database: db,
     storage,
     logger: silent,
-    config: { secret: "origin-test-secret", ...options.config },
+    config: { secret: "origin-test-secret-of-at-least-32-characters", ...options.config },
     ...(options.notifiers === undefined ? {} : { notifications: { notifiers: options.notifiers } }),
     ...(role ? { auth: stubAuth({ id: "u1", email: "a@b.c", name: "A", role }) } : {}),
   });
@@ -290,14 +290,18 @@ async function openBuildApp(logger: typeof silent = silent) {
     database: db,
     storage,
     logger,
-    config: { secret: "origin-test-secret" },
+    config: { secret: "origin-test-secret-of-at-least-32-characters" },
     auth: stubAuth({ id: "u1", email: "a@b.c", name: "A", role: "admin" }),
     notifications: { notifiers: [git.provider] },
   });
   await app.lifecycle.setup();
   const project = await createTestProject(db, db.tables);
   const build = await createTestBuild(db, db.tables, project.id);
-  await new NotificationChannelModel(db, undefined, "origin-test-secret").create({
+  await new NotificationChannelModel(
+    db,
+    undefined,
+    "origin-test-secret-of-at-least-32-characters",
+  ).create({
     projectId: project.id,
     provider: "fake-git",
     config: {},
@@ -314,7 +318,11 @@ async function addChannel(
   enabled: boolean,
 ): Promise<void> {
   const project = await createTestProject(db, db.tables);
-  await new NotificationChannelModel(db, undefined, "origin-test-secret").create({
+  await new NotificationChannelModel(
+    db,
+    undefined,
+    "origin-test-secret-of-at-least-32-characters",
+  ).create({
     projectId: project.id,
     provider: "fake-git",
     config: {},

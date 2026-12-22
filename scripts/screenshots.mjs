@@ -271,7 +271,10 @@ async function captureApp() {
     // Testing on, so the pages show captures, diffs and thumbnails. Nothing is queued, so the
     // stub runner is never asked to render.
     testing: { runner: stubRunner(), concurrency: 1 },
-    config: { scratchDir: join(root, ".tmp/screenshots-scratch"), secret: "test-secret" },
+    config: {
+      scratchDir: join(root, ".tmp/screenshots-scratch"),
+      secret: "screenshot-secret-of-at-least-32-characters",
+    },
     ai: demoAi(),
     logger: createShelfLogger({ level: "silent" }),
   });

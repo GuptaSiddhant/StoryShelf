@@ -34,7 +34,7 @@ async function boot(role: "member" | "viewer") {
     database: db,
     storage,
     auth: signedIn(role),
-    config: { secret: "s" },
+    config: { secret: "server-secret-of-at-least-32-characters" },
     logger: pino({ level: "silent" }),
   });
   await app.lifecycle.setup();

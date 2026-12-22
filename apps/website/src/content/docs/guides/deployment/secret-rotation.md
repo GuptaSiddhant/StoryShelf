@@ -14,6 +14,8 @@ description: Change SHELF_SECRET without losing stored webhook, git and notifica
    SHELF_SECRET_PREVIOUS=<old value>
    ```
 
+   The new value must be at least 32 characters (`openssl rand -hex 32`), or the server refuses to start. The old one has no minimum, so a shorter secret from an earlier release can be rotated away. While `SHELF_SECRET_PREVIOUS` is set, the old value is still trusted for some signed Storybook links, so finish the steps below and remove it, above all when it was short.
+
    The scaffolded `src/index.ts`, `dev-server` and `fly-app` read both. In code this is `ShelfConfig.secret` and `ShelfConfig.previousSecret` (a single value, not a list).
 
 2. Restart. The server decrypts with `SHELF_SECRET` first and falls back to `SHELF_SECRET_PREVIOUS`, so webhooks, git statuses and notifications keep working.

@@ -69,7 +69,10 @@ async function seed() {
     storage,
     auth,
     testing: { runner: stubRunner() },
-    config: { secret: "s", publicBaseUrl: "https://shelf.example" },
+    config: {
+      secret: "server-secret-of-at-least-32-characters",
+      publicBaseUrl: "https://shelf.example",
+    },
     logger: pino({ level: "silent" }),
   });
   apps.push(app);

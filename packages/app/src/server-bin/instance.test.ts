@@ -122,7 +122,11 @@ function logged(): {
   const info = vi.fn();
   const warn = vi.fn();
   const logger = { info, warn } as unknown as NonNullable<ShelfOptions["logger"]>;
-  return { options: { logger, config: { adminToken: "t" } } as ShelfOptions, info, warn };
+  return {
+    options: { logger, config: { adminToken: "t".repeat(32) } } as ShelfOptions,
+    info,
+    warn,
+  };
 }
 
 describe("outbound settings (#1515)", () => {
@@ -135,7 +139,7 @@ describe("outbound settings (#1515)", () => {
     const { options, info, warn } = logged();
     const result = withEnvSettings(options, ENV, "serve");
     expect(result.config).toEqual({
-      adminToken: "t",
+      adminToken: "t".repeat(32),
       outbound: { allowHosts: ["gitlab.internal:8929", "jira.internal"], allowHttp: true },
     });
     expect(info).toHaveBeenCalledOnce();
@@ -203,7 +207,7 @@ describe("operator settings (#1529)", () => {
     const { options, info, warn } = logged();
     const result = withEnvSettings(options, ENV, "serve");
     expect(result.config).toEqual({
-      adminToken: "t",
+      adminToken: "t".repeat(32),
       maxUploadBytes: 500_000_000,
       branchTtlDays: null,
     });

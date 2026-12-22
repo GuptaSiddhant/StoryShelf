@@ -11,7 +11,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createShelfApp } from "../index.tsx";
 import { getCsrfToken } from "../middleware/csrf.ts";
 
-const secret = "test-secret";
+const secret = "test-secret-of-at-least-32-characters";
 const TOKEN = "glpat-very-secret";
 const GITLAB = gitlabGroup({
   id: "gl",

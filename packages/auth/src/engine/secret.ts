@@ -1,7 +1,9 @@
 /** The one secret check for shelf auth: a missing or short `secret` refuses to start sign-in. */
 
-/** Shortest accepted secret (32 characters ≈ 128+ bits for generated values). */
-export const MIN_AUTH_SECRET_LENGTH = 32;
+import { MIN_SECRET_LENGTH, shortSecretMessage } from "@storyshelf/core/config";
+
+/** Shortest accepted secret: core's one minimum for `SHELF_SECRET`. */
+export const MIN_AUTH_SECRET_LENGTH = MIN_SECRET_LENGTH;
 
 /**
  * Throw unless `secret` is a string of at least {@link MIN_AUTH_SECRET_LENGTH} characters.
@@ -17,9 +19,7 @@ export function assertAuthSecret(secret: unknown): asserts secret is string {
     );
   }
   if (secret.length < MIN_AUTH_SECRET_LENGTH) {
-    throw new Error(
-      `Shelf auth requires SHELF_SECRET (the \`secret\` option) of at least ${MIN_AUTH_SECRET_LENGTH} characters (for example \`openssl rand -hex 32\`)`,
-    );
+    throw new Error(`Shelf auth: ${shortSecretMessage("SHELF_SECRET (the `secret` option)")}`);
   }
 }
 
