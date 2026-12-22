@@ -116,8 +116,17 @@ export class TokenModel {
     return row?.lastUsedAt === stamp;
   }
 
-  /** Delete a token by id. */
-  async remove(id: string): Promise<void> {
-    await this.db.remove(this.tables.tokens, id);
+  /**
+   * Delete one of a project's tokens. A token of another project is left alone.
+   *
+   * @returns Whether the project had the token.
+   */
+  async remove(projectId: string, id: string): Promise<boolean> {
+    const found = await this.get(projectId, id);
+    if (!found) {
+      return false;
+    }
+    await this.db.remove(this.tables.tokens, found.id);
+    return true;
   }
 }

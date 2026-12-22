@@ -6,7 +6,7 @@ import { CreateTokenForm } from "../pages/token-forms.tsx";
 import { getStore } from "../store.ts";
 import { flash } from "./flash.ts";
 import { respondWithForm } from "./form-response.tsx";
-import { resolveAuthorizedProject } from "./helpers.ts";
+import { notFound, resolveAuthorizedProject } from "./helpers.ts";
 import { hxRedirect, retargetBody } from "./htmx.ts";
 import { asString, renderSettingsPage } from "./settings.handlers.ts";
 /** CI token settings (create with one-time display, delete). */
@@ -53,7 +53,9 @@ async function handleCreateToken(c: Context): Promise<Response> {
 
 async function handleDeleteToken(c: Context): Promise<Response> {
   const project = await resolveAuthorizedProject(c, c.req.param("slug") ?? "", "admin");
-  await new TokenModel(getStore().db).remove(c.req.param("tokenId") ?? "");
+  if (!(await new TokenModel(getStore().db).remove(project.id, c.req.param("tokenId") ?? ""))) {
+    notFound("Token not found");
+  }
   flash(c, "Token deleted");
   return hxRedirect(c, settingsHref(project.slug, "tokens"));
 }
