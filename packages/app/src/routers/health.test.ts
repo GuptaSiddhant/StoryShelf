@@ -87,10 +87,14 @@ describe("app.lifecycle", () => {
     const response = await app.request("/api/v1/projects");
     expect(response.status).toBe(503);
     const body = (await response.json()) as {
-      error: { message: string; failures: { category: string; kind: string }[] };
+      error: { message: string; failures: Record<string, unknown>[] };
     };
     expect(body.error.message).toContain("setup");
-    expect(body.error.failures[0]?.category).toBe("database");
+    // The adapter only: the gate answers before authentication, so the reason stays in the log.
+    expect(body.error.failures).toEqual([{ category: "database", kind: db.metadata.kind }]);
+    const page = await app.request("/");
+    expect(page.status).toBe(503);
+    expect(await page.text()).not.toContain("db down");
   });
 });
 

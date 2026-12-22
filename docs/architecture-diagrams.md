@@ -731,7 +731,7 @@ flowchart TB
         kick["kickSetup() — runAdapterSetups(collectSetups(options))<br/>Promise.allSettled, never rejects"]
         cell["LifecycleCell { ready: Promise, settled: AdapterSetupResult|null }"]
         awaitInit["await app.lifecycle.setup()<br/>fail-fast (migrations run here)"]
-        gate2["setupGate middleware<br/>first request awaits cell.ready<br/>503 + per-adapter failures if !ok"]
+        gate2["setupGate middleware<br/>first request awaits cell.ready<br/>503 naming the failed adapters if !ok"]
         close["app.lifecycle.teardown()<br/>runAdapterTeardowns on SIGTERM/SIGINT"]
     end
 
