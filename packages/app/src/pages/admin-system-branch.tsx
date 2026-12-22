@@ -1,5 +1,8 @@
+import { createUrlBuilder } from "@storyshelf/core/urls";
 import type { HtmlEscapedString } from "hono/utils/html";
 import { Alert } from "../ui/components.tsx";
+
+const urls = createUrlBuilder("/");
 
 /** A project whose default-branch builds count without the git host's confirmation. */
 export interface UnverifiedDefaultProject {
@@ -25,7 +28,7 @@ export function UnverifiedDefaultNotice(props: {
       {projects.map((project, index): HtmlEscapedString | Promise<HtmlEscapedString> => (
         <span key={project.slug}>
           {index > 0 ? ", " : ""}
-          <a href={`/projects/${project.slug}/settings/tests`}>{project.name}</a>
+          <a href={urls.settingsTab(project.slug, "tests")}>{project.name}</a>
         </span>
       ))}
       . Any upload token of those projects can move their default-branch baselines. Connect a git

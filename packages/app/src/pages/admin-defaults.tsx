@@ -1,4 +1,5 @@
 import type { ShelfDefaults } from "@storyshelf/core/models";
+import { createUrlBuilder } from "@storyshelf/core/urls";
 import type { HtmlEscapedString } from "hono/utils/html";
 import { csrfField } from "../shell/csrf-field.tsx";
 import type { RenderedContent } from "../shell/document.tsx";
@@ -22,6 +23,8 @@ import {
   type DefaultField,
   formText,
 } from "./shelf-defaults-view.ts";
+
+const urls = createUrlBuilder("/");
 
 /** What the Defaults tab renders: the stored defaults, the form as typed, and the drift counts. */
 export interface AdminDefaultsData {
@@ -117,8 +120,8 @@ export function renderAdminDefaultsPage(data: AdminDefaultsData): RenderedConten
         </Meta>
         <Form
           method="post"
-          action="/admin/defaults"
-          hx-post="/admin/defaults"
+          action={urls.admin("defaults")}
+          hx-post={urls.admin("defaults")}
           hx-target="body"
           hx-swap="outerHTML"
         >

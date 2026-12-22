@@ -1,4 +1,5 @@
 import type { CaptureJobKind } from "@storyshelf/core/schema";
+import { createUrlBuilder } from "@storyshelf/core/urls";
 import type { HtmlEscapedString } from "hono/utils/html";
 import type { RenderedContent } from "../shell/document.tsx";
 import {
@@ -15,6 +16,9 @@ import {
   statusLabel,
 } from "../ui/components.tsx";
 import { renderAdminPage } from "./admin-layout.tsx";
+import type { AdminSection } from "./admin-tabs.ts";
+
+const urls = createUrlBuilder("/");
 
 /** One queue's row: the numbers of `queueStats`, with the age already worked out. */
 export interface QueueRowView {
@@ -149,13 +153,13 @@ function ExhaustedTable(props: {
   );
 }
 
-/** Previous / Next for an admin list; `basePath` is the tab's own URL. */
+/** Previous / Next for an admin list; `section` is the tab's own. */
 export function Pager(props: {
   page: number;
   pages: number;
-  basePath?: string;
+  section?: AdminSection;
 }): HtmlEscapedString | Promise<HtmlEscapedString> {
-  const basePath = props.basePath ?? "/admin/jobs";
+  const section = props.section ?? "jobs";
   return (
     <HStack justify="between">
       <Meta>
@@ -163,12 +167,20 @@ export function Pager(props: {
       </Meta>
       <HStack>
         {props.page > 1 ? (
-          <Button variant="secondary" size="sm" href={`${basePath}?page=${props.page - 1}`}>
+          <Button
+            variant="secondary"
+            size="sm"
+            href={urls.admin(section, { page: String(props.page - 1) })}
+          >
             Previous
           </Button>
         ) : null}
         {props.page < props.pages ? (
-          <Button variant="secondary" size="sm" href={`${basePath}?page=${props.page + 1}`}>
+          <Button
+            variant="secondary"
+            size="sm"
+            href={urls.admin(section, { page: String(props.page + 1) })}
+          >
             Next
           </Button>
         ) : null}
@@ -197,7 +209,7 @@ function ExhaustedCard(props: {
             <Pager page={page} pages={pages} />
           ) : total > rows.length ? (
             <div>
-              <Button variant="secondary" size="sm" href="/admin/jobs?page=1">
+              <Button variant="secondary" size="sm" href={urls.admin("jobs", { page: "1" })}>
                 Show all {total}
               </Button>
             </div>

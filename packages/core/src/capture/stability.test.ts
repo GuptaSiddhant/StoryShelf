@@ -13,6 +13,7 @@ import { buildScratchDir } from "../publish/scratch.ts";
 import type { Snapshot } from "../schema/snapshot.ts";
 import { makeDatabase, makeStorage } from "../test-helpers/fake-adapters.ts";
 import { pngImageEngine } from "../test-helpers/png-image-engine.ts";
+import { publicOriginOf, TEST_ORIGIN } from "../test-helpers/public-origin.ts";
 import { storybookZipPath } from "../utils/paths.ts";
 import { verifyStorybookToken } from "../utils/storybook-token.ts";
 import { executeCaptureJob, type CaptureJobOptions, type ShardJob } from "./orchestrator.ts";
@@ -242,7 +243,7 @@ describe("unstable render detection", () => {
         targets: [{ target: "chromium@cdp", reach: "url", status: "ready" }],
         extras: {
           secret,
-          publicOrigin: async () => await Promise.resolve("https://shelf.example.com"),
+          publicOrigin: publicOriginOf(TEST_ORIGIN),
         },
       },
     );

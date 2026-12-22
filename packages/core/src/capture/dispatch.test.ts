@@ -18,6 +18,7 @@ import { ProjectModel } from "../models/project.ts";
 import { makeDatabase, makeStorage } from "../test-helpers/fake-adapters.ts";
 import { makeFakeStateNotifier } from "../test-helpers/fake-notifier.ts";
 import { pngImageEngine } from "../test-helpers/png-image-engine.ts";
+import { publicOriginOf, TEST_ORIGIN } from "../test-helpers/public-origin.ts";
 import { JobAbortedError } from "../utils/job-aborted.ts";
 import { storybookZipPath } from "../utils/paths.ts";
 import { UserFacingError } from "../utils/user-facing-error.ts";
@@ -165,7 +166,7 @@ function buildStateFor(
       notifiers,
       secret: SECRET,
       config: {},
-      publicOrigin: async () => await Promise.resolve("https://shelf.example.com"),
+      publicOrigin: publicOriginOf(TEST_ORIGIN),
       flags: () => ({ testing: true, review: false }),
       logger: createShelfLogger({ level: "silent" }),
     },

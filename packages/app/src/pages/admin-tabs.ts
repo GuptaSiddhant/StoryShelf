@@ -1,4 +1,7 @@
 /** The sections of the System area (issue #1520): one entry each in the page's section list. */
+import { createUrlBuilder } from "@storyshelf/core/urls";
+
+const urls = createUrlBuilder("/");
 
 /** A section of System; the URL is `/admin` for the overview and `/admin/<section>` for the rest. */
 export type AdminSection =
@@ -64,5 +67,5 @@ export function adminSectionsShown(context: AdminSectionContext): AdminSection[]
 
 /** Where a section lives. */
 export function adminHref(section: AdminSection): string {
-  return section === "overview" ? "/admin" : `/admin/${section}`;
+  return urls.admin(section === "overview" ? undefined : section);
 }

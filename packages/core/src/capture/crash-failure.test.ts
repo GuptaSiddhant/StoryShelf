@@ -15,6 +15,7 @@ import { ProjectModel } from "../models/project.ts";
 import { makeDatabase, makeStorage } from "../test-helpers/fake-adapters.ts";
 import { makeFakeStateNotifier } from "../test-helpers/fake-notifier.ts";
 import { pngImageEngine } from "../test-helpers/png-image-engine.ts";
+import { publicOriginOf, TEST_ORIGIN } from "../test-helpers/public-origin.ts";
 import { storybookZipPath } from "../utils/paths.ts";
 import { failCrashedCapture } from "./crash-failure.ts";
 import type { DispatchDeps } from "./dispatch.ts";
@@ -122,7 +123,7 @@ async function world(stories = 1) {
         notifiers: [git.provider],
         secret: SECRET,
         config: {},
-        publicOrigin: async () => await Promise.resolve("https://shelf.example.com"),
+        publicOrigin: publicOriginOf(TEST_ORIGIN),
         flags: () => ({ testing: true, review: false }),
         logger: createShelfLogger({ level: "silent" }),
       },
