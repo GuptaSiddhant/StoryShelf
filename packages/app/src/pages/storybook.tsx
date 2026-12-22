@@ -1,6 +1,7 @@
 import type { Build, Project } from "@storyshelf/core/schema";
 import type { FC } from "hono/jsx";
 import type { RenderedContent } from "../shell/document.tsx";
+import { InlineScript } from "../shell/inline-script.tsx";
 import { PreviewDocument } from "../shell/preview-document.tsx";
 import { getStore } from "../store.ts";
 import { Button, EmptyState, HStack, VStack } from "../ui/components.tsx";
@@ -143,7 +144,7 @@ export function renderStorybookPreparingPage(
           }
         />
       </main>
-      <script dangerouslySetInnerHTML={{ __html: PREPARING_SCRIPT }} />
+      <InlineScript source={PREPARING_SCRIPT} />
     </PreviewDocument>
   );
 }
@@ -181,9 +182,18 @@ const PREPARING_SCRIPT = `(function () {
   schedule();
 })();`;
 
-/** The copy button's click handler: copy the page's absolute link, then say so for a moment. */
-const COPY_LINK_SCRIPT =
-  "navigator.clipboard.writeText(location.origin+this.dataset.copyUrl).then(()=>{this.textContent='Copied!'; setTimeout(()=>this.textContent='Copy link',1500)})";
+/**
+ * The copy button: copy the page's absolute link, then say so for a moment. The viewer has none of
+ * the app shell, so this listener is its own, not the client bundle's.
+ */
+const COPY_LINK_SCRIPT = `document.addEventListener("click", function (e) {
+  var button = e.target instanceof Element ? e.target.closest("[data-copy-url]") : null;
+  if (!button || !navigator.clipboard) return;
+  navigator.clipboard.writeText(location.origin + button.dataset.copyUrl).then(function () {
+    button.textContent = "Copied!";
+    setTimeout(function () { button.textContent = "Copy link"; }, 1500);
+  }, function () {});
+});`;
 
 /**
  * Landing page for a published Storybook build. Presents the live Storybook
@@ -215,12 +225,7 @@ export function renderStorybookPage(
             >
               View full Storybook ↗
             </Button>
-            <Button
-              variant="secondary"
-              size="sm"
-              data-copy-url={copyUrl}
-              onclick={COPY_LINK_SCRIPT}
-            >
+            <Button variant="secondary" size="sm" data-copy-url={copyUrl}>
               Copy link
             </Button>
           </HStack>
@@ -230,6 +235,7 @@ export function renderStorybookPage(
         <h1 class="visually-hidden">{project.name} Storybook</h1>
         <iframe class={frame} src={iframeSrc} title={`${project.name} Storybook`} />
       </main>
+      <InlineScript source={COPY_LINK_SCRIPT} />
     </PreviewDocument>
   );
 }

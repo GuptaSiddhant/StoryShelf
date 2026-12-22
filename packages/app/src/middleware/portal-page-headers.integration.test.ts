@@ -1,7 +1,9 @@
 /**
  * The response headers of every portal page, in both hosting modes (threat model, C3 ranking): each
  * answer carries `nosniff`, and each HTML page carries the frame policy, so no portal page can be
- * framed by another site. The pages come from the route table, so a new page is checked as soon as
+ * framed by another site, and the script policy, so only the scripts the page wrote itself run. The
+ * second suite reads the pages of a populated project: no script lacks the nonce, and there is no
+ * inline handler (#1679). The pages come from the route table, so a new page is checked as soon as
  * it is classified.
  */
 import { ProjectModel } from "@storyshelf/core/models";
@@ -10,7 +12,17 @@ import { pino } from "pino";
 import { describe, expect, it } from "vitest";
 import { createShelfApp } from "../index.tsx";
 import { PAGE_ROUTE_CLASSES } from "../routes/page-routes.ts";
+import { seedStoryDatabase } from "../stories-fixtures/database.ts";
+import {
+  BUILD_CAPTURING,
+  BUILD_FAILED,
+  BUILD_MAIN,
+  BUILD_REVIEW,
+  project as storyProject,
+  snapshots,
+} from "../stories-fixtures/dataset.ts";
 import { stubAuth } from "../stub-auth.ts";
+import { policyNonce, refusedScripts } from "../test-page-scripts.ts";
 import { stubRunner } from "../test-runner.ts";
 import { FRAME_HEADERS } from "./security-headers.ts";
 
@@ -31,7 +43,11 @@ function portalPages(): string[] {
 async function boot(mode: "trusted" | "subdomain") {
   const { db } = makeDatabase();
   const project = await new ProjectModel(db).create({ name: "Alpha", gitRepository: "acme/alpha" });
-  const app = createShelfApp({
+  return { app: appOver(db, mode), slug: project.slug };
+}
+
+function appOver(db: ReturnType<typeof makeDatabase>["db"], mode: "trusted" | "subdomain") {
+  return createShelfApp({
     database: db,
     storage: makeStorage().storage,
     auth: stubAuth(ADMIN, { hostSessionCookie: true }),
@@ -43,7 +59,6 @@ async function boot(mode: "trusted" | "subdomain") {
       ...(mode === "subdomain" ? { storybookHosting: { mode, baseDomain: BASE } } : {}),
     },
   });
-  return { app, slug: project.slug };
 }
 
 const SESSION = { cookie: "__Host-storyshelf_session=s; __Secure-storyshelf_session=s" };
@@ -63,7 +78,7 @@ describe.each(["trusted", "subdomain"] as const)("portal page headers in %s mode
       // oxlint-disable-next-line eslint/no-await-in-loop -- one page at a time keeps failures readable
       const response = await app.request(`${PORTAL}${path}`, { headers: SESSION });
       // oxlint-disable-next-line eslint/no-await-in-loop -- same
-      await response.body?.cancel();
+      const body = await response.text();
       const headers = response.headers;
       if (headers.get("x-content-type-options") !== "nosniff") {
         missing.push(`${key}: nosniff`);
@@ -72,6 +87,11 @@ describe.each(["trusted", "subdomain"] as const)("portal page headers in %s mode
         continue;
       }
       html += 1;
+      const nonce = policyNonce(response);
+      if (nonce === undefined) {
+        missing.push(`${key}: script-src`);
+      }
+      missing.push(...refusedScripts(body, nonce).map((found) => `${key}: ${found}`));
       if (
         !(headers.get("content-security-policy") ?? "").includes(
           FRAME_HEADERS["content-security-policy"],
@@ -96,5 +116,38 @@ describe.each(["trusted", "subdomain"] as const)("portal page headers in %s mode
       expect(response.status, path).toBe(200);
       expect(response.headers.get("cache-control"), path).toBe("no-store");
     }
+  });
+});
+
+describe("the scripts of a populated project's pages", () => {
+  const base = `/projects/${storyProject.slug}`;
+  const review = `${base}/builds/${BUILD_REVIEW}`;
+  const snapshot = snapshots.find((row) => row.buildId === BUILD_REVIEW)?.id ?? "";
+
+  it.each([
+    "/projects",
+    "/profile",
+    "/profile/offline",
+    `${base}/library`,
+    `${base}/builds`,
+    `${base}/settings/general`,
+    `${base}/settings/capture`,
+    `${base}/jobs`,
+    ...[BUILD_CAPTURING, BUILD_FAILED, BUILD_MAIN].map((id) => `${base}/builds/${id}/diff`),
+    `${review}/diff`,
+    `${review}/diff?snapshot=${snapshot}`,
+    // The app's own page beside published files: the build has none here, so it is Preparing.
+    `${base}/storybook/build/${BUILD_REVIEW}/`,
+    "/no-such-page",
+  ])("carry the nonce, with no inline handler: %s", async (path) => {
+    const { db } = await seedStoryDatabase("populated");
+    const app = appOver(db, "trusted");
+    const response = await app.request(`${PORTAL}${path}`, {
+      headers: { ...SESSION, accept: "text/html" },
+    });
+    const html = await response.text();
+    expect(html).toContain("<!DOCTYPE html>");
+    expect(policyNonce(response)).toBeDefined();
+    expect(refusedScripts(html, policyNonce(response))).toEqual([]);
   });
 });

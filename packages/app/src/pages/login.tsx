@@ -1,6 +1,7 @@
 import type { UIConfig } from "@storyshelf/core/config";
 import type { FC } from "hono/jsx";
 import { DocumentLayout, type RenderedContent } from "../shell/document.tsx";
+import { InlineScript } from "../shell/inline-script.tsx";
 import { getStore } from "../store.ts";
 import {
   Alert,
@@ -156,7 +157,7 @@ export function renderLoginPage(state: LoginPageState = {}): RenderedContent {
                 </Button>
                 <LiveStatus hook="passkey-login-status" />
               </VStack>
-              <script dangerouslySetInnerHTML={{ __html: passkeyLoginScript() }} />
+              <InlineScript source={passkeyLoginScript()} />
             </>
           ) : null}
 

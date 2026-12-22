@@ -6,6 +6,7 @@ import { createUrlBuilder } from "@storyshelf/core/urls";
 import type { HtmlEscapedString } from "hono/utils/html";
 import { loadHealthPanel, type HealthPanelData } from "../insights/health-panel.ts";
 import { DocumentLayout, type RenderedContent } from "../shell/document.tsx";
+import { InlineScript } from "../shell/inline-script.tsx";
 import { catalogOf, getStore, testingEnabled } from "../store.ts";
 import {
   Button,
@@ -241,7 +242,7 @@ function KeepOfflineButton(props: { slug: string }): Rendered | null {
       >
         Keep offline
       </Button>
-      <script dangerouslySetInnerHTML={{ __html: offlineDeviceScript() }} />
+      <InlineScript source={offlineDeviceScript()} />
     </>
   );
 }

@@ -3,6 +3,7 @@ import { safeImageUrl } from "@storyshelf/core/urls";
 import type { FC } from "hono/jsx";
 import { csrfField } from "../shell/csrf-field.tsx";
 import { DocumentLayout, type RenderedContent } from "../shell/document.tsx";
+import { InlineScript } from "../shell/inline-script.tsx";
 import {
   Alert,
   Avatar,
@@ -231,7 +232,7 @@ const PasskeysSection: FC<{ security: SecurityState }> = ({ security }) => {
         </Button>
       </HStack>
       <LiveStatus hook="passkey-status" />
-      <script dangerouslySetInnerHTML={{ __html: passkeyRegisterScript() }} />
+      <InlineScript source={passkeyRegisterScript()} />
     </Card>
   );
 };
