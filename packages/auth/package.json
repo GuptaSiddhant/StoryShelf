@@ -55,7 +55,7 @@
     "@better-auth/core": "1.7.14",
     "@better-auth/passkey": "1.7.14",
     "@better-auth/sso": "1.7.14",
-    "better-auth": "1.7.14",
+    "better-auth": "1.7.16",
     "zod": "catalog:"
   },
   "devDependencies": {
