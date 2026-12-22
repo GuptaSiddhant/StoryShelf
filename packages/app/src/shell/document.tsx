@@ -11,8 +11,10 @@ import { DARK_THEME, LIGHT_THEME, type BrandTheme } from "../ui/theme.ts";
 import { BareShell } from "./bare.tsx";
 import { bootScript } from "./boot-script.ts";
 import { pageCrumbs } from "./breadcrumbs.ts";
+import { InlineScript } from "./inline-script.tsx";
 import type { NavConfig } from "./nav.ts";
 import { ReadOnlyBanner } from "./read-only-banner.tsx";
+import { scriptNonce } from "./script-nonce.ts";
 import { ShortcutsDialog } from "./shortcuts-dialog.tsx";
 import { ToastRegion, TopBar } from "./topbar.tsx";
 /** Active section, project, and breadcrumb trail passed to the shell. */
@@ -112,7 +114,7 @@ const DocumentHead: FC<{
     </title>
     <style dangerouslySetInnerHTML={{ __html: styles }} />
     <Style />
-    <script dangerouslySetInnerHTML={{ __html: bootScript() }} />
+    <InlineScript source={bootScript()} />
   </head>
 );
 
@@ -210,8 +212,8 @@ export const DocumentLayout: FC<{
             </AppChrome>
           )}
           <ToastRegion />
-          <script src={assetManifest.htmx.href} />
-          <script src={assetManifest.client.href} />
+          <script nonce={scriptNonce()} src={assetManifest.htmx.href} />
+          <script nonce={scriptNonce()} src={assetManifest.client.href} />
         </body>
       </html>
     </>

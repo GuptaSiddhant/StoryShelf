@@ -4,8 +4,11 @@ import { pino } from "pino";
 import { afterEach, describe, expect, it } from "vitest";
 import { createShelfApp } from "../index.tsx";
 import { stubAuth } from "../stub-auth.ts";
-import { FRAME_HEADERS, securityHeaders } from "./security-headers.ts";
+import { FRAME_HEADERS, scriptNonceOf, securityHeaders } from "./security-headers.ts";
 
+/** The script policy, with the nonce of one request: 16 bytes in base64. */
+const SCRIPT_POLICY =
+  /^script-src 'nonce-(?<nonce>[\w+/]{22}==)' 'strict-dynamic'; object-src 'none'; base-uri 'none'/u;
 const HTML = "<!doctype html><title>t</title>";
 const BASE = "shelf.example.com";
 const SUBDOMAIN = {
@@ -18,6 +21,11 @@ function bare(config: Parameters<typeof securityHeaders>[0] = {}) {
   const app = new Hono();
   app.use("*", securityHeaders(config));
   app.get("/page", (c) => c.html(HTML));
+  app.get("/projects/web/storybook/build/b1/", (c) => {
+    const nonce = scriptNonceOf(c);
+    if (nonce) nonce.used = true;
+    return c.html(HTML);
+  });
   app.get("/json", (c) => c.json({ ok: true }));
   app.get("/own", (c) => c.text("x", 200, { "x-content-type-options": "custom" }));
   app.get("/policy", (c) => c.html(HTML, 200, { "content-security-policy": "default-src 'self'" }));
@@ -35,14 +43,35 @@ function bare(config: Parameters<typeof securityHeaders>[0] = {}) {
 }
 
 describe("securityHeaders", () => {
-  it("sends the frame policy and nosniff on a portal HTML page", async () => {
+  it("sends the script policy, the frame policy and nosniff on a portal HTML page", async () => {
     const response = await bare().request("/page");
-    expect(response.headers.get("content-security-policy")).toBe("frame-ancestors 'self'");
+    const policy = response.headers.get("content-security-policy") ?? "";
+    expect(policy).toMatch(SCRIPT_POLICY);
+    expect(policy).toMatch(/; frame-ancestors 'self'$/u);
     expect(response.headers.get("x-frame-options")).toBe("DENY");
     expect(response.headers.get("x-content-type-options")).toBe("nosniff");
   });
 
-  it("sends nosniff, and no frame policy, on a JSON answer", async () => {
+  it("mints another nonce for every request", async () => {
+    const app = bare();
+    const policies = await Promise.all(
+      Array.from({ length: 20 }, async () => {
+        const response = await app.request("/page");
+        return SCRIPT_POLICY.exec(response.headers.get("content-security-policy") ?? "")?.groups;
+      }),
+    );
+    expect(new Set(policies.map((groups) => groups?.["nonce"])).size).toBe(20);
+  });
+
+  it("sends the script policy alone on an app page beside published files", async () => {
+    const response = await bare().request("/projects/web/storybook/build/b1/");
+    const policy = response.headers.get("content-security-policy") ?? "";
+    expect(policy).toMatch(SCRIPT_POLICY);
+    expect(policy).not.toContain("frame-ancestors");
+    expect(response.headers.get("x-frame-options")).toBeNull();
+  });
+
+  it("sends nosniff, and no policy, on a JSON answer", async () => {
     const response = await bare().request("/json");
     expect(response.headers.get("x-content-type-options")).toBe("nosniff");
     expect(response.headers.get("x-frame-options")).toBeNull();
@@ -54,11 +83,12 @@ describe("securityHeaders", () => {
     expect(response.headers.get("x-content-type-options")).toBe("custom");
   });
 
-  it("adds the frame policy beside a page's own policy", async () => {
+  it("adds its policies beside a page's own policy", async () => {
     const response = await bare().request("/policy");
-    expect(response.headers.get("content-security-policy")).toBe(
-      "default-src 'self', frame-ancestors 'self'",
-    );
+    const [own, added] = (response.headers.get("content-security-policy") ?? "").split(", ");
+    expect(own).toBe("default-src 'self'");
+    expect(added).toMatch(SCRIPT_POLICY);
+    expect(added).toMatch(/; frame-ancestors 'self'$/u);
   });
 
   it("sets nosniff on an answer whose headers cannot be changed", async () => {
@@ -74,7 +104,7 @@ describe("securityHeaders", () => {
     "/_r/t/iframe.html",
     "/projects/web/storybook/build/b1/iframe.html",
     "/projects/web/storybook/main/iframe.html",
-  ])("leaves the frame policy off a published file at %s, with nosniff", async (path) => {
+  ])("leaves both policies off a published file at %s, with nosniff", async (path) => {
     const response = await bare().request(path);
     expect(response.headers.get("x-frame-options")).toBeNull();
     expect(response.headers.get("content-security-policy")).toBeNull();
