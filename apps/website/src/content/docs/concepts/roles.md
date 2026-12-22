@@ -50,7 +50,7 @@ Tokens are **bound to the minting user** and resolve to that user’s live proje
 
 ## First admin bootstrap
 
-With auth enabled and an empty DB, no one can be `admin` yet. Set `SHELF_ADMIN_TOKEN` on the server — its bearer grants site-admin API access without a session (distinct from `SHELF_SECRET` which signs sessions). Creating a project as the first logged-in user also records them as that project’s `admin`.
+With auth enabled and an empty DB, no one can be `admin` yet. Set `SHELF_ADMIN_TOKEN` (at least 32 characters, for example from `openssl rand -hex 32`) on the server — its bearer grants site-admin API access without a session (distinct from `SHELF_SECRET` which signs sessions). Creating a project as the first logged-in user also records them as that project’s `admin`.
 
 ## Related
 

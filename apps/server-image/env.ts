@@ -1,5 +1,5 @@
 import type { ShelfOptions, StorybookHostingConfig } from "@storyshelf/core/config";
-import { envNameOf, serverSetting } from "@storyshelf/core/config";
+import { envNameOf, MIN_SECRET_LENGTH, serverSetting } from "@storyshelf/core/config";
 /**
  * What the product image decides from the config file and the environment's secrets (ADR 0056):
  * sign-in, whether capture runs, Storybook hosting and the runner's tunables. The adapters are in
@@ -92,13 +92,10 @@ export type ImageAuth =
   | { mode: "password"; password: string; email: string; secret: string }
   | { mode: "none" };
 
-/** The shortest `SHELF_SECRET` sign-in accepts (the auth engine's own rule). */
-const MIN_SECRET_LENGTH = 32;
-
 const PASSWORD_ENV = envNameOf("auth.admin.password");
 const SECRET_ENV = envNameOf("secret");
 
-const AUTH_MODE_HINT = `set ${PASSWORD_ENV} and ${SECRET_ENV} (at least 32 characters) to sign in, or auth.mode "none" in the config file to run with every route open`;
+const AUTH_MODE_HINT = `set ${PASSWORD_ENV} and ${SECRET_ENV} (at least ${MIN_SECRET_LENGTH} characters) to sign in, or auth.mode "none" in the config file to run with every route open`;
 
 /**
  * Sign-in is on unless `auth.mode` is `none`: a missing variable never turns it off. The password and

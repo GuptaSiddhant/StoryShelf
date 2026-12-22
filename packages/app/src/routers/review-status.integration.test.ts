@@ -106,7 +106,10 @@ async function setup(storyCount = 2) {
     testing: { runner: stubRunner() },
     database: db,
     storage,
-    config: { secret: "test-secret", publicBaseUrl: "https://shelf.example.com" },
+    config: {
+      secret: "test-secret-of-at-least-32-characters",
+      publicBaseUrl: "https://shelf.example.com",
+    },
     notifications: { notifiers: [git.provider] },
     logger: pino({ level: "info" }, logSink),
   });

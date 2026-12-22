@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 import { createShelfApp } from "../index.tsx";
 import { getCsrfToken } from "../middleware/csrf.ts";
 
-const secret = "test-secret";
+const secret = "test-secret-of-at-least-32-characters";
 const GITLAB = gitlabGroup({
   id: "gl",
   host: "https://gitlab.example.com",

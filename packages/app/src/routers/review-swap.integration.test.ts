@@ -94,7 +94,7 @@ async function setup() {
     database: db,
     storage,
     logger: pino({ level: "silent" }),
-    config: { secret: "s" },
+    config: { secret: "server-secret-of-at-least-32-characters" },
   });
   return { app, db };
 }
@@ -215,7 +215,7 @@ async function postComment(app: App, headers: Record<string, string>): Promise<R
     method: "POST",
     headers: {
       "content-type": "application/x-www-form-urlencoded",
-      "x-csrf-token": getCsrfToken("s"),
+      "x-csrf-token": getCsrfToken("server-secret-of-at-least-32-characters"),
       ...headers,
     },
     body: new URLSearchParams({ body: "Padding looks off", snapshotId: "s2" }).toString(),

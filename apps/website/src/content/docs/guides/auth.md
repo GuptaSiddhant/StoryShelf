@@ -34,7 +34,7 @@ Do not expose an auth-less instance to the public internet — anyone can review
 SHELF_SECRET=$(openssl rand -hex 32)   # ≥ 32 characters, required at boot
 ```
 
-Never reuse `SHELF_SECRET` for `SHELF_ADMIN_TOKEN` (site-admin bearer for project creation / purge).
+Never reuse `SHELF_SECRET` for `SHELF_ADMIN_TOKEN` (site-admin bearer for project creation / purge). The token must be at least 32 characters too.
 
 ## First admin bootstrap
 

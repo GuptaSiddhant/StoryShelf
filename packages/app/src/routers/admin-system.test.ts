@@ -162,12 +162,15 @@ describe("admin system page", () => {
       database: db,
       storage,
       logger: silentLogger,
-      config: { secret: "s3cr3t-value", adminToken: "admintoken-value" },
+      config: {
+        secret: "s3cr3t-value-of-at-least-32-characters",
+        adminToken: "admintoken-value-of-at-least-32-characters",
+      },
     });
     await app.lifecycle.setup();
     const html = await (await app.request("/admin/server")).text();
-    expect(html).not.toContain("s3cr3t-value");
-    expect(html).not.toContain("admintoken-value");
+    expect(html).not.toContain("s3cr3t-value-of-at-least-32-characters");
+    expect(html).not.toContain("admintoken-value-of-at-least-32-characters");
   });
 
   it("shows engine login methods as read-only badges", async () => {

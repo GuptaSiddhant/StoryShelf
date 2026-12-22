@@ -42,7 +42,7 @@ async function seed({ testing = true, skippedBuilds = true, runTests = false }: 
     database: db,
     storage,
     logger: pino({ level: "silent" }),
-    config: { secret: "s" },
+    config: { secret: "server-secret-of-at-least-32-characters" },
     ...(testing ? { testing: { runner: stubRunner() } } : {}),
     ...(skippedBuilds ? { skippedBuilds: true } : {}),
   });

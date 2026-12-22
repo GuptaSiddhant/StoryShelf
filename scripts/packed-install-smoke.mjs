@@ -55,7 +55,7 @@ const storybookArg = args.indexOf("--storybook");
 const storybookDir = resolve(
   storybookArg === -1 ? join(root, "fixtures/storybook-10") : (args[storybookArg + 1] ?? ""),
 );
-const ADMIN_TOKEN = "packed-smoke-admin-token";
+const ADMIN_TOKEN = "packed-smoke-admin-token-packed-smoke";
 const PASSWORD = "packed-smoke-password";
 const PROJECT_NAME = "packed-smoke";
 const SECRET = "packed-smoke-secret-packed-smoke-secret";

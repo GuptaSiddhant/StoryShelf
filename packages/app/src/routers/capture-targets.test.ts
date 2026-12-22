@@ -70,12 +70,12 @@ describe("saving capture targets against what the runner offers", () => {
   it("refuses a target that needs a URL until a public origin and a secret exist", async () => {
     const { patch } = await setup();
     expect(await (await patch({ browser: "chromium@grid" })).text()).toContain("no secret");
-    const withSecret = await setup({ secret: "targets-secret" });
+    const withSecret = await setup({ secret: "targets-secret-of-at-least-32-characters" });
     expect(await (await withSecret.patch({ browser: "chromium@grid" })).text()).toContain(
       "no public origin",
     );
     const ready = await setup({
-      secret: "targets-secret",
+      secret: "targets-secret-of-at-least-32-characters",
       publicBaseUrl: "https://shelf.example.com",
     });
     expect((await ready.patch({ browsers: ["chromium", "chromium@grid"] })).status).toBe(200);

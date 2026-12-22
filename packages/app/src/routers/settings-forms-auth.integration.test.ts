@@ -159,7 +159,11 @@ async function boot() {
     database: db,
     storage,
     auth,
-    config: { secret: "s", scratchDir, publicBaseUrl: "https://shelf.example" },
+    config: {
+      secret: "server-secret-of-at-least-32-characters",
+      scratchDir,
+      publicBaseUrl: "https://shelf.example",
+    },
     logger: pino({ level: "silent" }),
   });
   await app.lifecycle.setup();
@@ -191,7 +195,7 @@ function post(
     method,
     headers: {
       cookie: `storyshelf_session=${user}`,
-      "x-csrf-token": getCsrfToken("s", user),
+      "x-csrf-token": getCsrfToken("server-secret-of-at-least-32-characters", user),
       "sec-fetch-site": "same-origin",
       "content-type": "application/x-www-form-urlencoded",
     },

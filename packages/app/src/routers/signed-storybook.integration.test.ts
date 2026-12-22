@@ -333,11 +333,14 @@ describe("GET /_s/:token/*", () => {
 
   it("accepts a token signed with the previous secret during a rotation", async () => {
     const { app, token } = await boot({
-      config: { secret: "the-new-secret-the-new-secret", previousSecret: SECRET },
+      config: {
+        secret: "the-new-secret-the-new-secret-of-at-least-32-characters",
+        previousSecret: SECRET,
+      },
     });
     expect((await app.request(`/_s/${token()}/iframe.html`)).status).toBe(200);
     const { app: rotatedOut, token: stale } = await boot({
-      config: { secret: "the-new-secret-the-new-secret" },
+      config: { secret: "the-new-secret-the-new-secret-of-at-least-32-characters" },
     });
     expect((await rotatedOut.request(`/_s/${stale()}/iframe.html`)).status).toBe(404);
   });

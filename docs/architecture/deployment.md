@@ -45,7 +45,7 @@ services:
       # Signs sessions. Keep it stable across restarts.
       - SHELF_SECRET=your-hmac-secret-of-at-least-32-chars
       # Site-admin API access (project creation, purge). Never the same value as SHELF_SECRET.
-      - SHELF_ADMIN_TOKEN=your-long-random-token
+      - SHELF_ADMIN_TOKEN=your-admin-token-of-at-least-32-chars
 
 volumes:
   storyshelf-data:

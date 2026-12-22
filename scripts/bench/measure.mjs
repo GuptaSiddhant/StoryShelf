@@ -4,7 +4,7 @@
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { root, SLUG } from "./harness.mjs";
+import { root, SLUG, TOKEN } from "./harness.mjs";
 import { countByName, round, slowest } from "./instrument.mjs";
 import { switchingOf } from "./switching.mjs";
 
@@ -96,7 +96,7 @@ export async function pagesReport(system, buildId, importPath) {
   for (const [name, path] of Object.entries(targets)) {
     const started = performance.now();
     const response = await fetch(`${system.base}${path}`, {
-      headers: { authorization: "Bearer bench-admin-token" },
+      headers: { authorization: `Bearer ${TOKEN}` },
     });
     const bytes = (await response.arrayBuffer()).byteLength;
     out[name] = { status: response.status, bytes, ms: round(performance.now() - started) };

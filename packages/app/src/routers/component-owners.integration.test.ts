@@ -137,7 +137,11 @@ async function boot(project: Record<string, unknown> = {}) {
     database: db,
     storage,
     auth,
-    config: { secret: "s", scratchDir, publicBaseUrl: "https://shelf.example" },
+    config: {
+      secret: "server-secret-of-at-least-32-characters",
+      scratchDir,
+      publicBaseUrl: "https://shelf.example",
+    },
     notifications: { notifiers: [email] },
     logger: pino({ level: "silent" }),
   });
@@ -148,7 +152,7 @@ async function boot(project: Record<string, unknown> = {}) {
       headers: {
         cookie: `storyshelf_session=${id}`,
         "sec-fetch-site": "same-origin",
-        "x-csrf-token": getCsrfToken("s", id),
+        "x-csrf-token": getCsrfToken("server-secret-of-at-least-32-characters", id),
         ...(init.headers as Record<string, string> | undefined),
       },
     });

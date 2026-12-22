@@ -140,10 +140,10 @@ export const SERVER_SECRET_ROWS = [
   },
   {
     key: "adminToken",
-    schema: text,
+    schema: z.string().min(32),
     description:
-      "Bootstrap site-admin bearer token for the API and `storyshelf-server` commands; never mints sessions.",
-    example: "<openssl rand -hex 32>",
+      "Bootstrap site-admin bearer token for the API and `storyshelf-server` commands; never mints sessions; at least 32 characters.",
+    example: "<64 hex characters from openssl rand -hex 32>",
     secret: true,
     env: ["SHELF_ADMIN_TOKEN"],
   },

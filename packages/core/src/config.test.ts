@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   maxOfflineDaysOf,
+  MIN_SECRET_LENGTH,
   outboundFromEnv,
   outboundLogFields,
   parseTrustProxy,
@@ -57,15 +58,45 @@ describe("validateConfig", () => {
   });
 });
 
+const NEW = "n".repeat(32);
+const SAME = "s".repeat(32);
+
+describe("validateConfig secret minimums", () => {
+  it.each([
+    ["secret", "SHELF_SECRET"],
+    ["adminToken", "SHELF_ADMIN_TOKEN"],
+  ])("refuses a short %s, naming %s and the minimum, never the value", (key, name) => {
+    const short = "q".repeat(MIN_SECRET_LENGTH - 1);
+    let message = "";
+    try {
+      validateConfig({ [key]: short });
+    } catch (error) {
+      message = (error as Error).message;
+    }
+    expect(message).toContain(`${name} must be at least 32 characters`);
+    expect(message).toContain("openssl rand -hex 32");
+    expect(message).not.toContain(short);
+  });
+
+  it.each(["secret", "adminToken"])("accepts a %s of exactly the minimum", (key) => {
+    const value = "q".repeat(MIN_SECRET_LENGTH);
+    expect(validateConfig({ [key]: value })).toMatchObject({ [key]: value });
+  });
+
+  it("lets a shorter previousSecret be rotated away", () => {
+    expect(validateConfig({ secret: NEW, previousSecret: "short" }).previousSecret).toBe("short");
+  });
+});
+
 describe("validateConfig secret rotation", () => {
   it("accepts previousSecret alongside a different secret", () => {
-    const config = validateConfig({ secret: "new", previousSecret: "old" });
+    const config = validateConfig({ secret: NEW, previousSecret: "old" });
     expect(config.previousSecret).toBe("old");
   });
 
   it("accepts migrateCredentialsOnBoot", () => {
     expect(
-      validateConfig({ secret: "new", previousSecret: "old", migrateCredentialsOnBoot: true })
+      validateConfig({ secret: NEW, previousSecret: "old", migrateCredentialsOnBoot: true })
         .migrateCredentialsOnBoot,
     ).toBe(true);
   });
@@ -77,11 +108,11 @@ describe("validateConfig secret rotation", () => {
   });
 
   it("rejects previousSecret equal to secret", () => {
-    expect(() => validateConfig({ secret: "same", previousSecret: "same" })).toThrow("must differ");
+    expect(() => validateConfig({ secret: SAME, previousSecret: SAME })).toThrow("must differ");
   });
 
   it("does not take an array of previous secrets", () => {
-    expect(() => validateConfig({ secret: "new", previousSecret: ["old"] })).toThrow(
+    expect(() => validateConfig({ secret: NEW, previousSecret: ["old"] })).toThrow(
       "Invalid ShelfConfig",
     );
   });

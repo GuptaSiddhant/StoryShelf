@@ -21,7 +21,7 @@ type App = ReturnType<typeof createShelfApp>;
 type RoleName = "viewer" | "approver" | "admin";
 
 const SECRET = "gating-abuse-secret-gating-abuse-secret";
-const ADMIN_TOKEN = "gating-abuse-admin-token";
+const ADMIN_TOKEN = "gating-abuse-admin-token-of-at-least-32-characters";
 const ORIGIN = "http://localhost";
 const JSON_HEADERS = { origin: ORIGIN, "content-type": "application/json" };
 

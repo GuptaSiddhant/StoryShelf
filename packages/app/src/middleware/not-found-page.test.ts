@@ -30,7 +30,7 @@ async function boot(options: { auth: boolean }) {
     database: db,
     storage,
     ...(options.auth ? { auth: signedIn } : {}),
-    config: { secret: "s" },
+    config: { secret: "server-secret-of-at-least-32-characters" },
     logger: pino({ level: "silent" }),
   });
   await app.lifecycle.setup();

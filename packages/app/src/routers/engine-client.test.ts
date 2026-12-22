@@ -33,7 +33,7 @@ async function harness(trustProxy?: TrustProxy): Promise<Harness> {
     auth: shelf.adapter,
     logger: silentLogger,
     config: {
-      secret: "test-secret",
+      secret: "test-secret-of-at-least-32-characters",
       publicBaseUrl: BASE_URL,
       ...(trustProxy === undefined ? {} : { trustProxy }),
     },

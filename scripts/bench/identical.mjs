@@ -16,7 +16,7 @@ import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { cpSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { root, startApp, upload, waitForBuild } from "./harness.mjs";
+import { root, startApp, TOKEN, upload, waitForBuild } from "./harness.mjs";
 
 const args = process.argv.slice(2);
 const repeats = Number(args.includes("--repeats") ? args[args.indexOf("--repeats") + 1] : 3);
@@ -103,7 +103,7 @@ try {
   const baseline = await capture(system, base, "0000000");
   const approved = await fetch(
     `${system.base}/api/v1/projects/bench/builds/${baseline.id}/approve-all`,
-    { method: "POST", headers: { authorization: "Bearer bench-admin-token" } },
+    { method: "POST", headers: { authorization: `Bearer ${TOKEN}` } },
   );
   if (!approved.ok) throw new Error(`approve-all answered ${approved.status}`);
   const report = { fixture: "fixtures/storybook-10", snapshotsPerBuild: baseline.snapshots.size };
