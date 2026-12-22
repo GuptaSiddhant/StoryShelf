@@ -1,5 +1,13 @@
+import { Hono } from "hono";
 import { describe, expect, it } from "vitest";
-import { apiDocsBody, SWAGGER_UI_ASSETS, SWAGGER_UI_VERSION } from "./api-docs-page.ts";
+import {
+  apiDocsBody,
+  apiDocsPage,
+  SWAGGER_UI_ASSETS,
+  SWAGGER_UI_VERSION,
+} from "./api-docs-page.ts";
+import { securityHeaders } from "./middleware/security-headers.ts";
+import { policyNonce, refusedScripts } from "./test-page-scripts.ts";
 
 describe("the API docs page", () => {
   it("pins an exact swagger-ui-dist version", () => {
@@ -19,5 +27,16 @@ describe("the API docs page", () => {
       expect(tag).toContain(' crossorigin="anonymous"');
     }
     expect(body).toContain('url: "/api/v1/openapi.json"');
+  });
+
+  it("puts the request's nonce on both scripts", async () => {
+    const app = new Hono();
+    app.use("*", securityHeaders({}));
+    app.get("/docs", apiDocsPage("/api/v1/openapi.json"));
+    const response = await app.request("/docs");
+    const html = await response.text();
+    expect(html.match(/<script\b/gu)).toHaveLength(2);
+    expect(policyNonce(response)).toBeDefined();
+    expect(refusedScripts(html, policyNonce(response))).toEqual([]);
   });
 });

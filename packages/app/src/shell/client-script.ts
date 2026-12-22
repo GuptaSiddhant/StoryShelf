@@ -1,5 +1,6 @@
 import { iconSpriteHref } from "../ui/icons/sprite.ts";
 import { reviewScript } from "./review-script.ts";
+import { swapScriptsPart } from "./swap-scripts.ts";
 
 /*
  * The page-end script is re-executed whenever HTMX swaps `body` (review
@@ -37,6 +38,18 @@ function originPart(): string {
       }).then(function(r){ if(r.status===201) location.reload(); }).catch(function(){});
     }
     inits.push(reportOrigin);`;
+}
+
+/**
+ * `data-poll-while-open`: a polling block asks only while its disclosure is open. HTMX's own trigger
+ * filters (`every 3s [expression]`) are evaluated code, which the script policy forbids.
+ */
+function pollPart(): string {
+  return `
+    document.addEventListener('htmx:confirm',function(e){
+      var el=e.target instanceof Element ? e.target : null;
+      if(el&&el.hasAttribute('data-poll-while-open')&&!el.querySelector('details[open]')) e.preventDefault();
+    });`;
 }
 
 /** Theme menu: apply, persist, and mark the current choice. */
@@ -173,10 +186,14 @@ function formPart(): string {
       if(add) sheet.textContent=have+add;
     }
     document.addEventListener('htmx:beforeSwap',function(e){
+      e.detail.serverResponse=e.detail.serverResponse||'';
+      var fragmentCss=takeFragmentCss(e.detail);
+      e.detail.serverResponse=guardScripts(e.detail.serverResponse,e.detail.xhr);
       // A body swap only replaces <body>, so classes first used by the new page
       // would be unstyled: adopt the stylesheet the server collected for it.
-      var match=/<style id="storyshelf-css">([\\s\\S]*?)<\\/style>/.exec(e.detail.serverResponse||'');
+      var match=/<style id="storyshelf-css">([\\s\\S]*?)<\\/style>/.exec(e.detail.serverResponse);
       var sheet=document.getElementById('storyshelf-css');
+      if(sheet&&fragmentCss) mergeSheet(sheet,fragmentCss);
       if(match&&sheet&&e.detail.target===document.body){ sheet.textContent=match[1]; }
       else if(match&&sheet){
         // An in-place swap (the next snapshot, a posted comment) opens with the sheet of its own
@@ -521,6 +538,8 @@ function scrollActivePart(): string {
 /** Page-end script wiring up the shell's interactive behavior (idempotent). */
 export function clientScript(): string {
   const parts = [
+    swapScriptsPart(),
+    pollPart(),
     csrfPart(),
     originPart(),
     themePart(),
