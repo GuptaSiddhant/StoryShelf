@@ -37,6 +37,17 @@ describe("createNeonHttpDatabase", () => {
     );
   });
 
+  it("names the target, never the connection string, when setup fails", async () => {
+    const url = "postgres://user:pa/ss@db.example/shelf";
+    const setup = createNeonHttpDatabase({ url }).lifecycle?.setup({
+      config: {},
+      logger: undefined as never,
+    });
+    const error = (await setup?.catch((failure: unknown) => failure)) as Error;
+    expect(error.message).toMatch(/^cannot start the database/u);
+    expect(error.message).not.toContain("pa/ss");
+  });
+
   it("pings with SELECT 1", async () => {
     const { sql, queries } = createRecordingSql();
     const db = createNeonHttpDatabase({ client: sql });
