@@ -44,6 +44,53 @@ describe("redactSecrets", () => {
     expect(performance.now() - started).toBeLessThan(2000);
   });
 
+  it.each([
+    [
+      "a JSON field",
+      '{"password":"s3cret","user":"ada"}',
+      '{"password":"[redacted]","user":"ada"}',
+    ],
+    ["an escaped JSON field", String.raw`{\"private_token\":\"s3cret\"}`, "[redacted]"],
+    ["an Authorization header", "authorization: Basic czNjcmV0", "authorization: Basic [redacted]"],
+    [
+      "a header object",
+      '{"Authorization":"Bearer s3cret"}',
+      '{"Authorization":"Bearer [redacted]"}',
+    ],
+    ["a bearer value alone", "sent Bearer s3cret-s3cret-s3cret", "sent Bearer [redacted]"],
+    [
+      "an Azure account key",
+      "AccountName=a;AccountKey=s3cret==;E=x",
+      "AccountName=a;AccountKey=[redacted];E=x",
+    ],
+    [
+      "an Azure SAS",
+      "https://a.blob/c?sv=1&sig=s3cret&se=2",
+      "https://a.blob/c?sv=1&sig=[redacted]&se=2",
+    ],
+    [
+      "a GCS signature",
+      "https://s/o?X-Goog-Signature=s3cret",
+      "https://s/o?X-Goog-Signature=[redacted]",
+    ],
+    ["a token as the userinfo", "https://s3crets3crets3cret@host/x", "https://[redacted]@host/x"],
+    ["a webhook secret", "with whsec_s3cret", "with [redacted]"],
+    ["a project token", "with shelf_s3crets3crets3crets3cret", "with [redacted]"],
+    ["a GitLab deploy token", "with gldt-s3crets3cret", "with [redacted]"],
+  ])("redacts %s", (_label, text, redacted) => {
+    expect(redactSecrets(text)).toContain(redacted);
+    expect(redactSecrets(text)).not.toMatch(/s3cret|czNj/u);
+  });
+
+  it.each([
+    "bearer token missing",
+    "ssh://git@github.com/acme/web",
+    "shelf_name is not a setting",
+    "glob-pattern matched nothing",
+  ])("leaves ordinary text alone: %s", (text) => {
+    expect(redactSecrets(text)).toBe(text);
+  });
+
   it("redacts token query params", () => {
     expect(redactSecrets("https://x.test/cb?token=abc123&next=/")).toBe(
       "https://x.test/cb?token=[redacted]&next=/",
