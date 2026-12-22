@@ -1,7 +1,7 @@
 import { readSessionCookie } from "@storyshelf/core/types";
 import { timingSafeEqualString } from "@storyshelf/core/utils";
 import type { Context, Next } from "hono";
-import { createHash, randomBytes } from "node:crypto";
+import { createHmac, randomBytes } from "node:crypto";
 
 const DEFAULT_SESSION = "default";
 const FALLBACK_SECRET = randomBytes(32).toString("hex");
@@ -11,6 +11,9 @@ function resolveSecret(secret?: string): string {
   return secret ?? FALLBACK_SECRET;
 }
 
+/** Names what the derived key is for, so a CSRF signature is good for nothing else. */
+const KEY_PURPOSE = "storyshelf/csrf/v1";
+
 /** First part of a token. It names the format and carries nothing of the session (see below). */
 const TOKEN_TAG = "csrf";
 
@@ -18,7 +21,7 @@ const TOKEN_TAG = "csrf";
  * `csrf:<timestamp>:<signature>`. The session id is signed but never put in the token: the token is
  * rendered into pages (meta tag, hidden fields) that scripts can read, and the id is the raw value
  * of the HttpOnly session cookie. `verifyToken` recomputes the signature from the request's own
- * session, and reads only the last two parts, so tokens issued before this format still verify.
+ * session, and reads only the last two parts.
  */
 function generateToken(secret: string, sessionId: string): string {
   const timestamp = Date.now().toString(36);
@@ -27,10 +30,8 @@ function generateToken(secret: string, sessionId: string): string {
 
 /** The signature of a token minted for `sessionId` at the base-36 `timestamp`. */
 function signatureOf(secret: string, sessionId: string, timestamp: string): string {
-  return createHash("sha256")
-    .update(`${secret}:${sessionId}:${timestamp}`)
-    .digest("hex")
-    .slice(0, 16);
+  const key = createHmac("sha256", secret).update(KEY_PURPOSE).digest();
+  return createHmac("sha256", key).update(`${sessionId}:${timestamp}`).digest("base64url");
 }
 
 /** Whether a token minted at the base-36 `payloadTimestamp` is under a day old and not from the future. */

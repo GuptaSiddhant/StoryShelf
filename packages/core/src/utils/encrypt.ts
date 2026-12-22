@@ -1,4 +1,7 @@
-import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
+import { createCipheriv, createDecipheriv, createHash, hkdfSync, randomBytes } from "node:crypto";
+
+/** HKDF `info` label: the derived key is good for stored credentials and nothing else. */
+const KEY_PURPOSE = "storyshelf/credential-encryption/v1";
 
 /** Current server secret plus the one it replaced, kept only to decrypt older rows. */
 export interface SecretKeys {
@@ -109,9 +112,21 @@ export function decryptCredential(input: SecretInput, ciphertext: string): strin
   }
 }
 
+/**
+ * One secret's plaintext: its current key first, then the key of rows written before HKDF.
+ * GCM authenticates, so the wrong key throws instead of returning garbage.
+ */
 function decryptWith(secret: string, ciphertext: string): string {
-  const { iv, tag, enc } = parsePayload(ciphertext);
-  const decipher = createDecipheriv("aes-256-gcm", deriveKey(secret), iv);
+  const payload = parsePayload(ciphertext);
+  try {
+    return open(deriveKey(secret), payload);
+  } catch {
+    return open(deriveLegacyKey(secret), payload);
+  }
+}
+
+function open(key: Buffer, { iv, tag, enc }: ReturnType<typeof parsePayload>): string {
+  const decipher = createDecipheriv("aes-256-gcm", key, iv);
   decipher.setAuthTag(tag);
   return Buffer.concat([decipher.update(enc), decipher.final()]).toString("utf8");
 }
@@ -129,12 +144,15 @@ function parsePayload(ciphertext: string): { iv: Buffer; tag: Buffer; enc: Buffe
   };
 }
 
-/**
- * Derive a 32-byte AES-256 key from the server secret.
- *
- * Reuses the existing `sha256` pattern (`utils/hash.ts`) so key derivation
- * is consistent with token hashing and session HMAC.
- */
+/** Derive the 32-byte AES-256 key from the server secret with HKDF-SHA-256, bound to its purpose. */
 function deriveKey(secret: string): Buffer {
+  return Buffer.from(hkdfSync("sha256", secret, "", KEY_PURPOSE, 32));
+}
+
+/**
+ * The bare SHA-256 key of earlier releases, kept only to read rows they wrote.
+ * Nothing is encrypted with it: a row moves to {@link deriveKey} on its next write.
+ */
+function deriveLegacyKey(secret: string): Buffer {
   return createHash("sha256").update(secret).digest();
 }
