@@ -1,6 +1,7 @@
 import type { StorybookHostingMode } from "@storyshelf/core/config";
 import type { FC } from "hono/jsx";
 import { DocumentLayout, type RenderedContent } from "../shell/document.tsx";
+import { InlineScript } from "../shell/inline-script.tsx";
 import {
   Alert,
   Badge,
@@ -207,7 +208,7 @@ export function renderOfflineDevicePage(state: OfflineDevicePageState): Rendered
             </p>
             <StorageCard usage={state.usage} />
             <ProjectsCard projects={state.projects} usage={state.usage} />
-            <script dangerouslySetInnerHTML={{ __html: offlineDeviceScript() }} />
+            <InlineScript source={offlineDeviceScript()} />
           </VStack>
         ) : (
           <UnavailableNotice hostingMode={state.hostingMode} />

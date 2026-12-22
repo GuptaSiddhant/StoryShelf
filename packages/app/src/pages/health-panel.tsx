@@ -88,8 +88,8 @@ function hasFinding(latest: HealthPanelData["latest"]): boolean {
 /**
  * Project health digest (advisory) with a generate/refresh button for approvers and admins. It is
  * a `Disclosure`, open when there is a digest to read and collapsed otherwise. While a digest is
- * being written the panel polls, but only through a filter that holds while it is collapsed, so a
- * collapsed panel makes no request.
+ * being written the panel polls, but only while the disclosure is open
+ * (`data-poll-while-open`), so a collapsed panel makes no request.
  */
 export function HealthPanel(
   props: HealthPanelProps,
@@ -101,7 +101,8 @@ export function HealthPanel(
   const poll = inFlight
     ? {
         "hx-get": `${base}/panel`,
-        "hx-trigger": "every 3s [document.querySelector('#health-panel details')?.open]",
+        "hx-trigger": "every 3s",
+        "data-poll-while-open": true,
         "hx-swap": "outerHTML",
       }
     : {};

@@ -1,4 +1,5 @@
 import type { FC } from "hono/jsx";
+import { InlineScript } from "../shell/inline-script.tsx";
 import {
   Alert,
   Badge,
@@ -139,7 +140,7 @@ export const PushDevicesCard: FC<{
               menu and choose Add to Home Screen, then enable push from the installed app.
             </p>
           </VStack>
-          <script dangerouslySetInnerHTML={{ __html: pushDevicesScript() }} />
+          <InlineScript source={pushDevicesScript()} />
         </VStack>
       </div>
     </Card>

@@ -138,7 +138,9 @@ describe("sandboxed mode: public builds", () => {
     expect(root.headers.get("content-security-policy")).toBe(SANDBOX_CSP);
     const landing = await app.request(`${PATH_BASE}/b1/`);
     expect(landing.status).toBe(200);
-    expect(landing.headers.get("content-security-policy")).toBeNull();
+    // The app's own page: the portal's script policy (#1679), never the sandbox.
+    expect(landing.headers.get("content-security-policy")).toMatch(/^script-src 'nonce-/u);
+    expect(landing.headers.get("content-security-policy")).not.toContain("sandbox");
   });
 
   it("never includes allow-same-origin or top-navigation grants", () => {
@@ -212,7 +214,9 @@ describe("sandboxed mode: private builds redirect to a read grant", () => {
     const { app } = await boot({ mode: "sandboxed" });
     const landing = await app.request(`${PATH_BASE}/b1/`);
     expect(landing.status).toBe(200);
-    expect(landing.headers.get("content-security-policy")).toBeNull();
+    // The app's own page: the portal's script policy (#1679), never the sandbox.
+    expect(landing.headers.get("content-security-policy")).toMatch(/^script-src 'nonce-/u);
+    expect(landing.headers.get("content-security-policy")).not.toContain("sandbox");
   });
 
   it("mints a grant that lasts an hour at most and names exactly this build", async () => {
