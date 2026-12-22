@@ -34,6 +34,8 @@ export interface EgressProxyOptions {
   fetcher?: GuardFetch | undefined;
   resolve?: OutboundResolver | undefined;
   connect?: TunnelConnect | undefined;
+  /** How long one guarded `http` request may take (`FORWARD_TIMEOUT_MS` by default). */
+  timeoutMs?: number | undefined;
 }
 
 /** Start the proxy on an ephemeral loopback port. */
@@ -44,6 +46,7 @@ export async function startEgressProxy(options: EgressProxyOptions): Promise<Egr
       own,
       fetcher: options.fetcher,
       resolve: options.resolve,
+      timeoutMs: options.timeoutMs,
     }).catch(ignore);
   });
   const tunnels = new Set<Duplex>();

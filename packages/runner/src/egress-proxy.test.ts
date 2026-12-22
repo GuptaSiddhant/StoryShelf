@@ -139,12 +139,14 @@ afterEach(async () => {
 /** A proxy for the `own` build whose tunnels reach `other` whatever address they were sent to. */
 async function proxyFor(
   resolve: OutboundResolver = resolverOf(),
+  timeoutMs?: number,
 ): Promise<{ proxy: EgressProxy; connected: { host: string; port: number }[] }> {
   const connected: { host: string; port: number }[] = [];
   const proxy = await startEgressProxy({
     base: `${own.origin}/`,
     resolve,
     fetcher: async (url, init) => await guardedFetch(url, init, resolve),
+    timeoutMs,
     connect: (to) => {
       connected.push(to);
       return net.connect(other.port, "127.0.0.1");
@@ -267,6 +269,16 @@ describe("the capture browser's egress proxy", () => {
     const { proxy } = await proxyFor();
     const size = MAX_FORWARD_BODY_BYTES + 1;
     expect(await postStatus(proxy, `${other.origin}/upload`, size, size)).toBe(413);
+    expect(other.hits()).toBe(0);
+  });
+
+  it("ends an upload that stops arriving at the request deadline", async () => {
+    configureOutbound({ allowHosts: [`127.0.0.1:${String(other.port)}`], allowHttp: true });
+    const { proxy } = await proxyFor(resolverOf(), 200);
+    const started = Date.now();
+    const status = await postStatus(proxy, `${other.origin}/upload`, 1024, 10).catch(() => 0);
+    expect(Date.now() - started).toBeLessThan(5000);
+    expect([0, 403]).toContain(status);
     expect(other.hits()).toBe(0);
   });
 

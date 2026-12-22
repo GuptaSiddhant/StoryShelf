@@ -26,6 +26,8 @@ export interface ForwardOptions {
   own: string;
   fetcher?: GuardFetch | undefined;
   resolve?: OutboundResolver | undefined;
+  /** How long one guarded request may take; {@link FORWARD_TIMEOUT_MS} outside tests. */
+  timeoutMs?: number | undefined;
 }
 
 /** A request body over {@link MAX_FORWARD_BODY_BYTES}. */
@@ -116,7 +118,7 @@ async function guarded(
   target: URL,
   options: ForwardOptions,
 ): Promise<void> {
-  const signal = AbortSignal.timeout(FORWARD_TIMEOUT_MS);
+  const signal = AbortSignal.timeout(options.timeoutMs ?? FORWARD_TIMEOUT_MS);
   try {
     await assertOutboundUrl(target.href, options.resolve);
     const body = await bodyOf(request, signal);
@@ -148,8 +150,24 @@ async function relay(answer: Response, response: ServerResponse): Promise<void> 
   }
 }
 
-/** Read the request body, at most {@link MAX_FORWARD_BODY_BYTES}, before `signal` fires. */
+/**
+ * Read the request body, at most {@link MAX_FORWARD_BODY_BYTES}, before `signal` fires. A body that
+ * stops arriving ends at the deadline: the abort destroys the request, which ends the read.
+ */
 async function bodyOf(request: IncomingMessage, signal: AbortSignal): Promise<Buffer> {
+  signal.throwIfAborted();
+  const stop = (): void => {
+    request.destroy(signal.reason instanceof Error ? signal.reason : undefined);
+  };
+  signal.addEventListener("abort", stop, { once: true });
+  try {
+    return await collect(request);
+  } finally {
+    signal.removeEventListener("abort", stop);
+  }
+}
+
+async function collect(request: IncomingMessage): Promise<Buffer> {
   const chunks: Buffer[] = [];
   let size = 0;
   for await (const chunk of request) {
@@ -157,7 +175,6 @@ async function bodyOf(request: IncomingMessage, signal: AbortSignal): Promise<Bu
     if (size > MAX_FORWARD_BODY_BYTES) {
       throw new BodyTooLargeError();
     }
-    signal.throwIfAborted();
     chunks.push(chunk as Buffer);
   }
   return Buffer.concat(chunks);
