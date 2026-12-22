@@ -88,7 +88,12 @@ async function boot() {
     database: db,
     storage,
     auth,
-    config: { secret: "s", scratchDir, publicBaseUrl: "https://shelf.example", adminToken: "root" },
+    config: {
+      secret: "server-secret-of-at-least-32-characters",
+      scratchDir,
+      publicBaseUrl: "https://shelf.example",
+      adminToken: "root-admin-token-of-at-least-32-characters",
+    },
     logger: pino({ level: "silent" }),
   });
   await app.lifecycle.setup();
@@ -129,7 +134,9 @@ describe("comment author", () => {
 
   it("keeps a null author for the admin token", async () => {
     const booted = await boot();
-    const response = await booted.comment({ authorization: "Bearer root" });
+    const response = await booted.comment({
+      authorization: "Bearer root-admin-token-of-at-least-32-characters",
+    });
     expect(response.status).toBe(201);
     expect(await response.json()).toMatchObject({ userId: null });
     await booted.app.lifecycle.teardown();

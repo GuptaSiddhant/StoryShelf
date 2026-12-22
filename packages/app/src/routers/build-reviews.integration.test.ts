@@ -114,10 +114,10 @@ async function boot(
     ...(options.noAuth === true ? {} : { auth }),
     ...(options.testing === true ? { testing: { runner: stubRunner() } } : {}),
     config: {
-      secret: "s",
+      secret: "server-secret-of-at-least-32-characters",
       scratchDir,
       publicBaseUrl: "https://shelf.example",
-      adminToken: "root-token",
+      adminToken: "root-token-of-at-least-32-characters",
     },
     notifications: { notifiers: [git.provider] },
     logger: pino({ level: "silent" }),
@@ -139,7 +139,7 @@ async function boot(
     provider: "fake-host",
     config: { owner: "a", repo: "w" },
     secret: "t",
-    serverSecret: "s",
+    serverSecret: "server-secret-of-at-least-32-characters",
   });
   const statuses = (context: string): string[] =>
     git.calls.flatMap((call) =>
@@ -394,7 +394,7 @@ describe("who gave the verdict", () => {
   it("refuses a verdict that cannot be traced to a user", async () => {
     const booted = await boot();
     const id = await publish(booted, "feature/x");
-    const adminToken = await bearerVerdict(booted, id, "root-token");
+    const adminToken = await bearerVerdict(booted, id, "root-token-of-at-least-32-characters");
     expect(adminToken.status).toBe(403);
     expect(await adminToken.text()).toContain("needs a user");
     await new TokenModel(booted.db).create("p1", {

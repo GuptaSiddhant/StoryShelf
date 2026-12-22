@@ -158,7 +158,11 @@ async function boot(options: { testing?: boolean; project?: Record<string, unkno
     storage,
     auth,
     ...(options.testing === true ? { testing: { runner: stubRunner() } } : {}),
-    config: { secret: "s", scratchDir, publicBaseUrl: "https://shelf.example" },
+    config: {
+      secret: "server-secret-of-at-least-32-characters",
+      scratchDir,
+      publicBaseUrl: "https://shelf.example",
+    },
     notifications: { notifiers: [providerOf("log", "room"), providerOf("dm", "person")] },
     logger: pino({ level: "silent" }),
   });
@@ -185,7 +189,10 @@ async function boot(options: { testing?: boolean; project?: Record<string, unkno
   const page = async (id: string, path: string, init: RequestInit = {}) =>
     await pageRequest(id, path, {
       ...init,
-      headers: { "x-csrf-token": getCsrfToken("s", id), ...(init.headers as object) },
+      headers: {
+        "x-csrf-token": getCsrfToken("server-secret-of-at-least-32-characters", id),
+        ...(init.headers as object),
+      },
     });
   return { app, db, storage, api, page, sent, stop };
 }
@@ -316,7 +323,9 @@ describe("the review gate", () => {
           });
         const noSession = await post({});
         expect(noSession.status, `no session or token ${path}`).toBe(403);
-        const anonymous = await post({ "x-csrf-token": getCsrfToken("s", "default") });
+        const anonymous = await post({
+          "x-csrf-token": getCsrfToken("server-secret-of-at-least-32-characters", "default"),
+        });
         expect(anonymous.status, `anonymous ${path}`).toBe(302);
         expect(anonymous.headers.get("location"), `anonymous ${path}`).toContain("/login");
         const noToken = await post({
@@ -327,7 +336,7 @@ describe("the review gate", () => {
         const outsider = await post({
           cookie: "storyshelf_session=outsider",
           "sec-fetch-site": "same-origin",
-          "x-csrf-token": getCsrfToken("s", "outsider"),
+          "x-csrf-token": getCsrfToken("server-secret-of-at-least-32-characters", "outsider"),
         });
         // No role at all: the answer for a project that does not exist (#497), not a 403.
         expect(outsider.status, `outsider ${path}`).toBe(404);
@@ -893,7 +902,11 @@ describe("review events", () => {
       subscribed: string[],
       respond: () => number = () => 200,
     ): Promise<Delivery[]> {
-      await new WebhookModel(booted.db, { webhooks: booted.db.tables.webhooks }, "s").create("p1", {
+      await new WebhookModel(
+        booted.db,
+        { webhooks: booted.db.tables.webhooks },
+        "server-secret-of-at-least-32-characters",
+      ).create("p1", {
         url: "https://hooks.example/in",
         secret: "whsec",
         events: subscribed,

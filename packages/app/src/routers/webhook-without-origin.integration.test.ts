@@ -74,7 +74,10 @@ async function seed(chat: string[], publicBaseUrl?: string) {
     database: db,
     storage,
     logger: pino({ level: "silent" }),
-    config: { secret: "s", ...(publicBaseUrl === undefined ? {} : { publicBaseUrl }) },
+    config: {
+      secret: "server-secret-of-at-least-32-characters",
+      ...(publicBaseUrl === undefined ? {} : { publicBaseUrl }),
+    },
     notifications: { notifiers: [recordingChat(chat)] },
     testing: { runner: stubRunner() },
   });

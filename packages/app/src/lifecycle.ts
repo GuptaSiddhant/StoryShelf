@@ -175,7 +175,12 @@ async function runAdapterPhase(
     return await runAdapterSetups(entries, ctx, logger);
   }
   const result = await runAdapterSetups(collectSetups(adapterSourcesOf(options)), ctx, logger);
-  return result.ok ? ((await runAiPurge(options)) ?? result) : result;
+  const purge = result.ok ? await runAiPurge(options) : null;
+  if (purge === null) {
+    return result;
+  }
+  logger.error({ failures: purge.failures, step: "ai purge" }, "boot check failed");
+  return purge;
 }
 
 /** Kick the eager background setup run (resolves; never rejects). */

@@ -109,7 +109,7 @@ async function seed() {
     storage,
     logger: pino({ level: "silent" }),
     design: [createFigmaDesign()],
-    config: { secret: "s" },
+    config: { secret: "server-secret-of-at-least-32-characters" },
     testing: { runner: stubRunner() },
   });
   return { db, app };

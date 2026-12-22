@@ -9,7 +9,7 @@ import { PAGE_ROUTE_CLASSES } from "../routes/page-routes.ts";
 import { stubAuth } from "../stub-auth.ts";
 import { stubRunner } from "../test-runner.ts";
 
-const SECRET = "coverage-test-secret";
+const SECRET = "coverage-test-secret-of-at-least-32-characters";
 const NOW = "2026-01-01T00:00:00.000Z";
 /** When the current baselines were approved. */
 const BASELINE = "2026-01-01T00:00:00.000Z";
@@ -194,7 +194,7 @@ const between = (page: string, from: string, to?: string): string =>
   page.slice(page.indexOf(`id="${from}"`), to ? page.indexOf(`id="${to}"`) : undefined);
 
 const text = async (response: Response | Promise<Response>) => await (await response).text();
-const ADMIN_TOKEN = "admin-token-0123456789-abcdef";
+const ADMIN_TOKEN = "admin-token-0123456789-abcdefghij";
 const bearer = (token: string) => ({ headers: { authorization: `Bearer ${token}` } });
 const as = (who: string) => ({ headers: { cookie: `storyshelf_session=${who}` } });
 

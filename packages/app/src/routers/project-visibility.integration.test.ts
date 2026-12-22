@@ -107,7 +107,11 @@ async function boot() {
     storage,
     auth,
     testing: { runner: stubRunner() },
-    config: { secret: "s", scratchDir, publicBaseUrl: "https://shelf.example" },
+    config: {
+      secret: "server-secret-of-at-least-32-characters",
+      scratchDir,
+      publicBaseUrl: "https://shelf.example",
+    },
     logger: pino({ level: "silent" }),
   });
   booted = app;

@@ -8,7 +8,7 @@ import { getCsrfToken } from "../middleware/csrf.ts";
 import { LISTED_TOPICS } from "../pages/settings-notifications.tsx";
 import { stubAuth } from "../stub-auth.ts";
 
-const secret = "test-secret";
+const secret = "test-secret-of-at-least-32-characters";
 const member = { id: "user_1", email: "m@example.com", name: "M", role: "member" as const };
 
 const memberAuth = stubAuth(null, {

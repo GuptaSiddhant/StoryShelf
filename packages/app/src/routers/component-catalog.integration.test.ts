@@ -215,7 +215,7 @@ describe("component page without testing", () => {
   });
 
   it("frames a private build under sign-in through a short-lived read grant when testing is on", async () => {
-    const secret = "preview-secret-preview-secret";
+    const secret = "preview-secret-preview-secret-of-at-least-32-characters";
     const { app, project, b2 } = await seed({ auth: true, testing: true, secret });
     const html = await page(app, "src/Button.stories.tsx");
     const token = /<iframe[^>]*src="\/_r\/(?<value>[^/]+)\/iframe\.html\?id=button--primary/u.exec(
@@ -233,7 +233,7 @@ describe("component page without testing", () => {
   });
 
   it("lets a frame under a signed URL ask for a fresh token, and answers only viewers who may open the build", async () => {
-    const secret = "preview-secret-preview-secret";
+    const secret = "preview-secret-preview-secret-of-at-least-32-characters";
     const { app, project, b2 } = await seed({ auth: true, testing: true, secret });
     const html = await page(app, "src/Button.stories.tsx");
     expect(html).toContain(
@@ -263,7 +263,7 @@ describe("component page without testing", () => {
   it("frames a private build through a read grant without testing: previews need a secret, not a renderer", async () => {
     const { app } = await seed({
       auth: true,
-      secret: "preview-secret-preview-secret",
+      secret: "preview-secret-preview-secret-of-at-least-32-characters",
     });
     const html = await page(app, "src/Button.stories.tsx");
     expect(html).toMatch(/<iframe[^>]*src="\/_r\/[^/]+\/iframe\.html/u);

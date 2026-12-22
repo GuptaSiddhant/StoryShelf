@@ -15,7 +15,10 @@ function appFor(options: { signIn: boolean; adminToken?: string }): ShelfApp {
     storage,
     ...(options.signIn && { auth: stubAuth(user) }),
     logger: createShelfLogger({ level: "silent" }),
-    config: { secret: "s", ...(options.adminToken && { adminToken: options.adminToken }) },
+    config: {
+      secret: "server-secret-of-at-least-32-characters",
+      ...(options.adminToken && { adminToken: options.adminToken }),
+    },
   });
 }
 

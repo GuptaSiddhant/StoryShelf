@@ -207,7 +207,7 @@ async function hostingOnly() {
   const app = createShelfApp({
     database: db,
     storage,
-    config: { scratchDir, secret: "test-secret", publicBaseUrl: BASE },
+    config: { scratchDir, secret: "test-secret-of-at-least-32-characters", publicBaseUrl: BASE },
     notifications: { notifiers: [git.provider] },
     logger: pino({ level: "silent" }),
   });
@@ -233,7 +233,12 @@ describe("git channel status fan-out", () => {
       database: db,
       storage,
       testing: { runner, concurrency: 1 },
-      config: { scratchDir, secret: "test-secret", purgeTtlDays: 30, publicBaseUrl: BASE },
+      config: {
+        scratchDir,
+        secret: "test-secret-of-at-least-32-characters",
+        purgeTtlDays: 30,
+        publicBaseUrl: BASE,
+      },
       notifications: { notifiers: [gitA.provider, gitB.provider] },
       logger: pino({ level: "silent" }),
     });
@@ -294,7 +299,12 @@ describe("git channel status fan-out", () => {
       database: db,
       storage,
       testing: { runner, concurrency: 1 },
-      config: { scratchDir, secret: "test-secret", purgeTtlDays: 30, publicBaseUrl: BASE },
+      config: {
+        scratchDir,
+        secret: "test-secret-of-at-least-32-characters",
+        purgeTtlDays: 30,
+        publicBaseUrl: BASE,
+      },
       notifications: { notifiers: [gitA.provider, gitB.provider] },
       logger: pino({ level: "silent" }),
     });
@@ -360,7 +370,12 @@ describe("git channel status fan-out", () => {
         database: db,
         storage,
         testing: { runner, concurrency: 1 },
-        config: { scratchDir, secret: "test-secret", purgeTtlDays: 30, publicBaseUrl: BASE },
+        config: {
+          scratchDir,
+          secret: "test-secret-of-at-least-32-characters",
+          purgeTtlDays: 30,
+          publicBaseUrl: BASE,
+        },
         notifications: { notifiers: [failing.provider] },
         logger: pino({ level: "silent" }),
       });

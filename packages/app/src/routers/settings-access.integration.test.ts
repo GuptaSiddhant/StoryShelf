@@ -68,12 +68,19 @@ async function boot() {
   await members.set("p1", "view", "viewer");
   await members.set("p1", "dev", "developer");
   const { value } = await new TokenModel(db).issue("p1", { name: TOKEN_NAME, userId: "view" });
-  await new WebhookModel(db, undefined, "s").issue("p1", { url: WEBHOOK_URL, events: [] });
+  await new WebhookModel(db, undefined, "server-secret-of-at-least-32-characters").issue("p1", {
+    url: WEBHOOK_URL,
+    events: [],
+  });
   const app = createShelfApp({
     database: db,
     storage,
     auth,
-    config: { secret: "s", adminToken: "adm", publicBaseUrl: "https://shelf.example" },
+    config: {
+      secret: "server-secret-of-at-least-32-characters",
+      adminToken: "adm-token-of-at-least-32-characters",
+      publicBaseUrl: "https://shelf.example",
+    },
     logger: pino({ level: "silent" }),
   });
   await app.lifecycle.setup();
@@ -225,7 +232,7 @@ describe("the token and webhook API answers an admin only (#1473)", () => {
   it.each([
     ["a project admin", as("boss")],
     ["a site admin", as("siteadmin")],
-    ["the admin token", { authorization: "Bearer adm" }],
+    ["the admin token", { authorization: "Bearer adm-token-of-at-least-32-characters" }],
   ])("masks the webhook URL for %s", async (_name, headers) => {
     const { app } = await boot();
     const answer = await app.request(paths[0] ?? "", { headers });
@@ -241,7 +248,7 @@ describe("the token and webhook API answers an admin only (#1473)", () => {
       headers: {
         ...as("boss"),
         "content-type": "application/json",
-        "x-csrf-token": getCsrfToken("s", "boss"),
+        "x-csrf-token": getCsrfToken("server-secret-of-at-least-32-characters", "boss"),
         "sec-fetch-site": "same-origin",
       },
       body: JSON.stringify({ url: "https://hooks.example.com/a/b/NEWSECRETVALUE9876" }),

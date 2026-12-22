@@ -619,7 +619,6 @@ export const notificationsConfigSchema: z.ZodType<NotificationsConfig> = z.objec
   slackUsername: z.string().min(1).optional(),
 });
 
-/** Zod schema validating the shelf-level configuration. */
 /** Most trusted hops `trustProxy` may count (a longer proxy chain is a misconfiguration). */
 const MAX_TRUSTED_HOPS = 10;
 
@@ -656,6 +655,23 @@ const trustProxySchema: z.ZodType<TrustProxy> = z.union([
   z.array(trustedProxyEntry).min(1, "at least one IP address or CIDR"),
 ]);
 
+/**
+ * Shortest accepted `SHELF_SECRET` and `SHELF_ADMIN_TOKEN` (32 characters, 128 bits or more for a
+ * generated value). `previousSecret` is exempt, so a shorter secret can still be rotated away.
+ */
+export const MIN_SECRET_LENGTH = 32;
+
+/** The refusal of a short secret: it names the setting and the minimum, never the value. */
+export function shortSecretMessage(name: string): string {
+  return `${name} must be at least ${MIN_SECRET_LENGTH} characters (generate one with \`openssl rand -hex 32\`)`;
+}
+
+/** A secret of at least {@link MIN_SECRET_LENGTH} characters, refused under its setting's name. */
+function longSecret(name: string): z.ZodString {
+  return z.string().min(MIN_SECRET_LENGTH, shortSecretMessage(name));
+}
+
+/** Zod schema validating the shelf-level configuration. */
 export const shelfConfigSchema: z.ZodType<ShelfConfig> = z
   .object({
     outbound: z
@@ -675,10 +691,10 @@ export const shelfConfigSchema: z.ZodType<ShelfConfig> = z
       })
       .strict()
       .optional(),
-    secret: z.string().min(1).optional(),
+    secret: longSecret("SHELF_SECRET").optional(),
     previousSecret: z.string().min(1).optional(),
     migrateCredentialsOnBoot: z.boolean().optional(),
-    adminToken: z.string().min(1).optional(),
+    adminToken: longSecret("SHELF_ADMIN_TOKEN").optional(),
     publishedBaseDomain: z.string().optional(),
     storybookHosting: storybookHostingSchema.optional(),
     // oxlint-disable-next-line typescript/no-deprecated -- z.string().url() kept for zod v3 API compat

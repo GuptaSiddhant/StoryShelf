@@ -71,7 +71,7 @@ function appWith(db: ReturnType<typeof makeDatabase>["db"], storage: unknown) {
     database: db,
     storage: storage as never,
     auth: authFor(null),
-    config: { secret: "test-secret" },
+    config: { secret: "test-secret-of-at-least-32-characters" },
     notifications: {
       notifiers: [
         stubProvider("log"),

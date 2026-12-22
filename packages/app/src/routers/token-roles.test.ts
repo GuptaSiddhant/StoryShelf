@@ -52,7 +52,7 @@ async function seed(options: { auth?: boolean } = {}) {
     storage,
     ...(options.auth === false ? {} : { auth: passwordAuth }),
     logger: silentLogger,
-    config: { secret: "s" },
+    config: { secret: "server-secret-of-at-least-32-characters" },
   });
   return { app, db };
 }

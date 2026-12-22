@@ -89,7 +89,7 @@ async function uploadMain(onBranch?: boolean) {
     database: db,
     storage,
     testing: { runner: runner(), concurrency: 1 },
-    config: { scratchDir, secret: "test-secret", publicBaseUrl: BASE },
+    config: { scratchDir, secret: "test-secret-of-at-least-32-characters", publicBaseUrl: BASE },
     notifications: { notifiers: [git.provider] },
     logger: pino({ level: "silent" }),
   });

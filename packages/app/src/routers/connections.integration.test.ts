@@ -9,7 +9,7 @@ import { stubAuth } from "../stub-auth.ts";
 import { stubRunner } from "../test-runner.ts";
 import { signState } from "./oauth-state.ts";
 
-const SECRET = "connections-test-secret";
+const SECRET = "connections-test-secret-of-at-least-32-characters";
 const NOW = "2026-01-01T00:00:00.000Z";
 const BASE = "https://shelf.test";
 const NODE_URL = "https://www.figma.com/design/KEY/Kit?node-id=1-2";

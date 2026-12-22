@@ -8,6 +8,42 @@ describe("redactSecrets", () => {
     );
   });
 
+  it.each([
+    ["a slash", "postgres://user:pa/ss@host/db", "postgres://[redacted]@host/db"],
+    ["an at sign", "postgres://user:pa@ss@host/db", "postgres://[redacted]@host/db"],
+    ["a hash and a question mark", "mysql://user:p#a?ss@host/db", "mysql://[redacted]@host/db"],
+    [
+      "only digits before a slash",
+      "postgres://user:12/ss@host/db",
+      "postgres://[redacted]@host/db",
+    ],
+    ["a slash, in a web URL", "https://user:pa/ss@host/db", "https://[redacted]@host/db"],
+    ["no user in front", "redis://:s3cret@host/0", "redis://[redacted]@host/0"],
+  ])("redacts a URL password with %s", (_label, text, redacted) => {
+    expect(redactSecrets(text)).toBe(redacted);
+  });
+
+  it("redacts the credentials of every URL in a text", () => {
+    expect(redactSecrets("tried postgres://a:one@h/db then postgres://b:two@h/db")).toBe(
+      "tried postgres://[redacted]@h/db then postgres://[redacted]@h/db",
+    );
+  });
+
+  it.each([
+    "at render (http://localhost:6006/node_modules/@scope/pkg/index.js:1:2)",
+    "ws://localhost:3000/?user=a@example.com",
+    "https://example.com/@scope/file.js",
+    "file:///srv/node_modules/@scope/pkg/index.js:10:5",
+  ])("leaves a URL without credentials alone: %s", (text) => {
+    expect(redactSecrets(text)).toBe(text);
+  });
+
+  it("stays fast on a long text that never closes a credential", () => {
+    const started = performance.now();
+    redactSecrets("x://a:".repeat(5000));
+    expect(performance.now() - started).toBeLessThan(2000);
+  });
+
   it("redacts token query params", () => {
     expect(redactSecrets("https://x.test/cb?token=abc123&next=/")).toBe(
       "https://x.test/cb?token=[redacted]&next=/",

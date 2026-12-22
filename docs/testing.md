@@ -156,10 +156,10 @@ Rules:
   nubx turbo build --filter=storyshelf
   (cd fixtures/storybook-10 && pnpm install && pnpm run build-storybook)
   docker build -f apps/fly-app/Dockerfile -t storyshelf-fly .
-  docker run -d --name storyshelf -p 3000:3000 -e SHELF_ADMIN_TOKEN=ci-admin-token \
+  docker run -d --name storyshelf -p 3000:3000 -e SHELF_ADMIN_TOKEN=ci-admin-token-of-at-least-32-characters \
     -e SHELF_SECRET=e2e-secret-that-is-long-enough-1234567890 -e SHELF_ADMIN_EMAIL=reviewer@example.com \
     -e SHELF_ADMIN_PASSWORD=e2e-password-123 -e SHELF_PUBLIC_BASE_URL=http://127.0.0.1:3000 storyshelf-fly
-  export SHELF_URL=http://127.0.0.1:3000 SHELF_ADMIN_TOKEN=ci-admin-token
+  export SHELF_URL=http://127.0.0.1:3000 SHELF_ADMIN_TOKEN=ci-admin-token-of-at-least-32-characters
   apps/fly-app/seed.sh                                  # then wait until the demo builds settle
   npx -y playwright@1.63.0 install chromium             # one-time
   (cd apps/fly-app && E2E_EMAIL=reviewer@example.com E2E_PASSWORD=e2e-password-123 nub run test:e2e)
