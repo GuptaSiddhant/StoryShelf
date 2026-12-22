@@ -95,6 +95,7 @@ const CROSS_ORIGIN_HEADERS = new Set([
   "accept-language",
   "content-type",
   "content-length",
+  "content-encoding",
   "user-agent",
 ]);
 

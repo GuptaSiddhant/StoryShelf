@@ -303,6 +303,41 @@ describe("guardedFetch", () => {
       expect(headers["private-token"]).toBeUndefined();
     });
 
+    it("keeps a 307 body's encoding across origins, and still no credentials", async () => {
+      const seen: { encoding?: string; auth?: string; body: string }[] = [];
+      const b = await listen((req, res) => {
+        let body = "";
+        req.on("data", (chunk: Buffer) => {
+          body += chunk.toString("hex");
+        });
+        req.on("end", () => {
+          seen.push({
+            encoding: req.headers["content-encoding"],
+            auth: req.headers.authorization,
+            body,
+          });
+          res.end("ok");
+        });
+      });
+      const a = await listen((req, res) => {
+        req.resume();
+        res.writeHead(307, { location: `http://b.example:${b}/` });
+        res.end();
+      });
+      configureOutbound({ allowHosts: ["a.example", "b.example"], allowHttp: true });
+      await guardedFetch(
+        `http://a.example:${a}/`,
+        {
+          ...init(),
+          method: "POST",
+          headers: { authorization: "Bearer s", "content-encoding": "gzip", "content-length": "2" },
+          body: new Uint8Array([0x1f, 0x8b]),
+        },
+        at("127.0.0.1"),
+      );
+      expect(seen).toEqual([{ encoding: "gzip", auth: undefined, body: "1f8b" }]);
+    });
+
     it("keeps them on a same-origin redirect", async () => {
       const port = await listen((req, res) => {
         if (req.url === "/") {
