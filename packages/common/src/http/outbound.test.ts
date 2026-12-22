@@ -246,6 +246,38 @@ describe("guardedFetch", () => {
     ).rejects.toMatchObject({ reason: "too-many-redirects" });
   });
 
+  it("sends a redirected POST as a GET without its body headers, and keeps a 307's body", async () => {
+    const seen: { method?: string; length?: string; body: string }[] = [];
+    const port = await listen((req, res) => {
+      let body = "";
+      req.on("data", (chunk: Buffer) => {
+        body += chunk.toString();
+      });
+      req.on("end", () => {
+        seen.push({ method: req.method, length: req.headers["content-length"], body });
+        if (req.url === "/302" || req.url === "/307") {
+          res.writeHead(Number(req.url.slice(1)), { location: "/done" });
+        }
+        res.end();
+      });
+    });
+    configureOutbound({ allowHosts: ["a.example"], allowHttp: true });
+    const post = {
+      ...init(),
+      method: "POST",
+      headers: { "content-type": "text/plain", "content-length": "1" },
+      body: "x",
+    };
+    await guardedFetch(`http://a.example:${port}/302`, post, at("127.0.0.1"));
+    await guardedFetch(`http://a.example:${port}/307`, post, at("127.0.0.1"));
+    expect(seen).toEqual([
+      { method: "POST", length: "1", body: "x" },
+      { method: "GET", length: undefined, body: "" },
+      { method: "POST", length: "1", body: "x" },
+      { method: "POST", length: "1", body: "x" },
+    ]);
+  });
+
   describe("redirect credentials", () => {
     it("drops credential headers on a cross-origin redirect", async () => {
       const headersAtB: Record<string, unknown> = {};

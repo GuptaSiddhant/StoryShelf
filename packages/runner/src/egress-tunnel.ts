@@ -28,20 +28,43 @@ export async function openTunnel(
   head: Buffer,
   options: TunnelOptions,
 ): Promise<void> {
-  client.on("error", () => {
-    client.destroy();
-  });
+  const gone = watchClient(client);
   const target = await tunnelTarget(request.url ?? "", options);
   if (target === null) {
     client.end("HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n");
     return;
   }
+  if (gone() || client.destroyed) {
+    client.destroy();
+    return;
+  }
   const connect = options.connect ?? ((to): Duplex => net.connect(to));
-  const upstream = connect(target);
+  relay(client, connect(target), head);
+}
+
+/**
+ * Watch the browser's side while the name resolves: whether it hung up, since its `end` and
+ * `close` are not emitted again for a listener added later.
+ */
+function watchClient(client: Duplex): () => boolean {
+  let gone = false;
+  const leave = (): void => {
+    gone = true;
+  };
+  client.on("error", () => {
+    client.destroy();
+  });
+  client.once("end", leave);
+  client.once("close", leave);
+  return () => gone;
+}
+
+/** Relay bytes both ways once `upstream` connects; either side closing ends the other. */
+function relay(client: Duplex, upstream: Duplex, head: Buffer): void {
   upstream.on("error", () => {
     client.destroy();
   });
-  client.on("close", () => {
+  client.once("close", () => {
     upstream.destroy();
   });
   upstream.once("connect", () => {

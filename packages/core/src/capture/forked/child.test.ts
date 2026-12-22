@@ -2,6 +2,7 @@ import { EventEmitter } from "node:events";
 import { describe, expect, it, vi } from "vitest";
 import { makeDatabase } from "../../test-helpers/fake-database.ts";
 import { pngImageEngine } from "../../test-helpers/png-image-engine.ts";
+import { assertOutboundUrl, configureOutbound } from "../../utils/outbound.ts";
 import type * as DispatchModule from "../dispatch.ts";
 import type { ChildHost } from "./child.ts";
 import {
@@ -78,6 +79,20 @@ function fakeHost(env: Record<string, string> = {}) {
     exit,
   };
   return { host, events, sent, exit };
+}
+
+/** A resolver that puts every host on a private address. */
+async function privateHost(): Promise<{ address: string; family: number }[]> {
+  await Promise.resolve();
+  return [{ address: "10.1.2.3", family: 4 }];
+}
+
+/** Whether the outbound guard lets a request to a private, operator-listed asset host through. */
+async function reached(): Promise<boolean> {
+  return await assertOutboundUrl("http://assets.internal/a.css", privateHost).then(
+    () => true,
+    () => false,
+  );
 }
 
 const silent = { child: () => silent, info() {}, warn() {}, error() {}, debug() {} };
@@ -265,6 +280,43 @@ describe("runCaptureChild", () => {
     await sleep(10);
     expect(dispatch.run).not.toHaveBeenCalled();
     expect(sent).toEqual([]);
+    events.emit("SIGTERM");
+    await running;
+  });
+
+  it("applies the parent's outbound policy before a job, matching the in-process guard", async () => {
+    const policy = { allowHosts: ["assets.internal"], allowHttp: true };
+    configureOutbound(policy);
+    const inProcess = await reached();
+    configureOutbound();
+    expect(await reached()).toBe(false);
+
+    let duringJob: boolean | undefined;
+    dispatch.run.mockReset().mockImplementation(async () => {
+      duringJob = await reached();
+    });
+    const { host, events } = fakeHost();
+    const running = runCaptureChild(options(), host);
+    await sleep(20);
+    events.emit("message", { type: "outbound", policy });
+    push(events, "run-1", "b1");
+    await sleep(20);
+    expect(duringJob).toBe(true);
+    expect(duringJob).toBe(inProcess);
+    events.emit("SIGTERM");
+    await running;
+    configureOutbound();
+  });
+
+  it("keeps the strict default when the parent's policy is refused", async () => {
+    const { host, events } = fakeHost();
+    const running = runCaptureChild(options(), host);
+    await sleep(20);
+    events.emit("message", { type: "outbound", policy: { allowHosts: ["http://bad/path"] } });
+    await sleep(10);
+    await expect(assertOutboundUrl("https://10.1.2.3/", privateHost)).rejects.toMatchObject({
+      reason: "address-not-public",
+    });
     events.emit("SIGTERM");
     await running;
   });

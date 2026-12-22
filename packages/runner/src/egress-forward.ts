@@ -3,17 +3,38 @@
  * the build's own origin (the runner's loopback static server) is forwarded to it as it is. Every
  * other `http` request is fetched with `guardedFetch` (the outbound guard: the checked address
  * pinned, each redirect checked again), which allows plain `http` only for an operator-listed
- * host; anything it refuses answers `403`. Bodies and encodings pass through untouched.
+ * host; anything it refuses answers `403`. The destination is checked before a request body is read,
+ * and a body is bounded by {@link MAX_FORWARD_BODY_BYTES} and the request's deadline. Bodies and
+ * encodings pass through untouched.
  */
-import { guardedFetch } from "@storyshelf/core/utils";
+import { assertOutboundUrl, guardedFetch, type OutboundResolver } from "@storyshelf/core/utils";
 import http, { type IncomingMessage, type ServerResponse } from "node:http";
 import { Readable } from "node:stream";
+import { pipeline } from "node:stream/promises";
 
 /** The fetch a guarded request goes through; `guardedFetch` outside tests. */
 export type GuardFetch = typeof guardedFetch;
 
 /** How long one guarded request may take. */
 export const FORWARD_TIMEOUT_MS = 30_000;
+
+/** The largest request body a guarded request may carry. */
+export const MAX_FORWARD_BODY_BYTES = 8 * 1024 * 1024;
+
+/** What forwarding needs: the build's own origin, and test seams for the network. */
+export interface ForwardOptions {
+  own: string;
+  fetcher?: GuardFetch | undefined;
+  resolve?: OutboundResolver | undefined;
+}
+
+/** A request body over {@link MAX_FORWARD_BODY_BYTES}. */
+class BodyTooLargeError extends Error {
+  constructor() {
+    super("request body too large");
+    this.name = "BodyTooLargeError";
+  }
+}
 
 /** Connection-level headers, never copied between the browser and a host. */
 export const HOP_HEADERS: ReadonlySet<string> = new Set([
@@ -32,7 +53,7 @@ export const HOP_HEADERS: ReadonlySet<string> = new Set([
 export async function forwardRequest(
   request: IncomingMessage,
   response: ServerResponse,
-  options: { own: string; fetcher?: GuardFetch },
+  options: ForwardOptions,
 ): Promise<void> {
   const target = absoluteUrl(request.url);
   if (target === null) {
@@ -43,7 +64,7 @@ export async function forwardRequest(
     passThrough(request, response, target);
     return;
   }
-  await guarded(request, response, target, options.fetcher ?? guardedFetch);
+  await guarded(request, response, target, options);
 }
 
 /** The absolute-form target a proxy request names, or null for anything else. */
@@ -78,7 +99,9 @@ function passThrough(request: IncomingMessage, response: ServerResponse, target:
     },
     (answer) => {
       response.writeHead(answer.statusCode ?? 502, answer.headers);
-      answer.pipe(response);
+      pipeline(answer, response).catch(() => {
+        response.destroy();
+      });
     },
   );
   upstream.on("error", () => {
@@ -91,28 +114,52 @@ async function guarded(
   request: IncomingMessage,
   response: ServerResponse,
   target: URL,
-  fetcher: GuardFetch,
+  options: ForwardOptions,
 ): Promise<void> {
+  const signal = AbortSignal.timeout(FORWARD_TIMEOUT_MS);
   try {
-    const body = await bodyOf(request);
-    const answer = await fetcher(target.href, {
-      method: request.method ?? "GET",
-      headers: forwardedHeaders(request.headers),
-      ...(body.length > 0 ? { body: new Uint8Array(body) } : {}),
-      signal: AbortSignal.timeout(FORWARD_TIMEOUT_MS),
-    });
-    const raw = [...answer.headers].filter(([name]) => !HOP_HEADERS.has(name)).flat();
-    response.writeHead(answer.status, raw);
-    if (answer.body) Readable.fromWeb(answer.body as never).pipe(response);
-    else response.end();
-  } catch {
-    refuse(response, 403);
+    await assertOutboundUrl(target.href, options.resolve);
+    const body = await bodyOf(request, signal);
+    const fetcher = options.fetcher ?? guardedFetch;
+    const answer = await fetcher(
+      target.href,
+      {
+        method: request.method ?? "GET",
+        headers: forwardedHeaders(request.headers),
+        ...(body.length > 0 ? { body: new Uint8Array(body) } : {}),
+        signal,
+      },
+      options.resolve,
+    );
+    await relay(answer, response);
+  } catch (error) {
+    refuse(response, error instanceof BodyTooLargeError ? 413 : 403);
   }
 }
 
-async function bodyOf(request: IncomingMessage): Promise<Buffer> {
+/** Send a guarded answer to the browser; a failed body stream ends in `refuse`. */
+async function relay(answer: Response, response: ServerResponse): Promise<void> {
+  const raw = [...answer.headers].filter(([name]) => !HOP_HEADERS.has(name)).flat();
+  response.writeHead(answer.status, raw);
+  if (answer.body) {
+    await pipeline(Readable.fromWeb(answer.body as never), response);
+  } else {
+    response.end();
+  }
+}
+
+/** Read the request body, at most {@link MAX_FORWARD_BODY_BYTES}, before `signal` fires. */
+async function bodyOf(request: IncomingMessage, signal: AbortSignal): Promise<Buffer> {
   const chunks: Buffer[] = [];
-  for await (const chunk of request) chunks.push(chunk as Buffer);
+  let size = 0;
+  for await (const chunk of request) {
+    size += (chunk as Buffer).length;
+    if (size > MAX_FORWARD_BODY_BYTES) {
+      throw new BodyTooLargeError();
+    }
+    signal.throwIfAborted();
+    chunks.push(chunk as Buffer);
+  }
   return Buffer.concat(chunks);
 }
 

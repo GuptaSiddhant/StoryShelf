@@ -84,6 +84,7 @@ const playwright = vi.hoisted(() => {
     contextsClosed: 0,
     pagesOpened: 0,
     contextProxies: [] as (string | undefined)[],
+    pageProxies: [] as (string | undefined)[],
   };
   const browser = {
     closed: false,
@@ -107,8 +108,11 @@ const playwright = vi.hoisted(() => {
         },
       };
     },
-    newPage: async (): Promise<ReturnType<typeof makePage>> => {
+    newPage: async (options?: {
+      proxy?: { server: string };
+    }): Promise<ReturnType<typeof makePage>> => {
       await Promise.resolve();
+      stats.pageProxies.push(options?.proxy?.server);
       return makePage();
     },
     close: async (): Promise<void> => {
@@ -304,6 +308,27 @@ describe("createCaptureRunner.render", () => {
     // Every context of a local browser sends its traffic through the run's egress proxy.
     const proxies = playwright.stats.contextProxies.slice(proxiesBefore);
     expect(proxies.length).toBeGreaterThan(0);
+    for (const server of proxies) expect(server).toMatch(/^http:\/\/127\.0\.0\.1:\d+$/u);
+  }, 30_000);
+
+  it("sends every page of an ordinary capture and of parameter extraction through the proxy", async () => {
+    const pagesBefore = playwright.stats.pageProxies.length;
+    const contextsBefore = playwright.stats.contextProxies.length;
+    playwright.configureHang(false);
+    const runner = createCaptureRunner();
+    await runner.render({
+      buildId: "build-1",
+      storybookDir,
+      stories: STORIES,
+      viewports: VIEWPORTS,
+    });
+    await runner.extractParameters?.({ buildId: "build-1", storybookDir, stories: STORIES });
+
+    const proxies = [
+      ...playwright.stats.pageProxies.slice(pagesBefore),
+      ...playwright.stats.contextProxies.slice(contextsBefore),
+    ];
+    expect(proxies.length).toBeGreaterThan(1);
     for (const server of proxies) expect(server).toMatch(/^http:\/\/127\.0\.0\.1:\d+$/u);
   }, 30_000);
 

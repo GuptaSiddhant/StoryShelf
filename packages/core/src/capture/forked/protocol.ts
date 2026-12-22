@@ -5,13 +5,19 @@
  */
 import type { ShardRepeatedEvent } from "../../jobs/consumer/metrics.ts";
 import type { ConsumerJob } from "../../jobs/consumer/types.ts";
+import type { OutboundPolicy } from "../../utils/outbound.ts";
 
 /** Parent to child. `runId` names one push of a job; a re-push after a crash gets a new one. */
 export type ParentMessage =
   /** Run this leased job. The child holds the same database, storage and runner configuration. */
   | { type: "run"; runId: string; job: ConsumerJob }
   /** The lease is lost or the job was cancelled: stop the render (`runner.cancel`). */
-  | { type: "cancel"; runId: string };
+  | { type: "cancel"; runId: string }
+  /**
+   * The operator's outbound policy (`config.outbound`), sent once, before the first `run`, so the
+   * child's outbound guard (its capture browser's egress proxy included) matches the parent's.
+   */
+  | { type: "outbound"; policy: OutboundPolicy };
 
 /** Child to parent. */
 export type ChildMessage =
@@ -69,8 +75,23 @@ export function isChildMessage(value: unknown): value is ChildMessage {
   );
 }
 
+function isOutboundPolicy(value: unknown): value is OutboundPolicy {
+  if (!isRecord(value)) {
+    return false;
+  }
+  const hosts = value["allowHosts"];
+  const http = value["allowHttp"];
+  return (
+    (hosts === undefined || (Array.isArray(hosts) && hosts.every((h) => typeof h === "string"))) &&
+    (http === undefined || typeof http === "boolean")
+  );
+}
+
 /** Runtime guard for a message arriving from the parent. */
 export function isParentMessage(value: unknown): value is ParentMessage {
+  if (isRecord(value) && value["type"] === "outbound") {
+    return isOutboundPolicy(value["policy"]);
+  }
   if (!isRecord(value) || typeof value["runId"] !== "string") {
     return false;
   }

@@ -79,6 +79,7 @@ function forkedHandler(
     imageEngine: testing?.images?.engine,
     diffThreads: testing?.compare?.threads,
     switchStoriesVetoed: switchStoriesVetoed(testing),
+    outbound: options.config?.outbound,
     ...parts,
   });
 }

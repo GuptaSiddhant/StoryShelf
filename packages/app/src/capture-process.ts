@@ -9,12 +9,13 @@ import {
   decideCaptureProcess,
   forkCaptureChild,
   type ForkDecision,
+  type ChildProcessHandle,
   type ForkedCaptureHandler,
 } from "@storyshelf/core/capture";
 import type { ShelfTestingOptions } from "@storyshelf/core/config";
 import type { KindHandler, ConsumerJob } from "@storyshelf/core/jobs";
 import type { Logger } from "@storyshelf/core/logger";
-import { detectResources } from "@storyshelf/core/utils";
+import { detectResources, type OutboundPolicy } from "@storyshelf/core/utils";
 
 /**
  * Whether to fork a capture child. `mode: "fork"` forces it (and fails if it cannot); `auto` forks
@@ -64,6 +65,8 @@ export interface ForkedHandlerDeps {
   retries: number;
   /** `testing.switchStories: false`, handed to the child so the operator's veto holds there too. */
   switchStoriesVetoed?: boolean;
+  /** `config.outbound`, sent to each child before its first job so its outbound guard matches. */
+  outbound?: OutboundPolicy | undefined;
   /** Takes over if forking stops being viable. */
   fallback: KindHandler;
   /** A job the child kept killing on its last attempt: write its failure. */
@@ -98,10 +101,26 @@ export function childEnvOf(
 export function createForkedHandler(deps: ForkedHandlerDeps): ForkedCaptureHandler {
   const env = childEnvOf(deps);
   return createForkedCaptureHandler({
-    spawn: () => forkCaptureChild({ entry: deps.workerEntry, env }),
+    spawn: () => withOutbound(forkCaptureChild({ entry: deps.workerEntry, env }), deps.outbound),
     fallback: deps.fallback,
     maxRetries: deps.retries,
     onCrashed: deps.onCrashed,
     logger: deps.logger,
   });
+}
+
+/**
+ * Send the operator's outbound policy to a new child before anything else, so the child's outbound
+ * guard (its capture browser's egress proxy included) applies the same allow-list as this process.
+ * IPC keeps the order, so the policy is in place before the first job arrives.
+ */
+export function withOutbound(
+  child: ChildProcessHandle,
+  policy?: OutboundPolicy,
+): ChildProcessHandle {
+  child.send({
+    type: "outbound",
+    policy: { allowHosts: [...(policy?.allowHosts ?? [])], allowHttp: policy?.allowHttp === true },
+  });
+  return child;
 }

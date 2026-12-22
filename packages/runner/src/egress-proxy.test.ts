@@ -2,6 +2,7 @@ import { configureOutbound, guardedFetch, type OutboundResolver } from "@storysh
 import http from "node:http";
 import net, { type AddressInfo } from "node:net";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { MAX_FORWARD_BODY_BYTES } from "./egress-forward.ts";
 import { startEgressProxy, type EgressProxy } from "./egress-proxy.ts";
 
 const PUBLIC = "93.184.216.34";
@@ -65,11 +66,44 @@ async function get(proxy: EgressProxy, url: string): Promise<{ status: number; b
         response.on("end", () => {
           resolve({ status: response.statusCode ?? 0, body });
         });
+        response.on("error", reject);
       },
     );
     request.on("error", reject);
     request.end();
   });
+}
+
+/** The status of a proxied `POST` that announces `length` bytes and sends `sent` of them. */
+async function postStatus(
+  proxy: EgressProxy,
+  url: string,
+  length: number,
+  sent: number,
+): Promise<number> {
+  const { port } = new URL(proxy.proxy.server);
+  return await new Promise((resolve, reject) => {
+    const request = http.request(
+      {
+        host: "127.0.0.1",
+        port,
+        method: "POST",
+        path: url,
+        headers: { host: new URL(url).host, "content-length": String(length) },
+      },
+      (response) => {
+        response.resume();
+        resolve(response.statusCode ?? 0);
+      },
+    );
+    request.on("error", reject);
+    request.write(Buffer.alloc(sent));
+  });
+}
+
+/** A socket the test closes itself may report the close as an error; nothing to do. */
+function ignoreError(): void {
+  // Expected while the proxy shuts down.
 }
 
 /** The status line a `CONNECT` to `authority` gets. */
@@ -220,5 +254,68 @@ describe("the capture browser's egress proxy", () => {
     });
     expect(closed).toBe(true);
     expect(other.hits()).toBe(0);
+  });
+
+  it("answers a refused destination before reading the request body", async () => {
+    const { proxy } = await proxyFor();
+    expect(await postStatus(proxy, `${other.origin}/upload`, 1024, 0)).toBe(403);
+    expect(other.hits()).toBe(0);
+  });
+
+  it("refuses a request body over the limit for an operator-listed host", async () => {
+    configureOutbound({ allowHosts: [`127.0.0.1:${String(other.port)}`], allowHttp: true });
+    const { proxy } = await proxyFor();
+    const size = MAX_FORWARD_BODY_BYTES + 1;
+    expect(await postStatus(proxy, `${other.origin}/upload`, size, size)).toBe(413);
+    expect(other.hits()).toBe(0);
+  });
+
+  it("ends the browser's answer when a host's body fails, and keeps serving", async () => {
+    const failing = await counting("failing", (_request, response) => {
+      response.writeHead(200, { "content-length": "100" });
+      response.write("partial", () => {
+        setTimeout(() => response.socket?.destroy(), 20);
+      });
+    });
+    cleanup.push(failing.close);
+    configureOutbound({ allowHosts: [`127.0.0.1:${String(failing.port)}`], allowHttp: true });
+    const { proxy } = await proxyFor();
+    await expect(get(proxy, `${failing.origin}/`)).rejects.toThrow();
+    expect(await get(proxy, `${own.origin}/`)).toEqual({ status: 200, body: "own build" });
+  });
+
+  it("opens no connection for a browser that left while the name resolved", async () => {
+    const { promise: held, resolve: release } = Promise.withResolvers<null>();
+    const resolve = vi.fn<OutboundResolver>(async () => {
+      await held;
+      return [{ address: PUBLIC, family: 4 }];
+    });
+    const { proxy, connected } = await proxyFor(resolve);
+    const { port } = new URL(proxy.proxy.server);
+    const socket = net.connect(Number(port), "127.0.0.1", () => {
+      socket.write("CONNECT cdn.example.com:443 HTTP/1.1\r\nHost: cdn.example.com:443\r\n\r\n");
+    });
+    await vi.waitFor(() => {
+      expect(resolve).toHaveBeenCalled();
+    });
+    socket.destroy();
+    await new Promise((done) => setTimeout(done, 50));
+    release(null);
+    await new Promise((done) => setTimeout(done, 50));
+    expect(connected).toEqual([]);
+  });
+
+  it("closes while a tunnel is still open", async () => {
+    const { proxy } = await proxyFor();
+    const { port } = new URL(proxy.proxy.server);
+    const socket = net.connect(Number(port), "127.0.0.1", () => {
+      socket.write("CONNECT cdn.example.com:443 HTTP/1.1\r\nHost: cdn.example.com:443\r\n\r\n");
+    });
+    socket.on("error", ignoreError);
+    await new Promise((done) => socket.once("data", done));
+    const ended = new Promise((done) => socket.once("close", done));
+    await proxy.close();
+    await ended;
+    expect(socket.destroyed).toBe(true);
   });
 });
