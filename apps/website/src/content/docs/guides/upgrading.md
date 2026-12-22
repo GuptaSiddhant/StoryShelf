@@ -23,7 +23,7 @@ From 2027-01-01 the compatibility rules apply again: one release of rollback, ex
 
 ### Secrets need 32 characters
 
-**Who is affected:** anyone whose `SHELF_SECRET` or `SHELF_ADMIN_TOKEN` is shorter than 32 characters. The server, `storyshelf-server` commands included, refuses to start and names the setting.
+**Who is affected:** anyone whose `SHELF_SECRET` or `SHELF_ADMIN_TOKEN` is shorter than 32 characters. The server, and the `storyshelf-server` commands that build the app (`serve`, `migrate`, `purge`, `check-storage`, `doctor`), refuse to start and name the setting. `storyshelf-server config print` does not check the length.
 
 **What to do** before you upgrade. Generate a value with `openssl rand -hex 32`.
 
