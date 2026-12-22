@@ -33,7 +33,8 @@ const SECRET_PATTERNS: RegExp[] = [
   /AKIA[0-9A-Z]{16}/gu,
   /gh[pous]_[A-Za-z0-9_]+/gu,
   /github_pat_[A-Za-z0-9_]+/gu,
-  /\bgl[a-z]{2,8}-[A-Za-z0-9_-]{8,}/gu,
+  // GitLab's documented token prefixes, listed so that words such as `global-configuration` stay.
+  /gl(?:pat|oas|dt|rtr?|cbt|ptt|ft|imt|agent|soat|ffct|wt|hcat|jsrt)-[A-Za-z0-9_-]+/gu,
   /\bwhsec_[A-Za-z0-9_-]+/gu,
   /\bshelf_[A-Za-z0-9_-]{20,}/gu,
   /xox[bpasr]-[A-Za-z0-9-]+/gu,

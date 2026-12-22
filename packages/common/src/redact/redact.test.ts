@@ -87,8 +87,31 @@ describe("redactSecrets", () => {
     "ssh://git@github.com/acme/web",
     "shelf_name is not a setting",
     "glob-pattern matched nothing",
+    "global-configuration-file",
+    "glob-patterns-here",
+    "glossary-entries",
   ])("leaves ordinary text alone: %s", (text) => {
     expect(redactSecrets(text)).toBe(text);
+  });
+
+  it.each([
+    "glpat",
+    "gloas",
+    "gldt",
+    "glrt",
+    "glrtr",
+    "glcbt",
+    "glptt",
+    "glft",
+    "glimt",
+    "glagent",
+    "glsoat",
+    "glffct",
+    "glwt",
+    "glhcat",
+    "gljsrt",
+  ])("redacts a GitLab %s- token", (prefix) => {
+    expect(redactSecrets(`with ${prefix}-aB3_x-9Yz leaked`)).toBe("with [redacted] leaked");
   });
 
   it("redacts token query params", () => {
