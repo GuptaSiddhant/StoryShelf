@@ -5,7 +5,8 @@ name: Security scan
 # API from its OpenAPI document (with a project token). Rules and accepted findings live in
 # config/zap-rules.tsv: any FAIL-level alert fails the run, and so does any high-risk alert. The
 # repository is public, so the log and the job summary carry no finding details: the reports are an
-# artifact (7 days), and a high finding shows in the summary only as "high finding, see artifact".
+# artifact (7 days) encrypted to the ZAP_REPORT_RECIPIENT repository variable (none uploaded without
+# it), and a high finding shows in the summary only as "high finding, see artifact".
 # See docs/testing.md, "Security scan".
 on:
   schedule:
@@ -85,7 +86,7 @@ jobs:
           # ZAP runs as its own user (uid 1000) and writes the reports here.
           chmod 777 .tmp/zap/wrk
 
-      # Each scan's output goes to a file in the artifact, never the log: it names every alert.
+      # Each scan's output goes to a file (encrypted into the artifact), never the log: it names every alert.
       - name: Baseline scan (UI, signed in)
         run: |
           set -uo pipefail
@@ -116,6 +117,29 @@ jobs:
         run: |
           kill "$(cat .tmp/zap/server.pid 2>/dev/null)" 2>/dev/null || true
           cp .tmp/zap/wrk/*.html .tmp/zap/wrk/*.json "$OUT/" 2>/dev/null || true
+
+      # The reports name every alert with its URL and evidence, and any signed-in GitHub user can
+      # download a public repository's artifacts: only an encrypted bundle is uploaded, to the age
+      # public key in the ZAP_REPORT_RECIPIENT repository variable (the owner keeps the private key).
+      - name: Encrypt reports
+        if: always()
+        env:
+          ZAP_REPORT_RECIPIENT: ${{ vars.ZAP_REPORT_RECIPIENT }}
+        run: |
+          set -uo pipefail
+          if [ -z "$ZAP_REPORT_RECIPIENT" ]; then
+            echo missing >.tmp/zap/encrypted
+            exit 0
+          fi
+          if ! command -v age >/dev/null; then
+            sudo apt-get install -y -qq age >/dev/null 2>&1 || true
+          fi
+          if tar -czf - -C "$OUT" . | age -r "$ZAP_REPORT_RECIPIENT" -o .tmp/zap/zap-reports.tar.gz.age; then
+            echo ok >.tmp/zap/encrypted
+          else
+            rm -f .tmp/zap/zap-reports.tar.gz.age
+            echo failed >.tmp/zap/encrypted
+          fi
 
       # Counts only: no rule names, URLs or evidence (the repository is public).
       - name: Summary
@@ -152,14 +176,23 @@ jobs:
           if [ "$high_any" = 1 ]; then
             echo "High finding, see artifact. Do not discuss it in public: follow SECURITY.md." >>"$GITHUB_STEP_SUMMARY"
           fi
-          echo "Reports: the \`zap-reports\` artifact (7 days). Rules: \`config/zap-rules.tsv\`." >>"$GITHUB_STEP_SUMMARY"
+          case "$(cat .tmp/zap/encrypted 2>/dev/null || echo failed)" in
+            ok) echo "Reports: the \`zap-reports\` artifact (7 days), encrypted to \`ZAP_REPORT_RECIPIENT\`." >>"$GITHUB_STEP_SUMMARY" ;;
+            missing) echo "reports not uploaded: no ZAP_REPORT_RECIPIENT" >>"$GITHUB_STEP_SUMMARY" ;;
+            *)
+              echo "reports not uploaded: encryption failed" >>"$GITHUB_STEP_SUMMARY"
+              verdict=1
+              ;;
+          esac
+          echo "Rules: \`config/zap-rules.tsv\`." >>"$GITHUB_STEP_SUMMARY"
           exit "$verdict"
 
+      # Only the encrypted bundle, and only when there is one: never the plain reports.
       - name: Upload reports
-        if: always()
+        if: always() && hashFiles('.tmp/zap/zap-reports.tar.gz.age') != ''
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: zap-reports
-          path: .tmp/zap/out/
+          path: .tmp/zap/zap-reports.tar.gz.age
           retention-days: 7
-          if-no-files-found: warn
+          if-no-files-found: error
