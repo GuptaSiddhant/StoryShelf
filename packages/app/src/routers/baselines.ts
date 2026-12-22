@@ -23,6 +23,20 @@ const VIEW_ROLES: readonly ProjectRole[] = ["viewer", "developer", "approver", "
 const APPROVER_ROLES: readonly ProjectRole[] = ["approver", "admin"];
 
 const zipSchema = z.string().openapi({ type: "string", format: "binary" });
+
+const CONTROL_CHARACTER = /\p{Cc}/u;
+
+/**
+ * A branch name as the export accepts it: the archive's own limit (512 characters) and no control
+ * characters. The value is never repeated in an answer: a refusal names the field only.
+ */
+const branchQuerySchema = z
+  .string()
+  .min(1)
+  .max(512)
+  .refine((branch) => !CONTROL_CHARACTER.test(branch), "Use a branch name")
+  .optional()
+  .openapi({ description: "Export only this branch; one with no baselines is refused" });
 const importResultSchema = z
   .object({
     imported: z.number().int().openapi({ description: "Baselines in the archive (all applied)" }),
@@ -41,7 +55,7 @@ const exportRoute = createRoute({
   request: {
     params: z.object({ slug: z.string() }),
     query: z.object({
-      branch: z.string().min(1).optional().openapi({ description: "Export only this branch" }),
+      branch: branchQuerySchema,
     }),
   },
   responses: {

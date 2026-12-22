@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # Emulated cloud tier (#1143), AWS on floci: apply deploy/terraform/aws/examples/minimal, boot,
 # health through the ALB, upload fixtures/storybook-10 to a passing build, the S3 suite, destroy.
-# Run from the repository root with Docker; TF_VAR_image_version names the published image.
+# Run from the repository root with Docker. TF_VAR_image_version names the published image; with
+# CANDIDATE_IMAGE (a local docker tag) set, the job serves that image from a registry on the runner
+# instead (#1632): nothing is pushed anywhere else. CLI_VERSION is the published CLI that uploads.
 set -uo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck source=lib.sh
@@ -25,9 +27,25 @@ start_floci() {
   return 1
 }
 
+# The daemon pulls task images, and it treats localhost:5000 as a plain-HTTP registry.
+serve_candidate() {
+  [ -n "${CANDIDATE_IMAGE:-}" ] || return 0
+  docker run -d --name registry -p 5000:5000 registry:2 || return 1
+  for _ in $(seq 1 30); do curl -fsS http://localhost:5000/v2/ >/dev/null 2>&1 && break; sleep 1; done
+  docker tag "$CANDIDATE_IMAGE" localhost:5000/storyshelf:0.0.0-candidate || return 1
+  docker push localhost:5000/storyshelf:0.0.0-candidate || return 1
+  # Prove the daemon itself can pull what floci will be asked for.
+  curl -fsS http://localhost:5000/v2/storyshelf/tags/list || return 1
+  docker rmi localhost:5000/storyshelf:0.0.0-candidate >/dev/null || return 1
+  docker pull localhost:5000/storyshelf:0.0.0-candidate >/dev/null || return 1
+  export TF_VAR_image_repository=localhost:5000/storyshelf TF_VAR_image_version=0.0.0-candidate
+  echo "serving the candidate image ${CANDIDATE_IMAGE} as ${TF_VAR_image_repository}:${TF_VAR_image_version}"
+}
+
 apply() {
   cp "$HERE/aws/provider_override.tf" "$HERE/aws/database_ca_example.tf" \
-    "$HERE/aws/database_ca_example_override.tf" "$EX/" || return 1
+    "$HERE/aws/database_ca_example_override.tf" "$HERE/aws/image_example.tf" \
+    "$HERE/aws/image_example_override.tf" "$EX/" || return 1
   cp "$HERE/aws/database_ca_module.tf" "$HERE/aws/database_ca_module_override.tf" "$MOD/" || return 1
   cd "$EX" && terraform init -input=false -no-color && terraform apply -input=false -auto-approve -no-color
 }
@@ -52,7 +70,7 @@ health() {
 
 upload() {
   masked_state_value "$EX" random_password.admin_token result "$RUNNER_TEMP/token" || return 1
-  upload_fixture "$(cd "$EX" && terraform output -raw url)" "$RUNNER_TEMP/token" "$TF_VAR_image_version"
+  upload_fixture "$(cd "$EX" && terraform output -raw url)" "$RUNNER_TEMP/token" "${CLI_VERSION:-$TF_VAR_image_version}"
 }
 
 s3_suite() {
@@ -68,6 +86,7 @@ destroy() {
 rc=0
 start_log_tap
 step "start floci" start_floci || rc=1
+[ "$rc" -eq 0 ] && { step "serve the candidate image" serve_candidate || rc=1; }
 if [ "$rc" -eq 0 ]; then
   step "apply" apply || rc=1
   [ "$rc" -eq 0 ] && { step "apply with the emulator's database CA" apply_database_ca || rc=1; }

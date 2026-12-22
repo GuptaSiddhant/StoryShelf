@@ -117,6 +117,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
+      actions: read # the emulated boot's runs
     outputs:
       version: ${{ steps.guard.outputs.version }}
       dist_tag: ${{ steps.guard.outputs.dist_tag }}
@@ -133,6 +134,14 @@ jobs:
         env:
           TAG: ${{ needs.detect.outputs.tag }}
         run: node scripts/release-validate.mjs "$TAG"
+
+      # #1632: no image is published unless the AWS module booted on an image built from the same
+      # inputs (emulated-cloud.yml). It builds nothing: it reads the run's result.
+      - name: AWS boot on the candidate image passed
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_SHA: ${{ needs.detect.outputs.sha }}
+        run: bash .github/emulated-cloud/release-gate.sh "$RELEASE_SHA"
 
   # npm publish. Skips versions already on npm, so a re-run resumes.
   publish-npm:

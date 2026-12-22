@@ -18,6 +18,7 @@ import type { ShelfCompareOptions, ShelfImagesOptions } from "../../config.ts";
 import type { ConsumerJob, KindHandler } from "../../jobs/consumer/types.ts";
 import { createDatabaseCaptureQueue, DEFAULT_RETRIES } from "../../jobs/db-queue/index.ts";
 import { createShelfLogger, type Logger } from "../../logger.ts";
+import { configureOutbound, type OutboundPolicy } from "../../utils/outbound.ts";
 import { createCaptureHandler, originOf, type CaptureHandlerOptions } from "../capture-handler.ts";
 import { applyImageSettings, ensureImageEngine } from "../image-engine.ts";
 import {
@@ -185,11 +186,19 @@ class CaptureChild {
     if (!isParentMessage(message)) {
       return;
     }
+    if (message.type === "outbound") {
+      this.#applyOutbound(message.policy);
+      return;
+    }
     if (message.type === "run") {
       this.#start(message.runId, message.job);
       return;
     }
-    const run = this.#running.get(message.runId);
+    this.#cancel(message.runId);
+  }
+
+  #cancel(runId: string): void {
+    const run = this.#running.get(runId);
     if (run) {
       // Abort the run's signal too: the render the runner stops must not be followed by another
       // pass, slice or target; the run stops at its next checkpoint.
@@ -207,6 +216,15 @@ class CaptureChild {
           await run.done;
         }),
       );
+    }
+  }
+
+  /** The parent validated the policy at boot; a refusal here leaves the strict default in place. */
+  #applyOutbound(policy: OutboundPolicy): void {
+    try {
+      configureOutbound(policy);
+    } catch (error) {
+      this.#logger.error({ err: error }, "outbound policy from the parent was refused");
     }
   }
 

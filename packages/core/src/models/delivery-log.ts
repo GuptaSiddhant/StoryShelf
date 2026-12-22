@@ -14,6 +14,7 @@ import type {
   DeliveryTargetKind,
 } from "../schema/delivery-log.ts";
 import { deleteInBatches } from "../utils/batched-delete.ts";
+import { deliveryFailureText } from "../utils/delivery-error.ts";
 import { redactUrlForLog } from "../utils/http.ts";
 import { redactSecrets } from "../utils/redact.ts";
 import { ulid } from "../utils/ulid.ts";
@@ -76,12 +77,12 @@ export interface DeliveryTarget {
 const URL_IN_TEXT = /https?:\/\/[^\s"'<>)\]]+/giu;
 
 /**
- * Error text fit to store: every URL cut to its origin, secrets redacted, whitespace collapsed and
+ * Error text fit to store: an HTTP failure as its status alone (`deliveryFailureText`), every URL cut to its origin, secrets redacted, whitespace collapsed and
  * the whole capped. Never throws; a non-string error contributes its message only.
  */
 export function redactDeliveryError(error: unknown): string | null {
   if (error === undefined || error === null) return null;
-  const raw = error instanceof Error ? error.message : typeof error === "string" ? error : "";
+  const raw = error instanceof Error || typeof error === "string" ? deliveryFailureText(error) : "";
   const origins = raw.replaceAll(URL_IN_TEXT, (url) => {
     try {
       return redactUrlForLog(url);

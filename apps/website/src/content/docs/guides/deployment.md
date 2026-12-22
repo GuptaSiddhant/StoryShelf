@@ -245,6 +245,12 @@ Choose each per-instance value as the total limit divided by N. For rate limits,
 
 Rendering scales on the browser side, not by adding processes: every instance runs the same `testing` configuration, so every instance offers the same targets. To take browsers off the app host, list remote services in the runner's `browsers` (a self-hosted Playwright server, Azure Playwright Workspaces, a CDP service) and the host needs no installed browsers. `sessions` per service is the page cap per instance; divide a provider's parallel-session limit among instances. See [Remote browsers](/guides/remote-browsers/).
 
+## Capture network
+
+The capture worker renders uploaded Storybooks in a browser on its host. Its traffic outside the build goes through the outbound check (public addresses only, unless a host is in `outbound.allowHosts`; see [Security](/guides/security/#the-capture-browsers-network)), but run the worker with network isolation as well: a container or VM whose egress reaches only the internet, with no route to internal services or the database. A remote browser, or forked capture on its own host, moves rendering off the app host. A forked capture worker receives the same `outbound` policy as the server before its first job.
+
+WebRTC in Chromium and Firefox uses UDP only through the proxy, which offers none, so peer connections fall back to TCP or do not connect. UDP (WebRTC) is not routed for WebKit; isolate the capture worker's network.
+
 ## Sizing memory for capture
 
 Capture drives Chromium, which dominates memory use. Each open page costs roughly 100–300 MB, so StoryShelf renders a bounded number of pages at once rather than every story together.

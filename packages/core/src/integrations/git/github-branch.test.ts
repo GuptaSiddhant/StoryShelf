@@ -1,7 +1,16 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { publicNetworkForTests } from "../../test-helpers/index.ts";
 import { gitHubNotifier } from "./github.ts";
 import { stubFetch } from "./test-fetch.ts";
 import { TEST_PRIVATE_KEY } from "./test-key.ts";
+
+let restoreNetwork: (() => void) | undefined;
+beforeEach(() => {
+  restoreNetwork = publicNetworkForTests();
+});
+afterEach(() => {
+  restoreNetwork?.();
+});
 
 afterEach(() => {
   vi.unstubAllGlobals();

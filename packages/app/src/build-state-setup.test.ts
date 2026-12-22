@@ -143,7 +143,7 @@ describe("setupBuildState", () => {
     );
 
     const channel = await w.channels.get(w.git1.id);
-    expect(channel?.lastError).toBe("HTTP 401: Bad credentials");
+    expect(channel?.lastError).toBe("HTTP 401");
     expect(w.sent).toHaveLength(1);
     expect(JSON.stringify(w.sent[0])).toContain("sys:notify-failed");
   });

@@ -1,6 +1,6 @@
 import { TargetLaunchError } from "@storyshelf/core/adapter/capture-runner";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { CHROMIUM_ARGS, launchLocal } from "./launch.ts";
+import { CHROMIUM_ARGS, FIREFOX_PREFS, launchLocal } from "./launch.ts";
 
 const launched = vi.hoisted(() => ({
   chromium: vi.fn(async (_options: unknown) => ({ kind: "chromium" })),
@@ -53,6 +53,29 @@ describe("launchLocal", () => {
 
     expect(launched.firefox.mock.calls[0]?.[0]).not.toHaveProperty("args");
     expect(launched.webkit.mock.calls[0]?.[0]).not.toHaveProperty("args");
+  });
+
+  it("keeps Chromium's WebRTC on the context's proxy, with no UDP around it", async () => {
+    await launchLocal({ target: "chromium", channel: undefined });
+
+    const options = launched.chromium.mock.calls[0]?.[0] as { args: string[] };
+    expect(options.args).toContain("--force-webrtc-ip-handling-policy=disable_non_proxied_udp");
+  });
+
+  it("launches Firefox so loopback requests and WebRTC use the context's proxy", async () => {
+    await launchLocal({ target: "firefox", channel: undefined });
+
+    expect(launched.firefox).toHaveBeenCalledWith(
+      expect.objectContaining({
+        handleSIGTERM: false,
+        firefoxUserPrefs: {
+          "network.proxy.allow_hijacking_localhost": true,
+          "network.proxy.no_proxies_on": "",
+          "media.peerconnection.ice.proxy_only": true,
+        },
+      }),
+    );
+    expect(FIREFOX_PREFS["network.proxy.allow_hijacking_localhost"]).toBe(true);
   });
 
   it("reports a browser that would not start as a launch error, first line only", async () => {

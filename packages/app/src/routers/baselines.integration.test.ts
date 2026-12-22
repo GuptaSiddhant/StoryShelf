@@ -140,6 +140,24 @@ describe("baseline export/import API", () => {
     });
   });
 
+  it.each([
+    ["a control character", "main%0Aextra"],
+    ["a NUL", "ma%00in"],
+    ["an over-long name", "b".repeat(513)],
+    ["a branch with no baselines", "no-such-branch-x7"],
+  ])("refuses an export by %s with a JSON 400 that does not repeat it", async (_name, branch) => {
+    const { app } = await sqliteSetup();
+    const response = await app.request(`/api/v1/projects/demo/baselines/export?branch=${branch}`);
+    expect(response.status).toBe(400);
+    expect(response.headers.get("content-type")).toContain("application/json");
+    expect(response.headers.get("content-disposition")).toBeNull();
+    const body = await response.text();
+    expect(body).toContain("branch");
+    for (const fragment of ["extra", "ma\\u0000in", "bbbbbbbb", "no-such-branch-x7"]) {
+      expect(body).not.toContain(fragment);
+    }
+  });
+
   it("rejects malformed archives with 400 and writes nothing", async () => {
     const { app, db, storage } = await sqliteSetup();
     const before = await resolvedState(db, storage);

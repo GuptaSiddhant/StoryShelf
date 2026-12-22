@@ -35,7 +35,9 @@ function harness(reports: Record<string, SettleReport | Error>) {
   const timeouts: number[] = [];
   const requireFinished: (boolean | undefined)[] = [];
   const closed = { pages: 0, browser: 0 };
-  const newPage = async () => {
+  const proxies: (string | undefined)[] = [];
+  const newPage = async (options?: { proxy?: { server: string } }) => {
+    proxies.push(options?.proxy?.server);
     let current = "";
     return {
       addInitScript: async (): Promise<void> => {},
@@ -73,14 +75,14 @@ function harness(reports: Record<string, SettleReport | Error>) {
     launch: async () => browser as never,
     remote: (): undefined => {},
   };
-  return { driver, urls, timeouts, closed, requireFinished };
+  return { driver, urls, timeouts, closed, requireFinished, proxies };
 }
 
 const active = (): ActiveRun => ({ cancelled: false, browser: null });
 
 describe("runTestEntries", () => {
   it("opens each test's iframe URL and reports pass or fail from what Storybook announced", async () => {
-    const { driver, urls, closed } = harness({
+    const { driver, urls, closed, proxies } = harness({
       ok: settled,
       bad: { ...settled, playError: "expected 1 to be 2", phase: "errored" },
     });
@@ -99,6 +101,9 @@ describe("runTestEntries", () => {
       "/iframe.html?id=s--a%3Abad&viewMode=story",
     ]);
     expect(closed).toEqual({ pages: 2, browser: 1 });
+    // A local browser's test pages go through the run's egress proxy.
+    expect(proxies).toHaveLength(2);
+    for (const server of proxies) expect(server).toMatch(/^http:\/\/127\.0\.0\.1:\d+$/u);
   });
 
   it("uses the project's play timeout, else the default", async () => {

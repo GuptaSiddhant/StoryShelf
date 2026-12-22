@@ -1,4 +1,5 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { publicNetworkForTests } from "../../test-helpers/index.ts";
 import { mapState } from "./github-mapper.ts";
 import { findPrNumber } from "./github-pr.ts";
 
@@ -12,6 +13,14 @@ function stubFetch(handler: () => Response | Promise<Response>): void {
 function pullsResponse(pulls: unknown): Response {
   return Response.json(pulls);
 }
+
+let restoreNetwork: (() => void) | undefined;
+beforeEach(() => {
+  restoreNetwork = publicNetworkForTests();
+});
+afterEach(() => {
+  restoreNetwork?.();
+});
 
 afterEach(() => {
   vi.unstubAllGlobals();

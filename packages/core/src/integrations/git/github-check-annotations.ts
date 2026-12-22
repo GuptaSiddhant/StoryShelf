@@ -81,7 +81,10 @@ async function listAnnotations(
     repo,
     `/check-runs/${String(id)}/annotations?per_page=${String(LIST_PAGE)}&page=${String(page)}`,
   );
-  const listed = await httpJson<ListedAnnotation[]>(url, { headers: githubHeaders(repo.token) });
+  const listed = await httpJson<ListedAnnotation[]>(url, {
+    headers: githubHeaders(repo.token),
+    destination: "project",
+  });
   const all = [...seen, ...listed];
   return listed.length < LIST_PAGE || page >= LIST_PAGES
     ? all

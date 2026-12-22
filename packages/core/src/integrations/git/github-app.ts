@@ -61,6 +61,7 @@ async function exchange(creds: AppCredentials, key: string): Promise<string> {
     {
       method: "POST",
       headers: githubHeaders(jwt),
+      destination: "project",
       ...(creds.repositoryIds === undefined
         ? {}
         : { json: { repository_ids: creds.repositoryIds.map(Number) } }),

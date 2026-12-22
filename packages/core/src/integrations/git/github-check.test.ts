@@ -1,4 +1,5 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { publicNetworkForTests } from "../../test-helpers/index.ts";
 import { findingsHash } from "./github-check-mapper.ts";
 import { postCheckRun } from "./github-check.ts";
 import { bodyOf, stubFetch } from "./test-fetch.ts";
@@ -58,6 +59,14 @@ const NEWER = "01JBZ0000000000000000000BB";
 const buildLink = (id: string) => `https://shelf.example/projects/web/builds/${id}`;
 const shown = (id: string) => [{ ...RUN, details_url: buildLink(id) }];
 const RUN = { id: 9, external_id: "storyshelf:storyshelf/testing" };
+
+let restoreNetwork: (() => void) | undefined;
+beforeEach(() => {
+  restoreNetwork = publicNetworkForTests();
+});
+afterEach(() => {
+  restoreNetwork?.();
+});
 
 afterEach(() => {
   vi.unstubAllGlobals();

@@ -30,7 +30,7 @@ A published Storybook is addressed by **build** or **label** (`build` is a reser
 ### Subdomain hosting and legacy links
 
 With `storybookHosting: { mode: "subdomain", baseDomain }` (ADR 0051, decision 5) the app routes by
-`Host` (`hostDispatch`): the portal is the configured `publicBaseUrl`, a build is served at the root of
+`Host` (`hostDispatch`): the portal is the configured `publicBaseUrl` (an origin: a path, query or fragment is refused at boot, as path-prefix hosting is not supported), a build is served at the root of
 `<build-id>.<baseDomain>` (lower-case ULID), and `<project-slug>.<baseDomain>` is an alias host. Any other
 host answers 404. The portal never serves uploaded bytes in this mode, but every path link above stays a
 valid entry point (#360):

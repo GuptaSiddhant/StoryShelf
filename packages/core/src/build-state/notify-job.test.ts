@@ -229,14 +229,14 @@ describe("the notify job", () => {
     // The poll cadence adds up to a few seconds to each delay.
     await r.clock.advance(120_000);
     expect((await notifyJobs())[0]).toMatchObject({ status: "failed", attempt: 5 });
-    expect(await lastError(w)).toBe("HTTP 401: Bad credentials");
+    expect(await lastError(w)).toBe("HTTP 401");
     expect(onFailed).toHaveBeenCalledTimes(1);
     expect(onFailed).toHaveBeenCalledWith({
       channelId: w.channelId,
       projectId: w.project.id,
       provider: "fake-git",
       buildId: w.build.id,
-      error: "HTTP 401: Bad credentials",
+      error: "HTTP 401",
     });
     await consumer.stop();
     await started;

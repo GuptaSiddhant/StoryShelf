@@ -283,9 +283,12 @@ describe.skipIf(process.env["RUN_INTEGRATION"] !== "1")("remote capture through 
   }, 600_000);
 });
 
-describe.skipIf(process.env["RUN_INTEGRATION"] !== "1")(
-  "remote capture over a signed Storybook URL",
-  () => {
+/** What each hosting mode captured through `/_s/`: story and mode of every snapshot. */
+const signedCaptures = new Map<string, string[]>();
+
+describe.skipIf(process.env["RUN_INTEGRATION"] !== "1").each(["trusted", "sandboxed"] as const)(
+  "remote capture over a signed Storybook URL (%s hosting)",
+  (mode) => {
     let tmp = "";
     let app: ReturnType<typeof createShelfApp> | null = null;
     let listener: ReturnType<typeof serve> | null = null;
@@ -319,6 +322,7 @@ describe.skipIf(process.env["RUN_INTEGRATION"] !== "1")(
           scratchDir: dataDir,
           secret: "signed-url-integration-secret-0123456789",
           publicBaseUrl: `http://127.0.0.1:${appPort}`,
+          storybookHosting: { mode },
         },
       });
       await app.lifecycle.setup();
@@ -367,6 +371,11 @@ describe.skipIf(process.env["RUN_INTEGRATION"] !== "1")(
       expect(new Set(snapshots.map((snapshot) => snapshot.browser))).toEqual(
         new Set(["chromium@cdp"]),
       );
+      // Sandboxed answers render the same stories and modes as trusted ones.
+      const captured = snapshots.map((s) => `${s.storyId}|${s.viewportName}`).toSorted();
+      signedCaptures.set(mode, captured);
+      const trusted = signedCaptures.get("trusted");
+      if (mode !== "trusted" && trusted) expect(captured).toEqual(trusted);
     }, 600_000);
   },
 );
