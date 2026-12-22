@@ -13,6 +13,7 @@
 import { neon, type NeonQueryFunction } from "@neondatabase/serverless";
 import type { DatabaseAdapter } from "@storyshelf/core/adapter/database";
 import { drizzle } from "drizzle-orm/neon-http";
+import { nameFailure } from "./connection.ts";
 import { createDrizzlePgAdapter } from "./drizzle-factory-pg.ts";
 import { runMigrations } from "./migrate.ts";
 import { schema } from "./schema/index.ts";
@@ -39,7 +40,7 @@ export interface NeonHttpDatabaseOptions {
  * @returns A DatabaseAdapter backed by the Neon database.
  */
 export function createNeonHttpDatabase(options: NeonHttpDatabaseOptions): DatabaseAdapter {
-  const { sql } = resolveClient(options);
+  const { sql, connectionString } = resolveClient(options);
   const db = drizzle({ client: sql });
 
   return createDrizzlePgAdapter(db, {
@@ -54,7 +55,9 @@ export function createNeonHttpDatabase(options: NeonHttpDatabaseOptions): Databa
     },
     tables: schema,
     migrate: async ({ logger }) => {
-      await runMigrations(async (statement) => await sql.query(statement), logger);
+      await nameFailure(connectionString, async () => {
+        await runMigrations(async (statement) => await sql.query(statement), logger);
+      });
     },
     close: () => {
       // no-op: fetch-based queries hold no connections (owned or not)
@@ -65,13 +68,13 @@ export function createNeonHttpDatabase(options: NeonHttpDatabaseOptions): Databa
   });
 }
 
-/** Resolve the query function, distinguishing caller-owned from owned. */
+/** The caller's query function, or an owned one with the connection string it was built from. */
 function resolveClient(options: NeonHttpDatabaseOptions): {
   sql: NeonQueryFunction<false, false>;
-  owned: boolean;
+  connectionString: string | undefined;
 } {
   if (options.client) {
-    return { sql: options.client, owned: false };
+    return { sql: options.client, connectionString: undefined };
   }
   const connectionString = options.connectionString ?? options.url;
   if (!connectionString) {
@@ -79,5 +82,5 @@ function resolveClient(options: NeonHttpDatabaseOptions): {
       "createNeonHttpDatabase: provide `url` (or `connectionString`) or a preconfigured `client`",
     );
   }
-  return { sql: neon(connectionString), owned: true };
+  return { sql: neon(connectionString), connectionString };
 }

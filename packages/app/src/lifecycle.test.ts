@@ -471,6 +471,23 @@ describe("boot checks and the adapter phase", () => {
     expect(order.indexOf("migrate")).toBeLessThan(order.lastIndexOf("query"));
   });
 
+  it("logs why the AI purge failed", async () => {
+    const { db } = makeDatabase();
+    Object.assign(db, { list: async () => await Promise.reject(new Error("purge refused")) });
+    const ai = { setup: async (): Promise<void> => {}, teardown: async (): Promise<void> => {} };
+    const { storage } = makeStorage();
+    const options = { database: db, storage, ai } as unknown as ResolvedShelfOptions;
+    const cell: LifecycleCell = {
+      ready: Promise.resolve({ ok: true, failures: [] }),
+      settled: null,
+    };
+    const logger = pino({ level: "silent" });
+    const logged = vi.spyOn(logger, "error");
+    attachLifecycle({} as ShelfRouter, options, { ...runtime, logger }, cell);
+    expect((await cell.ready).ok).toBe(false);
+    expect(JSON.stringify(logged.mock.calls)).toContain("purge refused");
+  });
+
   it("does not resume a setup() whose boot checks settle after teardown", async () => {
     const gate = Promise.withResolvers<null>();
     let adapterRuns = 0;
