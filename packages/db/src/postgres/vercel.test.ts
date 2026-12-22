@@ -24,6 +24,14 @@ describe("createVercelDatabase", () => {
     );
   });
 
+  it("reports a failed setup as the other presets do", async () => {
+    const query = vi.fn(async () => await Promise.reject(new Error("no route to host")));
+    const db = createVercelDatabase({ client: { query } as unknown as VercelClient });
+    await expect(db.lifecycle?.setup({ config: {}, logger: undefined as never })).rejects.toThrow(
+      "cannot start the database: no route to host",
+    );
+  });
+
   it("pings with SELECT 1", async () => {
     const { client, queries } = createRecordingClient();
     const db = createVercelDatabase({ client });

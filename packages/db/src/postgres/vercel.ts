@@ -9,6 +9,7 @@ import type { DatabaseAdapter } from "@storyshelf/core/adapter/database";
  */
 import { sql, type VercelClient } from "@vercel/postgres";
 import { drizzle } from "drizzle-orm/vercel-postgres";
+import { nameFailure } from "./connection.ts";
 import { createDrizzlePgAdapter } from "./drizzle-factory-pg.ts";
 import { runMigrations } from "./migrate.ts";
 import { schema } from "./schema/index.ts";
@@ -47,7 +48,10 @@ export function createVercelDatabase(options: VercelDatabaseOptions = {}): Datab
     },
     tables: schema,
     migrate: async ({ logger }) => {
-      await runMigrations(async (statement) => (await client.query(statement)).rows, logger);
+      // No target: the driver reads its connection string from the platform, not from the options.
+      await nameFailure(undefined, async () => {
+        await runMigrations(async (statement) => (await client.query(statement)).rows, logger);
+      });
     },
     close: () => {
       // no-op: the platform owns the connection
