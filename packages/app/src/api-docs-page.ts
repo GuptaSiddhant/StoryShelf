@@ -1,9 +1,10 @@
 /**
  * The interactive API docs page (`GET /api/v1/docs`): Swagger UI over `/api/v1/openapi.json`. Its
  * script and stylesheet load from jsDelivr at one exact `swagger-ui-dist` version, each with a
- * Subresource Integrity hash and `crossorigin`, so the browser runs only those exact bytes. Both script tags carry the request's nonce,
- * which is what the portal's script policy accepts (`middleware/security-headers.ts`). To move
- * to another version, take both hashes from that version's npm tarball (`sha384`, base64).
+ * Subresource Integrity hash and `crossorigin`, so the browser runs only those exact bytes. Both
+ * script tags carry the request's nonce, which is what the portal's script policy accepts
+ * (`middleware/security-headers.ts`). To move to another version, take both hashes from that
+ * version's npm tarball (`sha384`, base64).
  */
 import { swaggerUI } from "@hono/swagger-ui";
 import type { Context, Env, MiddlewareHandler } from "hono";
