@@ -574,11 +574,11 @@ jobs:
         if: steps.filter.outputs.run == 'true'
         run: |
           set -e
-          docker run -d --name capture-sharp -p 3000:3000 -e SHELF_ADMIN_TOKEN=ci-admin-token \
+          docker run -d --name capture-sharp -p 3000:3000 -e SHELF_ADMIN_TOKEN=ci-admin-token-of-at-least-32-characters \
             -e SHELF_SERVER_CONFIG_JSON='{ "auth": { "mode": "none" }, "imageEngine": { "kind": "sharp" } }' \
             storyshelf:ci
           for _ in $(seq 1 30); do curl -fsS http://127.0.0.1:3000/api/v1/health >/dev/null && break; sleep 2; done
-          if ! SMOKE_BASE_URL=http://127.0.0.1:3000 SMOKE_ADMIN_TOKEN=ci-admin-token SMOKE_CONTAINER=capture-sharp \
+          if ! SMOKE_BASE_URL=http://127.0.0.1:3000 SMOKE_ADMIN_TOKEN=ci-admin-token-of-at-least-32-characters SMOKE_CONTAINER=capture-sharp \
             SMOKE_IMAGE_ENGINE=sharp SMOKE_BUILD_DIR=fixtures/storybook-10/storybook-static bash scripts/smoke-capture.sh; then
             docker logs capture-sharp
             exit 1
@@ -589,10 +589,10 @@ jobs:
         if: steps.filter.outputs.run == 'true'
         run: |
           set -e
-          docker run -d --name capture-pngjs -p 3000:3000 -e SHELF_ADMIN_TOKEN=ci-admin-token \
+          docker run -d --name capture-pngjs -p 3000:3000 -e SHELF_ADMIN_TOKEN=ci-admin-token-of-at-least-32-characters \
             -e SHELF_SERVER_CONFIG_JSON='{ "auth": { "mode": "none" } }' storyshelf:ci
           for _ in $(seq 1 30); do curl -fsS http://127.0.0.1:3000/api/v1/health >/dev/null && break; sleep 2; done
-          if ! SMOKE_BASE_URL=http://127.0.0.1:3000 SMOKE_ADMIN_TOKEN=ci-admin-token SMOKE_CONTAINER=capture-pngjs \
+          if ! SMOKE_BASE_URL=http://127.0.0.1:3000 SMOKE_ADMIN_TOKEN=ci-admin-token-of-at-least-32-characters SMOKE_CONTAINER=capture-pngjs \
             SMOKE_IMAGE_ENGINE=pngjs SMOKE_BUILD_DIR=fixtures/storybook-10/storybook-static bash scripts/smoke-capture.sh; then
             docker logs capture-pngjs
             exit 1

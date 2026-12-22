@@ -17,7 +17,7 @@ const OPTIONAL_ENV: readonly (readonly [string, string, string])[] = [
   [
     "SHELF_ADMIN_TOKEN",
     "",
-    "lets `storyshelf create --token` bootstrap a project from the command line",
+    "lets `storyshelf create --token` bootstrap a project from the command line; at least 32 characters",
   ],
 ];
 

@@ -29,7 +29,7 @@ jobs:
     timeout-minutes: 20
     env:
       SHELF_URL: http://127.0.0.1:3000
-      SHELF_ADMIN_TOKEN: ci-admin-token
+      SHELF_ADMIN_TOKEN: ci-admin-token-of-at-least-32-characters
       # Throwaway values for the e2e container only (the password is 12+ characters).
       E2E_EMAIL: reviewer@example.com
       E2E_PASSWORD: e2e-password-123

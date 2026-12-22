@@ -101,10 +101,10 @@ async function boot(
     ...(options.noAuth === true ? {} : { auth }),
     ...(options.testing === true ? { testing: { runner: options.runner ?? stubRunner() } } : {}),
     config: {
-      secret: "s",
+      secret: "server-secret-of-at-least-32-characters",
       scratchDir,
       publicBaseUrl: "https://shelf.example",
-      adminToken: "root-token",
+      adminToken: "root-token-of-at-least-32-characters",
     },
     logger: pino({ level: "silent" }),
   });
@@ -134,7 +134,7 @@ async function give(
       : {
           cookie: `storyshelf_session=${caller.user}`,
           "sec-fetch-site": "same-origin",
-          "x-csrf-token": getCsrfToken("s", who),
+          "x-csrf-token": getCsrfToken("server-secret-of-at-least-32-characters", who),
         };
   const form = channel === "form";
   const path = form
@@ -210,13 +210,13 @@ describe("reviewer identity", () => {
     const tokens = new TokenModel(booted.db);
     await tokens.create("p1", { name: "ownerless", hash: sha256("ownerless"), userId: null });
     await tokens.create("p1", { name: "gone", hash: sha256("gone"), userId: "deleted-user" });
-    for (const token of ["ownerless", "gone", "root-token"]) {
+    for (const token of ["ownerless", "gone", "root-token-of-at-least-32-characters"]) {
       // eslint-disable-next-line no-await-in-loop -- few tokens
       expect((await give(booted, "api", id, { token })).status, token).toBe(403);
     }
-    expect((await give(booted, "api", id, { token: "root-token" })).text).toContain(
-      "A verdict needs a user",
-    );
+    expect(
+      (await give(booted, "api", id, { token: "root-token-of-at-least-32-characters" })).text,
+    ).toContain("A verdict needs a user");
     expect(await statusOf(booted, id)).toBe("pending");
   });
 

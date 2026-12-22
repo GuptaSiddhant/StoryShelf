@@ -89,7 +89,10 @@ async function boot(options: { testing?: boolean; noAuth?: boolean } = {}) {
     storage,
     ...(options.noAuth === true ? {} : { auth }),
     ...(options.testing === false ? {} : { testing: { runner: stubRunner() } }),
-    config: { secret: "s", publicBaseUrl: "https://shelf.example" },
+    config: {
+      secret: "server-secret-of-at-least-32-characters",
+      publicBaseUrl: "https://shelf.example",
+    },
     logger: pino({ level: "silent" }),
   });
   await app.lifecycle.setup();

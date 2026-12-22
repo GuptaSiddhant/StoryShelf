@@ -68,7 +68,10 @@ async function seed() {
     database: db,
     storage,
     logger: pino({ level: "silent" }),
-    config: { secret: "s", publicBaseUrl: "https://shelf.example" },
+    config: {
+      secret: "server-secret-of-at-least-32-characters",
+      publicBaseUrl: "https://shelf.example",
+    },
     testing: { runner: stubRunner() },
   });
   return { app, db, add, builds };
@@ -164,7 +167,7 @@ const form = async (app: ReturnType<typeof createShelfApp>, headers: Record<stri
     headers: {
       cookie: "storyshelf_session=nobody",
       "sec-fetch-site": "same-origin",
-      "x-csrf-token": getCsrfToken("s", "nobody"),
+      "x-csrf-token": getCsrfToken("server-secret-of-at-least-32-characters", "nobody"),
       ...headers,
     },
   });
@@ -210,7 +213,7 @@ describe("POST /projects/:slug/builds/cancel (the builds page form)", () => {
       database: db,
       storage,
       logger: pino({ level: "silent" }),
-      config: { secret: "s" },
+      config: { secret: "server-secret-of-at-least-32-characters" },
     });
     expect((await form(app)).status).toBe(404);
   });

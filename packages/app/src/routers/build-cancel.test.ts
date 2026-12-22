@@ -72,7 +72,10 @@ async function seed(status: string, testing = true, sent: string[] = []) {
     database: db,
     storage,
     logger: pino({ level: "silent" }),
-    config: { secret: "s", publicBaseUrl: "https://shelf.example" },
+    config: {
+      secret: "server-secret-of-at-least-32-characters",
+      publicBaseUrl: "https://shelf.example",
+    },
     notifications: { notifiers: [recordingNotifier(sent)] },
     ...(testing ? { testing: { runner: stubRunner() } } : {}),
   });
