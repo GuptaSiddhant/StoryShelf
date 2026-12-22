@@ -15,6 +15,10 @@ import type { LocalTarget } from "./targets.ts";
  * area keeps whatever an earlier frame drew there. With LCD text, a web font swapping in after the
  * fallback font was painted left the fallback glyph's colour fringe behind, so two fresh loads of
  * the same story differed by a few pixels depending on timing (#1605).
+ *
+ * `--force-webrtc-ip-handling-policy=disable_non_proxied_udp` keeps WebRTC on the context's proxy:
+ * a peer connection may use UDP only through it, which the egress proxy (`egress-proxy.ts`) does not
+ * offer, so WebRTC media falls back to proxied TCP or does not connect.
  */
 export const CHROMIUM_ARGS: readonly string[] = [
   "--disable-dev-shm-usage",
@@ -22,6 +26,7 @@ export const CHROMIUM_ARGS: readonly string[] = [
   "--disable-background-networking",
   "--mute-audio",
   "--disable-partial-raster",
+  "--force-webrtc-ip-handling-policy=disable_non_proxied_udp",
 ];
 
 /**
@@ -34,6 +39,18 @@ const HOST_OWNS_SIGNALS = {
   handleSIGTERM: false,
   handleSIGHUP: false,
 } as const;
+
+/**
+ * Firefox preferences for a local capture browser: loopback requests use the context's proxy like
+ * any other, so the egress proxy (`egress-proxy.ts`) sees them, and WebRTC gathers only proxied
+ * candidates (the same rule as Chromium's WebRTC flag above). Playwright's own Firefox build sets the
+ * first one too; it is stated here so the guard does not depend on that build's defaults.
+ */
+export const FIREFOX_PREFS: Readonly<Record<string, boolean | string>> = {
+  "network.proxy.allow_hijacking_localhost": true,
+  "network.proxy.no_proxies_on": "",
+  "media.peerconnection.ice.proxy_only": true,
+};
 
 /**
  * Launch `entry`'s engine. Playwright is loaded here, on first use, not at import: it costs
@@ -63,7 +80,11 @@ function launcherOf(
   playwright: typeof PlaywrightCoreModule,
 ): (channel: string | undefined) => Promise<Browser> {
   if (engine === "firefox") {
-    return async () => await playwright.firefox.launch(HOST_OWNS_SIGNALS);
+    return async () =>
+      await playwright.firefox.launch({
+        ...HOST_OWNS_SIGNALS,
+        firefoxUserPrefs: { ...FIREFOX_PREFS },
+      });
   }
   if (engine === "webkit") {
     return async () => await playwright.webkit.launch(HOST_OWNS_SIGNALS);

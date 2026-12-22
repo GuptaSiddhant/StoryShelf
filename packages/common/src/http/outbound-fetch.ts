@@ -95,6 +95,7 @@ const CROSS_ORIGIN_HEADERS = new Set([
   "accept-language",
   "content-type",
   "content-length",
+  "content-encoding",
   "user-agent",
 ]);
 
@@ -118,6 +119,9 @@ async function discard(response: Response): Promise<void> {
   }
 }
 
+/** Headers that describe a request body; a redirect that drops the body drops them too. */
+const BODY_HEADERS = new Set(["content-type", "content-length", "content-encoding"]);
+
 /** 303 (and 301/302 after a POST) become a bodiless GET, as `fetch` does. */
 function redirected(init: GuardedInit, status: number): GuardedInit {
   if (status === 307 || status === 308) {
@@ -125,7 +129,7 @@ function redirected(init: GuardedInit, status: number): GuardedInit {
   }
   const { body: _body, headers, ...rest } = init;
   const kept = Object.fromEntries(
-    Object.entries(headers).filter(([name]) => name.toLowerCase() !== "content-type"),
+    Object.entries(headers).filter(([name]) => !BODY_HEADERS.has(name.toLowerCase())),
   );
   return { ...rest, method: "GET", headers: kept };
 }

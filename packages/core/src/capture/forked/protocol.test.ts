@@ -57,6 +57,19 @@ describe("isParentMessage", () => {
     ).toBe(true);
   });
 
+  it("accepts the operator's outbound policy, and only in its own shape", () => {
+    expect(
+      isParentMessage({
+        type: "outbound",
+        policy: { allowHosts: ["a.internal"], allowHttp: true },
+      }),
+    ).toBe(true);
+    expect(isParentMessage({ type: "outbound", policy: {} })).toBe(true);
+    for (const policy of [undefined, "a.internal", { allowHosts: [1] }, { allowHttp: "yes" }]) {
+      expect(isParentMessage({ type: "outbound", policy })).toBe(false);
+    }
+  });
+
   it("rejects malformed pushes", () => {
     for (const bad of [
       null,

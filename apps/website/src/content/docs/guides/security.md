@@ -84,6 +84,10 @@ URLs the operator configures (AI providers, remote browsers, storage endpoints, 
 There is no analytics or telemetry in the server, and the only update check is the opt-out lookup above. The web UI ships its own scripts, styles and fonts and loads nothing from a CDN; the only content it can show from elsewhere is a profile picture, when your sign-in provider supplies one. The one exception is the API console at `/api/v1/docs`, which loads one pinned Swagger UI release from jsDelivr with Subresource Integrity hashes. Portal pages send `Content-Security-Policy: frame-ancestors 'self'` and `X-Frame-Options: DENY`, and every answer sends `X-Content-Type-Options: nosniff`.
 
 
+### The capture browser's network
+
+A local capture browser (Chromium, Firefox or WebKit) sends its web traffic through a proxy inside the runner, loopback requests included; Chromium and Firefox keep WebRTC on that proxy too, and WebKit's WebRTC UDP is not routed (see [Deployment](/guides/deployment/#capture-network)). The build's own files come from the runner's loopback server as before. A plain `http` request is fetched through the same outbound check as the URLs above, and an `https` or `wss` connection is tunnelled only to an address that passed it (public addresses, or a host in `outbound.allowHosts`), with each redirect checked again; the runner never decrypts the tunnelled traffic. Anything the check refuses is blocked, whether a page, a service worker or a WebSocket asked for it, so public fonts and images still load and the browser keeps its cache. Remote browsers are not affected: they reach the build over their own network. Run the capture worker where its network is isolated too (see [Deployment](/guides/deployment/#capture-network)).
+
 ## Hardening checklist
 
 1. **Turn on authentication** for any instance more than one person reaches, and choose [how people sign in](/guides/auth/).
@@ -93,8 +97,9 @@ There is no analytics or telemetry in the server, and the only update check is t
 5. **Keep tokens narrow.** A token has the role of the user who created it, so create the CI token from an account that is only a `developer` on that project, not a project or site admin. Keep `SHELF_ADMIN_TOKEN` out of routine uploads.
 6. **Limit who is a project `admin` or `approver`**, and who can reach the storage bucket and the database directly.
 7. **Pick what is public on purpose.** Leave `public_branch_regex` empty unless you want a branch's Storybook open to everyone.
-8. **Back up** the database and the storage together, or use [baseline export](/guides/portability/) for the baselines.
-9. **Stay current.** StoryShelf is pre-1.0 and security fixes go into the latest release only, so upgrade before reporting an issue on an older version.
+8. **Isolate the capture worker's network.** It runs uploaded code in a browser: give it egress to the internet only, with no route to internal services (see [Deployment](/guides/deployment/#capture-network)).
+9. **Back up** the database and the storage together, or use [baseline export](/guides/portability/) for the baselines.
+10. **Stay current.** StoryShelf is pre-1.0 and security fixes go into the latest release only, so upgrade before reporting an issue on an older version.
 
 ## Reporting a vulnerability
 

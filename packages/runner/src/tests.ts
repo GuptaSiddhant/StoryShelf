@@ -11,6 +11,7 @@ import type { Browser, Page } from "playwright-core";
 import { finishing, messageOf, outcomeOf, safeCloseBrowser, safeCloseServer } from "./browser.ts";
 import { isTimeoutError } from "./concurrency/adaptive-concurrency.ts";
 import { createPageLimiter } from "./concurrency/page-limiter.ts";
+import type { ContextProxy } from "./egress-proxy.ts";
 import { acquirePage } from "./pages.ts";
 import {
   assertReachable,
@@ -44,10 +45,10 @@ export async function runTestEntries(
     input.logger,
     launchContextOf(input, "tests", active.abort?.signal),
   );
-  const server = await serve(input, browser);
+  const server = await serve(input, browser, remote === undefined);
   active.browser = browser;
   return await finishing(
-    async () => await runAll(browser, server.url, input, active),
+    async () => await runAll(browser, server.url, { ...input, contextProxy: server.proxy }, active),
     async (failed, error) => {
       active.browser = null;
       await Promise.all([
@@ -65,6 +66,7 @@ async function runAll(
     target: CaptureTarget;
     gate?: SessionGate | undefined;
     maxPagesPerConnection?: number | undefined;
+    contextProxy?: ContextProxy | undefined;
   },
   active: ActiveRun,
 ): Promise<TestOutcome[]> {
@@ -93,10 +95,10 @@ async function runTestEntry(
   browser: Browser,
   baseUrl: string,
   test: StoryEntry,
-  input: PlaywrightTestsInput,
+  input: PlaywrightTestsInput & { contextProxy?: ContextProxy | undefined },
 ): Promise<TestOutcome & { timedOut?: boolean }> {
   const started = performance.now();
-  const lease = await acquirePage({ browser }, TEST_VIEWPORT);
+  const lease = await acquirePage({ browser, contextProxy: input.contextProxy }, TEST_VIEWPORT);
   let reusable = false;
   try {
     const report = await openAndWait(lease.page, baseUrl, test, input);

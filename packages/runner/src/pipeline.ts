@@ -33,7 +33,8 @@ import { TransientCaptureError } from "./capture-retry.ts";
 import { isTimeoutError } from "./concurrency/adaptive-concurrency.ts";
 import { createPageLimiter } from "./concurrency/page-limiter.ts";
 import { deliverCapture, pushRenderFailure } from "./deliver.ts";
-import { PagePool } from "./pages.ts";
+import { startEgressProxy, type ContextProxy } from "./egress-proxy.ts";
+import { PagePool, proxyOption } from "./pages.ts";
 import { measureRemote } from "./remote-environment.ts";
 import { RemoteBrowserLostError, browserLost } from "./remote-loss.ts";
 import type { RemoteTarget } from "./remote/remote-browser.ts";
@@ -57,6 +58,8 @@ import type {
 /** Where the browser finds the Storybook: the loopback server, or the URL core handed over. */
 interface Serving {
   url: string;
+  /** The egress proxy of a local browser (`egress-proxy.ts`); absent for a remote one. */
+  proxy?: ContextProxy | undefined;
   close(): Promise<void>;
 }
 
@@ -73,7 +76,7 @@ export async function renderAll(
   const launch = async (): Promise<Browser> =>
     await driver.launch(name, input.logger, launchContextOf(input, "render", active.abort?.signal));
   const browser = await launch();
-  const server = await serve(input, browser);
+  const server = await serve(input, browser, remote === undefined);
   logHostSizing(input, name, remote);
   const measured = remote
     ? await measureRemote(browser, remote.remote, {
@@ -89,7 +92,7 @@ export async function renderAll(
       })
     : undefined;
   const result = await runWithBrowser(
-    { ...input, retryRemoteCapture: remote !== undefined },
+    { ...input, retryRemoteCapture: remote !== undefined, contextProxy: server.proxy },
     active,
     browser,
     server,
@@ -187,9 +190,13 @@ export async function extractAll(
   const name = input.target ?? defaultTarget;
   assertReachable(name, driver.remote(name), input.storybookUrl);
   const browser = await driver.launch(name, input.logger, launchContextOf(input, "extract"));
-  const server = await serve(input, browser);
+  const server = await serve(input, browser, driver.remote(name) === undefined);
   return await finishing(
-    async () => await readParameters(browser, server.url, first.id, input.adapter),
+    async () =>
+      await readParameters(browser, server.url, first.id, {
+        custom: input.adapter,
+        proxy: server.proxy,
+      }),
     async (failed, error) => {
       await Promise.all([
         safeCloseBrowser(browser, failed ? "failed" : "finished", error),
@@ -226,8 +233,34 @@ function assertStorybookRoot(target: CaptureTarget, storybookUrl: string): void 
   }
 }
 
-/** The loopback server, or the URL given; a server that cannot start closes the browser it was for. */
+/**
+ * The loopback server, or the URL given; a server that cannot start closes the browser it was for.
+ * A `local` browser also gets an egress proxy for its contexts, closed with the server.
+ */
 export async function serve(
+  input: Pick<RunInput, "storybookDir" | "storybookUrl" | "staticCompression">,
+  browser: Browser,
+  local: boolean,
+): Promise<Serving> {
+  const serving = await serveBuild(input, browser);
+  return local ? await withEgressProxy(serving, browser) : serving;
+}
+
+async function withEgressProxy(serving: Serving, browser: Browser): Promise<Serving> {
+  const egress = await startEgressProxy({ base: serving.url }).catch(async (error: unknown) => {
+    await Promise.all([safeCloseBrowser(browser, "failed", error), safeCloseServer(serving)]);
+    throw error;
+  });
+  return {
+    url: serving.url,
+    proxy: egress.proxy,
+    close: async () => {
+      await Promise.all([egress.close(), serving.close()]);
+    },
+  };
+}
+
+async function serveBuild(
   input: Pick<RunInput, "storybookDir" | "storybookUrl" | "staticCompression">,
   browser: Browser,
 ): Promise<Serving> {
@@ -251,10 +284,10 @@ async function readParameters(
   browser: Browser,
   baseUrl: string,
   storyId: string,
-  custom: StorySourceAdapter | undefined,
+  options: { custom: StorySourceAdapter | undefined; proxy: ContextProxy | undefined },
 ): Promise<Record<string, StoryParameters>> {
-  const adapter: StorySourceAdapter = custom ?? new StorybookAdapter();
-  const page = await browser.newPage();
+  const adapter: StorySourceAdapter = options.custom ?? new StorybookAdapter();
+  const page = await browser.newPage(proxyOption(options.proxy));
   await page.goto(adapter.buildUrl(baseUrl, storyId), { waitUntil: "networkidle" });
   await adapter.waitForReady?.(page);
   return await extractAllParameters(page as unknown as RuntimeParamsPage);
@@ -309,7 +342,8 @@ function buildContext(browser: Browser, baseUrl: string, input: RunInput): Captu
     runA11y: input.runA11y,
     ...(input.logger ? { logger: input.logger } : {}),
     runtimeParams: createRuntimeParamsState(),
-    ...(input.reusePages ? { pagePool: new PagePool(browser) } : {}),
+    ...(input.contextProxy ? { contextProxy: input.contextProxy } : {}),
+    ...(input.reusePages ? { pagePool: new PagePool(browser, input.contextProxy) } : {}),
   };
 }
 
@@ -450,7 +484,7 @@ async function recycleBrowser(
   // A cancel that arrived while the old browser closed must not start a new one.
   throwIfCancelled(active);
   ctx.browser = await relaunch();
-  if (ctx.pagePool) ctx.pagePool = new PagePool(ctx.browser);
+  if (ctx.pagePool) ctx.pagePool = new PagePool(ctx.browser, ctx.contextProxy);
   active.browser = ctx.browser;
   logger?.info({}, "browser recycled");
 }

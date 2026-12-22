@@ -25,6 +25,7 @@ const fake = vi.hoisted(() => {
     screenshotErrors: [] as Error[],
     screenshots: 0,
     pagesOpened: 0,
+    proxied: false,
     connected: true,
     dropAfterScreenshots: null as number | null,
   };
@@ -83,14 +84,16 @@ const fake = vi.hoisted(() => {
   const browser = () => ({
     version: (): string => "131.0.1",
     isConnected: (): boolean => state.connected,
-    newPage: async () => {
+    newPage: async (options?: { proxy?: unknown }) => {
       state.pagesOpened += 1;
+      state.proxied ||= options?.proxy !== undefined;
       return await Promise.resolve(page);
     },
     // The default page pool opens a context per page and resets it between captures.
-    newContext: async () =>
+    newContext: async (options?: { proxy?: unknown }) =>
       await Promise.resolve({
         newPage: async () => {
+          state.proxied ||= options?.proxy !== undefined;
           state.pagesOpened += 1;
           return await Promise.resolve(page);
         },
@@ -157,6 +160,7 @@ beforeEach(async () => {
     screenshotErrors: [],
     screenshots: 0,
     pagesOpened: 0,
+    proxied: false,
     connected: true,
     dropAfterScreenshots: null,
   });
@@ -257,6 +261,8 @@ describe("a remote target", () => {
       "firefox@grid",
     ]);
     expect(fake.state.gotos[0]).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/iframe\.html/u);
+    // A remote browser reaches the build over its own network, never through the egress proxy.
+    expect(fake.state.proxied).toBe(false);
   });
 
   it("defaults to the first target, and lists the targets with how each is reached", () => {

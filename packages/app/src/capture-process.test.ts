@@ -1,9 +1,15 @@
 import type { CaptureRunner } from "@storyshelf/core/adapter/capture-runner";
+import type { ChildProcessHandle } from "@storyshelf/core/capture";
 import { createShelfLogger } from "@storyshelf/core/logger";
 import { fakeImageEngine } from "@storyshelf/core/test-helpers";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it, vi } from "vitest";
-import { childEnvOf, createForkedHandler, shouldForkCapture } from "./capture-process.ts";
+import {
+  childEnvOf,
+  createForkedHandler,
+  shouldForkCapture,
+  withOutbound,
+} from "./capture-process.ts";
 
 const logger = createShelfLogger({ level: "silent" });
 
@@ -15,6 +21,36 @@ function runner() {
     cancel: vi.fn(async () => {}),
   } as unknown as CaptureRunner;
 }
+
+/** A child handle that records what the parent sends it. */
+function handle(): { child: ChildProcessHandle; sent: unknown[] } {
+  const sent: unknown[] = [];
+  const child = {
+    send: (message: unknown) => {
+      sent.push(message);
+    },
+    onMessage: () => {},
+    onExit: () => {},
+    kill: () => {},
+  } as unknown as ChildProcessHandle;
+  return { child, sent };
+}
+
+describe("withOutbound", () => {
+  it("sends the operator's outbound policy to a new child before anything else", () => {
+    const { child, sent } = handle();
+    expect(withOutbound(child, { allowHosts: ["assets.internal"], allowHttp: true })).toBe(child);
+    expect(sent).toEqual([
+      { type: "outbound", policy: { allowHosts: ["assets.internal"], allowHttp: true } },
+    ]);
+  });
+
+  it("sends the strict default when no policy is configured", () => {
+    const { child, sent } = handle();
+    withOutbound(child);
+    expect(sent).toEqual([{ type: "outbound", policy: { allowHosts: [], allowHttp: false } }]);
+  });
+});
 
 describe("childEnvOf", () => {
   it("hands the image engine, diff threads and retries to the child, with the shard size", () => {

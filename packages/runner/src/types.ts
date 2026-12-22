@@ -11,6 +11,7 @@ import type {
 import type { StoryParameters } from "@storyshelf/core/adapter/capture-runner";
 import type { Logger } from "@storyshelf/core/logger";
 import type { Browser } from "playwright-core";
+import type { ContextProxy } from "./egress-proxy.ts";
 import type { PagePool } from "./pages.ts";
 import type { RemoteTarget } from "./remote/remote-browser.ts";
 import type { SessionGate } from "./remote/session-gate.ts";
@@ -111,6 +112,7 @@ export type RunInput = PlaywrightRenderInput & {
   maxPagesPerConnection?: number | undefined;
   staticCompression?: boolean | undefined;
   retryRemoteCapture?: boolean | undefined;
+  contextProxy?: ContextProxy | undefined;
 };
 
 /** Browser + adapter context shared by screenshot helpers. */
@@ -118,6 +120,8 @@ export interface ScreenshotContext {
   browser: Browser;
   /** Present when page reuse is on; replaced together with the browser. */
   pagePool?: PagePool;
+  /** The egress proxy of a local browser's contexts (`egress-proxy.ts`); absent for a remote one. */
+  contextProxy?: ContextProxy | undefined;
   adapter: StorySourceAdapter;
   baseUrl: string;
 }
