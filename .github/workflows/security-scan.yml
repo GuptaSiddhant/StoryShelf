@@ -3,9 +3,10 @@ name: Security scan
 # Nightly DAST (#1652): OWASP ZAP against a StoryShelf instance this job starts and seeds itself,
 # never a live deployment. A passive baseline scan of the UI (signed in) and an active scan of the
 # API from its OpenAPI document (with a project token). Rules and accepted findings live in
-# config/zap-rules.tsv: any FAIL-level alert fails the run. The repository is public, so the log and
-# the job summary carry no finding details: the reports are an artifact (7 days), and a high finding
-# shows in the summary only as "high finding, see artifact". See docs/testing.md, "Security scan".
+# config/zap-rules.tsv: any FAIL-level alert fails the run, and so does any high-risk alert. The
+# repository is public, so the log and the job summary carry no finding details: the reports are an
+# artifact (7 days), and a high finding shows in the summary only as "high finding, see artifact".
+# See docs/testing.md, "Security scan".
 on:
   schedule:
     - cron: "41 2 * * *"
@@ -142,6 +143,8 @@ jobs:
             if [ "$high" != "0" ]; then
               high="high finding, see artifact"
               high_any=1
+              # A high-risk alert fails the run even under a WARN rule.
+              verdict=1
             fi
             echo "| $scan | $result | $high | $(count 2) | $(count 1) | $(count 0) |" >>"$GITHUB_STEP_SUMMARY"
           done

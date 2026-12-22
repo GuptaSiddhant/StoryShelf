@@ -2,7 +2,8 @@
 # Read by zap-baseline.py and zap-api-scan.py (`-c`); only the rule id and the action count, the
 # third column is a note printed with the alert. Format: <rule id><TAB><action><TAB><note>.
 #
-# FAIL    any alert fails the run. The default for every rule.
+# FAIL    any alert fails the run. The default for every rule. A high-risk alert fails the run
+#         whatever its action here (the workflow's summary step).
 # WARN    reported, never fails the run: a finding accepted for triage, or a rule that is
 #         informational by nature. Anyone may add a WARN, listing it in the pull request body.
 # IGNORE  only the owner adds one (same policy as scripts/audit-exceptions.json), with a comment
@@ -22,6 +23,7 @@
 10096	WARN	(Timestamp Disclosure - Passive/release) accepted for triage (#1652)
 10098	WARN	(Cross-Domain Misconfiguration - Passive/release) accepted for triage (#1652)
 10202	WARN	(Absence of Anti-CSRF Tokens - Passive/release) accepted for triage (#1652)
+40014	WARN	(Cross Site Scripting (Persistent) - Active/release) accepted for triage (#1652): reported only as the low-risk JSON-response weakness; a high-risk alert fails the run anyway
 90003	WARN	(Sub Resource Integrity Attribute Missing - Passive/release) accepted for triage (#1652)
 90022	WARN	(Application Error Disclosure - Passive/release) accepted for triage (#1652)
 100000	WARN	(A Server Error response code was returned by the server - Passive/release) accepted for triage (#1652)
@@ -93,7 +95,6 @@
 40008	FAIL	(Parameter Tampering - Active/release)
 40009	FAIL	(Server Side Include - Active/release)
 40012	FAIL	(Cross Site Scripting (Reflected) - Active/release)
-40014	FAIL	(Cross Site Scripting (Persistent) - Active/release)
 40016	FAIL	(Cross Site Scripting (Persistent) - Prime - Active/release)
 40017	FAIL	(Cross Site Scripting (Persistent) - Spider - Active/release)
 40018	FAIL	(SQL Injection - Active/release)
