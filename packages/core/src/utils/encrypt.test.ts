@@ -1,4 +1,4 @@
-import { createDecipheriv, createHash, hkdfSync } from "node:crypto";
+import { createCipheriv, createDecipheriv, createHash, hkdfSync, randomBytes } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import {
   decrypt,
@@ -54,10 +54,23 @@ describe("secret rotation keys", () => {
 const LEGACY_CIPHERTEXT = "ARBNiSEcG-wkm1Me:P0BjI34p6Y7Oze0NXu9hfg:hYleH44ko8gSiUhvB2MR18ng";
 const LEGACY_SECRET = "legacy-test-secret-not-a-real-one";
 
+/** The HKDF key, derived independently of the module under test. */
+function hkdfKey(secret: string): Buffer {
+  return Buffer.from(hkdfSync("sha256", secret, "", "storyshelf/credential-encryption/v1", 32));
+}
+
+/** A row as a later release will write it: under the HKDF key. */
+function sealWithHkdf(secret: string, plaintext: string): string {
+  const iv = randomBytes(12);
+  const cipher = createCipheriv("aes-256-gcm", hkdfKey(secret), iv);
+  const enc = Buffer.concat([cipher.update(plaintext, "utf8"), cipher.final()]);
+  return [iv, cipher.getAuthTag(), enc].map((part) => part.toString("base64url")).join(":");
+}
+
 /** Decrypt with a given key, independently of the module under test. */
-function openWith(key: ArrayBuffer | Buffer, stored: string): string {
+function openWith(key: Buffer, stored: string): string {
   const [iv, tag, enc] = stored.split(":").map((part) => Buffer.from(part, "base64url"));
-  const decipher = createDecipheriv("aes-256-gcm", Buffer.from(key as ArrayBuffer), iv!);
+  const decipher = createDecipheriv("aes-256-gcm", key, iv!);
   decipher.setAuthTag(tag!);
   return Buffer.concat([decipher.update(enc!), decipher.final()]).toString("utf8");
 }
@@ -83,10 +96,25 @@ describe("key derivation", () => {
     expect(() => decryptCredential("new", LEGACY_CIPHERTEXT)).toThrow(UndecryptableCredentialError);
   });
 
-  it("writes new rows under the purpose-labelled HKDF key, not the bare hash", () => {
+  it("reads a row written under the HKDF key", () => {
+    expect(decryptWithKey("a", sealWithHkdf("a", "value"))).toEqual({
+      plaintext: "value",
+      keyUsed: "current",
+    });
+  });
+
+  it("reads a row written under the previous secret's HKDF key", () => {
+    const stored = sealWithHkdf("old", "value");
+    expect(decryptWithKey({ current: "new", previous: "old" }, stored)).toEqual({
+      plaintext: "value",
+      keyUsed: "previous",
+    });
+    expect(() => decryptCredential("new", stored)).toThrow(UndecryptableCredentialError);
+  });
+
+  it("still writes new rows under the earlier key, so the previous release reads them", () => {
     const stored = encrypt("a", "value");
-    const key = hkdfSync("sha256", "a", "", "storyshelf/credential-encryption/v1", 32);
-    expect(openWith(key, stored)).toBe("value");
-    expect(() => openWith(createHash("sha256").update("a").digest(), stored)).toThrow();
+    expect(openWith(createHash("sha256").update("a").digest(), stored)).toBe("value");
+    expect(() => openWith(hkdfKey("a"), stored)).toThrow();
   });
 });
