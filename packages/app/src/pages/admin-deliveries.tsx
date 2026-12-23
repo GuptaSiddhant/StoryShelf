@@ -1,3 +1,4 @@
+import { createUrlBuilder } from "@storyshelf/core/urls";
 import type { HtmlEscapedString } from "hono/utils/html";
 import type { RenderedContent } from "../shell/document.tsx";
 import {
@@ -14,6 +15,8 @@ import { Pager } from "./admin-jobs.tsx";
 import { renderAdminPage } from "./admin-layout.tsx";
 import type { IntegrationsView } from "./admin-system-integrations.tsx";
 import { IntegrationsCard } from "./admin-system-integrations.tsx";
+
+const urls = createUrlBuilder("/");
 
 /** One failed delivery: a job that ran out of retries or a failed log row, with the error redacted. */
 export interface FailedDeliveryView {
@@ -107,10 +110,10 @@ function FailedCard(props: {
         <VStack>
           <FailedTable rows={rows} />
           {all ? (
-            <Pager page={page} pages={pages} basePath="/admin/deliveries" />
+            <Pager page={page} pages={pages} section="deliveries" />
           ) : total > rows.length ? (
             <div>
-              <Button variant="secondary" size="sm" href="/admin/deliveries?page=1">
+              <Button variant="secondary" size="sm" href={urls.admin("deliveries", { page: "1" })}>
                 Show all {total}
               </Button>
             </div>

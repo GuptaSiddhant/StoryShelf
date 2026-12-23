@@ -67,7 +67,7 @@ function opensInNewTab(tag: string): boolean {
 
 const PAGE_UI_IMPORTS = /^\.\.\/ui\/(?:components\.tsx|css\.ts|styles\/review(?:-[a-z]+)?\.ts)$/u;
 const PAGE_SHELL_IMPORTS =
-  /^\.\.\/shell\/(?:document|csrf-field|form-page|preview-document)\.tsx$/u;
+  /^\.\.\/shell\/(?:document|csrf-field|form-page|inline-script|preview-document)\.tsx$/u;
 
 /** A page import that bypasses the facade, or reaches a shell module other than document and csrf-field. */
 function breaksPageContract(specifier: string): boolean {
@@ -277,6 +277,14 @@ describe("ui-building-blocks contract", () => {
     }
     // The word in prose, or as part of another name, is not a style attribute.
     expect(countMatches("// the style rules; unstyled = {}; restyle={1}", INLINE_STYLE)).toBe(0);
+  });
+
+  it("writes an inline script only through InlineScript, which carries the nonce", async () => {
+    const found = [...(await pageSources()), ...(await uiSources())]
+      .filter(({ file }) => !/\.(?:test|stories)\.tsx?$/u.test(file))
+      .filter(({ source }) => /<script[\s>]|\bon[a-z]+=\{/u.test(source))
+      .map(({ file }) => file);
+    expect(found).toEqual([]);
   });
 
   it("has no inline styles in src/ui/", async () => {

@@ -1,8 +1,11 @@
 import type { MigrationDecision } from "@storyshelf/core/adapter/database";
+import { createUrlBuilder } from "@storyshelf/core/urls";
 import type { ReleaseStatus } from "@storyshelf/core/utils";
 import type { HtmlEscapedString } from "hono/utils/html";
 import { whatsNewUrl } from "../docs-urls.ts";
 import { Alert, Badge, Card, Meta, SectionTitle, Stat, StatGroup } from "../ui/components.tsx";
+
+const urls = createUrlBuilder("/");
 
 /** Most release-note links the card lists; the rest are named by count. */
 export const NOTES_SHOWN = 10;
@@ -113,7 +116,7 @@ export function UpgradeAlert(props: {
   return (
     <Alert tone="info" title="Upgrade available">
       Version {latest} is published and this server is {newer.length} release(s) behind. See{" "}
-      <a href="/admin/server">Server</a> for the release notes.
+      <a href={urls.admin("server")}>Server</a> for the release notes.
     </Alert>
   );
 }

@@ -3,6 +3,7 @@
  * repository links waiting for a site admin, and the operator switch. Presentational: the router
  * hands it views that never hold a private key or a token.
  */
+import { createUrlBuilder } from "@storyshelf/core/urls";
 import type { HtmlEscapedString } from "hono/utils/html";
 import { csrfField } from "../shell/csrf-field.tsx";
 import type { RenderedContent } from "../shell/document.tsx";
@@ -26,6 +27,8 @@ import {
 } from "../ui/components.tsx";
 import { GitChannelsCard, type GitChannelView } from "./admin-git-channels.tsx";
 import { renderAdminPage } from "./admin-layout.tsx";
+
+const urls = createUrlBuilder("/");
 
 /** Where a connection's health probe stands. */
 export type GitHealthState = "ok" | "warning" | "failed" | "unknown";
@@ -132,7 +135,7 @@ function addConnection(primary: boolean): unknown {
     <Button
       variant={primary ? "primary" : "secondary"}
       size={primary ? "md" : "sm"}
-      href="/admin/git/connections/new"
+      href={urls.adminGitConnectionNew()}
     >
       Add connection
     </Button>
@@ -154,8 +157,8 @@ function ConnectionActions(props: {
       {connection.managed ? null : (
         <form
           method="post"
-          action={`/admin/git/connections/${connection.id}/remove`}
-          hx-post={`/admin/git/connections/${connection.id}/remove`}
+          action={urls.adminGitConnectionRemove(connection.id)}
+          hx-post={urls.adminGitConnectionRemove(connection.id)}
           hx-target="body"
           hx-confirm={`Remove ${connection.name}? Links through it stop posting.`}
         >
@@ -209,7 +212,7 @@ function RequestActions(props: {
     <HStack gap="sm" wrap={false}>
       <DialogLink
         dialogId={LINK_DIALOG_ID}
-        href={`/admin/git/links/${request.id}/approve`}
+        href={urls.adminGitLink(request.id, "approve")}
         variant="secondary"
         size="sm"
       >
@@ -218,7 +221,7 @@ function RequestActions(props: {
       {request.state === "pending" ? (
         <DialogLink
           dialogId={LINK_DIALOG_ID}
-          href={`/admin/git/links/${request.id}/refuse`}
+          href={urls.adminGitLink(request.id, "refuse")}
           variant="danger-secondary"
           size="sm"
         >
@@ -282,8 +285,8 @@ function SwitchCard(props: { on: boolean }): HtmlEscapedString | Promise<HtmlEsc
       <SectionTitle>Who may link repositories</SectionTitle>
       <Form
         method="post"
-        action="/admin/git/settings"
-        hx-post="/admin/git/settings"
+        action={urls.adminGitSettings()}
+        hx-post={urls.adminGitSettings()}
         hx-target="body"
       >
         {csrfField()}
@@ -311,8 +314,8 @@ function OriginNotice(props: {
   return props.origin === null ? (
     <Alert tone="warning" title="Connect GitHub needs a public origin">
       GitHub returns to this server's public address, and none is confirmed yet. Confirm it on the{" "}
-      <a href="/admin">System page</a>, or set <code>SHELF_PUBLIC_BASE_URL</code>. An existing App
-      and a GitLab token can still be added.
+      <a href={urls.admin()}>System page</a>, or set <code>SHELF_PUBLIC_BASE_URL</code>. An existing
+      App and a GitLab token can still be added.
     </Alert>
   ) : null;
 }

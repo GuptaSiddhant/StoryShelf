@@ -114,17 +114,21 @@ for (const [network, prefix] of [
   ["172.16.0.0", 12],
   ["192.0.0.0", 24],
   ["192.168.0.0", 16],
+  ["198.18.0.0", 15], // benchmarking, used inside networks
   ["224.0.0.0", 3],
 ] as const) {
   BLOCKED.addSubnet(network, prefix, "ipv4");
 }
 for (const [network, prefix] of [
-  ["::", 128],
-  ["::1", 128],
+  ["::", 96], // unspecified, loopback and IPv4-compatible
+  ["::ffff:0:0:0", 96], // IPv4-translated
   ["64:ff9b::", 96], // NAT64 reaches IPv4
+  ["64:ff9b:1::", 48], // local-use NAT64
+  ["2001::", 32], // Teredo embeds IPv4
   ["2002::", 16], // 6to4 embeds IPv4
   ["fc00::", 7], // unique-local
   ["fe80::", 10], // link-local
+  ["fec0::", 10], // site-local
   ["ff00::", 8], // multicast
 ] as const) {
   BLOCKED.addSubnet(network, prefix, "ipv6");

@@ -5,6 +5,7 @@ import { css, Style } from "../ui/css.ts";
 import { baseStyle } from "../ui/styles.ts";
 import { DARK_THEME, LIGHT_THEME } from "../ui/theme.ts";
 import { THEME_BOOT_SCRIPT } from "./boot-script.ts";
+import { InlineScript } from "./inline-script.tsx";
 
 const previewRoot = css`
   /* preview-root */
@@ -41,7 +42,7 @@ export const PreviewDocument: FC<{ title: string; children?: unknown }> = ({ tit
           </title>
           <style dangerouslySetInnerHTML={{ __html: baseStyle(light, dark) }} />
           <Style />
-          <script dangerouslySetInnerHTML={{ __html: THEME_BOOT_SCRIPT }} />
+          <InlineScript source={THEME_BOOT_SCRIPT} />
         </head>
         <body class={previewBody}>{children}</body>
       </html>

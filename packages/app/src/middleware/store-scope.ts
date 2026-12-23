@@ -15,6 +15,7 @@ import type { Context, Next } from "hono";
 import type { PublishService } from "../publish-setup.ts";
 import { runWithStore } from "../store.ts";
 import { sessionIdFrom } from "./csrf.ts";
+import { scriptNonceOf } from "./security-headers.ts";
 
 /** Dependencies scoped into the request store for router handlers. */
 export interface StoreScopeDeps {
@@ -68,6 +69,7 @@ export function storeScope(deps: StoreScopeDeps) {
         testing: deps.testing,
         skippedBuilds: deps.skippedBuilds === true,
         sessionId: sessionIdFrom(c),
+        scriptNonce: scriptNonceOf(c),
         enqueueCapture: deps.enqueueCapture,
         captureQueue: deps.captureQueue,
         capturesHere: deps.capturesHere,

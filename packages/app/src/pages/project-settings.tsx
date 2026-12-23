@@ -5,6 +5,7 @@ import type { Project } from "@storyshelf/core/schema";
 import type { ProjectGroupMapping } from "@storyshelf/core/schema";
 import { createUrlBuilder } from "@storyshelf/core/urls";
 import { DocumentLayout, type RenderedContent } from "../shell/document.tsx";
+import { InlineScript } from "../shell/inline-script.tsx";
 import { getStore, testingEnabled } from "../store.ts";
 import { PageHeader, SubNavLayout, VStack } from "../ui/components.tsx";
 import type { UnofferedIntegrationView } from "./integrations-unoffered.tsx";
@@ -261,7 +262,7 @@ function renderActiveTab(data: ProjectSettingsData, formState?: SettingsFormStat
             {sectionBody(section, data, data.formSection === section ? formState : undefined)}
           </div>
         ))}
-      <script dangerouslySetInnerHTML={{ __html: movedAnchorScript(data.project.slug) }} />
+      <InlineScript source={movedAnchorScript(data.project.slug)} />
     </VStack>
   );
 }

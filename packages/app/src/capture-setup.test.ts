@@ -18,7 +18,13 @@ import {
   CaptureLogModel,
   ProjectModel,
 } from "@storyshelf/core/models";
-import { makeDatabase, makeStorage, fakeImageEngine } from "@storyshelf/core/test-helpers";
+import {
+  makeDatabase,
+  makeStorage,
+  fakeImageEngine,
+  TEST_ORIGIN,
+  publicOriginOf,
+} from "@storyshelf/core/test-helpers";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it, vi } from "vitest";
 import { alreadyAlerted } from "./capture-alerts.ts";
@@ -66,7 +72,7 @@ function wire(
       {
         notifiers: [],
         buildState: { request: async () => {} },
-        publicOrigin: async () => await Promise.resolve("https://shelf.example.com"),
+        publicOrigin: publicOriginOf(TEST_ORIGIN),
       },
       logger,
       jobs,

@@ -19,6 +19,7 @@ import { parseTestResults, summarizeTests } from "../models/test-results.ts";
 import { buildScratchDir } from "../publish/scratch.ts";
 import { makeDatabase, makeStorage } from "../test-helpers/fake-adapters.ts";
 import { pngImageEngine } from "../test-helpers/png-image-engine.ts";
+import { publicOriginOf, TEST_ORIGIN } from "../test-helpers/public-origin.ts";
 import { JobAbortedError } from "../utils/job-aborted.ts";
 import { storybookDir, storybookZipPath } from "../utils/paths.ts";
 import { verifyStorybookToken } from "../utils/storybook-token.ts";
@@ -172,7 +173,7 @@ async function signedUrlLifetime(patch: Record<string, unknown>): Promise<number
     {
       ...options,
       secret: "s3cret-s3cret-s3cret",
-      publicOrigin: async () => await Promise.resolve("https://shelf.example.com"),
+      publicOrigin: publicOriginOf(TEST_ORIGIN),
     },
   );
   const call = render.mock.calls[0] as [{ storybookUrl?: string }] | undefined;
@@ -788,7 +789,7 @@ describe("executeCaptureJob", () => {
       expect(render).not.toHaveBeenCalled();
       const resolved = {
         ...withSecret,
-        publicOrigin: async () => await Promise.resolve("https://shelf.example.com"),
+        publicOrigin: publicOriginOf(TEST_ORIGIN),
       };
       await executeCaptureJob({ buildId }, resolved);
       expect(render).toHaveBeenCalledTimes(1);
@@ -812,7 +813,7 @@ describe("executeCaptureJob", () => {
           ...options,
           logger,
           secret: "s3cret-s3cret-s3cret",
-          publicOrigin: async () => await Promise.resolve("https://shelf.example.com"),
+          publicOrigin: publicOriginOf(TEST_ORIGIN),
         },
       );
       const urls = render.mock.calls.map(
@@ -856,7 +857,7 @@ describe("executeCaptureJob", () => {
           {
             ...options,
             secret: "s3cret-s3cret-s3cret",
-            publicOrigin: async () => await Promise.resolve("https://shelf.example.com"),
+            publicOrigin: publicOriginOf(TEST_ORIGIN),
           },
         ),
       ).rejects.toThrow(/goto failed/u);

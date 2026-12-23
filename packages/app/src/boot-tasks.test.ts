@@ -2,7 +2,7 @@ import type { ResolvedShelfOptions } from "@storyshelf/core/config";
 import { createShelfLogger } from "@storyshelf/core/logger";
 import { BuildModel, ProjectModel, SiteSettingsModel } from "@storyshelf/core/models";
 import { CONTENT_BACKFILL_KEY } from "@storyshelf/core/retention";
-import { makeDatabase, makeStorage } from "@storyshelf/core/test-helpers";
+import { makeDatabase, makeStorage, publicOriginOf } from "@storyshelf/core/test-helpers";
 import { storybookDir } from "@storyshelf/core/utils";
 import { describe, expect, it, vi } from "vitest";
 import { runBootTasks } from "./boot-tasks.ts";
@@ -45,7 +45,7 @@ function boot(
     config: {},
     logger: extra.logger ?? logger,
     notifiers: extra.notifiers ?? [],
-    publicOrigin: { url: async () => await Promise.resolve(extra.origin) },
+    publicOrigin: { url: publicOriginOf(extra.origin) },
   } as unknown as ServerRuntime;
   runBootTasks(
     cell,
@@ -126,7 +126,7 @@ async function replay(extra: Parameters<typeof boot>[1], ok = true) {
       config: {},
       logger,
       notifiers: extra?.notifiers ?? [{}],
-      publicOrigin: { url: async () => await Promise.resolve(extra?.origin) },
+      publicOrigin: { url: publicOriginOf(extra?.origin) },
     } as unknown as ServerRuntime,
     { request } as never,
   );
@@ -181,7 +181,7 @@ describe("runBootTasks: content uses backfill", () => {
       config: {},
       logger,
       notifiers: [],
-      publicOrigin: { url: async () => await Promise.resolve("") },
+      publicOrigin: { url: publicOriginOf("") },
     } as unknown as ServerRuntime;
     runBootTasks(cell, { database: db, storage } as unknown as ResolvedShelfOptions, runtime);
     await Promise.all(cell.background ?? []);

@@ -1,4 +1,5 @@
 import { Hono } from "hono";
+import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { csrf, getCsrfToken } from "./csrf.ts";
 
@@ -74,11 +75,36 @@ describe("csrf", () => {
     expect(getCsrfToken("test-secret", "secret-session.sig")).not.toContain("secret-session");
   });
 
-  it("still accepts a token in the earlier format that began with the session id", async () => {
+  it("reads only the timestamp and signature of a token", async () => {
     const current = getCsrfToken("test-secret", "session-a");
     const [, timestamp, signature] = current.split(":");
-    const legacy = `session-a:${timestamp}:${signature}`;
-    expect(await send("storyshelf_session=session-a", legacy)).toBe(200);
+    const relabelled = `session-a:${timestamp}:${signature}`;
+    expect(await send("storyshelf_session=session-a", relabelled)).toBe(200);
+  });
+
+  it.each([
+    ["signature", 2],
+    ["timestamp", 1],
+  ])("refuses a token with a tampered %s", async (_name, index) => {
+    const parts = getCsrfToken("test-secret", "session-a").split(":");
+    const part = parts[index] ?? "";
+    parts[index] = `${part.startsWith("1") ? "2" : "1"}${part.slice(1)}`;
+    expect(await send("storyshelf_session=session-a", parts.join(":"))).toBe(403);
+  });
+
+  it("refuses a truncated signature", async () => {
+    const token = getCsrfToken("test-secret", "session-a");
+    expect(await send("storyshelf_session=session-a", token.slice(0, -1))).toBe(403);
+  });
+
+  it("refuses a token signed with the earlier truncated SHA-256", async () => {
+    const timestamp = Date.now().toString(36);
+    const signature = createHash("sha256")
+      .update(`test-secret:session-a:${timestamp}`)
+      .digest("hex")
+      .slice(0, 16);
+    const earlier = `csrf:${timestamp}:${signature}`;
+    expect(await send("storyshelf_session=session-a", earlier)).toBe(403);
   });
 
   it("rejects a token minted for another session", async () => {

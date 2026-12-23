@@ -1,7 +1,10 @@
+import { createUrlBuilder } from "@storyshelf/core/urls";
 import { DocumentLayout, type RenderedContent } from "../shell/document.tsx";
 import { getStore, testingEnabled } from "../store.ts";
 import { Button, PageHeader, SubNavLayout } from "../ui/components.tsx";
 import { ADMIN_LABELS, adminHref, adminSectionsShown, type AdminSection } from "./admin-tabs.ts";
+
+const urls = createUrlBuilder("/");
 
 /**
  * The frame every System section shares: the page header (with "Invite a user" on every section, so
@@ -29,7 +32,7 @@ export function renderAdminPage(
       title={section === "overview" ? "System" : `System · ${label}`}
       nav={{
         active: "admin",
-        trail: section === "overview" ? [] : [{ label: "System", href: "/admin" }, { label }],
+        trail: section === "overview" ? [] : [{ label: "System", href: urls.admin() }, { label }],
       }}
     >
       <PageHeader
@@ -41,7 +44,7 @@ export function renderAdminPage(
         meta={options.meta}
         actions={
           store.authEnabled ? (
-            <Button variant="secondary" size="sm" href="/admin/invites/new">
+            <Button variant="secondary" size="sm" href={urls.adminInviteNew()}>
               Invite a user
             </Button>
           ) : null

@@ -78,6 +78,7 @@ export {
 } from "./schema-parity.ts";
 
 export { publicNetworkForTests } from "./public-network.ts";
+export { publicOriginOf, TEST_ORIGIN } from "./public-origin.ts";
 export { describeSchemaLevelContract, type SchemaLevelHarness } from "./schema-level-contract.ts";
 
 export { compareDdlShapes } from "./ddl-diff.ts";

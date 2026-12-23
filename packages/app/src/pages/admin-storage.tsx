@@ -1,5 +1,6 @@
 import type { LastPurge, ProjectRowCounts, ProjectStorageRow } from "@storyshelf/core/models";
 import type { PurgePreview } from "@storyshelf/core/retention";
+import { createUrlBuilder } from "@storyshelf/core/urls";
 import type { HtmlEscapedString } from "hono/utils/html";
 import type { RenderedContent } from "../shell/document.tsx";
 import {
@@ -17,6 +18,8 @@ import {
 } from "../ui/components.tsx";
 import { renderAdminPage } from "./admin-layout.tsx";
 import { formatBytes } from "./insights-model.ts";
+
+const urls = createUrlBuilder("/");
 
 /** One row of the per-project table: recorded content weight and row counts. */
 export interface ProjectUsageRowView extends ProjectStorageRow {
@@ -143,7 +146,7 @@ function ProjectsTable(props: {
           {props.rows.map((row) => (
             <tr>
               <td>
-                <a href={`/projects/${row.slug}`}>{row.name}</a>
+                <a href={urls.project(row.slug)}>{row.name}</a>
               </td>
               <td>{formatBytes(row.bytes)}</td>
               <td>{row.unsized > 0 ? <Badge tone="warning">{row.unsized}</Badge> : 0}</td>
@@ -169,12 +172,20 @@ function Pager(props: {
       </Meta>
       <HStack>
         {props.page > 1 ? (
-          <Button variant="secondary" size="sm" href={`/admin/storage?page=${props.page - 1}`}>
+          <Button
+            variant="secondary"
+            size="sm"
+            href={urls.admin("storage", { page: String(props.page - 1) })}
+          >
             Previous
           </Button>
         ) : null}
         {props.page < props.pages ? (
-          <Button variant="secondary" size="sm" href={`/admin/storage?page=${props.page + 1}`}>
+          <Button
+            variant="secondary"
+            size="sm"
+            href={urls.admin("storage", { page: String(props.page + 1) })}
+          >
             Next
           </Button>
         ) : null}
@@ -200,7 +211,7 @@ function ProjectsCard(props: {
             <Pager page={page} pages={pages} />
           ) : total > rows.length ? (
             <div>
-              <Button variant="secondary" size="sm" href="/admin/storage?page=1">
+              <Button variant="secondary" size="sm" href={urls.admin("storage", { page: "1" })}>
                 Show all {total}
               </Button>
             </div>

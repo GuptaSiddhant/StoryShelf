@@ -82,6 +82,12 @@ describe("an internal address written into the URL", () => {
     ["unique-local", "[fd12:3456::1]"],
     ["6to4 of a private address", "[2002:a00:1::]"],
     ["NAT64 of the metadata address", "[64:ff9b::a9fe:a9fe]"],
+    ["loopback, IPv4-compatible", "[::127.0.0.1]"],
+    ["loopback, IPv4-translated", "[::ffff:0:7f00:1]"],
+    ["local-use NAT64 of the metadata address", "[64:ff9b:1::a9fe:a9fe]"],
+    ["Teredo", "[2001:0:1::1]"],
+    ["site-local", "[fec0::1]"],
+    ["benchmarking", "198.19.255.254"],
     ["metadata", "169.254.169.254"],
     ["metadata, decimal", "2852039166"],
     ["metadata, hex", "0xa9fea9fe"],
@@ -143,7 +149,17 @@ describe("a public name that resolves to an internal address", () => {
 
   it("stays refused for metadata when the operator listed the name", async () => {
     configureOutbound({ allowHosts: ["gitlab.internal"], allowHttp: true });
-    for (const address of ["169.254.169.254", "fd00:ec2::254", "::ffff:a9fe:a9fe"]) {
+    for (const address of [
+      "169.254.169.254",
+      "fd00:ec2::254",
+      "::ffff:a9fe:a9fe",
+      "::a9fe:a9fe",
+      "::ffff:0:a9fe:a9fe",
+      "64:ff9b::a9fe:a9fe",
+      "64:ff9b:1::a9fe:a9fe",
+      "64:ff9b::6464:64c8",
+      "2002:a9fe:a9fe::1",
+    ]) {
       // oxlint-disable-next-line eslint/no-await-in-loop -- one policy, checked address by address
       const reason = await checkOutboundUrl("http://gitlab.internal/", answering(address));
       expect(reason, address).toBe("address-not-public");

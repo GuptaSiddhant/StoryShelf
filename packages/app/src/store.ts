@@ -16,6 +16,12 @@ import type { AuthUser } from "@storyshelf/core/types";
 import { AsyncLocalStorage } from "node:async_hooks";
 import type { PublishService } from "./publish-setup.ts";
 
+/** The nonce of one request's script policy, and whether a rendered page wrote it. */
+export interface ScriptNonce {
+  readonly value: string;
+  used: boolean;
+}
+
 /** Request-scoped dependencies and session state. */
 export interface Store {
   db: DatabaseAdapter;
@@ -25,6 +31,8 @@ export interface Store {
   logger: Logger;
   user: AuthUser | null;
   authEnabled: boolean;
+  /** The script policy's nonce; read it through `shell/script-nonce.ts` (absent in hand-built stores). */
+  scriptNonce?: ScriptNonce | undefined;
   /** Raw session cookie value ("default" when anonymous); binds CSRF tokens. */
   sessionId: string;
   /** `options.testing` is set: capture, compare and baselines run here (ADR 0006). */

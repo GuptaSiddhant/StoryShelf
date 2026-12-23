@@ -1,4 +1,5 @@
 import type { DirectoryUser, PendingInvite, UserDirectoryFilter } from "@storyshelf/core/models";
+import { createUrlBuilder } from "@storyshelf/core/urls";
 import type { HtmlEscapedString } from "hono/utils/html";
 import type { RenderedContent } from "../shell/document.tsx";
 import {
@@ -16,6 +17,8 @@ import {
   statusLabel,
 } from "../ui/components.tsx";
 import { renderAdminPage } from "./admin-layout.tsx";
+
+const urls = createUrlBuilder("/");
 
 /** One row of the People table: a directory user with their sign-in methods named. */
 export interface PeopleRowView extends DirectoryUser {
@@ -44,8 +47,7 @@ export function peopleHref(filter: UserDirectoryFilter, page: number): string {
   const query = new URLSearchParams();
   if (filter !== "all") query.set("filter", filter);
   if (page > 1) query.set("page", String(page));
-  const text = query.toString();
-  return text === "" ? "/admin/people" : `/admin/people?${text}`;
+  return urls.admin("people", Object.fromEntries(query));
 }
 
 function UsersTable(props: {
@@ -185,7 +187,7 @@ function InvitesCard(props: {
     <Card>
       <SectionTitle
         actions={
-          <Button variant="secondary" size="sm" href="/admin/invites/new">
+          <Button variant="secondary" size="sm" href={urls.adminInviteNew()}>
             Invite a user
           </Button>
         }

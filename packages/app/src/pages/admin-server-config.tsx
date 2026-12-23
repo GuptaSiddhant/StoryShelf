@@ -1,4 +1,5 @@
 import { settingGroupOf, type EffectiveSetting } from "@storyshelf/core/config";
+import { createUrlBuilder } from "@storyshelf/core/urls";
 import type { HtmlEscapedString } from "hono/utils/html";
 import { docsUrl } from "../docs-urls.ts";
 import {
@@ -12,6 +13,8 @@ import {
   Table,
   VStack,
 } from "../ui/components.tsx";
+
+const urls = createUrlBuilder("/");
 
 /** What the Server tab's Configuration card shows: the file's origin and every setting's line. */
 export interface ServerConfigView {
@@ -147,7 +150,7 @@ export function ConfigurationCard(props: {
         </VStack>
       )}
       <div>
-        <Button href={all ? "/admin/server" : "/admin/server?all=1"} variant="secondary" size="sm">
+        <Button href={urls.admin("server", all ? {} : { all: "1" })} variant="secondary" size="sm">
           {all ? "Show top settings" : "All settings"}
         </Button>
       </div>
