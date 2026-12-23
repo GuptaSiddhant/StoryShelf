@@ -600,6 +600,36 @@ describe("isSchemaFile and checkSchemaLine", () => {
   });
 });
 
+describe("checkSchemaLine and a bare none", () => {
+  const SCHEMA = "packages/db/src/postgres/ddl.ts";
+  it("refuses a bare none in any case, spacing or wrapping", () => {
+    const lines = [
+      "Schema: NONE",
+      "Schema:none",
+      "Schema:\tNone  ",
+      "Schema: none .",
+      "Schema: none\r",
+      "Schema: `none`",
+      "Schema: **None**",
+      "Schema: (none)",
+      "Schema: none!",
+      "Schema: no  schema  change",
+      "Schema: n / a",
+      "schema: none",
+    ];
+    for (const line of lines) {
+      const files = { ".changeset/a.md": changeset(`Added: a column\n\n${line}`) };
+      assert.equal(verdictOf([SCHEMA], files).ok, false, JSON.stringify(line));
+    }
+  });
+  it("passes a step that only starts with the word none", () => {
+    const files = {
+      ".changeset/a.md": changeset("Added: a column\n\nSchema: none-null default on `x`"),
+    };
+    assert.equal(verdictOf([SCHEMA], files).ok, true);
+  });
+});
+
 describe("databaseBlock", () => {
   it("says no schema changes when there is no real line", () => {
     assert.equal(

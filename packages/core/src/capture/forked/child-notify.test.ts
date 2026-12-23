@@ -12,6 +12,7 @@ import { createCaptureConsumer } from "../../jobs/consumer/index.ts";
 import { createDatabaseCaptureQueue } from "../../jobs/db-queue/index.ts";
 import { createShelfLogger } from "../../logger.ts";
 import { pngImageEngine } from "../../test-helpers/png-image-engine.ts";
+import { publicOriginOf, TEST_ORIGIN } from "../../test-helpers/public-origin.ts";
 import type * as DispatchModule from "../dispatch.ts";
 
 // The capture itself is stubbed: a pushed job only asks the publisher the child built to show the
@@ -47,7 +48,7 @@ function startChild(w: World) {
       notifiers: [w.git.provider],
       secret: w.deps.secret,
       config: {},
-      publicOrigin: async () => "https://shelf.example.com",
+      publicOrigin: publicOriginOf(TEST_ORIGIN),
       logger: silent,
     },
     {

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { BuildReviewModel } from "../models/build-review.ts";
 import { CaptureJobModel } from "../models/capture-job.ts";
 import { SnapshotModel } from "../models/snapshot.ts";
+import { publicOriginOf } from "../test-helpers/public-origin.ts";
 import { storybookDir } from "../utils/paths.ts";
 import { deliverBuildState, stateTargets } from "./deliver.ts";
 import { statusLog, world } from "./test-world.ts";
@@ -108,7 +109,7 @@ describe("deliverBuildState", () => {
     const w = await world();
     const deps = {
       ...w.deps,
-      publicOrigin: async () => await Promise.resolve("https://detected.example.com"),
+      publicOrigin: publicOriginOf("https://detected.example.com"),
     };
     await deliverBuildState(deps, { buildId: w.build.id, channelId: w.channelId });
     expect(w.git.calls[0]?.url).toBe(
@@ -120,7 +121,7 @@ describe("deliverBuildState", () => {
     const w = await world();
     const results = await Promise.all(
       [undefined, ""].map(async (origin) => {
-        const deps = { ...w.deps, publicOrigin: async () => await Promise.resolve(origin) };
+        const deps = { ...w.deps, publicOrigin: publicOriginOf(origin) };
         return await deliverBuildState(deps, { buildId: w.build.id, channelId: w.channelId });
       }),
     );
