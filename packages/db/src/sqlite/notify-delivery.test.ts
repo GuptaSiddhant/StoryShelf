@@ -14,7 +14,12 @@ import {
 import { createCaptureConsumer, createDatabaseCaptureQueue } from "@storyshelf/core/jobs";
 import { createShelfLogger } from "@storyshelf/core/logger";
 import { BuildModel, NotificationChannelModel, ProjectModel } from "@storyshelf/core/models";
-import { makeFakeStateNotifier, makeStorage } from "@storyshelf/core/test-helpers";
+import {
+  makeFakeStateNotifier,
+  makeStorage,
+  TEST_ORIGIN,
+  publicOriginOf,
+} from "@storyshelf/core/test-helpers";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -41,7 +46,7 @@ function depsFor(
     notifiers: [git.provider],
     secret: SECRET,
     config: {},
-    publicOrigin: async () => await Promise.resolve("https://shelf.example.com"),
+    publicOrigin: publicOriginOf(TEST_ORIGIN),
     flags: () => ({ testing: true, review: false }),
     logger: silent,
   };

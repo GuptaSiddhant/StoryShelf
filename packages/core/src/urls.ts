@@ -1,4 +1,7 @@
 import { contentHostLabel, isAliasLabel } from "./content-hosts.ts";
+import { adminLinks, type AdminUrls } from "./urls-admin.ts";
+
+export type { AdminUrls } from "./urls-admin.ts";
 
 /** Options of {@link UrlBuilder.component}. */
 export interface ComponentUrlOptions {
@@ -29,7 +32,7 @@ function componentQuery(options: ComponentUrlOptions | undefined, path?: string)
 }
 
 /** Type-safe URL builder for project pages and published Storybooks. */
-export interface UrlBuilder {
+export interface UrlBuilder extends AdminUrls {
   projectsList(): string;
   projects(): string;
   project(slug: string): string;
@@ -109,6 +112,14 @@ function attemptLinks(root: string): Pick<UrlBuilder, "attempts" | "attempt" | "
   };
 }
 
+/** The project settings pages. */
+function settingsLinks(root: string): Pick<UrlBuilder, "settings" | "settingsTab"> {
+  return {
+    settings: (slug) => `${root}/projects/${slug}/settings/general`,
+    settingsTab: (slug, tab) => `${root}/projects/${slug}/settings/${tab}`,
+  };
+}
+
 /**
  * Create a URL builder rooted at the given base URL.
  *
@@ -133,6 +144,7 @@ export function createUrlBuilder(baseUrl: string, contentHosts?: string): UrlBui
     projectsNew: () => `${root}/projects/new`,
     buildsList: (slug) => `${root}/projects/${slug}/builds`,
     ...attemptLinks(root),
+    ...adminLinks(root),
     buildsCancel: (slug) => `${root}/projects/${slug}/builds/cancel`,
     build: (slug, buildId) => `${root}/projects/${slug}/builds/${buildId}/diff`,
     buildDiff: (slug, buildId) => `${root}/projects/${slug}/builds/${buildId}/diff`,
@@ -164,8 +176,7 @@ export function createUrlBuilder(baseUrl: string, contentHosts?: string): UrlBui
       `${root}/projects/${slug}/storybook/${encodeURIComponent(key)}/${encodePath(value)}`,
     storybookBuild,
     ...commentLinks(root, storybookBuild),
-    settings: (slug) => `${root}/projects/${slug}/settings/general`,
-    settingsTab: (slug, tab) => `${root}/projects/${slug}/settings/${tab}`,
+    ...settingsLinks(root),
     short: (id) => `${root}/_/${id}/`,
   };
 }

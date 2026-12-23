@@ -1,3 +1,4 @@
+import { createUrlBuilder } from "@storyshelf/core/urls";
 import type { HtmlEscapedString } from "hono/utils/html";
 import type { RenderedContent } from "../shell/document.tsx";
 import { Alert, StatTile, VStack, statusLabel } from "../ui/components.tsx";
@@ -8,6 +9,8 @@ import { UpgradeAlert, upgradeAvailable } from "./admin-system-version.tsx";
 import { PausedNotices, TestingNotice, type AdminSystemData } from "./admin-system.tsx";
 import { adminHref, type AdminSection } from "./admin-tabs.ts";
 import { formatBytes } from "./insights-model.ts";
+
+const urls = createUrlBuilder("/");
 
 /** One tile of the overview: an area, its standing, one number and a link to the section. */
 interface OverviewTile {
@@ -167,19 +170,19 @@ function OverviewAlerts(props: {
       {originUnconfirmed ? (
         <Alert tone="warning" title="The public origin is not confirmed">
           Links in emails, commit statuses and signed Storybook URLs are not sent until it is. See{" "}
-          <a href="/admin/server">Server</a>.
+          <a href={urls.admin("server")}>Server</a>.
         </Alert>
       ) : null}
       {unreadable > 0 ? (
         <Alert tone="danger" title="Some credentials cannot be decrypted">
           {unreadable} stored credential(s) match no configured secret. See{" "}
-          <a href="/admin/server">Server</a>.
+          <a href={urls.admin("server")}>Server</a>.
         </Alert>
       ) : null}
       {undelivered > 0 ? (
         <Alert tone="warning" title="Some channels are not delivered to">
           {undelivered} stored channel(s) belong to a kind this server does not offer. See{" "}
-          <a href="/admin/deliveries#integrations">Deliveries › Integrations</a>.
+          <a href={`${urls.admin("deliveries")}#integrations`}>Deliveries › Integrations</a>.
         </Alert>
       ) : null}
     </VStack>
@@ -194,7 +197,7 @@ export function renderAdminOverviewPage(data: AdminSystemData): RenderedContent 
       <PausedNotices data={data} />
       {data.gitChannels && data.gitChannels.count > 0 ? (
         <div>
-          <GitChannelsWarning {...data.gitChannels} href="/admin/git" />
+          <GitChannelsWarning {...data.gitChannels} href={urls.admin("git")} />
         </div>
       ) : null}
       <TestingNotice data={data} />
