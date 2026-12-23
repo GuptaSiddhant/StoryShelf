@@ -1,4 +1,14 @@
-import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
+import { createCipheriv, createDecipheriv, createHash, hkdfSync, randomBytes } from "node:crypto";
+
+/** HKDF `info` label: the derived key is good for stored credentials and nothing else. */
+const KEY_PURPOSE = "storyshelf/credential-encryption/v1";
+
+/**
+ * The key new values are written with. It stays `"legacy"` for one release after reading HKDF
+ * values shipped, so a downgrade or a rolling deploy never meets a value it can't read
+ * (ADR 0053). Switching to `"hkdf"` is issue #1696.
+ */
+const WRITE_KEY: keyof typeof KEY_DERIVATIONS = "legacy";
 
 /** Current server secret plus the one it replaced, kept only to decrypt older rows. */
 export interface SecretKeys {
@@ -39,7 +49,7 @@ export function encrypt(input: SecretInput, plaintext: string): string {
   if (!secret) {
     throw new Error("Cannot encrypt: ShelfConfig.secret is not configured");
   }
-  const key = deriveKey(secret);
+  const key = KEY_DERIVATIONS[WRITE_KEY](secret);
   const iv = randomBytes(12);
   const cipher = createCipheriv("aes-256-gcm", key, iv);
   const enc = Buffer.concat([cipher.update(plaintext, "utf8"), cipher.final()]);
@@ -109,9 +119,21 @@ export function decryptCredential(input: SecretInput, ciphertext: string): strin
   }
 }
 
+/**
+ * One secret's plaintext, under either of its keys.
+ * GCM authenticates, so the wrong key throws instead of returning garbage.
+ */
 function decryptWith(secret: string, ciphertext: string): string {
-  const { iv, tag, enc } = parsePayload(ciphertext);
-  const decipher = createDecipheriv("aes-256-gcm", deriveKey(secret), iv);
+  const payload = parsePayload(ciphertext);
+  try {
+    return open(KEY_DERIVATIONS.hkdf(secret), payload);
+  } catch {
+    return open(KEY_DERIVATIONS.legacy(secret), payload);
+  }
+}
+
+function open(key: Buffer, { iv, tag, enc }: ReturnType<typeof parsePayload>): string {
+  const decipher = createDecipheriv("aes-256-gcm", key, iv);
   decipher.setAuthTag(tag);
   return Buffer.concat([decipher.update(enc), decipher.final()]).toString("utf8");
 }
@@ -129,12 +151,10 @@ function parsePayload(ciphertext: string): { iv: Buffer; tag: Buffer; enc: Buffe
   };
 }
 
-/**
- * Derive a 32-byte AES-256 key from the server secret.
- *
- * Reuses the existing `sha256` pattern (`utils/hash.ts`) so key derivation
- * is consistent with token hashing and session HMAC.
- */
-function deriveKey(secret: string): Buffer {
-  return createHash("sha256").update(secret).digest();
-}
+/** The two 32-byte AES-256 keys a server secret yields. Both are read; {@link WRITE_KEY} writes. */
+const KEY_DERIVATIONS = {
+  /** HKDF-SHA-256, bound to its purpose. */
+  hkdf: (secret: string): Buffer => Buffer.from(hkdfSync("sha256", secret, "", KEY_PURPOSE, 32)),
+  /** The bare SHA-256 of earlier releases. */
+  legacy: (secret: string): Buffer => createHash("sha256").update(secret).digest(),
+};
