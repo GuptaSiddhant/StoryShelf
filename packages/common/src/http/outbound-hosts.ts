@@ -27,6 +27,14 @@ METADATA.addSubnet("169.254.0.0", 16, "ipv4");
 // Single addresses as full-length subnets (the app's Storybook shim of `node:net` has only `addSubnet`).
 METADATA.addSubnet("100.100.100.200", 32, "ipv4");
 METADATA.addSubnet("fd00:ec2::254", 128, "ipv6");
+// The IPv4 ones again where IPv6 carries an IPv4 address: compatible, translated and NAT64.
+for (const prefix of ["::", "::ffff:0:", "64:ff9b::", "64:ff9b:1::"]) {
+  METADATA.addSubnet(`${prefix}a9fe:0`, 112, "ipv6");
+  METADATA.addSubnet(`${prefix}6464:64c8`, 128, "ipv6");
+}
+// 6to4 holds it right after its prefix.
+METADATA.addSubnet("2002:a9fe::", 32, "ipv6");
+METADATA.addSubnet("2002:6464:64c8::", 48, "ipv6");
 
 /** Whether `host` (a name or a literal address, brackets allowed) is a cloud metadata service. */
 export function isMetadataHost(host: string): boolean {

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import type { NotifierProvider } from "../adapters/notifier/index.ts";
+import { chatNotifiers } from "../integrations/chat/index.ts";
 import { makeDatabase } from "../test-helpers/fake-adapters.ts";
 import { overrideOutboundResolver } from "../utils/outbound.ts";
 import { GIT_CHANNELS_CLOSED } from "./git-channel.ts";
@@ -144,7 +145,7 @@ describe("NotificationChannelModel", () => {
   });
 
   it("refuses private or local chat and GitLab destinations when saved", async () => {
-    const kinds = ["slack", "teams", "gitlab"].map(
+    const kinds = ["slack-webhook", "teams-workflow", "gitlab"].map(
       (kind) =>
         ({
           metadata: { kind, schema: z.object({ host: z.string().optional() }) },
@@ -161,7 +162,7 @@ describe("NotificationChannelModel", () => {
       ];
       const slack = await Promise.all(
         urls.map((url) =>
-          NotificationChannelModel.validateInput(kinds, "slack", {}, undefined, url),
+          NotificationChannelModel.validateInput(kinds, "slack-webhook", {}, undefined, url),
         ),
       );
       const gitlab = await Promise.all(
@@ -177,7 +178,7 @@ describe("NotificationChannelModel", () => {
       expect(
         await NotificationChannelModel.validateInput(
           kinds,
-          "teams",
+          "teams-workflow",
           {},
           undefined,
           "https://hooks.example/x",
@@ -188,6 +189,22 @@ describe("NotificationChannelModel", () => {
       });
     } finally {
       restore();
+    }
+  });
+
+  it("checks the URL of every built-in chat provider that posts to one", async () => {
+    const posting = chatNotifiers.filter(({ metadata }) => metadata.kind !== "log");
+    expect(posting.length).toBeGreaterThan(1);
+    for (const { metadata } of posting) {
+      // oxlint-disable-next-line eslint/no-await-in-loop -- a few providers, one at a time
+      const result = await NotificationChannelModel.validateInput(
+        posting,
+        metadata.kind,
+        {},
+        undefined,
+        "https://127.0.0.1/h",
+      );
+      expect(result, metadata.kind).toMatchObject({ ok: false, field: "secret" });
     }
   });
 
