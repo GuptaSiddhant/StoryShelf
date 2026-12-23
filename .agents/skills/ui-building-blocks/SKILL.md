@@ -22,7 +22,7 @@ this — keep it green and lower its per-file style ceilings as you migrate.
   `Icon`, `Avatar`, `Kbd`, `Segmented`, `SubNavLayout`, `Table`,
   `Thumbnail`, `Dropdown`, `Progress`, `CompareStage`, `CodeBlock`,
   `FilterInput`, `RelativeTime`) and the shell (`../shell/document.tsx`: `DocumentLayout`;
-  `../shell/csrf-field.tsx`: `csrfField`; no other `shell/` module), plus shared cross-page style objects
+  `../shell/csrf-field.tsx`: `csrfField`; `../shell/inline-script.tsx`: `InlineScript`; no other `shell/` module), plus shared cross-page style objects
   (`../ui/styles/review.ts`: snapshot cards, comment threads;
   `../ui/styles/review-layout.ts`: review workspace layout) and
   `../ui/css.ts` (page-local one-off styles only — last resort after
@@ -133,6 +133,11 @@ closeDialog` (plus a refresh) or `HX-Redirect`; 400/409/422 re-render inside the
   bind `document` listeners once (look elements up lazily), and put
   per-render wiring in `inits`. Never add `document.addEventListener` at
   the top level of a re-executed script.
+- **Scripts carry the request's nonce** (#1679). A page's inline script is `<InlineScript source={…} />`,
+  never a raw `<script>`, an `on*=` handler, `hx-on`, a `js:` value or an `hx-trigger` filter (`[…]`):
+  the policy refuses them. A handler is a delegated listener in the client script. In a swapped answer
+  only scripts with that answer's nonce survive (`shell/swap-scripts.ts`). A block that polls while its
+  disclosure is open uses `data-poll-while-open`.
 - **Toasts come from the server.** On a successful mutation call
   `flash(c, "Saved")` (`routers/flash.ts`; `flashHx` for `/api/v1` routes so
   JSON clients get no cookie) _before_ the redirect/response — never on

@@ -1,4 +1,5 @@
 import type { ResolvedPublicOrigin, StoredPublicOrigin } from "@storyshelf/core/models";
+import { createUrlBuilder } from "@storyshelf/core/urls";
 import type { HtmlEscapedString } from "hono/utils/html";
 import { csrfField } from "../shell/csrf-field.tsx";
 import {
@@ -13,6 +14,8 @@ import {
 } from "../ui/components.tsx";
 import { FormDialog } from "./dialog-form.tsx";
 import { EDIT_ORIGIN_DIALOG } from "./public-origin-forms.tsx";
+
+const urls = createUrlBuilder("/");
 /** What the System page knows about the public origin. */
 export interface PublicOriginView {
   /** What background jobs use now (configured, platform or confirmed); `null` when nothing is confirmed. */
@@ -52,7 +55,7 @@ export function PublicOriginCard(props: {
       ) : (
         <Resolved resolved={resolved} />
       )}
-      {reports ? <div data-report-origin="/admin/public-origin/report" /> : null}
+      {reports ? <div data-report-origin={urls.adminPublicOrigin("report")} /> : null}
       {fixed ? null : <OriginActions learns={learns} stored={stored} />}
     </Card>
   );
@@ -72,7 +75,7 @@ function OriginActions(props: {
     <HStack>
       <DialogLink
         dialogId={EDIT_ORIGIN_DIALOG}
-        href="/admin/public-origin/edit"
+        href={urls.adminPublicOrigin("edit")}
         variant="secondary"
         size="sm"
       >
@@ -81,8 +84,8 @@ function OriginActions(props: {
       {stored === null ? null : (
         <form
           method="post"
-          action="/admin/public-origin/clear"
-          hx-post="/admin/public-origin/clear"
+          action={urls.adminPublicOrigin("clear")}
+          hx-post={urls.adminPublicOrigin("clear")}
           hx-target="body"
         >
           {csrfField()}

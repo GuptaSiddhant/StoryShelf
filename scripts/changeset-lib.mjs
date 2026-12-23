@@ -402,7 +402,8 @@ export function checkChangeset({ changed, added, labels, isPublished }) {
 export const SCHEMA_BREAK_LABEL = "schema-break";
 
 const SCHEMA_LINE = /^Schema:[ \t]*(?<step>\S.*)$/mu;
-const NO_SCHEMA_CHANGE = /^(?:none|no schema changes?|n\/a)\.?$/iu;
+/** A step that names nothing, whatever wraps it: `none`, `**None**`, `(n / a)`, `no schema change .` */
+const NO_SCHEMA_CHANGE = /^[\W_]*(?:none|no\s+schema\s+changes?|n\s*\/\s*a)[\W_]*$/iu;
 
 /**
  * What a `schema-break` pull request owes: a `Breaking:` changeset whose body has a `Schema:` line

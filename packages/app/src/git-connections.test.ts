@@ -2,7 +2,7 @@ import type { ResolvedShelfOptions } from "@storyshelf/core/config";
 import { gitlabGroup } from "@storyshelf/core/integrations";
 import { createShelfLogger } from "@storyshelf/core/logger";
 import { GitRepositoryLinkModel, ProjectModel } from "@storyshelf/core/models";
-import { makeDatabase } from "@storyshelf/core/test-helpers";
+import { makeDatabase, publicOriginOf } from "@storyshelf/core/test-helpers";
 import { describe, expect, it, vi } from "vitest";
 import { runBootTasks } from "./boot-tasks.ts";
 import { gitConnectionsOf, syncGitLinks } from "./git-connections.ts";
@@ -83,7 +83,7 @@ describe("syncGitLinks", () => {
         config: CONFIG,
         logger,
         notifiers: [{}],
-        publicOrigin: { url: async () => await Promise.resolve("https://shelf.example") },
+        publicOrigin: { url: publicOriginOf("https://shelf.example") },
       } as unknown as ServerRuntime,
       { request } as never,
     );
@@ -115,7 +115,7 @@ describe("syncGitLinks", () => {
         config: CONFIG,
         logger: { ...logger, warn, info: vi.fn(), child: () => logger },
         notifiers: [],
-        publicOrigin: { url: async () => await Promise.resolve() },
+        publicOrigin: { url: publicOriginOf() },
       } as unknown as ServerRuntime,
     );
     await Promise.all(cell.background ?? []);

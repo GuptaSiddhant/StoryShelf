@@ -3,6 +3,7 @@ import type { RetentionPause } from "@storyshelf/core/adapter/database";
 import { storybookHostingOf } from "@storyshelf/core/config";
 import type { ShelfConfig } from "@storyshelf/core/config";
 import type { CredentialProbe } from "@storyshelf/core/models";
+import { createUrlBuilder } from "@storyshelf/core/urls";
 import type { CaptureHostSummary } from "@storyshelf/core/utils";
 import type { HtmlEscapedString } from "hono/utils/html";
 import type { HealthReport } from "../routers/health-report.ts";
@@ -35,6 +36,8 @@ import { CaptureTargetsCard, type UnreachableView } from "./admin-system-targets
 import { VersionCard, type VersionView } from "./admin-system-version.tsx";
 import { NotificationsPausedNotice } from "./notifications-paused.tsx";
 import { RetentionPausedNotice } from "./retention-paused.tsx";
+
+const urls = createUrlBuilder("/");
 /** Data for the site-admin System page (adapters, health, safe config). */
 export interface AdminSystemData {
   report: HealthReport;
@@ -291,8 +294,8 @@ function CredentialsCard(props: {
       {rotating && probe.previous > 0 ? (
         <form
           method="post"
-          action="/admin/credentials/reencrypt"
-          hx-post="/admin/credentials/reencrypt"
+          action={urls.adminCredentialsReencrypt()}
+          hx-post={urls.adminCredentialsReencrypt()}
           hx-target="body"
         >
           {csrfField()}

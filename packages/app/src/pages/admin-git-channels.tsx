@@ -3,6 +3,7 @@
  * one-click move to an approved repository link, the warning that names the release in which they
  * stop (the move dialog is `git-channel-dialogs.tsx`). Presentational: a view never holds a token or a private key.
  */
+import { createUrlBuilder } from "@storyshelf/core/urls";
 import type { HtmlEscapedString } from "hono/utils/html";
 import {
   Alert,
@@ -13,6 +14,8 @@ import {
   SectionTitle,
   SummaryList,
 } from "../ui/components.tsx";
+
+const urls = createUrlBuilder("/");
 
 /** One remaining channel as site admins see it. */
 export interface GitChannelView {
@@ -99,7 +102,7 @@ export function GitChannelsCard(props: {
     actions: (
       <DialogLink
         dialogId={CHANNEL_DIALOG_ID}
-        href={`/admin/git/channels/${channel.id}/move`}
+        href={urls.adminGitChannelMove(channel.id)}
         variant="secondary"
         size="sm"
       >
