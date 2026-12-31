@@ -15,15 +15,28 @@ FLOCI_AZ_IMAGE="floci/floci-az@sha256:2fd1b14fb921e5039c81cb4faa1ae6d8c2cb4610c3
 APP='module.storyshelf.azurerm_container_app.app'
 export TF_VAR_name=shelf-emulated TF_IN_AUTOMATION=1
 
+# Who listens on the Azure ports: printed before the start and again if it fails (#1697).
+port_holders() {
+  echo "listeners on 443 and 80:"
+  sudo ss -ltnp '( sport = :443 or sport = :80 )'
+}
+
 # TLS on (the provider needs HTTPS metadata) with its CA trusted, and a user-defined network as
 # floci-az documents for its sidecars.
 start_floci_az() {
   mkdir -p "$RUNNER_TEMP/floci-az"
   docker network create floci-net >/dev/null || return 1
-  docker run -d --name floci-az --network floci-net -p 4577:4577 -p 443:4577 -p 80:4577 \
+  port_holders
+  # Published on 127.0.0.1 only, where /etc/hosts and localhost point: some runner VMs listen on
+  # 127.0.0.2:443 (outbound-proxy, actions/runner-images#15496), which blocks a bind on 0.0.0.0.
+  docker run -d --name floci-az --network floci-net \
+    -p 127.0.0.1:4577:4577 -p 127.0.0.1:443:4577 -p 127.0.0.1:80:4577 \
     -v /var/run/docker.sock:/var/run/docker.sock -v "$RUNNER_TEMP/floci-az:/app/data" \
     -e FLOCI_AZ_SERVICES_DOCKER_NETWORK=floci-net -e FLOCI_AZ_TLS_ENABLED=true \
-    -e FLOCI_AZ_SERVICES_CONTAINER_APPS_MOCKED=false "$FLOCI_AZ_IMAGE" || return 1
+    -e FLOCI_AZ_SERVICES_CONTAINER_APPS_MOCKED=false "$FLOCI_AZ_IMAGE" || {
+    port_holders
+    return 1
+  }
   for _ in $(seq 1 60); do
     curl -fsS http://localhost:4577/_floci/tls-cert -o "$RUNNER_TEMP/floci-az.crt" 2>/dev/null && break
     sleep 2
