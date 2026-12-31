@@ -1,6 +1,6 @@
 {
   "name": "create-storyshelf",
-  "version": "0.22.1",
+  "version": "0.23.0",
   "description": "Scaffold a StoryShelf server: npm create storyshelf.",
   "keywords": [
     "create",
