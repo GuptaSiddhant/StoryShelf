@@ -2,7 +2,13 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it, vi } from "vitest";
+// The bin and the instance module import these on demand. Imported here, the app's source graph is
+// transformed when the file is collected, not on the first test's timeout.
+import "../test-runner.ts";
+import "./__fixtures__/instance-app.ts";
 import { instanceDir, recordingIo, tablesOf } from "./__fixtures__/instance-dir.ts";
+import "./commands/migrate.ts";
+import "./commands/purge.ts";
 import { runServerBin } from "./main.ts";
 
 // A source run reports 0.0.0, which has no schema level; pin a release so `migrate` records one.
