@@ -58,5 +58,6 @@ Each current ADR below lists the archived ones it supersedes.
 | 0054 | Operator Git Connections and Approved Repository Links (accepted)            | — (amends 0014)                    |
 | 0055 | Shelf-Wide Defaults for New Projects (accepted)                              | —                                  |
 | 0056 | One Reviewable Server Config File; Environment for Secrets (accepted)        | — (amends 0050)                    |
+| 0057 | Light-DOM Custom Elements for Stateful UI Widgets (proposed)                 | — (amends 0012)                    |
 
 Implementation work is tracked in GitHub issues; the ordered pickup list is issue #370.
