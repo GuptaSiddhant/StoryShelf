@@ -12,7 +12,7 @@ import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { pino } from "pino";
 import { chromium, type Browser, type BrowserContext, type Page } from "playwright-core";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { createShelfApp } from "../index.tsx";
 import { getCsrfToken } from "../middleware/csrf.ts";
 import { stubAuth } from "../stub-auth.ts";
@@ -172,6 +172,11 @@ describe.skipIf(process.env["RUN_INTEGRATION"] !== "1")(
       await installWorker(page, running.base);
     });
 
+    // A test that fails while offline must not take the ones after it down with it.
+    afterEach(async () => {
+      await context?.setOffline(false);
+    });
+
     afterAll(async () => {
       await browser?.close();
       running?.server.close();
@@ -186,7 +191,8 @@ describe.skipIf(process.env["RUN_INTEGRATION"] !== "1")(
       await page.goto(`${running.base}/offline`);
       expect(await page.textContent("a")).toContain("Demo");
       await page.goto(`${running.base}/projects`);
-      expect(await page.textContent("h1")).toBe("You are offline");
+      expect(await page.textContent("h1")).toBe("Storybooks on this device");
+      expect(await page.textContent('[role="status"]')).toBe("You are offline");
       await context.setOffline(false);
     });
 

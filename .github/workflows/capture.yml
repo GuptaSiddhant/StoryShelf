@@ -1,6 +1,7 @@
 name: Capture
 
-# Reusable: real-browser capture tests, one matrix leg per Storybook fixture.
+# Reusable: real-browser capture tests, one matrix leg per Storybook fixture. The storybook-10 leg
+# also runs packages/app's browser suites, which use no fixture.
 # Called by ci.yml (storybook-10) and nightly.yml (every fixture).
 on:
   workflow_call:
@@ -45,7 +46,7 @@ jobs:
           fi
 
       - name: Build workspace packages
-        run: nubx turbo build --filter=@storyshelf/runner...
+        run: nubx turbo build --filter=@storyshelf/runner... --filter=@storyshelf/app...
 
       - name: Build fixture Storybook
         uses: ./.github/actions/build-fixture
@@ -62,6 +63,14 @@ jobs:
           # The switching gate writes both PNGs of every difference here (#1605). Not under
           # `.tmp/`: upload-artifact skips hidden directories.
           SHELF_GATE_ARTIFACTS_DIR: ${{ runner.temp }}/gate-evidence
+        run: nub run test:integration
+
+      # Once per run: these suites need only Chromium, and every caller runs the storybook-10 leg.
+      - name: Real-browser app tests
+        if: ${{ !cancelled() && matrix.fixture == 'storybook-10' }}
+        working-directory: packages/app
+        env:
+          RUN_INTEGRATION: "1"
         run: nub run test:integration
 
       - name: Upload switching-gate evidence
