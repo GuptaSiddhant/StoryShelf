@@ -17,6 +17,38 @@ describe("linkedStory", () => {
   });
 
   it.each([
+    "größe--default",
+    "コンポーネント--default",
+    "色・サイズ（大）--既定",
+    "हिन्दी--मूल",
+    "button-🎉--a·b",
+    "👩‍💻--50€",
+  ])("accepts %s, an id Storybook makes from a title", (storyId) => {
+    const story = { storyId, viewMode: undefined };
+    for (const query of [`?storyId=${encodeURIComponent(storyId)}`, `?path=/story/${storyId}`]) {
+      expect(linkedStory(at(query))).toEqual(story);
+    }
+  });
+
+  it.each([" ", "\u00A0", "\u3000", "\n", "\0", "\u0085", '"', "'", "`", "“", "’", "«", "<", ">"])(
+    "refuses an id holding %j",
+    (character) => {
+      const id = encodeURIComponent(`ö${character}ö`);
+      expect(linkedStory(at(`?storyId=${id}`))).toBeNull();
+      expect(linkedStory(at(`?path=/story/${id}`))).toBeNull();
+      expect(managerSearch(at(`?storyId=${id}`))).toBeUndefined();
+    },
+  );
+
+  it.each(["\\", ":", "\u202E", "\u2028", "&", "=", "+", "|", "?", "#", "%"])(
+    "refuses an id holding %j too",
+    (character) => {
+      const id = encodeURIComponent(`ö${character}ö`);
+      expect(linkedStory(at(`?storyId=${id}`))).toBeNull();
+    },
+  );
+
+  it.each([
     "",
     "?path=",
     "?path=/settings/about",
@@ -37,6 +69,8 @@ describe("managerSearch", () => {
     ["?id=a--b", "?path=%2Fstory%2Fa--b"],
     ["?storyId=a--b&viewMode=docs", "?path=%2Fdocs%2Fa--b"],
     ["?storyId=a--b&path=/story/c--d", "?path=%2Fstory%2Fa--b"],
+    ["?storyId=größe--a", "?path=%2Fstory%2Fgr%C3%B6%C3%9Fe--a"],
+    ["?storyId=色--a&viewMode=docs", "?path=%2Fdocs%2F%E8%89%B2--a"],
     ["?globals=theme:dark&storyId=a--b", "?path=%2Fstory%2Fa--b&globals=theme%3Adark"],
   ])("maps %s to the manager's path", (query, search) => {
     expect(managerSearch(at(query))).toBe(search);

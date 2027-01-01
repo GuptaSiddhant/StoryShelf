@@ -35,7 +35,8 @@ and the preview's `?id=<id>`.
 - The landing page (`trusted`, `sandboxed`) frames the story any of them names.
 - Where the link ends at a Storybook manager (a short link in any mode, a content host), `?storyId=` and
   `?id=` become `?path=`, the only form the manager reads; other parameters (`globals`, `args`) are kept.
-- A value that is not a plain story id is never turned into a path; the link opens the Storybook's default.
+- An id may hold what Storybook's `sanitize` keeps, in any script (`größe--default`), and is percent-encoded.
+  A value with whitespace, control characters, quotes or ASCII symbols is no id; the link opens the default story.
 
 ### Subdomain hosting and legacy links
 

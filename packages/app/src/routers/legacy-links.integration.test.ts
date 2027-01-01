@@ -27,6 +27,8 @@ const PORTAL = `https://${BASE}`;
 const hostOf = (id: string): string => `https://${id.toLowerCase()}.${BASE}`;
 const admin = { id: "u1", email: "a@example.com", name: "Ada", role: "admin" as const };
 const stranger = { id: "u2", email: "b@example.com", name: "Bo", role: "member" as const };
+/** Ids Storybook makes from the titles "Größe" and "コンポーネント". */
+const INTERNATIONAL_IDS = ["größe--default", "コンポーネント--default"];
 const NAV = { "sec-fetch-mode": "navigate", "sec-fetch-dest": "document" };
 const SUBDOMAIN: StorybookHostingConfig = { mode: "subdomain", baseDomain: BASE };
 
@@ -206,6 +208,22 @@ describe("legacy links in subdomain mode", () => {
     }
   });
 
+  it("carries accented and CJK story ids to the content host, percent-encoded", async () => {
+    const { app } = await boot({ hosting: SUBDOMAIN });
+    for (const id of INTERNATIONAL_IDS) {
+      const encoded = encodeURIComponent(id);
+      const target = `${hostOf(OLD)}/?path=%2Fstory%2F${encoded}`;
+      for (const link of [
+        `/projects/open-project/storybook?path=%2Fstory%2F${encoded}`,
+        `/projects/open-project/storybook?storyId=${encoded}`,
+        `/_/open-project?storyId=${encoded}`,
+      ]) {
+        // oxlint-disable-next-line eslint/no-await-in-loop -- sequential, short
+        expect(locationOf(await follow(app, `${PORTAL}${link}`)), link).toBe(target);
+      }
+    }
+  });
+
   it("carries an alias-host deep link all the way to the content host", async () => {
     const { app } = await boot({ hosting: SUBDOMAIN });
     const alias = await get(app, `https://open-project.${BASE}/?storyId=a--b`);
@@ -343,6 +361,26 @@ describe("legacy links in path-hosting modes", () => {
           // oxlint-disable-next-line eslint/no-await-in-loop -- sequential, short
           expect(await page.text(), query).toContain(`src="${src}"`);
         }
+      }
+    });
+
+    it(`opens accented and CJK story ids (${name})`, async () => {
+      const { app } = await boot(hosting ? { hosting } : {});
+      for (const id of INTERNATIONAL_IDS) {
+        const encoded = encodeURIComponent(id);
+        for (const query of [`?path=/story/${encoded}`, `?storyId=${encoded}`]) {
+          // oxlint-disable-next-line eslint/no-await-in-loop -- sequential, short
+          const page = await follow(app, `${PORTAL}/projects/open-project/storybook${query}`);
+          // oxlint-disable-next-line eslint/no-await-in-loop -- sequential, short
+          const html = await page.text();
+          expect(html, query).toContain(`src="./iframe.html?id=${encoded}"`);
+          expect(html, query).toContain(`/storybook/build/${OLD}/?storyId=${encoded}"`);
+        }
+        // oxlint-disable-next-line eslint/no-await-in-loop -- sequential, short
+        const mapped = await get(app, `${PORTAL}/_/open-project/?storyId=${encoded}`);
+        expect(locationOf(mapped)).toBe(`/_/open-project/?path=%2Fstory%2F${encoded}`);
+        // oxlint-disable-next-line eslint/no-await-in-loop -- sequential, short
+        expect((await get(app, `${PORTAL}${locationOf(mapped)}`)).status).toBe(200);
       }
     });
 

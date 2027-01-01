@@ -11,8 +11,16 @@ export interface LinkedStory {
   viewMode: "docs" | undefined;
 }
 
-const STORY_ID = /^[a-zA-Z0-9._/-]+$/u;
-const MANAGER_PATH = /^\/(?<view>story|docs)\/(?<id>[a-zA-Z0-9._-]+)$/u;
+/**
+ * What a story id may hold; the one check for every link form. Storybook's `sanitize` replaces ASCII
+ * punctuation and keeps the rest of a title, so an id can hold any script's letters, marks and digits,
+ * and non-ASCII symbols and punctuation (`größe--default`, `button-🎉--a`, `色・大--a`), with the
+ * zero-width joiners that emoji and some scripts need. Whitespace, control characters, quotes and
+ * every other ASCII symbol are refused.
+ */
+const STORY_ID =
+  /^(?:[\p{L}\p{M}\p{N}._/-]|\u200C|\u200D|(?![\p{ASCII}\p{Pi}\p{Pf}])[\p{S}\p{P}])+$/u;
+const MANAGER_PATH = /^\/(?<view>story|docs)\/(?<id>[^/]+)$/u;
 
 /** The story a landing link names, or null: `storyId` first, then `path`, then `id`. */
 export function linkedStory(url: string): LinkedStory | null {
@@ -53,5 +61,7 @@ function storyParam(params: URLSearchParams, name: "storyId" | "id"): LinkedStor
 
 function managerPath(path: string): LinkedStory | null {
   const { view, id } = MANAGER_PATH.exec(path)?.groups ?? {};
-  return id ? { storyId: id, viewMode: view === "docs" ? "docs" : undefined } : null;
+  return id && STORY_ID.test(id)
+    ? { storyId: id, viewMode: view === "docs" ? "docs" : undefined }
+    : null;
 }
