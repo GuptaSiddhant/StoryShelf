@@ -19,6 +19,14 @@ Until 1 January 2027, every 0.x release can break things, and nothing old is kep
 
 From 2027-01-01 the compatibility rules apply again: one release of rollback, expand-then-contract schema changes and one minor release of deprecated re-exports.
 
+## 0.24.0 (in progress)
+
+### Roll back no further than 0.23.0
+
+**Who is affected:** anyone who might roll this release back. Stored credentials (webhook secrets, notification-channel and git secrets, design credentials and user connection tokens) are now written with a key derived by HKDF. 0.23.0 reads them; older releases cannot.
+
+**What to do:** nothing to upgrade, and existing rows stay readable. If you roll back, go to 0.23.0 at the oldest. To go further back, restore your [backup](/guides/backup-restore/).
+
 ## 0.23.0 (in progress)
 
 ### Secrets need 32 characters

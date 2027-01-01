@@ -4,11 +4,10 @@ import { createCipheriv, createDecipheriv, createHash, hkdfSync, randomBytes } f
 const KEY_PURPOSE = "storyshelf/credential-encryption/v1";
 
 /**
- * The key new values are written with. It stays `"legacy"` for one release after reading HKDF
- * values shipped, so a downgrade or a rolling deploy never meets a value it can't read
- * (ADR 0053). Switching to `"hkdf"` is issue #1696.
+ * The key new values are written with. 0.23.0 is the oldest release that reads it (ADR 0053).
+ * Rows written before keep the legacy key until their next write, so both are still read.
  */
-const WRITE_KEY: keyof typeof KEY_DERIVATIONS = "legacy";
+const WRITE_KEY: keyof typeof KEY_DERIVATIONS = "hkdf";
 
 /** Current server secret plus the one it replaced, kept only to decrypt older rows. */
 export interface SecretKeys {
