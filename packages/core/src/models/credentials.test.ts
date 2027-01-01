@@ -203,7 +203,8 @@ describe("rows written under the legacy key", () => {
     const result = await reencryptCredentials(db, { current: NEW, previous: LEGACY_SECRET });
 
     expect(result).toEqual({ reencrypted: 1, failed: 0, unreadable: [] });
-    expect(openWithHkdf(NEW, String(await stored()))).toBe("stored-before-hkdf");
+    const rewritten = String(await stored());
+    expect(openWithHkdf(NEW, rewritten)).toBe("stored-before-hkdf");
   });
 
   it("are left as they are under the current secret", async () => {
