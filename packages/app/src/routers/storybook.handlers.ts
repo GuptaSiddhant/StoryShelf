@@ -17,6 +17,7 @@ import {
 } from "./published-access.ts";
 import { publishedRelativePath, servePublishedFile } from "./published-files.ts";
 import { redirectToReadGrant } from "./read-grants.ts";
+import { linkedStory, managerSearch } from "./story-link.ts";
 
 type Access = NonNullable<Awaited<ReturnType<typeof publishedAccess>>>;
 
@@ -113,6 +114,26 @@ function searchOf(c: Context): string {
 }
 
 /**
+ * A short link without its trailing slash: always redirected, whether or not the id exists, with the
+ * query kept. The checks (and the 404) belong to the trailing-slash route, so a caller without a role
+ * cannot tell a project from a missing one (#497).
+ */
+export function redirectToShortLink(c: Context): Response {
+  const id = c.req.param("id") ?? "";
+  return c.redirect(`/_/${encodeURIComponent(id)}/${searchOf(c)}`, 302);
+}
+
+/**
+ * The hop that turns a short link's `?storyId=` into the `?path=` its manager reads, or null when the
+ * link needs none. Only the root opens the manager; a file's query is its own.
+ */
+function shortStoryRedirect(c: Context, link: ShortLink): Response | null {
+  const { project, build, isUlid, rest } = link;
+  const search = rest === "" ? managerSearch(c.req.url) : undefined;
+  return search ? c.redirect(`/_/${isUlid ? build.id : project.slug}/${search}`, 302) : null;
+}
+
+/**
  * Short link `/_/:id/*`: a 26-char ULID is that exact build, whatever its status (visibility check
  * only); any other id is a project slug → latest approved build on the default branch, else 404
  * (no fallback to feature-branch or unreviewed builds). No fall-through on ULID.
@@ -140,6 +161,7 @@ async function serveShortBuild(c: Context, link: ShortLink): Promise<Response> {
     });
   }
   const served =
+    shortStoryRedirect(c, link) ??
     redirectForHosting(c, { project, build, access, rest }) ??
     (await servePublishedFile(c, {
       projectId: project.id,
@@ -236,19 +258,6 @@ async function serveBuildFile(
   return served ?? c.notFound();
 }
 
-/**
- * The query the build's own manager reads for a `?storyId=` / `?viewMode=docs` link (the portal's
- * copy-link form): `?path=/story/<id>` or `?path=/docs/<id>`. `undefined` keeps the request's query.
- */
-function managerSearch(c: Context): string | undefined {
-  const id = c.req.query("storyId")?.trim() ?? "";
-  if (id === "" || !/^[a-zA-Z0-9._/-]+$/u.test(id)) {
-    return undefined;
-  }
-  const view = c.req.query("viewMode") === "docs" ? "docs" : "story";
-  return `?path=${encodeURIComponent(`/${view}/${id}`)}`;
-}
-
 async function storybookLanding(
   c: Context,
   project: Project,
@@ -265,16 +274,11 @@ async function storybookLanding(
       build,
       access,
       rest: "",
-      search: managerSearch(c),
+      search: managerSearch(c.req.url),
     });
   }
-  const storyId = c.req.query("storyId") ?? c.req.query("id") ?? undefined;
-  const viewMode = c.req.query("viewMode") === "docs" ? "docs" : undefined;
-  return c.html(
-    renderStorybookPage(project, build, project.slug, { storyId, viewMode }),
-    200,
-    headers,
-  );
+  const story = linkedStory(c.req.url) ?? undefined;
+  return c.html(renderStorybookPage(project, build, project.slug, story), 200, headers);
 }
 
 /** The label value in `/projects/:slug/storybook/:key/<value>`, or null when absent or malformed. */

@@ -198,7 +198,8 @@ const COPY_LINK_SCRIPT = `document.addEventListener("click", function (e) {
 /**
  * Landing page for a published Storybook build. Presents the live Storybook
  * (via an iframe against the same build's statics) with the project chrome, so
- * the URL is shareable with designers/managers (ADR 0011).
+ * the URL is shareable with designers/managers (ADR 0011). `options` is a story `linkedStory`
+ * (`routers/story-link.ts`) accepted; the ids are only encoded here, not checked again.
  */
 export function renderStorybookPage(
   project: Project,
@@ -241,12 +242,8 @@ export function renderStorybookPage(
 }
 
 function storybookIframeSrc(storyId?: string, viewMode?: "docs"): string {
-  const id = storyId?.trim() ?? "";
-  if (id !== "" && /^[a-zA-Z0-9._/-]+$/u.test(id)) {
-    const mode = viewMode === "docs" ? "&viewMode=docs" : "";
-    return `./iframe.html?id=${encodeURIComponent(id)}${mode}`;
-  }
-  return "./iframe.html";
+  const mode = viewMode === "docs" ? "&viewMode=docs" : "";
+  return storyId ? `./iframe.html?id=${encodeURIComponent(storyId)}${mode}` : "./iframe.html";
 }
 
 function storybookCopyUrl(
@@ -255,10 +252,7 @@ function storybookCopyUrl(
   storyId?: string,
   viewMode?: "docs",
 ): string {
-  const id = storyId?.trim() ?? "";
-  if (id !== "" && /^[a-zA-Z0-9._/-]+$/u.test(id)) {
-    const mode = viewMode === "docs" ? "&viewMode=docs" : "";
-    return `/projects/${slug}/storybook/build/${buildId}/?storyId=${encodeURIComponent(id)}${mode}`;
-  }
-  return `/projects/${slug}/storybook/build/${buildId}/`;
+  const page = `/projects/${slug}/storybook/build/${buildId}/`;
+  const mode = viewMode === "docs" ? "&viewMode=docs" : "";
+  return storyId ? `${page}?storyId=${encodeURIComponent(storyId)}${mode}` : page;
 }

@@ -2,6 +2,7 @@ import type { ShelfRouter } from "../app-types.ts";
 import {
   redirectToLabelBuild,
   redirectToLatestBuild,
+  redirectToShortLink,
   serveBuildStorybook,
   serveShortLink,
 } from "./storybook.handlers.ts";
@@ -14,11 +15,7 @@ export function registerStorybook(app: ShelfRouter): void {
   app.get("/projects/:slug/storybook", async (c) => await redirectToLatestBuild(c));
 
   // Short link canonical is /_/:id/ with trailing slash (so relative ./sb-manager/... resolves).
-  app.get("/_/:id", (c) => {
-    // Always redirect, whether or not the id exists: the checks (and the 404) belong to the
-    // trailing-slash route, so a caller without a role cannot tell a project from a missing one (#497).
-    return c.redirect(`/_/${encodeURIComponent(c.req.param("id"))}/`, 302);
-  });
+  app.get("/_/:id", (c) => redirectToShortLink(c));
   app.get("/_/:id/*", async (c) => await serveShortLink(c));
 
   app.get("/projects/:slug/storybook/build/:buildId/*", async (c) => await serveBuildStorybook(c));
