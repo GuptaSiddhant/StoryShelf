@@ -190,10 +190,8 @@ async function seedLegacyRow() {
 /** Open a stored value with the secret's HKDF key only, independently of the code under test. */
 function openWithHkdf(secret: string, value: string): string {
   const [iv, tag, enc] = value.split(":").map((part) => Buffer.from(part, "base64url"));
-  const key = Buffer.from(
-    hkdfSync("sha256", secret, "", "storyshelf/credential-encryption/v1", 32),
-  );
-  const decipher = createDecipheriv("aes-256-gcm", key, iv!);
+  const derived = hkdfSync("sha256", secret, "", "storyshelf/credential-encryption/v1", 32);
+  const decipher = createDecipheriv("aes-256-gcm", Buffer.from(derived), iv!);
   decipher.setAuthTag(tag!);
   return Buffer.concat([decipher.update(enc!), decipher.final()]).toString("utf8");
 }
