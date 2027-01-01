@@ -40,7 +40,7 @@ export interface ShelfInstance extends ShelfInstanceHooks {
 
 /**
  * Define an instance: the default export of the module `storyshelf-server` loads. The module
- * exports configuration, never a constructed app: the bin loads `.env`, refuses renamed settings,
+ * exports configuration, never a constructed app: the bin loads `.env`,
  * calls the factory and creates the app for the command it runs (`serve`, `migrate` or a tool).
  *
  * ```ts

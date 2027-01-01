@@ -80,7 +80,7 @@ rather than pushing and waiting.
 - `packages/cli` — `storyshelf` binary (project commands: upload/init/create/retry/cancel/protect; no Playwright, no server scaffold, no MCP commands).
 - `packages/create-storyshelf` — `create-storyshelf` (`npm create storyshelf`): scaffolds a server project that default-exports `defineShelfInstance`, and `--cloud` writes a Terraform stub. Zero runtime dependencies (`prompts` is bundled into one file); never depends on `@storyshelf/app` or `@storyshelf/core`. `--install` is opt-in and uses the runner from `npm_config_user_agent`. Its versions and SDK ranges come from the generated `config/version-manifest.json` (`nub run manifest`; a test fails on drift), never from constants copied by hand (#1332).
 - `@storyshelf/mcp` also has a `storyshelf-mcp` bin: `init` scaffolds an MCP project, `serve` runs it, no arguments serves stdio/HTTP.
-- `storyshelf-server` — the instance binary, a `bin` of `@storyshelf/app` (`packages/app/src/server-bin/`): `serve` (via `startServer`, `--watch`), `migrate`, `purge`, `check-storage`, `doctor` (which reads the installed `@storyshelf/*` packages and their peers before importing the instance; a missing optional peer is named with its range and install line from the manifest). The instance module (`--entry`, else `package.json#storyshelf.server`, else `src/index.ts` and the usual names) default-exports `defineShelfInstance(async (env) => options, { afterSetup })`: configuration, never a constructed app (one that is refused, naming `defineShelfInstance`). The bin loads `.env`, refuses renamed settings, calls the factory and creates the one app with `createShelfApp(options, { mode })`: `serve` (everything, today's path), `migrate` (the database's setup only) or `tool` (no setup, consumer, timers, git-link sync or replay; `purge`, `check-storage` and `doctor` run as `tool` and never migrate). Only `serve` runs `afterSetup`. An app built before the bin's own fails the run (`appsConstructed()`). It never reads `.storybook/storyshelf.json` (#367).
+- `storyshelf-server` — the instance binary, a `bin` of `@storyshelf/app` (`packages/app/src/server-bin/`): `serve` (via `startServer`, `--watch`), `migrate`, `purge`, `check-storage`, `doctor` (which reads the installed `@storyshelf/*` packages and their peers before importing the instance; a missing optional peer is named with its range and install line from the manifest). The instance module (`--entry`, else `package.json#storyshelf.server`, else `src/index.ts` and the usual names) default-exports `defineShelfInstance(async (env) => options, { afterSetup })`: configuration, never a constructed app (one that is refused, naming `defineShelfInstance`). The bin loads `.env`, calls the factory and creates the one app with `createShelfApp(options, { mode })`: `serve` (everything, today's path), `migrate` (the database's setup only) or `tool` (no setup, consumer, timers, git-link sync or replay; `purge`, `check-storage` and `doctor` run as `tool` and never migrate). Only `serve` runs `afterSetup`. An app built before the bin's own fails the run (`appsConstructed()`). It never reads `.storybook/storyshelf.json` (#367).
 - `apps/dev-server` (local, no build), `apps/website` (Astro Starlight docs), `apps/fly-app` (deploy demo).
 - `fixtures/storybook-{8,10,11}` — Storybook 8.6 / 10 / 11 (pnpm, built on demand; 10 is the default, locally and in CI; 9 is supported but has no fixture).
 - `docs/` — `architecture/`, `repo-structure.md`, `testing.md`, `adr/`.
@@ -276,8 +276,7 @@ no-store`; never log a token (`redactSecrets`). Do not add routes under `/_s/` o
   thing. Rename = add, dual-write, drop over three releases. A new status value or job kind is read
   first and written one release later; backfills are batched, idempotent jobs, never boot work.
   Until the claim filter and payload version land, ship no new job kind or status value. A schema
-  change's changeset carries a `Schema:` line (`checkSchemaLine` fails a PR that touches a schema file without one; `Schema: none` does not count; release notes gain a "Database" section from them). Until 2027-01-01 contract steps ship in the release
-  that needs them and the upgrade is stop-the-world (label `schema-break`; ADR 0053 amendment 2026-11-21).
+  change's changeset carries a `Schema:` line (`checkSchemaLine` fails a PR that touches a schema file without one; `Schema: none` does not count; release notes gain a "Database" section from them).
 - **Story sources.** Storybook is the only source; a new one is built into core (ADR 0001 amendment 2026-11-11), and no new Storybook-specific sites outside the files that hold them.
 
 ## Conventions
@@ -291,15 +290,13 @@ no-store`; never log a token (`redactSecrets`). Do not add routes under `/_s/` o
   `Changed`, `Fixed`, `Security` or `Internal`), then a blank line and the details. The summary is
   the release note; mark stories, tests and groundwork `Internal`. Never edit `CHANGELOG.md` by hand and never bump versions;
   `release.yml` does both (ADR 0043). Docs, tests and CI changes add none; the `no-release` label
-  tells the CI check so. Task PRs on an epic branch add theirs there. Until 2027-01-01 a breaking
-  change ships without a shim or alias, as `Breaking:` (ADR 0049 and ADR 0053 amendments, 2026-11-21).
+  tells the CI check so. Task PRs on an epic branch add theirs there.
 - **Naming.** Never abbreviate StoryShelf to `SS`; the short form is `SHELF` ("Shelf" in prose and
   diagrams). `SHELF_*` for StoryShelf's own settings; unprefixed only for platform or SDK names. Read
-  them through `readSetting` (`@storyshelf/common/settings`, re-exported by `@storyshelf/core/config`; the CLI keeps its rows in
-  `packages/cli/src/settings.ts`). Old names are never read: they live only in `RENAMED_SETTINGS`
-  (`packages/common/src/settings/renames.ts`), which every entry point checks at boot
-  (`refuseRenamedSettings`, names only; `SHELF_ALLOW_OLD_NAMES=1` warns instead; removed in the first
-  release of 2027), and `packages/core/src/env-settings/ratchet.test.ts`
+  them through `readSetting` (`@storyshelf/common/settings`, re-exported by `@storyshelf/core/config`; the CLI names its settings in
+  `packages/cli/src/settings.ts`). A setting that moved to the server config file is listed in
+  `REMOVED_SETTINGS` (`packages/common/src/settings/names.ts`) and refuses boot
+  (`refuseRemovedSettings`, no escape hatch); `packages/core/src/env-settings/ratchet.test.ts`
   (it scans every package, `common` included) fails on any other unprefixed read.
 - **URLs** come from the `UrlBuilder` of `createUrlBuilder` (`@storyshelf/core/urls`; in the app,
   the store's `urls`), never hand-built strings. **Forms** use HTMX `hx-post` + `HX-Redirect`.
@@ -360,8 +357,9 @@ no-store`; never log a token (`redactSecrets`). Do not add routes under `/_s/` o
 - **Releases** (ADR 0043). `release-pr.yml` opens the release PR when a P0 PR (label `p0-critical`)
   or an epic merges into `main`, and otherwise once the last minor release is 7 days old; only the
   owner merges it. Label a P0 fix's PR `p0-critical`. There is no 1.0 yet: a breaking change is a
-  `minor`, and a `major` changeset fails the changeset check. Until 2027-01-01 a renamed or folded
-  package is not published again; the owner deprecates it on npm (ADR 0049 amendment 2026-11-21).
+  `minor`, and a `major` changeset fails the changeset check. A renamed or folded
+  package is published as a deprecated re-export for one minor release, then no longer; the owner
+  deprecates it on npm (ADR 0049).
 
 ## Agent operating model
 

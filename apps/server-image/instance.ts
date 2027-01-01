@@ -43,8 +43,8 @@ import { createCaptureRunner } from "@storyshelf/runner";
  * `SHELF_AZURE_CONNECTION_STRING`, `ANTHROPIC_API_KEY`), the platform's values (`PORT`,
  * `DATABASE_URL`, `BUCKET_NAME`, `AWS_*`, `AZURE_CLIENT_ID`, `GOOGLE_CLOUD_PROJECT`,
  * `PLAYWRIGHT_SERVICE_*`, `OTEL_*`, `FLY_APP_NAME`) and the break-glass switches. Every other server
- * `SHELF_*` name refuses boot, naming the key it moved to (`refuseRemovedSettings`, even with
- * `SHELF_ALLOW_OLD_NAMES=1`); `storyshelf-server config migrate` prints the file. Sign-in is on:
+ * `SHELF_*` name refuses boot, naming the key it moved to (`refuseRemovedSettings`);
+ * `storyshelf-server config migrate` prints the file. Sign-in is on:
  * `SHELF_ADMIN_PASSWORD` and `SHELF_SECRET` are required unless `auth.mode` is `none`. Bundled by
  * rolldown (`rolldown.config.ts`).
  */

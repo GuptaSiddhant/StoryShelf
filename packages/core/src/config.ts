@@ -1023,24 +1023,15 @@ export {
 } from "./options.ts";
 export { ALLOW_SERVERLESS_ENV, assertServerless, isServerlessHost } from "./serverless.ts";
 export {
-  ALLOW_OLD_NAMES_ENV,
-  OLD_NAMES_ALLOWED_MESSAGE,
-  oldNamesAllowedFields,
   readS3Bucket,
   readSetting,
   refuseRemovedSettings,
-  refuseRenamedSettings,
   removedSettingsIn,
   RemovedSettingError,
   REMOVED_SETTINGS,
-  renamedSettingsIn,
-  RENAMED_SETTINGS,
-  RenamedSettingError,
   UNPREFIXED_ALLOWED,
   type RemovedSetting,
-  type RenamedSetting,
   type SettingName,
   type SettingRemoval,
-  type SettingRename,
   type SettingsEnv,
 } from "./env-settings/index.ts";

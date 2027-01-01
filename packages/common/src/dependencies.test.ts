@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 const SRC = import.meta.dirname;
-// `from` needs a space before the quote, so a key path ending in `.from"` (renames.ts) is no import.
+// `from` needs a space before the quote, so a key path ending in `.from"` (names.ts) is no import.
 const IMPORT = /(?<![.\w])(?:from\s+|import\s*\(?\s*)["'](?<specifier>[^"']+)["']/gu;
 
 /** The module specifiers `text` imports. */

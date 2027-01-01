@@ -1,4 +1,4 @@
-import { loadServerConfig, REMOVED_SETTINGS, RENAMED_SETTINGS } from "@storyshelf/core/config";
+import { loadServerConfig, REMOVED_SETTINGS } from "@storyshelf/core/config";
 import { existsSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -53,11 +53,11 @@ describe("fly.toml [env] and the Dockerfile (#1088)", () => {
     expect(shelf).toEqual([]);
   });
 
-  it("bakes no retired or renamed variable into the image", () => {
+  it("bakes no retired variable into the image", () => {
     const names = [...dockerfile.matchAll(/^ENV\s+(?<name>[A-Z0-9_]+)=/gmu)].map(
       (match) => match.groups?.["name"] ?? "",
     );
-    const retired = names.filter((name) => name in REMOVED_SETTINGS || name in RENAMED_SETTINGS);
+    const retired = names.filter((name) => name in REMOVED_SETTINGS);
     expect(retired).toEqual([]);
   });
 

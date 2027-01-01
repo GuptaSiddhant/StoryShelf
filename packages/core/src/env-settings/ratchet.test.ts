@@ -1,12 +1,11 @@
 /**
  * The naming ratchet (#1308): product source reads only `SHELF_*` names, the platform and SDK names
- * in `UNPREFIXED_ALLOWED`, and the names below that are not settings at all. An old name lives only in the
- * renamed table. A new `env["FOO"]` fails here until it is `SHELF_FOO` or added to a list on purpose.
+ * in `UNPREFIXED_ALLOWED`, and the names below that are not settings at all. A new `env["FOO"]` fails here until it is `SHELF_FOO` or added to a list on purpose.
  */
 import { readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { describe, expect, it } from "vitest";
-import { RENAMED_SETTINGS, UNPREFIXED_ALLOWED } from "./renames.ts";
+import { UNPREFIXED_ALLOWED } from "./names.ts";
 
 const ROOT = join(import.meta.dirname, "../../../..");
 
@@ -62,14 +61,10 @@ function filesUnder(): { file: string; text: string }[] {
 }
 
 const FILES = filesUnder();
-const OLD_NAMES = new Set<string>(Object.values(RENAMED_SETTINGS).flat());
-const ALIAS_TABLE = "packages/common/src/settings/renames.ts";
-const CLI_ALIAS_TABLE = "packages/cli/src/settings.ts";
-
 describe("environment variable naming ratchet", () => {
   it("scans the product source", () => {
     expect(FILES.some(({ file }) => file === "apps/server-image/env.ts")).toBe(true);
-    // `@storyshelf/common` owns the reader and the renamed table; the ratchet scans it like any package.
+    // `@storyshelf/common` owns the reader; the ratchet scans it like any package.
     expect(FILES.some(({ file }) => file === "packages/common/src/settings/read.ts")).toBe(true);
     expect(FILES.length).toBeGreaterThan(200);
   });
@@ -79,19 +74,6 @@ describe("environment variable naming ratchet", () => {
       [...text.matchAll(ENV_READ)]
         .map((match) => match.groups?.["name"] ?? match.groups?.["setting"] ?? "")
         .filter((name) => !allowed(name))
-        .map((name) => `${file}: ${name}`),
-    );
-    expect(offenders).toEqual([]);
-  });
-
-  it("names an old variable as a string only in the renamed tables", () => {
-    const QUOTED = /["'`](?<name>[A-Z][A-Z0-9_]*)["'`]/gu;
-    const offenders = FILES.filter(
-      ({ file }) => file !== ALIAS_TABLE && file !== CLI_ALIAS_TABLE,
-    ).flatMap(({ file, text }) =>
-      [...text.matchAll(QUOTED)]
-        .map((match) => match.groups?.["name"] ?? "")
-        .filter((name) => OLD_NAMES.has(name))
         .map((name) => `${file}: ${name}`),
     );
     expect(offenders).toEqual([]);

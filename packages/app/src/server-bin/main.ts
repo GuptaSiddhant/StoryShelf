@@ -43,14 +43,12 @@ function refuseOldNode(nodeVersion: string, io: Io): boolean {
 }
 
 /**
- * Load the instance's `.env` (the shell's variables win), then refuse renamed settings (#1308) before
- * the instance module reads any of them.
+ * Load the instance's `.env` (the shell's variables win) before the instance module reads any of
+ * it.
  */
 async function prepareEnvironment(run: Run, env: NodeJS.ProcessEnv): Promise<void> {
   const { loadDotEnv } = await import("./env-file.ts");
-  const { refuseRenamedSettings } = await import("@storyshelf/core/config");
   await loadDotEnv(run.flags.dir ?? process.cwd(), env);
-  refuseRenamedSettings(env);
 }
 
 /**

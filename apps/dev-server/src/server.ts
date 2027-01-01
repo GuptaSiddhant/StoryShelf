@@ -1,13 +1,7 @@
 import { createAuthSystemHook, createShelfApp } from "@storyshelf/app";
 import { startServer } from "@storyshelf/app/node";
 import { createShelfAuth, ensurePasswordAdmin } from "@storyshelf/auth";
-import {
-  OLD_NAMES_ALLOWED_MESSAGE,
-  oldNamesAllowedFields,
-  parseTrustProxy,
-  readSetting,
-  refuseRenamedSettings,
-} from "@storyshelf/core/config";
+import { parseTrustProxy, readSetting } from "@storyshelf/core/config";
 import {
   createEmailNotifier,
   smtpPresetFromEnv,
@@ -44,10 +38,6 @@ if (legacy.length > 0) {
       .join("\n")}`,
   );
 }
-// The variables were renamed with no aliases (#1308, owner policy #1309): boot refuses while an
-// old name is set, listing each with its new name and never a value, so no setting is silently dropped.
-// With SHELF_ALLOW_OLD_NAMES=1 the old names found come back, to be logged once below.
-const ignoredOldNames = refuseRenamedSettings(env);
 const smtpFrom = readSetting(env, "SHELF_SMTP_FROM");
 const previousSecret = readSetting(env, "SHELF_SECRET_PREVIOUS");
 const dataDir = readSetting(env, "SHELF_DATA_DIR") ?? ".dev-data";
@@ -209,9 +199,6 @@ const server = await startServer({
   handleSignals: true,
   ...(graceMs === undefined ? {} : { shutdownTimeoutMs: graceMs }),
   beforeListen: async () => {
-    if (ignoredOldNames.length > 0) {
-      logger.warn(oldNamesAllowedFields(ignoredOldNames), OLD_NAMES_ALLOWED_MESSAGE);
-    }
     if (authPassword) {
       await ensurePasswordAdmin(database, { email: authEmail, password: authPassword });
       logger.info({ email: authEmail }, "Local admin login enabled from SHELF_ADMIN_PASSWORD");
