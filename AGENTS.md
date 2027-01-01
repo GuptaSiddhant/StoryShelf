@@ -245,7 +245,9 @@ no-store`; never log a token (`redactSecrets`). Do not add routes under `/_s/` o
   `buildReferenceLifecycle` capability when the adapter has it; never check references and then
   write or delete separately. Builds move `available` → `deleting` (irreversible); storage is
   deleted only after the tombstone commits. Never guess a baseline's source build. Without the
-  capability, testing deployments fail closed for purge and branch GC. See ADR 0039.
+  capability, testing deployments fail closed for purge and branch GC. A baseline names two images,
+  its own and the `previous_*` one kept across an environment migration (ADR 0038): code that asks
+  whether a screenshot is referenced reads both in one statement. See ADR 0039.
 - **MCP follows route classes.** A tool that calls `testing` routes sets `routeClass: "testing"`; the
   server hides it unless `GET /api/v1/health` reports `testing: true`.
 - **Architecture direction.** Protect the self-hosted, vendor-independent workflow: assess recovery,

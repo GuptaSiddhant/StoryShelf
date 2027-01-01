@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { makeDatabase, makeStorage } from "../test-helpers/fake-adapters.ts";
-import { contentPath } from "../utils/paths.ts";
+import { contentDir, contentPath } from "../utils/paths.ts";
 import { storeScreenshot, withContentClaim } from "../utils/screenshot-store.ts";
 import { sweepScreenshotContent, SWEEP_GRACE_MS } from "./screenshot-sweep.ts";
 
@@ -111,6 +111,32 @@ describe("sweepScreenshotContent", () => {
     const after = await sweepScreenshotContent(deps, "p1", { now: 1_000 + 2 * SWEEP_GRACE_MS + 5 });
     expect(after.removed).toBe(0);
     expect(after.pending).toBe(1);
+  });
+
+  it("keeps the previous image of a baseline that migrates while the sweep is reading", async () => {
+    const { deps, objects, put, baselineAt } = await world();
+    const [before, after] = [put(H("1")), put(H("2"))];
+    await baselineAt(before);
+    await deps.storage.write(
+      `${contentDir("p1")}/.sweep.json`,
+      Buffer.from(JSON.stringify({ [before]: 1, [after]: 1 })),
+    );
+    // The swap commits between any two reads of the baselines: both orders must still see `before`.
+    const list = deps.db.list.bind(deps.db);
+    let reads = 0;
+    deps.db.list = (async (...args: Parameters<typeof list>) => {
+      const rows = await list(...args);
+      if (args[0] === deps.tables.baselines && (reads += 1) === 1) {
+        await deps.db.update(deps.tables.baselines, `bl-${before}`, {
+          screenshotPath: after,
+          previousScreenshotPath: before,
+        });
+      }
+      return rows;
+    }) as typeof list;
+    await sweepScreenshotContent(deps, "p1", { now: 1 + 2 * SWEEP_GRACE_MS });
+    expect(objects.has(before)).toBe(true);
+    expect(objects.has(after)).toBe(true);
   });
 
   it("re-checks the database right before deleting", async () => {

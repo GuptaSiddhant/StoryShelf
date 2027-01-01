@@ -37,6 +37,8 @@ export interface StorageCheckResult {
   builds: BuildMissingBlobs[];
   unreadableManifests: string[];
   missingBaselineImages: number;
+  /** Previous images kept across an environment migration (ADR 0038) that storage lacks. */
+  missingPreviousImages: number;
   /** Snapshots of `available` builds whose images were looked up. */
   snapshotsChecked: number;
   /** Snapshot images (current, baseline copy, diff) that storage lacks. */
@@ -77,6 +79,7 @@ export async function checkStorage(
     builds: findings.builds,
     unreadableManifests: findings.unreadableManifests,
     missingBaselineImages: baselines.missing,
+    missingPreviousImages: baselines.missingPrevious,
     ...images,
     unreferencedBlobs: complete ? await countUnreferenced(deps, findings.referenced) : 0,
     sampled,
@@ -135,14 +138,28 @@ async function blobExists(storage: StorageAdapter, hash: string): Promise<boolea
 
 async function checkBaselines(
   deps: StorageCheckDeps,
-): Promise<{ checked: number; missing: number }> {
+): Promise<{ checked: number; missing: number; missingPrevious: number }> {
   const rows = (await deps.db.list(deps.db.tables.baselines)) as unknown as {
     screenshotPath?: string;
+    previousScreenshotPath?: string | null;
   }[];
-  const paths = rows
-    .map((row) => row.screenshotPath)
-    .filter((path): path is string => Boolean(path));
-  const present = await Promise.all(paths.map(async (path) => await deps.storage.exists(path)));
+  const active = await countMissing(
+    deps.storage,
+    rows.map((row) => row.screenshotPath),
+  );
+  const previous = await countMissing(
+    deps.storage,
+    rows.map((row) => row.previousScreenshotPath),
+  );
+  return { checked: active.checked, missing: active.missing, missingPrevious: previous.missing };
+}
+
+async function countMissing(
+  storage: StorageAdapter,
+  candidates: readonly (string | null | undefined)[],
+): Promise<{ checked: number; missing: number }> {
+  const paths = candidates.filter((path): path is string => Boolean(path));
+  const present = await Promise.all(paths.map(async (path) => await storage.exists(path)));
   return { checked: paths.length, missing: present.filter((ok) => !ok).length };
 }
 

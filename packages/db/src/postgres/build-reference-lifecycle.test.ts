@@ -12,7 +12,10 @@
 import { PGlite } from "@electric-sql/pglite";
 import type { DatabaseAdapter } from "@storyshelf/core/adapter/database";
 import { createShelfLogger } from "@storyshelf/core/logger";
-import { buildReferenceContractSuite } from "@storyshelf/core/test-helpers";
+import {
+  buildReferenceContractSuite,
+  previousBaselineContractSuite,
+} from "@storyshelf/core/test-helpers";
 import { drizzle as drizzlePglite } from "drizzle-orm/pglite";
 import { drizzle as drizzlePostgres } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
@@ -70,6 +73,15 @@ buildReferenceContractSuite("Postgres (PGlite, one connection)", async (run) => 
   });
 });
 
+previousBaselineContractSuite("Postgres (PGlite, one connection)", async (use) => {
+  const { client, adapter } = await sharedPglite();
+  const buildReferenceLifecycle = createBuildReferenceLifecycle(drizzlePglite({ client }));
+  await use({
+    first: { ...adapter, buildReferenceLifecycle },
+    second: { ...adapter, buildReferenceLifecycle },
+  });
+});
+
 it("claims tens of thousands of idle hashes in one pass (PGlite)", async () => {
   const { client, adapter } = await sharedPglite();
   await claimsManyIdleHashes(adapter, createBuildReferenceLifecycle(drizzlePglite({ client })));
@@ -85,6 +97,18 @@ describe.skipIf(!LIVE)("real Postgres, one connection per lifecycle", () => {
   const clients = [postgres(url), postgres(url), postgres(url)] as const;
   afterAll(async () => {
     await Promise.all(clients.map(async (client) => await client.end()));
+  });
+
+  previousBaselineContractSuite("Postgres (real server)", async (use) => {
+    const [first, second] = [createPostgresDatabase({ url }), createPostgresDatabase({ url })];
+    try {
+      await first.lifecycle?.setup({ config: {}, logger: silent });
+      await second.lifecycle?.setup({ config: {}, logger: silent });
+      await use({ first, second });
+    } finally {
+      await first.lifecycle?.teardown();
+      await second.lifecycle?.teardown();
+    }
   });
 
   buildReferenceContractSuite("Postgres (real server)", async (run) => {

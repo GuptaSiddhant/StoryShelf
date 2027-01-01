@@ -19,6 +19,11 @@ export const baselines = sqliteTable(
     fingerprint: text("fingerprint"),
     mode: text("mode"),
     browser: text("browser").notNull().default("chromium"),
+    previousScreenshotPath: text("previous_screenshot_path"),
+    previousFingerprint: text("previous_fingerprint"),
+    previousSnapshotId: text("previous_snapshot_id"),
+    previousSourceBuildId: text("previous_source_build_id"),
+    environmentMigratedAt: text("environment_migrated_at"),
     createdAt: text("created_at").notNull(),
     updatedAt: text("updated_at").notNull(),
   },
@@ -48,6 +53,11 @@ export interface Baseline {
   fingerprint: string | null;
   mode: string | null;
   browser: string;
+  previousScreenshotPath: string | null;
+  previousFingerprint: string | null;
+  previousSnapshotId: string | null;
+  previousSourceBuildId: string | null;
+  environmentMigratedAt: string | null;
   createdAt: string;
   updatedAt: string;
 }

@@ -252,6 +252,11 @@ CREATE TABLE IF NOT EXISTS baselines (
   fingerprint TEXT,
   mode TEXT,
   browser TEXT NOT NULL DEFAULT 'chromium',
+  previous_screenshot_path TEXT,
+  previous_fingerprint TEXT,
+  previous_snapshot_id TEXT,
+  previous_source_build_id TEXT,
+  environment_migrated_at TEXT,
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL
 );

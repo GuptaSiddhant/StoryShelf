@@ -34,9 +34,22 @@ export function whereMatches(
   table: Table,
   lookup?: RowLookup,
 ): boolean {
-  return conjuncts(where.queryChunks as unknown as SqlChunk[]).every((chunks) =>
-    matchChunk(chunks, row, table, lookup),
-  );
+  return chunksMatch(where.queryChunks as unknown as SqlChunk[], row, table, lookup);
+}
+
+/** Every ANDed predicate of `chunks` holds; an `or(...)` among them holds when any branch does. */
+function chunksMatch(
+  chunks: SqlChunk[],
+  row: Record<string, unknown>,
+  table: Table,
+  lookup?: RowLookup,
+): boolean {
+  return conjuncts(chunks).every((predicate) => {
+    const branches = disjuncts(predicate);
+    return branches
+      ? branches.some((branch) => chunksMatch(branch, row, table, lookup))
+      : matchChunk(predicate, row, table, lookup);
+  });
 }
 
 /** A text chunk without its parentheses and spaces, or undefined for any other chunk. */
@@ -50,14 +63,24 @@ function glueOf(chunk: SqlChunk): string | undefined {
  * one predicate.
  */
 function conjuncts(chunks: SqlChunk[]): SqlChunk[][] {
+  const nested = gluedBy(chunks, "and");
+  return nested ? nested.flatMap((chunk) => conjuncts(chunk)) : [chunks];
+}
+
+/** The branches of an `(a) or (b)` node, or null for any other predicate. */
+function disjuncts(chunks: SqlChunk[]): SqlChunk[][] | null {
+  return gluedBy(chunks, "or");
+}
+
+/** The nested SQL of a node whose only text is parentheses and `word`, or null. */
+function gluedBy(chunks: SqlChunk[], word: "and" | "or"): SqlChunk[][] | null {
   const nested = chunks.filter((chunk) => glueOf(chunk) === undefined);
   const glue = chunks.map((chunk) => glueOf(chunk)).filter((text) => text !== undefined);
   const isGlue =
     nested.length > 0 &&
     nested.every((chunk) => chunk.queryChunks !== undefined) &&
-    glue.every((text) => text === "" || text === "and");
-  if (!isGlue) return [chunks];
-  return nested.flatMap((chunk) => conjuncts(chunk.queryChunks ?? []));
+    glue.every((text) => text === "" || text === word);
+  return isGlue ? nested.map((chunk) => chunk.queryChunks ?? []) : null;
 }
 
 /** Rows of the table named `name` in the fake store, for conditions that read another table. */

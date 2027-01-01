@@ -13,7 +13,7 @@ import { isContentPath } from "../utils/paths.ts";
 import { storeScreenshot, withContentClaim } from "../utils/screenshot-store.ts";
 import { ulid } from "../utils/ulid.ts";
 import { approveInTransaction, type AtomicBaselineApproval } from "./baseline-approval.ts";
-import { upsertAtomicBaseline } from "./baseline-atomic.ts";
+import { upsertAtomicBaseline, type AtomicBaselineInput } from "./baseline-atomic.ts";
 import { BaselineWriteConflict } from "./baseline-conflict.ts";
 import { BaselineMap } from "./baseline-map.ts";
 import { assertBuildLive, assertBuildLiveInTx, type CapturingBuild } from "./baseline-promotion.ts";
@@ -31,6 +31,13 @@ export interface BaselineUpsertOptions {
    * transaction as the write; without it, immediately before the write.
    */
   capturingBuild?: CapturingBuild;
+  /**
+   * Keep the replaced image as the baseline's previous one when this answers true for the row being
+   * replaced (ADR 0038): pass it for a default-branch capture whose environment is known to have
+   * changed. It is asked inside the write's transaction. Without the reference lifecycle nothing is
+   * kept and the previous image is unavailable. Any other write leaves an existing slot alone.
+   */
+  keepPreviousWhen?: (replaced: Baseline) => boolean;
   /** Engine the baseline belongs to (default chromium). */
   browser?: string;
   /** Resolved mode definition as JSON (display only). */
@@ -311,10 +318,32 @@ export class BaselineModel {
       await assertBuildLive(this.db, options.capturingBuild);
     }
     const baseline = lifecycle
-      ? await this.#upsertFenced(lifecycle, input, existing)
+      ? await this.#upsertKeeping(lifecycle, input, existing)
       : await this.#upsertUnfenced(input, existing);
     await this.#emitUpserted(baseline, input, existing !== null);
     return baseline;
+  }
+
+  /**
+   * The fenced write, with a shared copy of the replaced image ready when it may be kept. A legacy
+   * per-branch file is stored by content first (under a claim, so the sweep cannot take it before
+   * the row names it): the slot then only ever holds content the sweep knows how to release.
+   */
+  async #upsertKeeping(
+    lifecycle: BuildReferenceLifecycle,
+    input: UpsertInput,
+    existing: Baseline | null,
+  ): Promise<Baseline> {
+    const when = input.options.keepPreviousWhen;
+    if (!existing || !when) return await this.#upsertFenced(lifecycle, input, existing);
+    const write = async (): Promise<Baseline> =>
+      await this.#upsertFenced(lifecycle, input, existing, {
+        when,
+        screenshotPath: await this.contentFor(input.projectId, existing.screenshotPath),
+      });
+    return isContentPath(input.projectId, existing.screenshotPath)
+      ? await write()
+      : await withContentClaim(this.#files(), input.projectId, write);
   }
 
   /** Write through the lifecycle capability: the row, its references and the checks in one transaction. */
@@ -322,6 +351,7 @@ export class BaselineModel {
     lifecycle: BuildReferenceLifecycle,
     input: UpsertInput,
     existing: Baseline | null,
+    keepPrevious?: AtomicBaselineInput["keepPrevious"],
   ): Promise<Baseline> {
     const { options } = input;
     const approval = options.approval;
@@ -344,6 +374,7 @@ export class BaselineModel {
         infraHash: input.infraHash,
         fingerprint: options.fingerprint,
         mode: options.mode,
+        keepPrevious,
         beforeWrite: async (tx): Promise<void> => {
           if (options.capturingBuild) {
             await assertBuildLiveInTx(tx, this.db.tables.builds, options.capturingBuild);

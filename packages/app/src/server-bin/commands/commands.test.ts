@@ -118,6 +118,7 @@ describe("storage report", () => {
     builds: [],
     unreadableManifests: [],
     missingBaselineImages: 0,
+    missingPreviousImages: 0,
     snapshotsChecked: 3,
     missingSnapshotImages: 0,
     buildsMissingImages: [],
@@ -131,9 +132,10 @@ describe("storage report", () => {
       builds: [{ buildId: "b1", missing: 2 }],
       unreadableManifests: ["b2"],
       missingBaselineImages: 1,
+      missingPreviousImages: 1,
       sampled: true,
     };
-    expect(problemsIn(report)).toBe(3);
+    expect(problemsIn(report)).toBe(4);
     const io = recordingIo();
     printStorageReport(report, io);
     expect(io.stdout).toContain("Build b1: 2 blob(s) missing from storage");

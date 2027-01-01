@@ -9,6 +9,7 @@ export interface StorageReport {
   builds: { buildId: string; missing: number }[];
   unreadableManifests: string[];
   missingBaselineImages: number;
+  missingPreviousImages: number;
   snapshotsChecked: number;
   missingSnapshotImages: number;
   buildsMissingImages: string[];
@@ -22,6 +23,7 @@ export function problemsIn(report: StorageReport): number {
     report.builds.length +
     report.unreadableManifests.length +
     report.missingBaselineImages +
+    report.missingPreviousImages +
     report.missingSnapshotImages
   );
 }
@@ -34,7 +36,9 @@ export function printStorageReport(report: StorageReport, io: Io): void {
     io.out(`Build ${build.buildId}: ${build.missing} blob(s) missing from storage`);
   }
   for (const id of report.unreadableManifests) io.out(`Build ${id}: manifest unreadable`);
-  io.out(`Baseline images missing: ${report.missingBaselineImages}`);
+  io.out(
+    `Baseline images missing: ${report.missingBaselineImages} (previous images: ${report.missingPreviousImages})`,
+  );
   for (const id of report.buildsMissingImages) io.out(`Build ${id}: snapshot image(s) missing`);
   io.out(`Snapshot images missing (current, baseline copy, diff): ${report.missingSnapshotImages}`);
   io.out(

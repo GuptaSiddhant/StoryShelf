@@ -205,6 +205,9 @@ All writers use the fenced capability when it is present:
 | `removeOrphans`, `removeForBranch`, `removeStaleBranches` | Fenced release of the owner's references with the row removal                                                                                                                                                |
 | `prepareBaselineReferences` (`@storyshelf/db/sqlite`)                 | Restartable, idempotent preparation of pins for existing known sources, under the same write lock as writers and deletion claims; invoked once at every SQLite boot, before the capability is exposed (#536) |
 
+The image an environment migration replaces (ADR 0038) is kept in the baseline's own row by the same
+fenced write, never by a second one. Its source build is recorded but not pinned (#327).
+
 A new baseline write path must use the same authority (this includes #327 and #351); a check
 followed by an independent write is forbidden.
 

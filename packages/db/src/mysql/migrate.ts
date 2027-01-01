@@ -94,6 +94,12 @@ const COLUMN_MIGRATIONS: ColumnMigration[] = [
   { table: "baselines", column: "fingerprint", definition: "TEXT" },
   { table: "baselines", column: "source_build_id", definition: "TEXT" },
   { table: "baselines", column: "mode", definition: "VARCHAR(64)" },
+  // Expand step (ADR 0053): nullable, the one previous image kept across an environment migration.
+  { table: "baselines", column: "previous_screenshot_path", definition: "TEXT" },
+  { table: "baselines", column: "previous_fingerprint", definition: "TEXT" },
+  { table: "baselines", column: "previous_snapshot_id", definition: "VARCHAR(64)" },
+  { table: "baselines", column: "previous_source_build_id", definition: "TEXT" },
+  { table: "baselines", column: "environment_migrated_at", definition: "DATETIME(3)" },
   {
     table: "baselines",
     column: "browser",

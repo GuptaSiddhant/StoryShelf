@@ -47,6 +47,17 @@ Branch baselines follow the same fenced lifecycle when the database has the capa
 
 When a story is renamed or removed from Storybook, its baseline is never touched by normal builds. On each **default-branch** build, diff `index.json` against the `baselines` table and remove baselines whose `story_id` no longer exists. Removal follows the same rules as the stale-branch bullet above: the rows go, a legacy `baselines/**` file is deleted directly, and content-addressed screenshots are left to the screenshot sweep.
 
+### The previous image of a migrated baseline
+
+When a known environment change replaces a baseline, the baseline row can keep the image it replaced (ADR 0038): `previous_screenshot_path`, `previous_fingerprint`, `previous_snapshot_id`, `previous_source_build_id` and `environment_migrated_at`. There is at most one per baseline.
+
+- **Kept** while the baseline exists. Pixel changes, approvals and imports leave it alone; the next environment migration replaces it; deleting the baseline releases it. There is no separate TTL.
+- **Swapped** only by the fenced baseline write (`BaselineModel.upsert` with `keepPreviousWhen`), in the one update that makes the new image active. The question "is this an environment change?" is asked again inside that transaction about the row being replaced, so of two builds racing to migrate a baseline only the first keeps an image. A refused or failed write changes neither the baseline nor the slot. Without the `buildReferenceLifecycle` capability nothing is kept.
+- **Protected** from the screenshot sweep, which reads both paths of a baseline in one statement. A legacy per-branch image is copied to shared content first, so a released image is always the sweep's to reclaim.
+- **Not a pin.** The previous source build is recorded, not referenced: it is purged as usual, and a replay of the previous image is then unavailable.
+
+`storyshelf-server check-storage` reports missing previous images separately. **Capture does not ask for the swap yet** (#327): the release that reads the columns ships before the one that writes them, so that rolling back one release cannot collect a kept image (ADR 0053, decision 6).
+
 ### Trigger
 
 - **Scheduled**: one in-server timer (`retention-timer.ts`, `branchGcIntervalMs` 24h interval clock, staggered 1h) runs branch GC (`branchTtlDays`, default 30) and, **only when `purgeTtlDays` is set explicitly** (no default, so an upgrade never starts deleting builds), the build purge with keep-latest-per-branch. The scheduled build purge runs only the `buildReferenceLifecycle` path (builds, released content, content GC) and does nothing without it, with one warning. Hosts map the setting: `apps/fly-app`, `apps/server-image` and `apps/dev-server` read `retention.purgeTtlDays` (config file); core reads no environment variable.

@@ -87,6 +87,19 @@ describe("checkStorage", () => {
     expect(result).toMatchObject({ baselinesChecked: 1, missingBaselineImages: 1 });
   });
 
+  it("reports a missing previous image apart from the baseline's own", async () => {
+    const w = await world({});
+    w.objects.set("p1/content/now.png", Buffer.from("x"));
+    await w.deps.db.insert(w.deps.db.tables.baselines, {
+      id: "bl1",
+      projectId: "p1",
+      screenshotPath: "p1/content/now.png",
+      previousScreenshotPath: "p1/content/before.png",
+    } as never);
+    const result = await checkStorage(w.deps);
+    expect(result).toMatchObject({ missingBaselineImages: 0, missingPreviousImages: 1 });
+  });
+
   it("samples the newest builds and skips the unreferenced count", async () => {
     const w = await world({ b1: [A], b2: [B], b3: [C] });
     const result = await checkStorage(w.deps, { sample: 2 });
