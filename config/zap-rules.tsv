@@ -10,8 +10,8 @@
 #         line right above it: `# <reason> (review by YYYY-MM-DD, #<issue>)`. An active rule set
 #         to IGNORE is not run at all.
 #
-# ZAP treats a rule missing from this file as WARN: when the image is bumped, regenerate the list
-# (`-g`) and add each new rule as FAIL.
+# ZAP treats a rule missing from this file as WARN: when the image or the add-on is bumped, regenerate
+# the list (`-g`) and add each new rule as FAIL.
 
 # Accepted for triage: reported by the first scans (2026-12-11, #1652); the owner decides each.
 10017	WARN	(Cross-Domain JavaScript Source File Inclusion - Passive/release) accepted for triage (#1652)
@@ -43,6 +43,15 @@
 10112	WARN	(Session Management Response Identified - Passive/beta)
 10113	WARN	(Verification Request Identified - Passive/beta)
 10116	WARN	(ZAP is Out of Date - Passive/release)
+
+# Passive beta rules, from the pinned pscanrulesBeta add-on (#1701). WARN, as they behaved before
+# they were listed here.
+10026	WARN	(HTTP Parameter Override - Passive/beta)
+10049	WARN	(Content Cacheability - Passive/beta)
+10063	WARN	(Permissions Policy Header Not Set - Passive/beta)
+10099	WARN	(Source Code Disclosure - Passive/beta)
+10110	WARN	(Dangerous JS Functions - Passive/beta)
+90004	WARN	(Insufficient Site Isolation Against Spectre Vulnerability - Passive/beta)
 
 # Everything else fails the run.
 0	FAIL	(Directory Browsing - Active/release)

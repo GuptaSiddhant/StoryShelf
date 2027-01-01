@@ -23,6 +23,10 @@ concurrency:
 env:
   # 2.17.1, pinned by digest: bump both together, then regenerate config/zap-rules.tsv (`-g`).
   ZAP_IMAGE: ghcr.io/zaproxy/zaproxy:2.17.1@sha256:d0fa70b1d435b883ed66ab97f8b50a5406dc75e9fbaeef80a8884293c8f9437c
+  # The image has no passive beta rules: pscanrulesBeta 50 from ZAP's release assets, checked
+  # against this checksum and mounted into both scans (#1701). Bump the URL and checksum together.
+  ZAP_BETA_RULES_URL: https://github.com/zaproxy/zap-extensions/releases/download/pscanrulesBeta-v50/pscanrulesBeta-beta-50.zap
+  ZAP_BETA_RULES_SHA256: a979f7cd5d8be10e0338b417e006ec1e2f6ec79101010d570ddb5199892e921b
   PORT: "4320"
   BASE: http://localhost:4320
   OUT: .tmp/zap/out
@@ -48,6 +52,24 @@ jobs:
 
       - name: Pull ZAP
         run: docker pull --quiet "$ZAP_IMAGE"
+
+      # Fetched here, with its own time limit, not by ZAP at startup. No fallback: a scan without
+      # these rules would cover less than it says.
+      - name: Fetch the beta passive rules
+        run: |
+          set -euo pipefail
+          mkdir -p .tmp/zap/addons
+          file=".tmp/zap/addons/${ZAP_BETA_RULES_URL##*/}"
+          if ! curl --fail --silent --show-error --location --connect-timeout 15 --max-time 60 \
+            --output "$file" "$ZAP_BETA_RULES_URL"; then
+            echo "::error::could not download pscanrulesBeta from ZAP_BETA_RULES_URL"
+            exit 1
+          fi
+          if ! echo "$ZAP_BETA_RULES_SHA256  $file" | sha256sum --check --status; then
+            echo "::error::the downloaded pscanrulesBeta does not match ZAP_BETA_RULES_SHA256"
+            exit 1
+          fi
+          chmod 644 "$file"
 
       - name: Boot StoryShelf (sign-in on)
         run: |
@@ -88,8 +110,8 @@ jobs:
 
       # Each scan's output goes to a file (encrypted into the artifact), never the log: it names every alert.
       # `-silent` (#1701): ZAP's packaged scripts otherwise download and update add-ons before ZAP
-      # answers, so a slow download looked like ZAP never starting. A run uses what the pinned image
-      # contains. The exit code is kept for the summary, which decides the job's result; on exit 3
+      # answers, so a slow download looked like ZAP never starting. A run uses only what is pinned
+      # above. The exit code is kept for the summary, which decides the job's result; on exit 3
       # (the scan failed) the log says only whether ZAP started (hook.py marks it) and how long it took.
       - name: Baseline scan (UI, signed in)
         run: |
@@ -98,7 +120,9 @@ jobs:
           start="$(date +%s)"
           code=0
           ZAP_AUTH_HEADER_VALUE="$(cat .tmp/zap/secrets/cookie)" docker run --rm --network host \
-            -v "$PWD/.tmp/zap/wrk:/zap/wrk:rw" -e ZAP_AUTH_HEADER=Cookie -e ZAP_AUTH_HEADER_VALUE \
+            -v "$PWD/.tmp/zap/wrk:/zap/wrk:rw" \
+            -v "$PWD/.tmp/zap/addons/${ZAP_BETA_RULES_URL##*/}:/zap/plugin/${ZAP_BETA_RULES_URL##*/}:ro" \
+            -e ZAP_AUTH_HEADER=Cookie -e ZAP_AUTH_HEADER_VALUE \
             "$ZAP_IMAGE" zap-baseline.py -t "$BASE/" -c zap-rules.tsv -m 3 -I \
             --hook=/zap/wrk/hook.py -z "-silent" -r ui.html -J ui.json >"$OUT/ui.log" 2>&1 || code=$?
           echo "$code" >.tmp/zap/ui.exit
@@ -123,7 +147,9 @@ jobs:
           start="$(date +%s)"
           code=0
           ZAP_AUTH_HEADER_VALUE="Bearer $token" docker run --rm --network host \
-            -v "$PWD/.tmp/zap/wrk:/zap/wrk:rw" -e ZAP_AUTH_HEADER=Authorization -e ZAP_AUTH_HEADER_VALUE \
+            -v "$PWD/.tmp/zap/wrk:/zap/wrk:rw" \
+            -v "$PWD/.tmp/zap/addons/${ZAP_BETA_RULES_URL##*/}:/zap/plugin/${ZAP_BETA_RULES_URL##*/}:ro" \
+            -e ZAP_AUTH_HEADER=Authorization -e ZAP_AUTH_HEADER_VALUE \
             "$ZAP_IMAGE" zap-api-scan.py -t "$BASE/api/v1/openapi.json" -f openapi -c zap-rules.tsv -I \
             --hook=/zap/wrk/hook.py -z "-silent $fields" -r api.html -J api.json >"$OUT/api.log" 2>&1 || code=$?
           echo "$code" >.tmp/zap/api.exit

@@ -259,13 +259,15 @@ Run it locally with `node scripts/audit-check.mjs` (all targets), `--target stor
 3. A **baseline scan** (passive, `zap-baseline.py`) spiders the UI with the signed-in session cookie.
 4. An **API scan** (active, `zap-api-scan.py`) imports `/api/v1/openapi.json` and attacks it with the project token as a bearer. The seeded slug and build id stand in for the path parameters.
 
-Both scans pass ZAP `-silent` (`-z`), so nothing is downloaded at startup and a run uses the add-ons in the pinned image (#1701). Without it the packaged scripts update every add-on and install `pscanrulesBeta` before ZAP answers, and a slow download can use up their 600-second startup wait. The image has no `pscanrulesBeta`, so these passive beta rules do not run: 10026, 10049, 10063, 10099, 10110 and 90004. Bumping the image digest is the only way rules change.
+Both scans pass ZAP `-silent` (`-z`), so ZAP downloads and updates nothing at startup (#1701). Without it the packaged scripts update every add-on and install `pscanrulesBeta` before ZAP answers, and a slow download can use up their 600-second startup wait.
+
+The image has no `pscanrulesBeta` (the passive beta rules), so the workflow fetches that one add-on in its own step and mounts it read-only into ZAP's plugin directory. The fetch has a 60-second limit and the file must match `ZAP_BETA_RULES_SHA256`; otherwise the job fails there, with no scan without the rules. The rules that run change only when these pins do. Bump them together: the `ZAP_IMAGE` tag and digest, and `ZAP_BETA_RULES_URL` (which names the add-on version) with `ZAP_BETA_RULES_SHA256`. Pick an add-on version whose manifest supports that ZAP release.
 
 A failed scan's exit code reaches the summary. On exit 3 (the scan failed, not an alert) the log also says whether ZAP started and how long it took, and nothing else.
 
 `scripts/zap/hook.py` loads `scripts/zap/spread-clients.js` into ZAP. It gives each request a random `X-Forwarded-For`, which the instance trusts for one hop, so StoryShelf's per-client rate limit (100 API requests a minute) does not turn the active scan into 429s.
 
-`config/zap-rules.tsv` sets each rule's action. Any `FAIL` alert fails the run, and every rule is `FAIL` unless the file says otherwise. Any high-risk alert also fails the run, whatever its rule's action. `WARN` covers findings accepted for triage and rules that are informational by nature; anyone may add one and must list it in the PR. `IGNORE` follows the same policy as `scripts/audit-exceptions.json`: only the owner adds one, with a reason comment and a review date. When you bump the image, regenerate the rule list with `-g` and add any new rules as `FAIL`.
+`config/zap-rules.tsv` sets each rule's action. Any `FAIL` alert fails the run. ZAP treats a rule missing from the file as `WARN`, so the file lists every rule, as `FAIL` unless there is a reason for another action. Any high-risk alert also fails the run, whatever its rule's action. `WARN` covers findings accepted for triage and rules that are informational by nature; anyone may add one and must list it in the PR. `IGNORE` follows the same policy as `scripts/audit-exceptions.json`: only the owner adds one, with a reason comment and a review date. When you bump the image or the add-on, regenerate the rule list with `-g` (with the add-on mounted) and add any new rules as `FAIL`.
 
 The repository is public, so the job log and summary show no finding details. ZAP's output goes to files. The summary has a result and per-risk alert counts for each scan, and a high-risk alert shows only as "high finding, see artifact". The reports name every alert with its URL and evidence, and any signed-in GitHub user can download a public repository's artifacts. So the job never uploads them in the clear. It packs the HTML and JSON reports, the ZAP logs and the server log into one tarball, encrypts it with [`age`](https://age-encryption.org) to the public key in the `ZAP_REPORT_RECIPIENT` repository variable, and uploads only that `zap-reports.tar.gz.age` file as the `zap-reports` artifact, kept for 7 days.
 
@@ -275,7 +277,7 @@ The repository is public, so the job log and summary show no finding details. ZA
 
 Never copy a finding from a report into an issue, PR or comment: report it as `SECURITY.md` says.
 
-Run it locally with Docker: boot the dev server and seed it as the workflow does, then run the same `docker run` commands, with the work directory in `.tmp/zap/`.
+Run it locally with Docker: boot the dev server and seed it as the workflow does, fetch the add-on as its step does, then run the same `docker run` commands, with the work directory in `.tmp/zap/`.
 
 ## Emulated cloud tests (gated: `EMULATED_CLOUD=1`, #1143)
 
