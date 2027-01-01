@@ -87,15 +87,29 @@ jobs:
           chmod 777 .tmp/zap/wrk
 
       # Each scan's output goes to a file (encrypted into the artifact), never the log: it names every alert.
+      # `-silent` (#1701): ZAP's packaged scripts otherwise download and update add-ons before ZAP
+      # answers, so a slow download looked like ZAP never starting. A run uses what the pinned image
+      # contains. The exit code is kept for the summary, which decides the job's result; on exit 3
+      # (the scan failed) the log says only whether ZAP started (hook.py marks it) and how long it took.
       - name: Baseline scan (UI, signed in)
         run: |
           set -uo pipefail
+          rm -f .tmp/zap/wrk/zap-started
+          start="$(date +%s)"
+          code=0
           ZAP_AUTH_HEADER_VALUE="$(cat .tmp/zap/secrets/cookie)" docker run --rm --network host \
             -v "$PWD/.tmp/zap/wrk:/zap/wrk:rw" -e ZAP_AUTH_HEADER=Cookie -e ZAP_AUTH_HEADER_VALUE \
             "$ZAP_IMAGE" zap-baseline.py -t "$BASE/" -c zap-rules.tsv -m 3 -I \
-            --hook=/zap/wrk/hook.py -r ui.html -J ui.json >"$OUT/ui.log" 2>&1
-          echo $? >.tmp/zap/ui.exit
-          echo "baseline scan finished (exit $(cat .tmp/zap/ui.exit))"
+            --hook=/zap/wrk/hook.py -z "-silent" -r ui.html -J ui.json >"$OUT/ui.log" 2>&1 || code=$?
+          echo "$code" >.tmp/zap/ui.exit
+          echo "baseline scan finished (exit $code)"
+          if [ "$code" = 3 ]; then
+            if [ -f .tmp/zap/wrk/zap-started ]; then
+              echo "ZAP started after $(($(stat -c %Y .tmp/zap/wrk/zap-started) - start))s; the scan failed $(($(date +%s) - start))s in"
+            else
+              echo "ZAP did not start; gave up after $(($(date +%s) - start))s"
+            fi
+          fi
 
       - name: API scan (OpenAPI, project token)
         run: |
@@ -105,12 +119,22 @@ jobs:
           # Real values for the path parameters, so the scan reaches the seeded project and build.
           fields="-config formhandler.fields.field(0).fieldId=slug -config formhandler.fields.field(0).value=zap-scan -config formhandler.fields.field(0).enabled=true"
           fields="$fields -config formhandler.fields.field(1).fieldId=buildId -config formhandler.fields.field(1).value=$build -config formhandler.fields.field(1).enabled=true"
+          rm -f .tmp/zap/wrk/zap-started
+          start="$(date +%s)"
+          code=0
           ZAP_AUTH_HEADER_VALUE="Bearer $token" docker run --rm --network host \
             -v "$PWD/.tmp/zap/wrk:/zap/wrk:rw" -e ZAP_AUTH_HEADER=Authorization -e ZAP_AUTH_HEADER_VALUE \
             "$ZAP_IMAGE" zap-api-scan.py -t "$BASE/api/v1/openapi.json" -f openapi -c zap-rules.tsv -I \
-            --hook=/zap/wrk/hook.py -z "$fields" -r api.html -J api.json >"$OUT/api.log" 2>&1
-          echo $? >.tmp/zap/api.exit
-          echo "API scan finished (exit $(cat .tmp/zap/api.exit))"
+            --hook=/zap/wrk/hook.py -z "-silent $fields" -r api.html -J api.json >"$OUT/api.log" 2>&1 || code=$?
+          echo "$code" >.tmp/zap/api.exit
+          echo "API scan finished (exit $code)"
+          if [ "$code" = 3 ]; then
+            if [ -f .tmp/zap/wrk/zap-started ]; then
+              echo "ZAP started after $(($(stat -c %Y .tmp/zap/wrk/zap-started) - start))s; the scan failed $(($(date +%s) - start))s in"
+            else
+              echo "ZAP did not start; gave up after $(($(date +%s) - start))s"
+            fi
+          fi
 
       - name: Stop StoryShelf
         if: always()
@@ -164,7 +188,10 @@ jobs:
             esac
             count() { jq "[.site[]?.alerts[]? | select(.riskcode == \"$1\")] | length" "$OUT/$scan.json" 2>/dev/null || echo "?"; }
             high="$(count 3)"
-            if [ "$high" != "0" ]; then
+            # No report (the scan failed) is not a finding: the count stays "?".
+            if [ "$high" = "?" ]; then
+              verdict=1
+            elif [ "$high" != "0" ]; then
               high="high finding, see artifact"
               high_any=1
               # A high-risk alert fails the run even under a WARN rule.

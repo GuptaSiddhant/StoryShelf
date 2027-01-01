@@ -259,6 +259,10 @@ Run it locally with `node scripts/audit-check.mjs` (all targets), `--target stor
 3. A **baseline scan** (passive, `zap-baseline.py`) spiders the UI with the signed-in session cookie.
 4. An **API scan** (active, `zap-api-scan.py`) imports `/api/v1/openapi.json` and attacks it with the project token as a bearer. The seeded slug and build id stand in for the path parameters.
 
+Both scans pass ZAP `-silent` (`-z`), so nothing is downloaded at startup and a run uses the add-ons in the pinned image (#1701). Without it the packaged scripts update every add-on and install `pscanrulesBeta` before ZAP answers, and a slow download can use up their 600-second startup wait. The image has no `pscanrulesBeta`, so these passive beta rules do not run: 10026, 10049, 10063, 10099, 10110 and 90004. Bumping the image digest is the only way rules change.
+
+A failed scan's exit code reaches the summary. On exit 3 (the scan failed, not an alert) the log also says whether ZAP started and how long it took, and nothing else.
+
 `scripts/zap/hook.py` loads `scripts/zap/spread-clients.js` into ZAP. It gives each request a random `X-Forwarded-For`, which the instance trusts for one hop, so StoryShelf's per-client rate limit (100 API requests a minute) does not turn the active scan into 429s.
 
 `config/zap-rules.tsv` sets each rule's action. Any `FAIL` alert fails the run, and every rule is `FAIL` unless the file says otherwise. Any high-risk alert also fails the run, whatever its rule's action. `WARN` covers findings accepted for triage and rules that are informational by nature; anyone may add one and must list it in the PR. `IGNORE` follows the same policy as `scripts/audit-exceptions.json`: only the owner adds one, with a reason comment and a review date. When you bump the image, regenerate the rule list with `-g` and add any new rules as `FAIL`.
