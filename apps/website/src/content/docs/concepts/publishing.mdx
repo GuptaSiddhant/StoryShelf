@@ -75,6 +75,15 @@ Path-style labels keep `/` safe: `branch=feature/foo` round-trips as `…/labels
 
 Build-specific assets live only under `/build/:buildId/...` so label resolution never collides with Storybook’s nested `assets/foo.js`.
 
+### Link to one story
+
+Add the story to any of these links, or to a short link (`/_/:slug/` or `/_/:buildId/`), and it opens there in every hosting mode:
+
+- `?path=/story/button--primary` or `?path=/docs/button--docs`: what Storybook's own address bar shows.
+- `?storyId=button--primary`, with `&viewMode=docs` for a docs page: what **Copy link** gives you.
+
+`/projects/:slug/storybook?path=/story/button--primary` therefore always shows that story in the latest approved build. A link with a build id stays on that build.
+
 ## Public vs auth gate
 
 A build is **public** iff `builds.public = true` or `builds.git_branch` matches `projects.public_branch_regex` (e.g. `^main$`, `^release-`). Public builds are viewable **without auth**; all others require at least `viewer` membership (see [Roles](/concepts/roles/) and [Auth](/guides/auth/)). Unauthenticated users can still review public published Storybooks while review stays gated.

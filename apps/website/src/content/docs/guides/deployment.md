@@ -61,7 +61,7 @@ Opt in to per-project subdomains with `"storybookHosting": { "mode": "subdomain"
 *.stories.example.com  →  your.server
 ```
 
-Then `https://<lowercase-build-id>.stories.example.com` serves one build (one DNS label under the base domain, so the single wildcard record and certificate cover it), and `https://<slug>.stories.example.com` redirects to the project on the portal (ADR 0051).
+Then `https://<lowercase-build-id>.stories.example.com` serves one build (one DNS label under the base domain, so the single wildcard record and certificate cover it), and `https://<slug>.stories.example.com` redirects to the project on the portal (ADR 0051). Links shared before the switch keep working; see [Existing links keep working](/concepts/publishing/#existing-links-keep-working).
 
 ## Published Storybook compression
 

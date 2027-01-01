@@ -182,6 +182,37 @@ describe("legacy links in subdomain mode", () => {
     );
   });
 
+  it("keeps the other parameters when it maps a storyId", async () => {
+    const { app } = await boot({ hosting: SUBDOMAIN });
+    const final = await follow(
+      app,
+      `${PORTAL}/projects/open-project/storybook?storyId=a--b&globals=theme:dark`,
+    );
+    const search = new URL(locationOf(final)).searchParams;
+    expect(Object.fromEntries(search)).toEqual({ path: "/story/a--b", globals: "theme:dark" });
+  });
+
+  it("carries a deep link from a bare short link to the content host, public and private", async () => {
+    const { app } = await boot({ hosting: SUBDOMAIN });
+    for (const query of ["?path=%2Fstory%2Fa--b", "?storyId=a--b", "?id=a--b"]) {
+      // oxlint-disable-next-line eslint/no-await-in-loop -- sequential, short
+      const open = new URL(locationOf(await follow(app, `${PORTAL}/_/open-project${query}`)));
+      expect(open.href).toBe(`${hostOf(OLD)}/?path=%2Fstory%2Fa--b`);
+      // oxlint-disable-next-line eslint/no-await-in-loop -- sequential, short
+      const closed = new URL(locationOf(await follow(app, `${PORTAL}/_/${PRIV}${query}`)));
+      expect(closed.origin).toBe(hostOf(PRIV));
+      expect(closed.pathname).toMatch(/^\/_x\/[\w-]+\.[\w-]{43}\/$/u);
+      expect(closed.search).toBe("?path=%2Fstory%2Fa--b");
+    }
+  });
+
+  it("carries an alias-host deep link all the way to the content host", async () => {
+    const { app } = await boot({ hosting: SUBDOMAIN });
+    const alias = await get(app, `https://open-project.${BASE}/?storyId=a--b`);
+    const final = await follow(app, locationOf(alias));
+    expect(locationOf(final)).toBe(`${hostOf(OLD)}/?path=%2Fstory%2Fa--b`);
+  });
+
   it("keeps a deep link's query through a label link", async () => {
     const { app, label } = await boot({ hosting: SUBDOMAIN });
     await label(OLD, "pr", "12");
@@ -264,6 +295,18 @@ describe("no legacy link redirects off its host", () => {
     }
   });
 
+  it("keeps the portal as the target of a bare short link, whatever the id and query hold", async () => {
+    const { app } = await boot({ hosting: SUBDOMAIN });
+    for (const rest of ["%2Fevil.example", "%5Cevil.example", "open-project"]) {
+      for (const query of ["?x=//evil.example", "?storyId=//evil.example", "?a=%0D%0AX:%20y"]) {
+        // oxlint-disable-next-line eslint/no-await-in-loop -- sequential, short
+        const location = locationOf(await get(app, `${PORTAL}/_/${rest}${query}`));
+        expect(location).toMatch(/^\/_\/[^/\\]+\/\?/u);
+        expect(location).not.toMatch(/[\r\n]/u);
+      }
+    }
+  });
+
   it("keeps the portal as the target of the alias host, whatever the query holds", async () => {
     const { app } = await boot({ hosting: SUBDOMAIN });
     const response = await get(app, `https://open-project.${BASE}//evil.example?next=//evil`);
@@ -283,6 +326,58 @@ describe("legacy links in path-hosting modes", () => {
       );
       const labelled = await get(app, `${PORTAL}/projects/open-project/storybook/pr/7?id=a--b`);
       expect(locationOf(labelled)).toBe(`/projects/open-project/storybook/build/${OLD}/?id=a--b`);
+    });
+
+    it(`opens the linked story at the end of a resolver (${name})`, async () => {
+      const { app, label } = await boot(hosting ? { hosting } : {});
+      await label(OLD, "pr", "7");
+      for (const [query, src] of [
+        ["?path=%2Fstory%2Fa--b", "./iframe.html?id=a--b"],
+        ["?path=/docs/a--docs", "./iframe.html?id=a--docs&amp;viewMode=docs"],
+        ["?storyId=a--b", "./iframe.html?id=a--b"],
+        ["?path=//evil.example/x", "./iframe.html"],
+      ] as const) {
+        for (const resolver of ["storybook", "storybook/pr/7"]) {
+          // oxlint-disable-next-line eslint/no-await-in-loop -- sequential, short
+          const page = await follow(app, `${PORTAL}/projects/open-project/${resolver}${query}`);
+          // oxlint-disable-next-line eslint/no-await-in-loop -- sequential, short
+          expect(await page.text(), query).toContain(`src="${src}"`);
+        }
+      }
+    });
+
+    it(`maps a storyId on a short link to the query the manager reads (${name})`, async () => {
+      const { app } = await boot(hosting ? { hosting } : {});
+      for (const id of ["open-project", OLD, PRIV]) {
+        // oxlint-disable-next-line eslint/no-await-in-loop -- sequential, short
+        const bare = await get(app, `${PORTAL}/_/${id}?storyId=a--b`);
+        expect(locationOf(bare)).toBe(`/_/${id}/?storyId=a--b`);
+        // oxlint-disable-next-line eslint/no-await-in-loop -- sequential, short
+        const mapped = await get(app, `${PORTAL}${locationOf(bare)}`);
+        expect(locationOf(mapped)).toBe(`/_/${id}/?path=%2Fstory%2Fa--b`);
+      }
+      const served = await get(app, `${PORTAL}/_/open-project/?path=%2Fstory%2Fa--b`);
+      expect(served.status).toBe(200);
+    });
+
+    it(`moves a slug link to a newer build and keeps a build-id link (${name})`, async () => {
+      const { app, publishNewer } = await boot(hosting ? { hosting } : {});
+      await publishNewer();
+      const slug = await get(app, `${PORTAL}/_/open-project/`);
+      expect(await slug.text()).toBe(`<html>manager ${NEW}</html>`);
+      const pinned = await get(app, `${PORTAL}/_/${OLD}/`);
+      expect(await pinned.text()).toBe(`<html>manager ${OLD}</html>`);
+    });
+
+    it(`hides a private project's story links from a stranger (${name})`, async () => {
+      const { app } = await boot({ user: stranger, ...(hosting ? { hosting } : {}) });
+      const missing = await get(app, `${PORTAL}/_/no-such-project/?storyId=a--b`);
+      for (const id of ["closed-project", PRIV]) {
+        // oxlint-disable-next-line eslint/no-await-in-loop -- sequential, short
+        const response = await get(app, `${PORTAL}/_/${id}/?storyId=a--b`);
+        expect(response.status).toBe(missing.status);
+        expect(response.headers.get("location")).toBeNull();
+      }
     });
 
     it(`serves the legacy short link in place (${name})`, async () => {

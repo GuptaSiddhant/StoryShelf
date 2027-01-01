@@ -27,6 +27,16 @@ A published Storybook is addressed by **build** or **label** (`build` is a reser
 
 `/storybook` and `/storybook/:key/:value` are **resolvers** that 302-redirect to `/storybook/build/<id>/`; Storybook files (`iframe.html`, `index.json`, `assets/*.js`, `sb-manager/*`, …) are served only under `/storybook/build/:buildId/...`. This keeps label resolution from colliding with static-file serving — Storybook emits nested paths like `assets/foo.js` that are otherwise indistinguishable from a `key/value` label. The public/auth check from ADR 0011 applies to all three.
 
+**Deep links keep their story in every hosting mode** (#360). Each resolver, `/_/:id` without its trailing
+slash and the alias host pass the query on. `app/src/routers/story-link.ts` reads the three forms a link
+can have: the manager's `?path=/story/<id>` (or `/docs/<id>`), the portal's `?storyId=<id>[&viewMode=docs]`
+and the preview's `?id=<id>`.
+
+- The landing page (`trusted`, `sandboxed`) frames the story any of them names.
+- Where the link ends at a Storybook manager (a short link in any mode, a content host), `?storyId=` and
+  `?id=` become `?path=`, the only form the manager reads; other parameters (`globals`, `args`) are kept.
+- A value that is not a plain story id is never turned into a path; the link opens the Storybook's default.
+
 ### Subdomain hosting and legacy links
 
 With `storybookHosting: { mode: "subdomain", baseDomain }` (ADR 0051, decision 5) the app routes by
@@ -40,7 +50,7 @@ valid entry point (#360):
 | `/projects/:slug/storybook[?query]`              | resolver → canonical path → content host of the latest approved default build     |
 | `/projects/:slug/storybook/:key/:value[?query]`  | resolver → canonical path → content host of the latest build with that label      |
 | `/projects/:slug/storybook/build/:id/<path>[?q]` | `302` to `<id>.<baseDomain>/<path>?q`; `?storyId=` becomes the manager's `?path=` |
-| `/_/:buildId/<path>[?q]` and `/_/:slug/<path>`   | `302` to that build's content host, `<path>` and query kept                       |
+| `/_/:buildId/<path>[?q]` and `/_/:slug/<path>`   | `302` to that build's content host, `<path>` and query kept; `?storyId=` as above |
 | `<slug>.<baseDomain>/<anything>[?q]`             | `302` to the portal's `/projects/:slug/storybook?q` (the path is not kept)        |
 
 Every hop checks `publishedAccess` on the portal first, so a private link keeps its access rules: a public
