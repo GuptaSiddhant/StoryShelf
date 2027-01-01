@@ -240,7 +240,9 @@ configuration from a trusted actor and do not pass through the project guard by 
 
 ## 7. Hardening gaps
 
-No exploit path is known for these. They may be fixed in the open. G1, G2 and G7 are fixed (#1680), the CSRF half of G3 is fixed (#1681):
+No exploit path is known for these. They may be fixed in the open. G1, G2 and G7 are fixed (#1680).
+G3 is fixed (#1681, #1696): CSRF tokens use HMAC-SHA-256 and credentials are written under an HKDF
+key; a row stored earlier is still read and moves to that key on its next write. Also:
 `SHELF_SECRET` and `SHELF_ADMIN_TOKEN` must be at least 32 characters wherever they are set
 (`MIN_SECRET_LENGTH`, `packages/core/src/config.ts`), and `SECURITY.md` describes rotation.
 `SHELF_SECRET_PREVIOUS` has no minimum, so that a short secret can be rotated away; until the operator
@@ -248,7 +250,6 @@ removes it, `capture` URLs signed with it are still accepted.
 
 | ID  | Gap                                                                                                                                                                                                                                                                                                                 | Where                                                                       |
 | --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
-| G3  | Credentials are still encrypted under a bare SHA-256 of the secret, which is sound with a long random secret. HKDF values are already read; writing them is #1696. | `packages/core/src/utils/encrypt.ts` |
 | G4  | Rate limits are counted per process, so N replicas allow N times the floor.                                                                                                                                                                                                                                         | `packages/app/src/middleware/rate-limit.ts`                                 |
 | G5  | Tokens without an owner (rows from before token binding) act as `viewer`.                                                                                                                                                                                                                                           | `tokenProjectRole`, `packages/app/src/routers/helpers.ts`                   |
 | G6  | The local capture browser is launched with Playwright's defaults, which turn off Chromium's own sandbox, in the server's process tree. A renderer exploit in uploaded script would run next to `SHELF_SECRET` and the database credentials. Forked capture or a remote browser moves rendering out of that process. | `packages/runner/src/launch.ts`                                             |

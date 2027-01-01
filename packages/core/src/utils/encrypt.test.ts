@@ -59,7 +59,7 @@ function hkdfKey(secret: string): Buffer {
   return Buffer.from(hkdfSync("sha256", secret, "", "storyshelf/credential-encryption/v1", 32));
 }
 
-/** A row as a later release will write it: under the HKDF key. */
+/** A row under the HKDF key, sealed independently of the module under test. */
 function sealWithHkdf(secret: string, plaintext: string): string {
   const iv = randomBytes(12);
   const cipher = createCipheriv("aes-256-gcm", hkdfKey(secret), iv);
@@ -112,9 +112,15 @@ describe("key derivation", () => {
     expect(() => decryptCredential("new", stored)).toThrow(UndecryptableCredentialError);
   });
 
-  it("still writes new rows under the earlier key, so the previous release reads them", () => {
+  it("writes new rows under the HKDF key, not the legacy one", () => {
     const stored = encrypt("a", "value");
-    expect(openWith(createHash("sha256").update("a").digest(), stored)).toBe("value");
-    expect(() => openWith(hkdfKey("a"), stored)).toThrow();
+    expect(openWith(hkdfKey("a"), stored)).toBe("value");
+    expect(() => openWith(createHash("sha256").update("a").digest(), stored)).toThrow();
+  });
+
+  it("writes under the current secret's HKDF key during a rotation", () => {
+    const stored = encrypt({ current: "new", previous: "old" }, "value");
+    expect(openWith(hkdfKey("new"), stored)).toBe("value");
+    expect(() => openWith(hkdfKey("old"), stored)).toThrow();
   });
 });

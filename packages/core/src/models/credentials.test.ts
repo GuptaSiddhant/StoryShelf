@@ -1,3 +1,4 @@
+import { createDecipheriv, hkdfSync } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { makeDatabase } from "../test-helpers/fake-adapters.ts";
 import { encrypt } from "../utils/encrypt.ts";
@@ -165,5 +166,54 @@ describe("reencryptCredentials", () => {
 
     expect(result.failed).toBe(3);
     expect(result.reencrypted).toBe(0);
+  });
+});
+
+/** A webhook row sealed with the legacy key, as releases before HKDF wrote it (a test value). */
+const LEGACY_CIPHERTEXT = "ARBNiSEcG-wkm1Me:P0BjI34p6Y7Oze0NXu9hfg:hYleH44ko8gSiUhvB2MR18ng";
+const LEGACY_SECRET = "legacy-test-secret-not-a-real-one";
+
+async function seedLegacyRow() {
+  const { db } = makeDatabase();
+  await db.insert(db.tables.webhooks, {
+    id: "w1",
+    projectId: "p1",
+    url: "https://example.com",
+    secretEncrypted: LEGACY_CIPHERTEXT,
+    events: "[]",
+    createdAt: "2026-01-01T00:00:00.000Z",
+  } as never);
+  const stored = async () => (await db.get(db.tables.webhooks, "w1"))?.["secretEncrypted"];
+  return { db, stored };
+}
+
+/** Open a stored value with the secret's HKDF key only, independently of the code under test. */
+function openWithHkdf(secret: string, value: string): string {
+  const [iv, tag, enc] = value.split(":").map((part) => Buffer.from(part, "base64url"));
+  const key = Buffer.from(
+    hkdfSync("sha256", secret, "", "storyshelf/credential-encryption/v1", 32),
+  );
+  const decipher = createDecipheriv("aes-256-gcm", key, iv!);
+  decipher.setAuthTag(tag!);
+  return Buffer.concat([decipher.update(enc!), decipher.final()]).toString("utf8");
+}
+
+describe("rows written under the legacy key", () => {
+  it("move to the current secret's HKDF key on rotation", async () => {
+    const { db, stored } = await seedLegacyRow();
+
+    const result = await reencryptCredentials(db, { current: NEW, previous: LEGACY_SECRET });
+
+    expect(result).toEqual({ reencrypted: 1, failed: 0, unreadable: [] });
+    expect(openWithHkdf(NEW, String(await stored()))).toBe("stored-before-hkdf");
+  });
+
+  it("are left as they are under the current secret", async () => {
+    const { db, stored } = await seedLegacyRow();
+    const keys = { current: LEGACY_SECRET, previous: OLD };
+
+    expect(await probeCredentials(db, keys)).toMatchObject({ current: 1, previous: 0 });
+    expect(await reencryptCredentials(db, keys)).toMatchObject({ reencrypted: 0, failed: 0 });
+    expect(await stored()).toBe(LEGACY_CIPHERTEXT);
   });
 });
