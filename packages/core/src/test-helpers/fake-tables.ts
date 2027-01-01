@@ -328,6 +328,11 @@ const baselines = defineTable("baselines", {
   fingerprint: "fingerprint",
   mode: "mode",
   browser: "browser",
+  previousScreenshotPath: "previous_screenshot_path",
+  previousFingerprint: "previous_fingerprint",
+  previousSnapshotId: "previous_snapshot_id",
+  previousSourceBuildId: "previous_source_build_id",
+  environmentMigratedAt: "environment_migrated_at",
   createdAt: "created_at",
   updatedAt: "updated_at",
 });

@@ -275,6 +275,11 @@ CREATE TABLE IF NOT EXISTS baselines (
   fingerprint TEXT,
   mode VARCHAR(64),
   browser VARCHAR(64) NOT NULL DEFAULT 'chromium',
+  previous_screenshot_path TEXT,
+  previous_fingerprint TEXT,
+  previous_snapshot_id VARCHAR(64),
+  previous_source_build_id TEXT,
+  environment_migrated_at DATETIME(3),
   created_at DATETIME(3) NOT NULL,
   updated_at DATETIME(3) NOT NULL,
   CONSTRAINT fk_baselines_project_id FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE

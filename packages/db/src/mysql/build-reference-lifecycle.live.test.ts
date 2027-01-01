@@ -14,6 +14,7 @@ import type { DatabaseAdapter } from "@storyshelf/core/adapter/database";
 import { createShelfLogger } from "@storyshelf/core/logger";
 import {
   buildReferenceContractSuite,
+  previousBaselineContractSuite,
   retentionActivationContractSuite,
   retentionReadOnlyContractSuite,
   retentionSkippedContractSuite,
@@ -131,6 +132,10 @@ describe.skipIf(!LIVE)("real MySQL, one pool per party", () => {
       buildIds: seeded.buildIds,
       marker: marker(seeded.run, count),
     });
+  });
+
+  previousBaselineContractSuite("MySQL (real server)", async (use) => {
+    await use({ first: await booted(), second: await booted() });
   });
 
   it("records tens of thousands of hashes in one call", async () => {

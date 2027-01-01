@@ -6,6 +6,7 @@ import type { BuildReferenceLifecycle, TxStore } from "../adapters/database.ts";
 import type { Baseline } from "../schema/baseline.ts";
 import type { Snapshot } from "../schema/snapshot.ts";
 import { BaselineWriteConflict } from "./baseline-conflict.ts";
+import { previousSlotOf, type PreviousSlot } from "./baseline-previous.ts";
 import { col } from "./columns.ts";
 
 export interface AtomicBaselineInput {
@@ -24,6 +25,12 @@ export interface AtomicBaselineInput {
   infraHash: string | null | undefined;
   fingerprint: string | null | undefined;
   mode: string | null | undefined;
+  /**
+   * Keep the replaced image in the row's previous slot (ADR 0038). `when` is asked inside the
+   * transaction about the row really being replaced, so of two racing migrations only the first
+   * keeps one; `screenshotPath` is where the replaced image's shared copy lives.
+   */
+  keepPrevious?: { when: (replaced: Baseline) => boolean; screenshotPath: string } | undefined;
   beforeWrite?: (tx: TxStore) => Promise<void>;
 }
 
@@ -74,6 +81,7 @@ async function writeBaseline(
     fingerprint: input.fingerprint ?? existing?.fingerprint ?? null,
     mode: input.mode ?? existing?.mode ?? null,
     updatedAt: now,
+    ...keptSlot(existing, input.keepPrevious, now),
   };
   return (existing
     ? await tx.update(tables.baselines, existing.id, fields)
@@ -87,6 +95,15 @@ async function writeBaseline(
         browser: input.browser,
         createdAt: now,
       })) as unknown as Baseline;
+}
+
+/** The previous slot to write with the new image; nothing when the slot stays as it is. */
+function keptSlot(
+  existing: Baseline | null,
+  keep: AtomicBaselineInput["keepPrevious"],
+  now: string,
+): Partial<PreviousSlot> {
+  return existing && keep?.when(existing) ? previousSlotOf(existing, keep.screenshotPath, now) : {};
 }
 
 function assertBaselineUnchanged(existing: Baseline | null, input: AtomicBaselineInput): void {

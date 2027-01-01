@@ -1,11 +1,11 @@
 /** Mark-and-sweep for a project's content-addressed screenshots. */
-import { and, eq, gte, inArray, like } from "drizzle-orm";
+import { and, eq, gte, inArray, like, or } from "drizzle-orm";
 import type { Table } from "drizzle-orm";
 import type { Logger } from "pino";
 import type { DatabaseAdapter } from "../adapters/database.ts";
 import type { StorageAdapter } from "../adapters/storage.ts";
 import { col } from "../models/columns.ts";
-import { listPages } from "../models/list-pages.ts";
+import { listPages, presentColumns } from "../models/list-pages.ts";
 import { CANCELLABLE_BUILD_STATUSES } from "../types.ts";
 import { contentDir } from "../utils/paths.ts";
 import { CLAIMS_DIR } from "../utils/screenshot-store.ts";
@@ -46,7 +46,8 @@ export interface SweepResult {
 }
 
 /**
- * Delete content-addressed screenshots that no snapshot or baseline points at any more.
+ * Delete content-addressed screenshots that no snapshot or baseline points at any more. A baseline
+ * points at its image and at the previous one an environment migration kept (ADR 0038).
  *
  * An object is deleted only after it has been unreferenced across two sweeps at least `graceMs`
  * apart (first-seen times live in a marker object, so no schema is needed and the storage
@@ -117,21 +118,45 @@ async function deleteDue(
   return { removed, pending };
 }
 
+/**
+ * The columns of a table that name a screenshot. They are always read in one statement: an
+ * environment migration moves a path from one to the other in a single update, and two reads
+ * around it could miss the path in both.
+ */
+function pathColumns(table: Table): string[] {
+  return presentColumns(table, ["screenshotPath", "previousScreenshotPath"]);
+}
+
 async function referencedPaths(deps: SweepDeps, projectId: string): Promise<Set<string>> {
   const paths = new Set<string>();
+  const pattern = `${contentDir(projectId)}/%`;
   for (const table of [deps.tables.snapshots, deps.tables.baselines]) {
-    // One column, a page at a time: a snapshot row carries large text columns (#1636).
-    const pages = listPages<{ id: string; screenshotPath: string }>(deps.db, table, {
+    const columns = pathColumns(table);
+    // Only the path columns, a page at a time: a snapshot row carries large text columns (#1636).
+    const pages = listPages<{ id: string } & Record<string, string | null>>(deps.db, table, {
       where: and(
         eq(col(table, "projectId"), projectId),
-        like(col(table, "screenshotPath"), `${contentDir(projectId)}/%`),
+        or(...columns.map((key) => like(col(table, key), pattern))),
       ),
-      columns: ["screenshotPath"],
+      columns,
     });
     // oxlint-disable-next-line no-await-in-loop -- one table at a time keeps one page in memory
-    for await (const page of pages) for (const row of page) paths.add(row.screenshotPath);
+    for await (const page of pages) addPaths(paths, page, columns);
   }
   return paths;
+}
+
+function addPaths(
+  paths: Set<string>,
+  rows: readonly Record<string, string | null>[],
+  columns: readonly string[],
+): void {
+  for (const row of rows) {
+    for (const key of columns) {
+      const path = row[key];
+      if (path) paths.add(path);
+    }
+  }
 }
 
 /** Whether `path` must be kept now: referenced by a row, or reuse may be in flight. */
@@ -195,7 +220,7 @@ async function isReferenced(deps: SweepDeps, projectId: string, path: string): P
           await deps.db.list(table, {
             where: and(
               eq(col(table, "projectId"), projectId),
-              eq(col(table, "screenshotPath"), path),
+              or(...pathColumns(table).map((key) => eq(col(table, key), path))),
             ),
             limit: 1,
           })

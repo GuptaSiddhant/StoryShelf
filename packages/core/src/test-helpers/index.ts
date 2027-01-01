@@ -48,6 +48,11 @@ export {
   type BuildReferenceContractFixtureRunner,
 } from "./build-reference-contract.ts";
 export {
+  previousBaselineContractSuite,
+  type PreviousBaselineFixture,
+  type PreviousBaselineRunner,
+} from "./previous-baseline-contract.ts";
+export {
   retentionSkippedContractSuite,
   type RetentionSkippedRunner,
 } from "./retention-skipped-contract.ts";

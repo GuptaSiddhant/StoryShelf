@@ -78,6 +78,14 @@ const LEGACY_DESIGN_DROPS = [
 const BASELINE_FINGERPRINT_ALTER =
   "ALTER TABLE baselines ADD COLUMN IF NOT EXISTS fingerprint TEXT";
 const BASELINE_INFRA_HASH_ALTER = "ALTER TABLE baselines ADD COLUMN IF NOT EXISTS infra_hash TEXT";
+/** Expand step (ADR 0053): nullable, the one previous image kept across an environment migration. */
+const BASELINE_PREVIOUS_ALTERS = [
+  "ALTER TABLE baselines ADD COLUMN IF NOT EXISTS previous_screenshot_path TEXT",
+  "ALTER TABLE baselines ADD COLUMN IF NOT EXISTS previous_fingerprint TEXT",
+  "ALTER TABLE baselines ADD COLUMN IF NOT EXISTS previous_snapshot_id TEXT",
+  "ALTER TABLE baselines ADD COLUMN IF NOT EXISTS previous_source_build_id TEXT",
+  "ALTER TABLE baselines ADD COLUMN IF NOT EXISTS environment_migrated_at TIMESTAMPTZ",
+];
 const BUILD_AFFECTED_ONLY_ALTER =
   "ALTER TABLE builds ADD COLUMN IF NOT EXISTS affected_only BOOLEAN NOT NULL DEFAULT true";
 /** Build retention (ADR 0039): `available` until the lifecycle capability tombstones the build. */
@@ -245,6 +253,10 @@ async function migrateBaselineColumns(run: MigrationRunner): Promise<void> {
   await run(BASELINE_INFRA_HASH_ALTER);
   await run(BASELINE_FINGERPRINT_ALTER);
   await run(BASELINE_SOURCE_BUILD_ALTER);
+  for (const statement of BASELINE_PREVIOUS_ALTERS) {
+    // oxlint-disable-next-line no-await-in-loop -- one connection runs the migration in order
+    await run(statement);
+  }
 }
 
 async function migrateProjectExtras(run: MigrationRunner, logger?: Logger): Promise<void> {
