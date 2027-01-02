@@ -41,12 +41,13 @@ function racingQueue(options: { transactions: boolean }) {
   };
   if (!options.transactions) delete racing.transact;
   const debug = vi.fn();
+  const info = vi.fn();
   const ended = vi.fn(async () => {});
   const queue = createDatabaseCaptureQueue(racing, {
     retries: 2,
     leaseMs: 1000,
     now: () => clock.now,
-    logger: { debug, info: vi.fn(), warn: vi.fn(), error: vi.fn() } as unknown as Logger,
+    logger: { debug, info, warn: vi.fn(), error: vi.fn() } as unknown as Logger,
     onEnded: ended,
   });
   const refusals = (): unknown[] =>
@@ -54,7 +55,7 @@ function racingQueue(options: { transactions: boolean }) {
   const raceOn = (on: CaptureJobStatus, race: () => Promise<void>): void => {
     Object.assign(pending, { on, race });
   };
-  return { queue, peer: new CaptureJobModel(db), clock, ended, refusals, raceOn };
+  return { queue, peer: new CaptureJobModel(db), clock, ended, info, refusals, raceOn };
 }
 
 describe("a claim whose job ends before it is marked running", () => {
@@ -170,20 +171,64 @@ describe("a settle whose job ended meanwhile", () => {
   });
 });
 
-describe("moves kept as they were (the late ack)", () => {
-  it("lets a holder that finished after its job failed record it done", async () => {
+describe("a holder whose lease was taken over (#1192)", () => {
+  it("does not turn a failed job done, and records the finish on its own attempt", async () => {
     const r = racingQueue({ transactions: true });
     const id = await r.queue.enqueueJob({ kind: "capture", buildId: "b1", maxAttempts: 1 });
     const job = (await r.queue.poll())!;
     r.clock.now += 1001;
     expect(await r.queue.poll()).toBeNull();
-    expect((await r.peer.get(id))?.status).toBe("failed");
-    expect((await r.peer.get(job.receipt!))?.status).toBe("expired");
+    const failed = await r.peer.get(id);
+    expect(failed?.status).toBe("failed");
 
     await r.queue.ack(job);
 
-    expect((await r.peer.get(id))?.status).toBe("done");
+    expect(await r.peer.get(id)).toMatchObject({ status: "failed", error: failed?.error });
     expect((await r.peer.get(job.receipt!))?.status).toBe("done");
-    expect(r.refusals()).toEqual([]);
+    expect(r.refusals()).toEqual([{ jobId: id, refused: "done", status: "failed" }]);
+    expect(r.ended).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([true, false])(
+    "is refused with one line that names both attempts (transactions: %s)",
+    async (transactions) => {
+      const r = racingQueue({ transactions });
+      const id = await r.queue.enqueueJob({ kind: "capture", buildId: "b1" });
+      const stale = (await r.queue.poll())!;
+      r.clock.now += 1001;
+      const current = (await r.queue.poll())!;
+
+      await r.queue.ack(stale);
+
+      const line = { jobId: id, refused: "done", status: "running" };
+      expect(r.info.mock.calls.filter((call) => String(call[1]).includes("refused"))).toEqual([
+        [
+          { ...line, superseded: { attempt: 1, by: 2 } },
+          "job status write refused: a later attempt holds the job",
+        ],
+      ]);
+      expect(r.refusals()).toEqual([]);
+      await r.queue.ack(current);
+      expect((await r.peer.get(id))?.status).toBe("done");
+    },
+  );
+});
+
+describe("the previous release on the same table (its writes carry no attempt number)", () => {
+  it("does not stop the holder it overwrote from ending the job, and is overwritten in turn", async () => {
+    const r = racingQueue({ transactions: true });
+    const id = await r.queue.enqueueJob({ kind: "capture", buildId: "b1" });
+    await r.queue.poll();
+    r.clock.now += 1001;
+    const current = (await r.queue.poll())!;
+    // The older release's late requeue, as its own UPDATE writes it: by status alone.
+    await r.peer.requeue(id, AT, "late", AT);
+    expect(await r.peer.get(id)).toMatchObject({ status: "queued", attempt: 2 });
+
+    await r.queue.ack(current);
+
+    expect(await r.peer.get(id)).toMatchObject({ status: "done", attempt: 2 });
+    // And its late ack of a job we ended finds it ended.
+    expect(await r.peer.finishJob(id, "failed", AT)).toBe(false);
   });
 });

@@ -154,8 +154,9 @@ describe("CaptureJobModel", () => {
     });
     await jobs.finishJob("j1", "failed", T1, "boom");
     expect(await jobs.get("j1")).toMatchObject({ status: "failed", error: "boom", finishedAt: T1 });
-    await jobs.finishJob("j1", "done", T2);
-    expect(await jobs.get("j1")).toMatchObject({ status: "done", error: "boom" });
+    // A failed job stays failed: a late finish does not turn it done (#1192).
+    expect(await jobs.finishJob("j1", "done", T2)).toBe(false);
+    expect(await jobs.get("j1")).toMatchObject({ status: "failed", error: "boom" });
     expect(await jobs.nextCandidate(["capture"], T2)).toBeNull();
   });
 
