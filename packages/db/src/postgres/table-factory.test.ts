@@ -1,7 +1,7 @@
 import * as ns from "@storyshelf/core/db";
 /**
  * Spike #800 (ADR 0041 decisions 2 and 3): the neutral tables built by `pgTableOf` generate,
- * through drizzle-kit, the same DDL as `ddl.ts` apart from the differences listed and classified
+ * through drizzle-kit, the same DDL as `boot-ddl.ts` apart from the differences listed and classified
  * below, and infer exactly the hand-written Drizzle row types.
  */
 import type { BuildLabel, LabelType, User } from "@storyshelf/core/schema";
@@ -12,7 +12,7 @@ import { getTableColumns, getTableName, is, Table } from "drizzle-orm";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, expectTypeOf, it } from "vitest";
-import { DDL } from "./ddl.ts";
+import { DDL } from "./boot-ddl.ts";
 import * as schema from "./schema/index.ts";
 import { pgTableOf } from "./table-factory.ts";
 
@@ -26,7 +26,7 @@ const resolverOf = (tables: Record<string, unknown>) =>
 const TABLES = ns.NEUTRAL_TABLES.map((table) => table.name);
 
 /**
- * Columns of a composite primary key. ddl.ts writes NOT NULL on each; drizzle-kit 1.0 leaves it to
+ * Columns of a composite primary key. The boot DDL writes NOT NULL on each; drizzle-kit 1.0 leaves it to
  * the PRIMARY KEY constraint, which makes them NOT NULL in Postgres all the same.
  */
 const PRIMARY_KEY_COLUMNS = [
@@ -53,12 +53,6 @@ const DIFFERENCES: readonly { difference: string; kind: "equivalent" | "factory"
     difference: `${column}: notNull true → false`,
     kind: "equivalent" as const,
   })),
-  {
-    // SQLite's ddl.ts indexes the foreign key; Postgres and MySQL never did. The neutral table
-    // indexes it everywhere: a new non-unique index, an ADR 0053 expand step.
-    difference: "index user_invite_tokens_user_id_idx: only generated",
-    kind: "schema",
-  },
 ];
 
 /** A json<T> column is TEXT, its default the JSON text. */
@@ -86,7 +80,7 @@ function uniqueDrift(): string[] {
 }
 
 describe("Postgres table factory (spike #800)", () => {
-  it("generates the DDL of ddl.ts apart from the classified differences", async () => {
+  it("generates the DDL of boot-ddl.ts apart from the classified differences", async () => {
     const today = ddlShape([DDL, ...indexStatementsIn(MIGRATE_SOURCE)].join(";\n"), "pg");
     const generated = ddlShape(await generatedDdl(), "pg");
     expect(compareDdlShapes(TABLES, today, generated)).toEqual(
@@ -271,8 +265,8 @@ describe("Postgres table factory (spike #800)", () => {
     );
   });
 
-  it("leaves foreign-key targets unqualified, as ddl.ts does", async () => {
-    // drizzle-kit 0.31 wrote `"public"."projects"`; 1.0 writes the bare name, as ddl.ts does. The
+  it("leaves foreign-key targets unqualified, as the boot DDL does", async () => {
+    // drizzle-kit 0.31 wrote `"public"."projects"`; 1.0 writes the bare name. The
     // adapter never sets a search_path, so every table is in `public` either way.
     expect(await generatedDdl()).toContain('REFERENCES "projects"("id")');
   });

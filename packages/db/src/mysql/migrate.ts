@@ -14,7 +14,7 @@ import {
   parseUniqueIndex,
 } from "@storyshelf/core/adapter/database";
 import type { Logger } from "@storyshelf/core/logger";
-import { DDL } from "./ddl.ts";
+import { DDL } from "./boot-ddl.ts";
 import { FOREIGN_KEYS, type ForeignKeyMigration } from "./foreign-keys.ts";
 import { assertReviewSchema } from "./review-schema-check.ts";
 

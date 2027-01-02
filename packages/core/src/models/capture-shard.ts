@@ -1,10 +1,11 @@
 /** Shard rows of a sharded capture: the plan, the render slices, and the finalize claim. */
-import { asc, eq } from "drizzle-orm";
-import type { Table } from "drizzle-orm";
+import { and, asc, eq, isNull, ne } from "drizzle-orm";
+import type { SQL, Table } from "drizzle-orm";
 import type { DatabaseAdapter } from "../adapters/database.ts";
 import type { CaptureShard, CaptureShardKind } from "../schema/capture-shard.ts";
 import { ulid } from "../utils/ulid.ts";
 import { col } from "./columns.ts";
+import type { JobHold } from "./job-hold.ts";
 
 /** Tables required by {@link CaptureShardModel}. */
 export interface CaptureShardTables {
@@ -20,9 +21,15 @@ export interface NewRenderShard {
 export class CaptureShardModel {
   readonly #db: DatabaseAdapter;
   readonly #table: Table;
+  readonly #hold: JobHold | undefined;
+  /** What this model's finalize claim is told apart by, in the claim row's `payload`. */
+  readonly #claim: string;
 
-  constructor(db: DatabaseAdapter, tables?: CaptureShardTables) {
+  /** With `hold` (the model of a running job), its writes apply only while the job is that attempt's. */
+  constructor(db: DatabaseAdapter, tables?: CaptureShardTables, hold?: JobHold) {
     this.#db = db;
+    this.#hold = hold;
+    this.#claim = JSON.stringify({ claim: ulid(), jobId: hold?.jobId, attempt: hold?.attempt });
     this.#table = (tables ?? { captureShards: db.tables.captureShards }).captureShards;
   }
 
@@ -51,6 +58,7 @@ export class CaptureShardModel {
   /** Forget every stage of a build: a new plan (retry, recovery) starts clean. */
   async clearBuild(buildId: string): Promise<void> {
     const rows = await this.listForBuild(buildId);
+    await this.#hold?.check();
     await Promise.all(
       rows.map(async (row) => {
         await this.#db.remove(this.#table, row.id);
@@ -100,13 +108,10 @@ export class CaptureShardModel {
   /** Finish a shard with its outcome (JSON). Idempotent: a redelivered shard overwrites its own result. */
   async complete(id: string, result: string): Promise<void> {
     const now = new Date().toISOString();
-    await this.#db.update(this.#table, id, {
-      status: "done",
-      result,
-      error: null,
-      finishedAt: now,
-      updatedAt: now,
-    });
+    const values = { status: "done", result, error: null, finishedAt: now, updatedAt: now };
+    await (this.#hold === undefined
+      ? this.#db.update(this.#table, id, values)
+      : this.#db.updateWhere(this.#table, id, values, this.#hold.isMine()));
   }
 
   /**
@@ -129,14 +134,16 @@ export class CaptureShardModel {
 
   /**
    * A queue that redelivers (at-least-once) can run one shard twice. Whichever finishes first wins;
-   * the other must not move the row out of `done`. Read-then-write, not atomic, but the window is
-   * the time between two statements, and the outcome of losing it is one extra identical write.
+   * the other must not move the row out of `done`: one conditional write, which a run that lost its
+   * job also fails.
    */
   async #unlessDone(id: string, patch: Record<string, unknown>): Promise<void> {
-    if ((await this.get(id))?.status === "done") {
-      return;
-    }
-    await this.#db.update(this.#table, id, patch);
+    await this.#db.updateWhere(
+      this.#table,
+      id,
+      patch,
+      allOf(ne(col(this.#table, "status"), "done"), this.#hold?.isMine()),
+    );
   }
 
   /**
@@ -145,7 +152,9 @@ export class CaptureShardModel {
    * everyone else gets a key conflict, which this reports as `false`.
    *
    * A claim still `running` after {@link FINALIZE_STALE_MS} belonged to a worker that died
-   * mid-finalize, and is taken over. Two late takers can both win; finalizing is idempotent.
+   * mid-finalize, and is taken over; so is, at once, one an earlier attempt of this run's own job
+   * left behind. The row's `payload` names the claim, so one taker wins, and a claimer only ever
+   * closes or gives back its own claim. A claim of the previous release names none.
    */
   async claimFinalize(projectId: string, buildId: string, now = new Date()): Promise<boolean> {
     const id = finalizeId(buildId);
@@ -154,6 +163,7 @@ export class CaptureShardModel {
         ...base(projectId, buildId, "finalize", 0, now.toISOString()),
         id,
         status: "running",
+        payload: this.#claim,
         startedAt: now.toISOString(),
       });
       return true;
@@ -170,29 +180,65 @@ export class CaptureShardModel {
   /** The finalize ran to the end: its claim is closed for good. */
   async finishFinalize(buildId: string): Promise<void> {
     const now = new Date().toISOString();
-    await this.#db.update(this.#table, finalizeId(buildId), {
-      status: "done",
-      finishedAt: now,
-      updatedAt: now,
+    await this.#onClaim(buildId, { status: "done", finishedAt: now, updatedAt: now });
+  }
+
+  /**
+   * The finalize failed: give its claim up, so the next run to reduce the build can finalize it. The
+   * row stays, dated so far back that any run may take it over: a delete could not be made to spare
+   * a claim another run has taken since.
+   */
+  async releaseFinalize(buildId: string): Promise<void> {
+    await this.#onClaim(buildId, {
+      startedAt: new Date(0).toISOString(),
+      updatedAt: new Date().toISOString(),
     });
   }
 
-  /** The finalize failed: drop its claim, so the next run to reduce the build can finalize it. */
-  async releaseFinalize(buildId: string): Promise<void> {
-    await this.#db.remove(this.#table, finalizeId(buildId));
+  /** Write the finalize row while it still carries this model's claim. */
+  async #onClaim(buildId: string, values: Record<string, unknown>): Promise<void> {
+    await this.#db.updateWhere(
+      this.#table,
+      finalizeId(buildId),
+      values,
+      eq(col(this.#table, "payload"), this.#claim),
+    );
   }
 
+  /** Take over a claim whose holder is gone; of several takers, the one whose claim the row ends up with. */
   async #takeOverStale(held: CaptureShard, now: Date): Promise<boolean> {
     const since = Date.parse(held.startedAt ?? held.createdAt);
-    if (held.status !== "running" || now.getTime() - since < FINALIZE_STALE_MS) {
+    const stale = now.getTime() - since >= FINALIZE_STALE_MS || this.#leftByEarlierAttempt(held);
+    if (held.status !== "running" || !stale) {
       return false;
     }
-    await this.#db.update(this.#table, held.id, {
-      startedAt: now.toISOString(),
-      updatedAt: now.toISOString(),
-    });
-    return true;
+    const payload = col(this.#table, "payload");
+    const row = (await this.#db.updateWhere(
+      this.#table,
+      held.id,
+      { payload: this.#claim, startedAt: now.toISOString(), updatedAt: now.toISOString() },
+      allOf(
+        held.payload === null ? isNull(payload) : eq(payload, held.payload),
+        eq(col(this.#table, "status"), "running"),
+      ),
+    )) as unknown as CaptureShard | null;
+    return row?.payload === this.#claim;
   }
+
+  /** Whether an earlier attempt of the job this run holds made the claim: that attempt is over. */
+  #leftByEarlierAttempt(held: CaptureShard): boolean {
+    const claim = JSON.parse(held.payload ?? "{}") as { jobId?: string; attempt?: number };
+    return (
+      this.#hold !== undefined &&
+      claim.jobId === this.#hold.jobId &&
+      (claim.attempt ?? this.#hold.attempt) < this.#hold.attempt
+    );
+  }
+}
+
+/** `and` of the conditions that are given. */
+function allOf(first: SQL, ...rest: (SQL | undefined)[]): SQL {
+  return and(first, ...rest) ?? first;
 }
 
 /**

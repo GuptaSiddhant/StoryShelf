@@ -9,7 +9,7 @@ import type { CaptureJobOptions } from "./orchestrator.ts";
 
 /** The build as this run loaded it, and where its rows live. */
 interface RunTarget {
-  options: Pick<CaptureJobOptions, "db" | "tables">;
+  options: Pick<CaptureJobOptions, "db" | "tables" | "hold">;
   build: Build;
 }
 
@@ -20,11 +20,12 @@ interface RunTarget {
  * result, are removed. Images in storage and baselines are not touched.
  *
  * A run whose build was cancelled or retried meanwhile must not drop a newer run's rows, nor the
- * result a cancelled retry leaves in place: it stops here with a {@link JobAbortedError}.
+ * result a cancelled retry leaves in place: it stops here with a {@link JobAbortedError}. So does a
+ * run whose job a later attempt holds, which the capture generation does not show (#1192).
  */
 export async function dropEarlierResult(target: RunTarget): Promise<void> {
-  const { db, tables } = target.options;
-  const snapshots = new SnapshotModel(db, tables);
+  const { db, tables, hold } = target.options;
+  const snapshots = new SnapshotModel(db, tables, hold);
   if ((await snapshots.listByBuildPick(target.build.id, ["id"])).length === 0) return;
   if (!(await isCurrentRun(target))) {
     throw new JobAbortedError(new Error("the build was cancelled or retried during its capture"));
@@ -43,7 +44,8 @@ export async function closeEarlierAttempts(
   reason: string,
 ): Promise<void> {
   if (!(await isCurrentRun(target))) return;
-  const { db, tables } = target.options;
+  const { db, tables, hold } = target.options;
+  await hold?.check();
   await new CaptureAttemptModel(db, tables).closeOthers(target.build.id, attemptId ?? null, reason);
 }
 

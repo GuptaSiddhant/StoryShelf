@@ -26,6 +26,7 @@ import {
   NotificationSubscriptionModel,
   PushSubscriptionModel,
   UserModel,
+  type JobHold,
   type PublicOriginResolver,
 } from "@storyshelf/core/models";
 import type { NotificationSubscriptionRow, User } from "@storyshelf/core/schema";
@@ -147,14 +148,16 @@ function channelModel(deps: Pick<NotifyDeps, "db" | "config">): NotificationChan
 /** Record each delivery outcome on its channel row (the last error shown in settings). */
 export function recordOutcomes(
   deps: Pick<NotifyDeps, "db" | "config" | "logger">,
+  hold?: JobHold,
 ): (outcome: ChannelOutcome) => Promise<void> {
   const model = channelModel(deps);
   return async (outcome) => {
     if (outcome.channelId.startsWith("sub:") || outcome.channelId.startsWith("default:")) {
       return;
     }
-    await model.recordOutcome(outcome.channelId, outcome.error).catch((error: unknown) => {
-      deps.logger.warn({ err: error, channelId: outcome.channelId }, "failed to record outcome");
+    const { channelId, error: failure } = outcome;
+    await model.recordOutcome(channelId, failure, undefined, hold).catch((error: unknown) => {
+      deps.logger.warn({ err: error, channelId }, "failed to record outcome");
     });
   };
 }

@@ -33,6 +33,7 @@ export function contextOf(
   const { options } = target;
   return {
     db: options.db,
+    hold: options.hold,
     tables: options.tables,
     storage: options.storage,
     images: options.runner.images,
@@ -68,6 +69,7 @@ export function matrixInputOf(
   const { options } = target;
   return {
     db: options.db,
+    hold: options.hold,
     storage: options.storage,
     tables: options.tables,
     runner: options.runner,

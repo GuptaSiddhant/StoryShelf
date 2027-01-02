@@ -1,7 +1,7 @@
 /**
  * Captured snapshots, the baselines they are compared against, and the review comments on
- * them, as neutral tables. Not wired into any adapter: the hand-written Drizzle schemas and
- * `ddl.ts` stay authoritative.
+ * them, as neutral tables. `@storyshelf/db` generates its boot DDL from them; its adapters
+ * still query through the hand-written Drizzle schemas.
  */
 import type { SnapshotStatus } from "../../types.ts";
 import { bool, double, id, int, key, text, timestamp, type NeutralColumn } from "../columns.ts";

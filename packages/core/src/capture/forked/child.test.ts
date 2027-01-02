@@ -137,6 +137,8 @@ describe("runCaptureChild", () => {
     expect(dispatch.run).toHaveBeenCalledWith(
       expect.objectContaining({ buildId: "b1", attempts: 1 }),
       expect.objectContaining({ touch: expect.any(Function) }),
+      // Its writes are bound to the attempt the parent leased (#1192).
+      expect.objectContaining({ jobId: "b1", attempt: 1 }),
     );
     expect(sent).toContainEqual({ type: "done", runId: "run-1" });
 

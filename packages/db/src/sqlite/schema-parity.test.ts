@@ -11,11 +11,14 @@ import { getTableConfig } from "drizzle-orm/sqlite-core";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { DDL } from "./ddl.ts";
+import { DDL } from "./boot-ddl.ts";
 import * as schema from "./schema/index.ts";
 
 const CORE_SCHEMA_DIR = fileURLToPath(new URL("../../../core/src/schema", import.meta.url));
-const MIGRATE_SOURCE = readFileSync(fileURLToPath(new URL("./ddl.ts", import.meta.url)), "utf8");
+const MIGRATE_SOURCE = readFileSync(
+  fileURLToPath(new URL("./boot-ddl.ts", import.meta.url)),
+  "utf8",
+);
 const config = getTableConfig as unknown as GetTableConfig;
 
 /** Known DDL / Drizzle differences. Every entry names the issue that removes it. */

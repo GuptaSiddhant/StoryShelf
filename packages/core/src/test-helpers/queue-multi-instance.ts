@@ -24,6 +24,7 @@ import {
 } from "../jobs/db-queue/index.ts";
 import { attemptRowId, CaptureJobModel } from "../models/capture-job.ts";
 import type { CaptureJobKind } from "../schema/capture-job.ts";
+import { settleCrashCases } from "./queue-settle-crash.ts";
 import { staleHolderCases } from "./queue-stale-holder.ts";
 
 /** A set-up database the instances of one case share. */
@@ -113,6 +114,7 @@ export function databaseQueueMultiInstanceSuite(
     cancelAndKindCases(makeDb, size, options.timeoutMs);
     exhaustingCases(makeDb, size, options.timeoutMs);
     staleHolderCases(makeDb, options.timeoutMs);
+    settleCrashCases(makeDb, options.timeoutMs);
   });
 }
 

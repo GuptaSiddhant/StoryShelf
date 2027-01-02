@@ -1,9 +1,9 @@
 import type { DatabaseAdapter } from "@storyshelf/core/adapter/database";
 import type { Logger } from "@storyshelf/core/logger";
 import { DatabaseSync } from "node:sqlite";
+import { DDL, IDENTITY_STATEMENTS, tableColumns } from "./boot-ddl.ts";
 import { CAPTURE_JOB_BACKFILL } from "./capture-job-backfill.ts";
 import { commentsRebuildStatements } from "./comments-rebuild.ts";
-import { DDL, IDENTITY_STATEMENTS, tableColumns } from "./ddl.ts";
 import { createDrizzleAdapter } from "./drizzle-factory.ts";
 import { ensureDbDir } from "./ensure-db-dir.ts";
 import { gatedSyncMigration } from "./gated-migration.ts";

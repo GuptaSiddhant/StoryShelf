@@ -128,6 +128,34 @@ function earlierBuildMatches(
   );
 }
 
+/**
+ * `JobHold.isMine`: `exists (select 1 from capture_jobs where id = ? and attempt = ? and status in
+ * ('running', 'exhausting'))`; the params are the job id and the attempt, in that order.
+ */
+function jobHoldMatches(chunks: SqlChunk[], lookup?: RowLookup): boolean {
+  const [jobId, attempt] = (chunks as unknown[]).filter(
+    (chunk) => typeof chunk === "string" || typeof chunk === "number",
+  );
+  return (lookup?.("capture_jobs") ?? []).some(
+    (job) =>
+      job["id"] === jobId &&
+      job["attempt"] === attempt &&
+      (job["status"] === "running" || job["status"] === "exhausting"),
+  );
+}
+
+/** The three conditions that read another table, told apart by the statuses they name. */
+function subqueryMatches(
+  chunks: SqlChunk[],
+  row: Record<string, unknown>,
+  text: string,
+  lookup?: RowLookup,
+): boolean {
+  if (text.includes("'exhausting'")) return jobHoldMatches(chunks, lookup);
+  if (text.includes("'failed'")) return earlierBuildMatches(chunks, row, lookup);
+  return verdictFenceMatches(chunks, text, lookup);
+}
+
 function matchChunk(
   chunks: SqlChunk[],
   row: Record<string, unknown>,
@@ -135,11 +163,8 @@ function matchChunk(
   lookup?: RowLookup,
 ): boolean {
   const text = chunks.map((c) => textOf(c) ?? "").join("");
-  if (/\bselect\b/iu.test(text) && text.includes("'failed'")) {
-    return earlierBuildMatches(chunks, row, lookup);
-  }
   if (/\bselect\b/iu.test(text)) {
-    return verdictFenceMatches(chunks, text, lookup);
+    return subqueryMatches(chunks, row, text, lookup);
   }
   if (/is not null/iu.test(text)) {
     return isNullMatches(chunks, row, table, true);

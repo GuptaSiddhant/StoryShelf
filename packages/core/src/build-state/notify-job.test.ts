@@ -3,6 +3,7 @@ import type { StateNotifierProvider } from "../adapters/notifier/provider.ts";
 import { rig, stubLogger } from "../jobs/consumer/test-fixtures.ts";
 import type { ConsumerJob } from "../jobs/consumer/types.ts";
 import { CaptureJobModel } from "../models/capture-job.ts";
+import { JobHoldLostError } from "../models/job-hold-lost.ts";
 import { deferred } from "../test-helpers/index.ts";
 import {
   createNotifyEnqueuer,
@@ -448,5 +449,72 @@ describe("the notify job", () => {
     })({ buildId: w.build.id, data: { channelId: w.channelId } }, "boom");
     expect(warn).toHaveBeenCalled();
     expect(await lastError(w)).toBe("boom");
+  });
+});
+
+async function takenOver(onFailed?: (failure: NotifyFailure) => Promise<void>) {
+  const s = await setup(onFailed === undefined ? {} : { onFailed });
+  const now = new Date().toISOString();
+  const jobs = new CaptureJobModel(s.w.db);
+  await jobs.create({ id: "N1", kind: "notify", buildId: s.w.build.id, maxAttempts: 5 }, now);
+  await jobs.markRunning("N1", 1, now);
+  const older = {
+    buildId: s.w.build.id,
+    attempt: NOTIFY_MAX_ATTEMPTS,
+    maxAttempts: NOTIFY_MAX_ATTEMPTS,
+    receipt: "N1:1",
+    data: { channelId: s.w.channelId },
+  } as unknown as ConsumerJob;
+  const run = async (job: ConsumerJob): Promise<void> => {
+    const signal = new AbortController().signal;
+    await s.handler.run(job, { logger: stubLogger().logger, touch: () => {}, signal });
+  };
+  const takeOver = async (): Promise<void> => {
+    await jobs.markRunning("N1", 2, now);
+  };
+  return { ...s, jobs, older, run, takeOver };
+}
+
+describe("a notify job another instance took over (#1192)", () => {
+  it("tells the host nothing when the takeover lands while the state is being read", async () => {
+    const { w, older, run, takeOver } = await takenOver();
+    const origin = w.deps.publicOrigin;
+    w.deps.publicOrigin = async () => {
+      await takeOver();
+      return await origin();
+    };
+
+    await expect(run(older)).rejects.toThrow(JobHoldLostError);
+
+    expect(statusLog(w.git)).toEqual([]);
+    expect(await lastError(w)).toBeNull();
+  });
+
+  it("neither records nor alerts when the older delivery fails late on its last attempt", async () => {
+    const onFailed = vi.fn(async () => {});
+    const { w, older, run, takeOver } = await takenOver(onFailed);
+    w.deps.publicOrigin = async () => {
+      await takeOver();
+      throw new Error("database gone");
+    };
+
+    await expect(run(older)).rejects.toThrow(JobHoldLostError);
+
+    expect(await lastError(w)).toBeNull();
+    expect(onFailed).not.toHaveBeenCalled();
+  });
+
+  it("records nothing from an exhausted hook run that was itself taken over", async () => {
+    const onFailed = vi.fn(async () => {});
+    const { w, jobs, older, takeOver } = await takenOver(onFailed);
+    await takeOver();
+
+    await expect(
+      notifyExhausted({ deps: w.deps, onFailed })(older, "lease expired"),
+    ).rejects.toThrow(JobHoldLostError);
+
+    expect(await lastError(w)).toBeNull();
+    expect(onFailed).not.toHaveBeenCalled();
+    expect((await jobs.get("N1"))?.status).toBe("running");
   });
 });

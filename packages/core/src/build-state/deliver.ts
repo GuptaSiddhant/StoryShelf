@@ -11,6 +11,7 @@ import { latestVerdicts } from "../models/build-review-status.ts";
 import { BuildReviewModel } from "../models/build-review.ts";
 import { BuildModel } from "../models/build.ts";
 import { GitRepositoryLinkModel } from "../models/git-repository-link.ts";
+import type { JobHold } from "../models/job-hold.ts";
 import { isMismatchRow } from "../models/migrated-row.ts";
 import { NotificationChannelModel } from "../models/notification-channel.ts";
 import { ProjectModel } from "../models/project.ts";
@@ -31,12 +32,14 @@ import type { BuildStateDeps, SkipReason, StateTarget, TargetRef } from "./types
  *
  * With a `signal`, an aborted one (the attempt's deadline passed, so a redelivery may be running)
  * stops the delivery before the status is written: the build is read again by that redelivery,
- * and an old read must not overwrite what it showed. A request already sent is not recalled.
+ * and an old read must not overwrite what it showed. A request already sent is not recalled. With
+ * `hold` (the job's), the job row is read at the same point, which notices a takeover at once.
  */
 export async function deliverBuildState(
   deps: BuildStateDeps,
   ids: { buildId: string } & TargetRef,
   signal?: AbortSignal,
+  hold?: JobHold,
 ): Promise<"delivered" | SkipReason> {
   const loaded = await loadBuild(deps, ids.buildId);
   // The origin can disappear between queueing and running (a cleared setting): nothing is shown.
@@ -45,7 +48,7 @@ export async function deliverBuildState(
     return loaded === null ? "no-build" : "no-origin";
   }
   const write = async (target: StateTarget): Promise<void> => {
-    await writeTo(deps, loaded, { target, origin, signal });
+    await writeTo(deps, loaded, { target, origin, signal, hold });
   };
   return "linkId" in ids
     ? await deliverToLink(deps, loaded, { linkId: ids.linkId, write })
@@ -113,7 +116,12 @@ async function statesOf(
 export async function writeTo(
   deps: BuildStateDeps,
   loaded: { build: Build; project: Project },
-  where: { target: StateTarget; origin: string; signal?: AbortSignal | undefined },
+  where: {
+    target: StateTarget;
+    origin: string;
+    signal?: AbortSignal | undefined;
+    hold?: JobHold | undefined;
+  },
 ): Promise<void> {
   const { build } = loaded;
   const { target } = where;
@@ -123,6 +131,7 @@ export async function writeTo(
     return;
   }
   // The last checkpoint before the host is told: the reads above may have outlived the attempt.
+  await where.hold?.check();
   where.signal?.throwIfAborted();
   await writeBuildState(target.provider, target.channel, {
     sha: build.gitSha,

@@ -20,16 +20,21 @@ import { drizzle as drizzleNeon } from "drizzle-orm/neon-serverless";
 import { drizzle as drizzlePg } from "drizzle-orm/node-postgres";
 import { Pool as PgPool } from "pg";
 import { describe, expect, it, vi } from "vitest";
+import { createBuildReferenceLifecycle } from "./build-reference-lifecycle.ts";
 import { createNeonDatabase } from "./neon.ts";
 import { createPgDatabase } from "./pg.ts";
 import { activateRetention, type RetentionActivation } from "./retention-activation.ts";
 import {
+  claimSeesTheAdmissionItWaitedFor,
   claimsManyIdleHashes,
   freshProject,
+  LOCK_WAITS,
   marker,
   recordsManyHashes,
   seed,
   seeding,
+  STRICTER_DEFAULT,
+  untilLockWait,
 } from "./test-fixtures/retention-support.ts";
 
 const silent = createShelfLogger({ level: "silent" });
@@ -43,25 +48,33 @@ vi.setConfig({ testTimeout: 60_000, hookTimeout: 120_000 });
 
 interface Preset {
   name: string;
-  /** A new pool on the shared server: one per party, so nothing shares a session. */
-  pool(): { end(): Promise<void> };
+  /** A new pool on the shared server: one per party, so nothing shares a session. `options` are the server's. */
+  pool(options?: string): { end(): Promise<void> };
   /** The preset's adapter over a pool. */
   adapter(pool: never): DatabaseAdapter;
   /** Drizzle over a pool, as the preset builds it. */
   database(pool: never): unknown;
-  /** Rows of a statement on a pool, for the observer. */
-  count(pool: never, name: string): Promise<number>;
+  /** The `n` a statement answers on a pool, for the observer. */
+  count(pool: never, statement: string, values?: unknown[]): Promise<number>;
 }
 
 const COUNT = "SELECT COUNT(*)::int AS n FROM projects WHERE name = $1";
 
+/** The server's URL, its sessions started with `options` (`-c name=value`). */
+function withOptions(options: string | undefined): string {
+  if (options === undefined) return url;
+  const own = new URL(url);
+  own.searchParams.set("options", options);
+  return own.toString();
+}
+
 const pgPreset: Preset = {
   name: "pg",
-  pool: () => new PgPool({ connectionString: url, max: 3 }),
+  pool: (options) => new PgPool({ connectionString: withOptions(options), max: 3 }),
   adapter: (pool) => createPgDatabase({ client: pool }),
   database: (pool) => drizzlePg({ client: pool }),
-  count: async (pool, name) =>
-    ((await (pool as PgPool).query(COUNT, [name])).rows[0] as { n: number }).n,
+  count: async (pool, statement, values) =>
+    ((await (pool as PgPool).query(statement, values)).rows[0] as { n: number }).n,
 };
 
 /**
@@ -73,11 +86,12 @@ const WEBSOCKET_DEADLINES = { query_timeout: 30_000, connectionTimeoutMillis: 30
 
 const neonPreset: Preset = {
   name: "neon",
-  pool: () => new NeonPool({ connectionString: url, max: 3, ...WEBSOCKET_DEADLINES }),
+  pool: (options) =>
+    new NeonPool({ connectionString: withOptions(options), max: 3, ...WEBSOCKET_DEADLINES }),
   adapter: (pool) => createNeonDatabase({ client: pool }),
   database: (pool) => drizzleNeon({ client: pool }),
-  count: async (pool, name) =>
-    ((await (pool as NeonPool).query(COUNT, [name])).rows[0] as { n: number }).n,
+  count: async (pool, statement, values) =>
+    ((await (pool as NeonPool).query(statement, values)).rows[0] as { n: number }).n,
 };
 
 /** Point the Neon driver at a local `wsproxy` instead of Neon's cloud proxy. */
@@ -91,8 +105,8 @@ function useLocalWsProxy(): void {
 /** The contract suites on one preset, every party on its own pool. */
 function runPreset(preset: Preset): void {
   let pools: { end(): Promise<void> }[] = [];
-  const open = () => {
-    const pool = preset.pool();
+  const open = (options?: string) => {
+    const pool = preset.pool(options);
     pools.push(pool);
     return pool as never;
   };
@@ -142,8 +156,30 @@ function runPreset(preset: Preset): void {
         second: other,
         owner: seeded.owner,
         buildIds: seeded.buildIds,
-        marker: marker(seeded.run, async (name) => await preset.count(reader, name)),
+        marker: marker(seeded.run, async (name) => await preset.count(reader, COUNT, [name])),
       });
+    });
+  });
+
+  it("protects a just-pinned build on a server whose default isolation is stricter", async () => {
+    await scoped(async () => {
+      const adapter = await booted();
+      const reader = open();
+      const strict = () =>
+        open(`-c default_transaction_isolation=${STRICTER_DEFAULT.replace(" ", "\\ ")}`);
+      const claimer = strict();
+      const inherited = `SELECT (current_setting('transaction_isolation') = '${STRICTER_DEFAULT}')::int AS n`;
+      expect(await preset.count(claimer, inherited)).toBe(1);
+      await claimSeesTheAdmissionItWaitedFor(
+        adapter,
+        [
+          createBuildReferenceLifecycle(preset.database(strict())),
+          createBuildReferenceLifecycle(preset.database(claimer)),
+        ],
+        async () => {
+          await untilLockWait(async () => await preset.count(reader, LOCK_WAITS));
+        },
+      );
     });
   });
 

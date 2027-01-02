@@ -6,11 +6,12 @@
 import { BuildModel } from "../models/build.ts";
 import { CaptureAttemptModel } from "../models/capture-attempt.ts";
 import { CaptureShardModel } from "../models/capture-shard.ts";
+import { jobHoldOf } from "../models/job-hold.ts";
 import { ProjectModel } from "../models/project.ts";
 import type { Build } from "../schema/build.ts";
 import type { CaptureAttempt } from "../schema/capture-attempt.ts";
 import type { Project } from "../schema/project.ts";
-import type { DispatchDeps } from "./dispatch.ts";
+import { heldDeps, type DispatchDeps } from "./dispatch.ts";
 import { finalizedCounts, reduceBuild, type FinalSummary } from "./shards/reduce.ts";
 
 /** What {@link failCrashedCapture} did. */
@@ -29,10 +30,16 @@ export type CrashFailureOutcome =
  * since ended: it is left alone.
  */
 export async function failCrashedCapture(
-  deps: DispatchDeps,
-  job: { buildId: string; shard?: string | undefined; jobId?: string | undefined },
+  shared: DispatchDeps,
+  job: {
+    buildId: string;
+    shard?: string | undefined;
+    jobId?: string | undefined;
+    receipt?: string | undefined;
+  },
   error: string,
 ): Promise<CrashFailureOutcome> {
+  const deps = heldDeps(shared, jobHoldOf(shared.db, job, shared.logger));
   const outcome = job.shard
     ? await failShard(deps, job.buildId, job.shard, error)
     : await failBuild(deps, job.buildId, job.jobId, error);
@@ -43,6 +50,11 @@ export async function failCrashedCapture(
     );
   }
   return outcome;
+}
+
+/** The build model bounded by the hook run's hold on its job. */
+function heldBuilds(deps: DispatchDeps): BuildModel {
+  return new BuildModel(deps.db, deps.tables, deps.logger, deps.jobOptions.hold);
 }
 
 async function failBuild(
@@ -59,7 +71,7 @@ async function failBuild(
     return "skipped";
   }
   await closeOpenAttempts(deps, buildId, error);
-  await new BuildModel(deps.db, deps.tables).setStatus(buildId, "failed");
+  await heldBuilds(deps).setStatus(buildId, "failed");
   await deps.buildState.request(buildId);
   return "failed";
 }
@@ -75,10 +87,7 @@ async function failOwnedBuild(
   jobId: string,
   error: string,
 ): Promise<CrashFailureOutcome> {
-  const { applied, build } = await new BuildModel(deps.db, deps.tables).failIfOwnedBy(
-    buildId,
-    jobId,
-  );
+  const { applied, build } = await failOwned(deps, buildId, jobId);
   // A retry of a hook that failed part-way: this job already failed the build, so finish the cleanup.
   const retry = !applied && build?.status === "failed" && build.captureJobId === jobId;
   if (!applied && !retry) {
@@ -94,6 +103,17 @@ async function failOwnedBuild(
   }
   await deps.buildState.request(buildId);
   return "failed";
+}
+
+/** The conditional failure of {@link failOwnedBuild}; throws when this hook run was taken over. */
+async function failOwned(
+  deps: DispatchDeps,
+  buildId: string,
+  jobId: string,
+): ReturnType<BuildModel["failIfOwnedBy"]> {
+  const outcome = await heldBuilds(deps).failIfOwnedBy(buildId, jobId);
+  if (!outcome.applied) await deps.jobOptions.hold?.check();
+  return outcome;
 }
 
 /** Close the attempts that began before the build was failed: a newer run's are left open. */
@@ -112,17 +132,29 @@ async function failShard(
   shardId: string,
   error: string,
 ): Promise<CrashFailureOutcome> {
-  const shards = new CaptureShardModel(deps.db);
+  const { hold } = deps.jobOptions;
+  const shards = new CaptureShardModel(deps.db, undefined, hold);
   if (!(await shards.get(shardId))) {
     return "skipped"; // a retry cleared the plan's rows: this hook belongs to a run that is over
   }
   await shards.fail(shardId, error);
-  const loaded = await load(deps, buildId);
+  await hold?.check();
+  return await endAfterShard(deps, shards, { buildId, shardId }, error);
+}
+
+/** The shard is recorded as failed: end the build if it was the last one, or close its attempt. */
+async function endAfterShard(
+  deps: DispatchDeps,
+  shards: CaptureShardModel,
+  target: { buildId: string; shardId: string },
+  error: string,
+): Promise<CrashFailureOutcome> {
+  const loaded = await load(deps, target.buildId);
   if (!loaded) {
     return "skipped";
   }
   if (loaded.build.status !== "capturing") {
-    return await closeAfterEnd(deps, shards, loaded.build, { buildId, shardId }, error);
+    return await closeAfterEnd(deps, shards, loaded.build, target, error);
   }
   return await reduceAfterFailure(deps, loaded, error);
 }

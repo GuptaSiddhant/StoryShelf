@@ -1,7 +1,7 @@
 import type { GitConnectionRow, GitRepositoryLinkRow } from "@storyshelf/core/schema";
 import { getTableColumns, getTableName } from "drizzle-orm";
 import { expect, expectTypeOf, it } from "vitest";
-import { DDL } from "../ddl.ts";
+import { DDL } from "../boot-ddl.ts";
 import { gitConnections, gitRepositoryLinks } from "./git-connection.ts";
 import { schema } from "./index.ts";
 

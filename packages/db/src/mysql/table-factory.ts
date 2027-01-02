@@ -1,7 +1,7 @@
 /**
  * MySQL table factory (ADR 0041 decision 2; spike #800): builds a Drizzle `mysqlTable` from a
- * neutral table. Tables not yet
- * defined in core stay hand-written in `schema/` and `ddl.ts`.
+ * neutral table. The boot DDL is generated from it (`ddl-generator/`); the adapter still queries
+ * through the hand-written tables in `schema/`.
  */
 import * as ns from "@storyshelf/core/db";
 import type { BuildColumns } from "drizzle-orm";
@@ -84,7 +84,7 @@ const names: ns.ConstraintNames = {
 /**
  * A column with its flags. MySQL 8 (and TiDB, PlanetScale) gives a `TEXT` column no literal
  * default, so the default of a `text` or `json<T>` column is applied by Drizzle on insert
- * (`$defaultFn`) and the DDL has none, as `ddl.ts` writes it.
+ * (`$defaultFn`) and the DDL has none.
  */
 function mysqlColumn(spec: ns.ColumnSpec): ns.ModifiableBuilder {
   const builder = COLUMNS[spec.kind](spec) as ns.InsertDefaultBuilder;

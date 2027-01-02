@@ -172,18 +172,39 @@ export function requestHasAdminToken(c: Context): boolean {
  * - Session user -> must have an effective role in `minRoles`: no role at all answers 404 (as for
  *   an unknown project), a role that is too low answers 403.
  */
-export async function assertRole(projectId: string, ...minRoles: ProjectRole[]): Promise<void> {
+export async function assertRole(
+  projectId: string,
+  ...minRoles: readonly ProjectRole[]
+): Promise<void> {
   if (!getStore().authEnabled) {
     return;
   }
   enforceRole(await currentProjectRole(projectId), minRoles);
 }
 
+/** The last project a request was authorized for, so a second identical check costs nothing. */
+const authorized = new WeakMap<Context, { key: string; project: Project }>();
+
 /** Resolve a project by slug and enforce the caller's minimum role. */
 export async function resolveAuthorizedProject(
   c: Context,
   slug: string,
-  ...minRoles: ProjectRole[]
+  ...minRoles: readonly ProjectRole[]
+): Promise<Project> {
+  const key = `${slug} ${minRoles.join(",")}`;
+  const known = authorized.get(c);
+  if (known?.key === key) {
+    return known.project;
+  }
+  const project = await authorizeProject(c, slug, minRoles);
+  authorized.set(c, { key, project });
+  return project;
+}
+
+async function authorizeProject(
+  c: Context,
+  slug: string,
+  minRoles: readonly ProjectRole[],
 ): Promise<Project> {
   const viaToken = await resolveProjectByToken(c, slug);
   if (viaToken) {

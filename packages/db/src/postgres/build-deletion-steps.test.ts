@@ -1,6 +1,7 @@
 /** The steps of a claimed build's cleanup, asserted on the rows they leave (PGlite). */
 import { PGlite } from "@electric-sql/pglite";
 import { createShelfLogger } from "@storyshelf/core/logger";
+import { sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/pglite";
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
@@ -11,6 +12,7 @@ import {
   releaseBuildContent,
 } from "./build-deletion-steps.ts";
 import { createBuildReferenceLifecycle } from "./build-reference-lifecycle.ts";
+import { inTransaction } from "./lifecycle-transaction.ts";
 import { createPgliteDatabase } from "./pglite.ts";
 import { schema } from "./schema/index.ts";
 
@@ -184,6 +186,20 @@ describe("the steps in order", () => {
     expect(await count("builds", buildId)).toBe(1);
     expect(await count("build_deletions", buildId)).toBe(1);
     expect(await count("build_content_releases", buildId)).toBe(3);
+  });
+});
+
+describe("the transaction", () => {
+  it("runs at READ COMMITTED, whatever the server's default", async () => {
+    await client.exec("SET default_transaction_isolation = 'repeatable read'");
+    try {
+      const rows = await inTransaction(db as never, async ({ query }) => {
+        return await query(sql`SHOW transaction_isolation`);
+      });
+      expect(rows).toEqual([{ transaction_isolation: "read committed" }]);
+    } finally {
+      await client.exec("RESET default_transaction_isolation");
+    }
   });
 });
 

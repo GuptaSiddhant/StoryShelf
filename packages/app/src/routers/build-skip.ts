@@ -9,10 +9,12 @@ import { contentHostSuffix } from "@storyshelf/core/config";
 import { BuildModel, SkipSourceRefused } from "@storyshelf/core/models";
 import type { Build, Project } from "@storyshelf/core/schema";
 import { createUrlBuilder } from "@storyshelf/core/urls";
+import type { MiddlewareHandler } from "hono";
 import { HTTPException } from "hono/http-exception";
 import type { ShelfRouter } from "../app-types.ts";
 import { requestBuildState } from "../git-status.ts";
 import { catalogOf, getStore } from "../store.ts";
+import { authorizeBeforeBody } from "./authorize-before-body.ts";
 import {
   DEVELOPER_ROLES,
   announceBuildStatus,
@@ -49,6 +51,19 @@ const skippedBuildCreatedSchema = z
   .object({ build: buildSchema, buildUrl: z.string() })
   .openapi("SkippedBuildCreated");
 
+/** 404 unless the instance accepts skipped builds. */
+function assertSkippedBuildsEnabled(): void {
+  if (getStore().skippedBuilds !== true) {
+    throw new HTTPException(404, { message: SKIPPED_BUILDS_DISABLED_MESSAGE });
+  }
+}
+
+/** {@link assertSkippedBuildsEnabled} ahead of the role check. */
+const requireSkippedBuilds: MiddlewareHandler = async (_c, next) => {
+  assertSkippedBuildsEnabled();
+  await next();
+};
+
 const skipSourceRoute = createRoute({
   method: "get",
   tags: ["Builds"],
@@ -71,6 +86,8 @@ const skipSourceRoute = createRoute({
 });
 
 const createSkippedRoute = createRoute({
+  // In this order: an instance without skipped builds answers 404 to every caller.
+  middleware: [requireSkippedBuilds, authorizeBeforeBody(...DEVELOPER_ROLES)],
   method: "post",
   tags: ["Builds"],
   summary: "Create a skipped build",
@@ -98,13 +115,6 @@ const createSkippedRoute = createRoute({
     ...unauthorized,
   },
 });
-
-/** 404 unless the instance accepts skipped builds. */
-function assertSkippedBuildsEnabled(): void {
-  if (getStore().skippedBuilds !== true) {
-    throw new HTTPException(404, { message: SKIPPED_BUILDS_DISABLED_MESSAGE });
-  }
-}
 
 /** A project that runs Storybook tests never skips: a failing test would be hidden (decision 3). */
 function assertSkippable(project: Project): void {

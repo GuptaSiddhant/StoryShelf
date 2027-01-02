@@ -15,6 +15,7 @@ import { createShelfLogger } from "@storyshelf/core/logger";
 import {
   BuildModel,
   CaptureAttemptModel,
+  CaptureJobModel,
   CaptureLogModel,
   ProjectModel,
 } from "@storyshelf/core/models";
@@ -231,6 +232,12 @@ describe("the forked capture handler", () => {
     const attempts = new CaptureAttemptModel(db);
     const attempt = await attempts.startAttempt(project.id, build.id);
     await attempts.markRunning(attempt.id);
+
+    // The job as its first attempt holds it: a handler whose job moved on records nothing (#1192).
+    const jobs = new CaptureJobModel(db);
+    const now = new Date().toISOString();
+    await jobs.create({ id: build.id, kind: "capture", buildId: build.id, maxAttempts: 3 }, now);
+    await jobs.markRunning(build.id, 1, now);
 
     await wiring.handler?.deadlineExceeded?.(job(build.id), 7200);
 
