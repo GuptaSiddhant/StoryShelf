@@ -85,7 +85,7 @@ export function mismatchSection(mismatch: EnvironmentMismatch | undefined): stri
   } compared with a baseline from a different capture environment.`;
   return [
     blocks
-      ? `⛔ ${what} This project blocks the check on that, and approving the visual changes does not lift it. Capture the default branch in the new environment, then re-diff or retry this build.`
+      ? `⛔ ${what} This project blocks the check on that, and approving the visual changes does not lift it. Capture the default branch in the new environment, then re-diff this build or push a commit.`
       : `⚠️ ${what} A difference may come from the environment rather than the code.`,
   ];
 }

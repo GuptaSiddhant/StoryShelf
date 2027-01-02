@@ -38,7 +38,7 @@ A feature-branch snapshot can be compared with a baseline from another browser v
 
 1. Upload the default branch with `npx storyshelf upload --full`, so all its baselines move.
 2. On each blocked build, use **Re-diff** in the notice.
-3. Snapshots somebody already approved or rejected keep their comparison. Use **Retry capture** in the build's menu, or push a commit.
+3. Snapshots somebody already approved or rejected keep their comparison. Push a commit to capture the branch again.
 
 Approving does not clear the block on that build, but it does save the branch's baseline, so the next capture of the branch compares with an image from the same environment.
 
