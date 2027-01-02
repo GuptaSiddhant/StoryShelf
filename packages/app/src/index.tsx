@@ -38,6 +38,7 @@ import { gitConnectionsOf } from "./git-connections.ts";
 import { setupJobs, type JobsWiring } from "./jobs-setup.ts";
 import { attachLifecycle, type LifecycleCell } from "./lifecycle.ts";
 import { mountErrorHandlers, rejectInvalidRequest } from "./middleware/api-errors.ts";
+import { requestBodyLimit } from "./middleware/body-limit.ts";
 import { createClientIpResolver } from "./middleware/client-ip.ts";
 import { compression } from "./middleware/compression.ts";
 import { createHttpMiddleware } from "./middleware/http-telemetry.ts";
@@ -245,10 +246,7 @@ function wireMiddleware(app: ShelfRouter, wiring: MiddlewareWiring): void {
     "*",
     createHttpMiddleware({ serviceName: "storyshelf", serviceVersion: packageVersion() }),
   );
-  // Structured request logging. Uses a Hono-native middleware rather than
-  // Pino-http, which expects a Node server response (`res.on`) incompatible
-  // With Hono's Web `Request`/`Response` model.
-  app.use("*", requestLogging(logger));
+  mountRequestLog(app, config, logger);
   app.use("*", setupGate(getReady));
   mountTestingGate(app, wiring.options.testing !== undefined);
   mountGuards(app, config, wiring.options);
@@ -264,6 +262,17 @@ function wireMiddleware(app: ShelfRouter, wiring: MiddlewareWiring): void {
 function mountOuterLayer(app: ShelfRouter, config: ShelfConfig): void {
   app.use("*", requestId());
   app.use("*", securityHeaders(config));
+}
+
+/**
+ * The request log, then the one body limit for every route (#1735): inside the log, so a refusal is
+ * recorded, and before every gate and guard, some of which read the body.
+ */
+function mountRequestLog(app: ShelfRouter, config: ShelfConfig, logger: Logger): void {
+  // A Hono-native logger rather than Pino-http, which expects a Node server response (`res.on`)
+  // incompatible with Hono's Web `Request`/`Response` model.
+  app.use("*", requestLogging(logger));
+  app.use("*", requestBodyLimit(config));
 }
 
 /**
