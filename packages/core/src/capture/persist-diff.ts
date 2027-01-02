@@ -5,7 +5,11 @@ import type { Baseline } from "../schema/baseline.ts";
 import type { SnapshotStatus } from "../types.ts";
 import { JobAbortedError } from "../utils/job-aborted.ts";
 import { diffPath } from "../utils/paths.ts";
-import { refreshDefaultBaseline, upsertDefaultBaseline } from "./baseline-promotion.ts";
+import {
+  backfillBaselineFingerprint,
+  refreshDefaultBaseline,
+  upsertDefaultBaseline,
+} from "./baseline-promotion.ts";
 import { baselineFingerprintOf, type CaptureFingerprint } from "./capture-fingerprint.ts";
 import { a11yJsonOf, browserOf, modeJsonOf } from "./capture-targets.ts";
 import { diffStoredScreenshots, writeDiffOverlay } from "./diff-record.ts";
@@ -148,6 +152,22 @@ export function capturedBytes(capture: RenderedSnapshot): { current?: Buffer } {
     : {};
 }
 
+/**
+ * A branch baseline approved from a first capture has the environment hash but no fingerprint, and
+ * only the default branch would fill it. An equal hash on the build's own branch proves it is the
+ * same environment. Records that fact only: the baseline's image and source stay (#1717).
+ */
+async function backfillOwnBaseline(input: BaselineCapture): Promise<void> {
+  const { ctx, baseline, now } = input;
+  if (
+    baseline.branch === ctx.build.gitBranch &&
+    !baseline.fingerprint &&
+    baseline.infraHash === now.infraHash
+  ) {
+    await backfillBaselineFingerprint(ctx, baseline, now);
+  }
+}
+
 /** Diff against the baseline; a feature-branch environment change rides along as `envChange`. */
 export async function persistDiff(input: BaselineCapture): Promise<void> {
   const { ctx, capture, screenshot, baseline, change } = input;
@@ -173,5 +193,7 @@ export async function persistDiff(input: BaselineCapture): Promise<void> {
       target,
       passed,
     });
+  } else {
+    await backfillOwnBaseline(input);
   }
 }

@@ -506,3 +506,68 @@ describe("content-addressed screenshots", () => {
     expect((await snapshotOf("b2"))?.["status"]).toBe("changed");
   });
 });
+
+/** A first capture on `feature/x`, approved: the baseline has the hash and no fingerprint. */
+async function approvedFirstCapture() {
+  const shared = world();
+  await shared.run({ shot: RED, environment: ENV_A, isDefault: false });
+  const seeded = await approve(shared.db, shared.storage, "b1");
+  expect(seeded.fingerprint).toBeNull();
+  return { ...shared, seeded };
+}
+
+describe("backfilling a branch baseline's fingerprint (#1717)", () => {
+  it("fills it from a capture in the same environment, and reports the next change", async () => {
+    const { run, baselines, snapshotOf, seeded } = await approvedFirstCapture();
+    await run({ shot: GREEN, environment: ENV_A, isDefault: false });
+
+    const [after] = await baselines();
+    expect(JSON.parse(after?.fingerprint ?? "{}")).toMatchObject(ENV_A);
+    expect(after).toMatchObject({
+      infraHash: seeded.infraHash,
+      screenshotPath: seeded.screenshotPath,
+      snapshotId: seeded.snapshotId,
+      sourceBuildId: seeded.sourceBuildId,
+      updatedAt: seeded.updatedAt,
+    });
+    expect((await snapshotOf("b2"))?.["status"]).toBe("changed");
+
+    await run({ shot: RED, environment: ENV_B, isDefault: false });
+    expect((await snapshotOf("b3"))?.["envChange"]).toBeTruthy();
+  });
+
+  it("leaves it unknown for a capture with a different hash", async () => {
+    const { run, baselines } = await approvedFirstCapture();
+    await run({ shot: RED, environment: ENV_B, isDefault: false });
+    expect((await baselines())[0]?.fingerprint).toBeNull();
+  });
+
+  it("never writes a baseline inherited from another branch", async () => {
+    const { db, run, baselines } = world();
+    await run({ shot: RED, environment: ENV_A, isDefault: true });
+    const [seeded] = await baselines();
+    await db.update(db.tables.baselines, seeded?.id ?? "", { fingerprint: null });
+
+    await run({ shot: RED, environment: ENV_A, isDefault: false });
+    expect((await baselines())[0]?.fingerprint).toBeNull();
+  });
+
+  it("leaves a baseline that moved since it was read", async () => {
+    const { db, run, baselines, seeded } = await approvedFirstCapture();
+    const engine = pngImageEngine();
+    await run({
+      shot: GREEN,
+      environment: ENV_A,
+      isDefault: false,
+      images: {
+        ...engine,
+        // Another approval moves the baseline while this story is being compared.
+        compare: async (...args) => {
+          await db.update(db.tables.baselines, seeded.id, { updatedAt: STAMP });
+          return await engine.compare(...args);
+        },
+      },
+    });
+    expect((await baselines())[0]?.fingerprint).toBeNull();
+  });
+});
