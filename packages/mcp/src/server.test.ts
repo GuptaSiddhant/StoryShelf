@@ -97,6 +97,29 @@ describe("StoryShelf MCP server", () => {
     ]);
   });
 
+  it.each([
+    [false, 1, [undefined, true, undefined]],
+    [true, 0, [undefined, undefined, undefined]],
+  ])(
+    "marks environment mismatches unless the build is a default-branch one (%s)",
+    async (isDefault, count, marks) => {
+      const rows = [
+        { id: "1", status: "changed", envChange: JSON.stringify({ changed: ["unknown"] }) },
+        { id: "2", status: "changed", envChange: JSON.stringify({ changed: ["platform"] }) },
+        { id: "3", status: "changed", envChange: null },
+      ];
+      const get = vi.fn((path: string) =>
+        Promise.resolve(path.endsWith("/snapshots") ? rows : { id: "b1", isDefault }),
+      );
+      const client = await connect(fakeClient({ get: get as never }));
+      const out = JSON.parse(
+        text(await client.callTool({ name: "list_snapshots", arguments: { buildId: "b1" } })),
+      ) as { environmentMismatch: number; snapshots: Record<string, unknown>[] };
+      expect(out.environmentMismatch).toBe(count);
+      expect(out.snapshots.map((s) => s["environmentMismatch"])).toEqual(marks);
+    },
+  );
+
   it("returns whether accessibility checks run, and says so in the tool description", async () => {
     const get = vi
       .fn()

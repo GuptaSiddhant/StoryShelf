@@ -43,6 +43,8 @@ export const projectSchema = z
     reviewApprovals: z.number().optional(),
     /** Cancel older in-flight builds a newer commit supersedes (ADR 0045; default on). */
     cancelSuperseded: z.boolean().optional(),
+    /** A known environment mismatch on a feature branch fails the `testing` check (default off: a warning). */
+    strictEnvironment: z.boolean().optional(),
     /** A build naming the default branch counts as one only once a git channel confirmed the commit is on it (default on). */
     requireVerifiedDefault: z.boolean().optional(),
     /** Seconds the signed Storybook URLs of a render stay valid; null derives it from the stories. */
@@ -106,6 +108,8 @@ export const projectUpdateSchema = z
     reviewApprovals: reviewApprovalsSchema.optional(),
     /** Cancel older in-flight builds a newer commit supersedes (admins; ADR 0045). */
     cancelSuperseded: z.boolean().optional(),
+    /** Fail the `testing` check on a known feature-branch environment mismatch (admins); off only warns. */
+    strictEnvironment: z.boolean().optional(),
     /** Turn default-branch verification on or off (admins); off lets an unverified claim count. */
     requireVerifiedDefault: z.boolean().optional(),
     /** Seconds (at least one minimum slice plus grace, 1050, to 86400) the signed Storybook URLs of a render stay valid; null derives it from the stories. */

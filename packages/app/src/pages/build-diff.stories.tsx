@@ -317,3 +317,30 @@ export const EnvironmentMigrated = pageStory(() =>
 export const EnvironmentMigratedNotCompared = pageStory(() =>
   buildPage(BUILD_MAIN, { snapshots: migratedSnapshots(false) }),
 );
+
+/** The reviewed feature branch, captured with a newer browser than its baselines. */
+const mismatchedSnapshots = (): Snapshot[] =>
+  snapshots
+    .filter((snapshot) => snapshot.buildId === BUILD_REVIEW)
+    .map((snapshot) =>
+      Object.assign(structuredClone(snapshot), {
+        envChange: JSON.stringify({
+          changed: ["browserVersion"],
+          from: { engine: "chromium", browserVersion: "151.0.7922.34" },
+          to: { engine: "chromium", browserVersion: "157.0.8103.78" },
+        }),
+      }),
+    );
+
+/** A feature branch compared across environments: a warning, the check is not affected. */
+export const EnvironmentMismatch = pageStory(() =>
+  buildPage(BUILD_REVIEW, { snapshots: mismatchedSnapshots() }),
+);
+
+/** The same build in a project that blocks on it: what blocks, and the way out. */
+export const EnvironmentMismatchBlocks = pageStory(() =>
+  buildPage(BUILD_REVIEW, {
+    snapshots: mismatchedSnapshots(),
+    project: { ...project, strictEnvironment: true },
+  }),
+);

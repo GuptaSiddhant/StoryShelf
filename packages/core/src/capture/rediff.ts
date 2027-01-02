@@ -13,14 +13,16 @@ import type { Project } from "../schema/project.ts";
 import type { Snapshot } from "../schema/snapshot.ts";
 import { mapLimit } from "../utils/map-limit.ts";
 import { diffPath } from "../utils/paths.ts";
+import { captureFingerprintOf, environmentChange } from "./capture-fingerprint.ts";
 import {
   freezeComparisonWithImage,
   isComparisonImagePath,
-  parseComparisonReference,
   sourceSnapshotId,
 } from "./comparison-reference.ts";
 import { diffStoredScreenshots, writeDiffOverlay } from "./diff-record.ts";
+import { parseFingerprint, type Fingerprint } from "./fingerprint.ts";
 import { diffStatus, PERSIST_CONCURRENCY } from "./pipeline.ts";
+import { snapshotEnvironment } from "./snapshot-environment.ts";
 
 /** Dependencies for {@link rediffBuild}. */
 export interface RediffDeps {
@@ -104,7 +106,9 @@ async function rediffSnapshot(
     project.gitDefaultBranch,
     row.browser,
   );
-  const patch = baseline ? await diffPatch(deps, project, build, row, baseline) : noBaselinePatch();
+  const patch = baseline
+    ? await diffPatch(deps, project, build, row, baseline)
+    : noBaselinePatch(build);
   await new SnapshotModel(deps.db).update(row.id, patch);
   if (
     row.comparisonImagePath &&
@@ -116,7 +120,7 @@ async function rediffSnapshot(
   return patch.status === row.status ? "same" : "changed";
 }
 
-function noBaselinePatch(): Partial<Snapshot> {
+function noBaselinePatch(build: Build): Partial<Snapshot> {
   return {
     status: "new",
     diffPath: null,
@@ -127,7 +131,30 @@ function noBaselinePatch(): Partial<Snapshot> {
     baselineVersion: NO_BASELINE,
     comparisonImagePath: null,
     comparisonMetadata: null,
+    ...envChangePatch(build, null),
   };
+}
+
+/**
+ * The environment change to store, except on a default-branch build: there a known change means the
+ * capture migrated the baseline (`isMigratedRow`), which a re-diff never does, so the row keeps what
+ * its capture recorded.
+ */
+function envChangePatch(
+  build: Pick<Build, "isDefault">,
+  envChange: string | null,
+): Pick<Partial<Snapshot>, "envChange"> {
+  return build.isDefault ? {} : { envChange };
+}
+
+/**
+ * The environment change against the baseline compared now: the one recorded at capture belongs to
+ * the earlier baseline, and would keep naming (and, with the strict policy, blocking on) a mismatch
+ * that ended when the default branch migrated.
+ */
+function envChangeOf(captured: Fingerprint | null, baseline: Baseline): string | null {
+  const change = captured && environmentChange(baseline, captureFingerprintOf(captured));
+  return change ? JSON.stringify(change) : null;
 }
 
 async function diffPatch(
@@ -137,6 +164,7 @@ async function diffPatch(
   row: Snapshot,
   baseline: Baseline,
 ): Promise<Partial<Snapshot>> {
+  const captured = parseFingerprint(snapshotEnvironment(row).fingerprint);
   const { image, ...comparison } = await freezeComparisonWithImage(
     deps.storage,
     project.id,
@@ -148,8 +176,7 @@ async function diffPatch(
       target: row.browser ?? "chromium",
       width: row.viewportWidth,
       height: row.viewportHeight,
-      captureFingerprint:
-        parseComparisonReference(row.comparisonMetadata)?.captureFingerprint ?? null,
+      captureFingerprint: captured && JSON.stringify(captured),
       sourceSnapshotId: await sourceSnapshotId(deps.db, baseline),
     },
   );
@@ -173,6 +200,7 @@ async function diffPatch(
     diffPassed: result.passed,
     baselineId: baseline.id,
     baselineVersion: baseline.updatedAt,
+    ...envChangePatch(build, envChangeOf(captured, baseline)),
     ...comparison,
   };
 }

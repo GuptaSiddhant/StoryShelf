@@ -25,6 +25,9 @@ export function openChanges(counts: Pick<BuildCommentInput["counts"], "changedCo
 export function headlineOf(input: BuildCommentInput): { emoji: string; text: string } {
   switch (input.status) {
     case "approved": {
+      if (input.environmentMismatch?.blocks === true) {
+        return { emoji: "⛔", text: "Blocked by environment mismatch" };
+      }
       return { emoji: "✅", text: `Approved${byline(input.reviewer)}` };
     }
     case "rejected": {

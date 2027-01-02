@@ -11,6 +11,7 @@ import { latestVerdicts } from "../models/build-review-status.ts";
 import { BuildReviewModel } from "../models/build-review.ts";
 import { BuildModel } from "../models/build.ts";
 import { GitRepositoryLinkModel } from "../models/git-repository-link.ts";
+import { isMismatchRow } from "../models/migrated-row.ts";
 import { NotificationChannelModel } from "../models/notification-channel.ts";
 import { ProjectModel } from "../models/project.ts";
 import { SnapshotModel } from "../models/snapshot.ts";
@@ -92,7 +93,8 @@ async function statesOf(
     urls,
     flags,
     publishing: await publishingOfBuild({ db: deps.db, storage: deps.storage }, build),
-    source: (await skipSourceOf(deps, build)) ?? undefined,
+    strictEnvironment: project.strictEnvironment === true,
+    source: (await skipSourceOf(deps, build, flags.testing)) ?? undefined,
     approvals: await approvalsOf(deps, build, project),
     changes: snapshots,
     extras: await extrasOf(deps, {
@@ -152,16 +154,22 @@ export type ChannelDeps = Pick<BuildStateDeps, "db" | "notifiers" | "secret" | "
  * For a `skipped` build, the build it repeats as it is now, with whether its Storybook is available
  * (ADR 0044, decision 5); null for any other build, and for a skipped one whose source is gone.
  */
-async function skipSourceOf(deps: BuildStateDeps, build: Build): Promise<BuildStateSource | null> {
+async function skipSourceOf(
+  deps: BuildStateDeps,
+  build: Build,
+  testing: boolean,
+): Promise<BuildStateSource | null> {
   const source =
     build.status === "skipped" ? await new BuildModel(deps.db).skipSourceOf(build) : null;
   if (source === null) return null;
   const publishing = await publishingOfBuild({ db: deps.db, storage: deps.storage }, source);
+  const snapshots = (await snapshotsOf(deps, source, testing)) ?? [];
   return {
     id: source.id,
     gitSha: source.gitSha,
     status: source.status,
     available: publishing === "success",
+    environmentMismatches: snapshots.filter((row) => isMismatchRow(row, source)).length,
   };
 }
 

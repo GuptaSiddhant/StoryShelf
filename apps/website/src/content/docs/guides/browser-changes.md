@@ -30,7 +30,7 @@ Two things this means in practice:
 Open a build. When any snapshot has a baseline from a different environment, the review page shows a notice above the grid:
 
 - On a default-branch build the notice is **Environment migrated**. It says how many of the build's snapshots moved their baselines, which components changed (for example "the browser version changed (130.0 → 131.0)"), and how many differ from the previous image, are within tolerance or were not compared. It links the snapshots that differ most.
-- On a feature-branch build the notice is **Capture environment changed**. It says how many snapshots were compared against a baseline from a different environment and names the same components.
+- On a feature-branch build the notice is **Environment mismatch**. It counts those snapshots and names the same components. A project can [block on it](/guides/project-settings/#environment-mismatch).
 
 Each affected snapshot repeats this above its viewer, with the old and new values. A migrated snapshot is labelled **Environment migrated**, never "Unchanged". If a component could not be compared, the notice says the environment is partly unknown and that nothing migrated because of it.
 
@@ -42,7 +42,7 @@ A feature-branch build is the usual place to notice it: dozens of unrelated stor
 
 Do this once per project after an upgrade that changed the browser.
 
-1. **Confirm the cause.** Open a recent build and read the **Environment migrated** or **Capture environment changed** notice. If it does not appear, the diffs are not an environment change: see [Troubleshooting](/guides/troubleshooting/#diffs-and-baselines).
+1. **Confirm the cause.** Open a recent build and read the **Environment migrated** or **Environment mismatch** notice. If it does not appear, the diffs are not an environment change: see [Troubleshooting](/guides/troubleshooting/#diffs-and-baselines).
 2. **Capture every story on the default branch.** Run one full upload from the default branch so every baseline migrates in one build, instead of one story at a time as changes touch them:
 
    ```sh
