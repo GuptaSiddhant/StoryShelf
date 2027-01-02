@@ -12,6 +12,7 @@ import {
 } from "../models/capture-attempt.ts";
 import { CaptureLogModel, type CaptureLogTables } from "../models/capture-log.ts";
 import { CaptureShardModel } from "../models/capture-shard.ts";
+import type { JobHold } from "../models/job-hold.ts";
 import { ProjectModel, type ProjectTables } from "../models/project.ts";
 import type { Build } from "../schema/build.ts";
 import type { CaptureAttempt } from "../schema/capture-attempt.ts";
@@ -26,15 +27,24 @@ import type { FinalSummary } from "./shards/reduce.ts";
 import { hasApprovedBuildForSha } from "./skip-checks.ts";
 import { SignedUrlLifetimeError } from "./token-chunks.ts";
 
-/** Build the queue's job runner: post pending, apply skip rules, capture, report. */
+/**
+ * Build the queue's job runner: post pending, apply skip rules, capture, report. With `hold` (the
+ * job's, from the database queue), what the run writes applies only while it lasts.
+ */
 export function createDispatchJob(
-  deps: DispatchDeps,
-): (job: CaptureDispatchJob, lease?: JobLease) => Promise<void> {
-  return async (job: CaptureDispatchJob, lease?: JobLease): Promise<void> => {
+  shared: DispatchDeps,
+): (job: CaptureDispatchJob, lease?: JobLease, hold?: JobHold) => Promise<void> {
+  return async (job: CaptureDispatchJob, lease?: JobLease, hold?: JobHold): Promise<void> => {
+    const deps = heldDeps(shared, hold);
     await (job.shard
       ? runShardJob(deps, { ...job, shard: job.shard }, lease)
       : runBuildJob(deps, job, lease));
   };
+}
+
+/** `deps` for one job: its hold bounds what the run writes. */
+export function heldDeps(deps: DispatchDeps, hold: JobHold | undefined): DispatchDeps {
+  return hold === undefined ? deps : { ...deps, jobOptions: { ...deps.jobOptions, hold } };
 }
 
 /** The build's own job: post pending, apply skip rules, capture (or plan), report. */
@@ -183,7 +193,9 @@ async function approveWithoutCapture(ctx: JobContext, reason: string): Promise<v
     branch: build.gitBranch,
   });
   await finishAttempt(ctx, "completed");
-  await new BuildModel(deps.db, deps.tables).setStatus(build.id, "approved").catch(() => {}); // Intentionally empty — fire-and-forget
+  await new BuildModel(deps.db, deps.tables, deps.logger, deps.jobOptions.hold)
+    .setStatus(build.id, "approved")
+    .catch(() => {}); // Intentionally empty — fire-and-forget
   await deps.buildState.request(build.id);
 }
 

@@ -1,6 +1,7 @@
 import {
   buildLifecycleContractSuite,
   databaseContractSuite,
+  jobHoldContractSuite,
   jobLifecycleContractSuite,
   pushSubscriptionContractSuite,
 } from "@storyshelf/core/test-helpers";
@@ -9,6 +10,7 @@ import { createPgliteDatabase } from "./pglite.ts";
 
 databaseContractSuite("pglite", () => createPgliteDatabase());
 buildLifecycleContractSuite("pglite", () => createPgliteDatabase());
+jobHoldContractSuite("pglite", () => createPgliteDatabase());
 jobLifecycleContractSuite("pglite", () => createPgliteDatabase());
 pushSubscriptionContractSuite("pglite", () => createPgliteDatabase());
 
@@ -20,6 +22,9 @@ const LIVE =
   process.env["DATABASE_URL"] !== undefined;
 if (LIVE) {
   buildLifecycleContractSuite("postgres", () =>
+    createPostgresDatabase({ url: process.env["DATABASE_URL"] ?? "" }),
+  );
+  jobHoldContractSuite("postgres", () =>
     createPostgresDatabase({ url: process.env["DATABASE_URL"] ?? "" }),
   );
   jobLifecycleContractSuite("postgres", () =>

@@ -10,6 +10,7 @@ import { checkOutboundUrl, outboundReasonText } from "../utils/outbound.ts";
 import { ulid } from "../utils/ulid.ts";
 import { col } from "./columns.ts";
 import { GIT_CHANNELS_CLOSED } from "./git-channel.ts";
+import type { JobHold } from "./job-hold.ts";
 
 /** Tables required by {@link NotificationChannelModel}. */
 export interface NotificationChannelTables {
@@ -165,22 +166,29 @@ export class NotificationChannelModel {
   /**
    * Record the outcome of a delivery attempt. A failure keeps the sanitized error with its time and
    * leaves `lastDeliveredAt` as it was; a success stamps `lastDeliveredAt` and clears the error.
-   * An aborted `signal` (the attempt's deadline passed) stops it before the write.
+   * An aborted `signal` (the attempt's deadline passed) stops it before the write, and with `hold`
+   * (the delivering job's) the write applies only while the job is that attempt's (#1192).
    */
-  async recordOutcome(id: string, error?: string, signal?: AbortSignal): Promise<void> {
+  async recordOutcome(
+    id: string,
+    error?: string,
+    signal?: AbortSignal,
+    hold?: JobHold,
+  ): Promise<void> {
     const row = await this.get(id);
     signal?.throwIfAborted();
     if (!row) {
       return;
     }
     const now = new Date().toISOString();
-    await this.db.update(
-      this.tables.notificationChannels,
-      id,
+    const values =
       error === undefined
         ? { lastError: null, lastErrorAt: null, lastDeliveredAt: now }
-        : { lastError: error, lastErrorAt: now },
-    );
+        : { lastError: error, lastErrorAt: now };
+    const { notificationChannels } = this.tables;
+    await (hold === undefined
+      ? this.db.update(notificationChannels, id, values)
+      : this.db.updateWhere(notificationChannels, id, values, hold.isMine()));
   }
 
   /**

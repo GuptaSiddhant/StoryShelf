@@ -115,8 +115,8 @@ async function commitPlan(
  * and the attempts it left open are closed, since only the newest plan's attempt is ever closed.
  */
 async function supersedeEarlierRuns(args: FanOutInput): Promise<void> {
-  const { db, tables } = args.options;
-  await new SnapshotModel(db, tables).removeForBuild(args.build.id);
+  const { db, tables, hold } = args.options;
+  await new SnapshotModel(db, tables, hold).removeForBuild(args.build.id);
   await new CaptureAttemptModel(db, tables).closeOthers(
     args.build.id,
     args.input.attempt?.id ?? null,
@@ -129,7 +129,7 @@ async function recordPlan(
   slices: EngineWork[][],
   plan: { fresh: string[]; storyIds: Set<string>; failed: ReadonlySet<string> },
 ): Promise<CaptureShard[]> {
-  const shards = new CaptureShardModel(args.options.db);
+  const shards = new CaptureShardModel(args.options.db, undefined, args.options.hold);
   await shards.clearBuild(args.build.id);
   const settings: PlanPayload = {
     browsers: args.browsers,
@@ -157,7 +157,8 @@ function shardPayload(args: FanOutInput, browsers: EngineWork[], fresh: string[]
 
 /** Enqueue every shard in order; the caller marks the build failed if the queue refuses one. */
 async function handOut(args: FanOutInput, rows: CaptureShard[]): Promise<void> {
-  const { enqueue } = args.options;
+  const { enqueue, hold } = args.options;
+  await hold?.check();
   for (const row of rows) {
     // oxlint-disable-next-line no-await-in-loop -- shards are queued in plan order
     await enqueue?.({

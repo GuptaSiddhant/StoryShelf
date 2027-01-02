@@ -9,6 +9,7 @@ import { BuildModel, type BuildTables } from "../models/build.ts";
 import type { AttemptLogRecorder, CaptureAttemptTables } from "../models/capture-attempt.ts";
 import type { CaptureLogTables } from "../models/capture-log.ts";
 import type { GitConnectionModel } from "../models/git-connection.ts";
+import type { JobHold } from "../models/job-hold.ts";
 import type { ProjectTables } from "../models/project.ts";
 import type { ExtractionLimits } from "../publish/limits.ts";
 import { parentContext, withSpan } from "../tracing.ts";
@@ -30,6 +31,8 @@ export type OrchestratorTables = BuildTables &
 /** Inputs for running a capture job against a Storybook build. */
 export interface CaptureJobOptions {
   db: DatabaseAdapter;
+  /** The running job's hold: what this run writes applies only while it lasts (#1192). Set per job. */
+  hold?: JobHold | undefined;
   tables: OrchestratorTables;
   storage: StorageAdapter;
   runner: CaptureRunner;
@@ -123,7 +126,7 @@ export async function executeCaptureJob(
   input: CaptureJobInput,
   options: CaptureJobOptions,
 ): Promise<CaptureSummary> {
-  const builds = new BuildModel(options.db, options.tables, options.logger);
+  const builds = new BuildModel(options.db, options.tables, options.logger, options.hold);
   const loaded = await loadTarget(options, input.buildId);
   const { project } = loaded;
   // Before anything reads `isDefault`: the claim is checked with the git host (ADR 0009).

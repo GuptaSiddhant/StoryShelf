@@ -11,11 +11,12 @@
  * - after {@link MAX_HOOK_RUNS} runs the job fails anyway and `onAbandoned` raises the alert.
  */
 import { attemptRowId, isTerminalJob } from "../../models/capture-job.ts";
+import { JobHoldLostError } from "../../models/job-hold-lost.ts";
 import type { CaptureJobRow } from "../../schema/capture-job.ts";
 import { isoAt } from "./clock.ts";
 import { toDatabaseJob } from "./codec.ts";
 import { announceSuccessor, finishJob, notifyEnded, startSuccessor } from "./single-flight.ts";
-import type { QueueRuntime } from "./types.ts";
+import type { DatabaseJob, QueueRuntime } from "./types.ts";
 
 /** Error recorded on a job whose last allowed attempt lost its lease. */
 export const LEASE_EXHAUSTED_ERROR = "lease expired on the final attempt";
@@ -102,10 +103,11 @@ async function followDeadClaimer(
 async function runHook(rt: QueueRuntime, job: CaptureJobRow, run: number): Promise<void> {
   if (job.cancelRequestedAt !== null) {
     await settle(rt, job.jobId, run, "cancelled");
-  } else if (run - job.maxAttempts > MAX_HOOK_RUNS) {
-    await abandon(rt, job, run);
   } else if (await rt.model.markExhausting(job.jobId, run, LEASE_EXHAUSTED_ERROR, isoAt(rt))) {
-    if (await callHook(rt, job, run - job.maxAttempts)) {
+    // Recorded first: from here on the hook's own writes can say which run makes them (#1192).
+    if (run - job.maxAttempts > MAX_HOOK_RUNS) {
+      await abandon(rt, job, run);
+    } else if (await callHook(rt, job, run)) {
       await settle(rt, job.jobId, run, "failed");
     }
   } else {
@@ -114,14 +116,22 @@ async function runHook(rt: QueueRuntime, job: CaptureJobRow, run: number): Promi
   }
 }
 
+/** The job as its hook sees it: on its last attempt, with the receipt of the run that holds it now. */
+function hookJob(rt: QueueRuntime, job: CaptureJobRow, run: number): DatabaseJob {
+  const receipt = attemptRowId(job.jobId, run);
+  return { ...toDatabaseJob(job, job.maxAttempts, rt.leaseMs), receipt };
+}
+
 /** Call the host's hook; false when it threw (the run's lease then paces the next one). */
-async function callHook(rt: QueueRuntime, job: CaptureJobRow, index: number): Promise<boolean> {
-  const fields = { jobId: job.jobId, hookRun: index, hookRuns: MAX_HOOK_RUNS };
+async function callHook(rt: QueueRuntime, job: CaptureJobRow, run: number): Promise<boolean> {
+  const fields = { jobId: job.jobId, hookRun: run - job.maxAttempts, hookRuns: MAX_HOOK_RUNS };
   rt.logger?.warn(fields, "job exhausted");
   try {
-    await rt.onExhausted?.(toDatabaseJob(job, job.maxAttempts, rt.leaseMs), LEASE_EXHAUSTED_ERROR);
+    await rt.onExhausted?.(hookJob(rt, job, run), LEASE_EXHAUSTED_ERROR);
     return true;
   } catch (error) {
+    // A later run took the job over while the hook worked: that one is not a failure of this one.
+    if (error instanceof JobHoldLostError) return false;
     // The attempt row stays running: its lease ends and another run follows.
     rt.logger?.error({ err: error, ...fields }, "exhausted-job hook failed");
     return false;
@@ -135,7 +145,7 @@ async function abandon(rt: QueueRuntime, job: CaptureJobRow, run: number): Promi
     "exhausted-job hook gave up; the build may be left unfinished",
   );
   try {
-    await rt.onAbandoned?.(toDatabaseJob(job, job.maxAttempts, rt.leaseMs), LEASE_EXHAUSTED_ERROR);
+    await rt.onAbandoned?.(hookJob(rt, job, run), LEASE_EXHAUSTED_ERROR);
   } catch (error) {
     rt.logger?.error({ err: error, jobId: job.jobId }, "exhausted-job alert failed");
   }

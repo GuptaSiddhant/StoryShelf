@@ -10,7 +10,7 @@ import type { NotificationChannel } from "@storyshelf/core/adapter/notifier";
 import { NOTIFY_BACKOFF } from "@storyshelf/core/build-state";
 import type { ResolvedShelfOptions } from "@storyshelf/core/config";
 import { isFinalAttempt, type ConsumerJob, type KindHandler } from "@storyshelf/core/jobs";
-import { BuildModel, ProjectModel } from "@storyshelf/core/models";
+import { BuildModel, jobHoldOf, ProjectModel, type JobHold } from "@storyshelf/core/models";
 import type { Build, Project } from "@storyshelf/core/schema";
 import { sanitizeErrorText } from "@storyshelf/core/utils";
 import type { JobQueue } from "./job-queue.ts";
@@ -128,7 +128,14 @@ async function sendTo(
  * retries. A channel the core fan-out skipped (a state-only kind) was never attempted, so it
  * records nothing, success included.
  */
-async function sendOrRetry(deps: NotifyDeps, job: ConsumerJob, request: Request): Promise<void> {
+async function sendOrRetry(
+  deps: NotifyDeps,
+  job: ConsumerJob,
+  request: Request,
+  hold: JobHold | undefined,
+): Promise<void> {
+  // A sent message is not recalled, so the last thing before it is whether the job is still ours.
+  await hold?.check();
   const { attempted, failure } = await sendTo(deps, request);
   const channelId = request.channel.id;
   if (!attempted) {
@@ -137,7 +144,10 @@ async function sendOrRetry(deps: NotifyDeps, job: ConsumerJob, request: Request)
   if (failure !== undefined && !isFinalAttempt(job)) {
     throw new Error(failure);
   }
-  await recordOutcomes(deps)(failure === undefined ? { channelId } : { channelId, error: failure });
+  await recordOutcomes(
+    deps,
+    hold,
+  )(failure === undefined ? { channelId } : { channelId, error: failure });
   if (failure !== undefined) {
     throw new Error(failure);
   }
@@ -162,7 +172,7 @@ export function createReviewRequestHandler(deps: NotifyDeps): KindHandler {
         context.logger.info({ eventId: parsed?.eventId }, "review request no longer applies");
         return;
       }
-      await sendOrRetry(deps, job, request);
+      await sendOrRetry(deps, job, request, jobHoldOf(deps.db, job, context.logger));
     },
   };
 }
@@ -182,7 +192,8 @@ export function reviewRequestExhausted(
       "review request given up",
     );
     if (parsed?.target.kind === "channel") {
-      await recordOutcomes(deps)({ channelId: parsed.target.channelId, error: text });
+      const hold = jobHoldOf(deps.db, job, deps.logger);
+      await recordOutcomes(deps, hold)({ channelId: parsed.target.channelId, error: text });
     }
   };
 }
