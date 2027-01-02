@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { linkedStory, managerSearch } from "./story-link.ts";
+import { linkedStory, managerSearch, storyParams } from "./story-link.ts";
 
 const at = (query: string): string => `https://shelf.example.com/x/${query}`;
 
@@ -84,4 +84,19 @@ describe("managerSearch", () => {
       expect(managerSearch(at(query))).toBeUndefined();
     },
   );
+});
+
+describe("storyParams", () => {
+  it("keeps globals and args, and nothing else", () => {
+    const query = "?args=on:!true&storyId=a--b&globals=theme:dark&embed=1&Globals=x";
+    expect(storyParams(at(query))).toEqual([
+      ["globals", "theme:dark"],
+      ["args", "on:!true"],
+    ]);
+  });
+
+  it("drops an empty or oversized value whole", () => {
+    expect(storyParams(at(`?globals=&args=${"a".repeat(2049)}`))).toEqual([]);
+    expect(storyParams(at(`?args=${"a".repeat(2048)}`))).toEqual([["args", "a".repeat(2048)]]);
+  });
 });

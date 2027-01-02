@@ -267,6 +267,18 @@ describe("legacy links in subdomain mode", () => {
     expect(resolver.status).toBe(unknown.status);
   });
 
+  it("sends the trailing-slash variants to the content host, query kept", async () => {
+    const { app } = await boot({ hosting: SUBDOMAIN });
+    for (const url of [
+      `${PORTAL}/projects/open-project/storybook/?globals=theme:dark`,
+      `${PORTAL}/projects/open-project/storybook/build/${OLD}?globals=theme:dark`,
+    ]) {
+      // oxlint-disable-next-line eslint/no-await-in-loop -- sequential, short
+      const final = await follow(app, url);
+      expect(locationOf(final), url).toBe(`${hostOf(OLD)}/?globals=theme:dark`);
+    }
+  });
+
   it("keeps the query on the alias host, but never the path", async () => {
     const { app } = await boot({ hosting: SUBDOMAIN });
     const response = await get(app, `https://open-project.${BASE}/iframe.html?path=%2Fstory%2Fa`);
@@ -418,11 +430,70 @@ describe("legacy links in path-hosting modes", () => {
       }
     });
 
+    it(`passes globals and args to the framed story and the copy link (${name})`, async () => {
+      const { app } = await boot(hosting ? { hosting } : {});
+      const query =
+        "?path=/story/a--b&globals=theme:dark&args=label:Hi+there;on:!true&embed=1&x=%22%3E";
+      const page = await follow(app, `${PORTAL}/projects/open-project/storybook${query}`);
+      const html = await page.text();
+      const params = "globals=theme%3Adark&amp;args=label%3AHi+there%3Bon%3A%21true";
+      expect(html).toContain(`src="./iframe.html?id=a--b&amp;${params}"`);
+      expect(html).toContain(`/storybook/build/${OLD}/?storyId=a--b&amp;${params}"`);
+      expect(html).not.toContain("embed=1");
+    });
+
+    it(`keeps globals on the frame's way to a private build's file (${name})`, async () => {
+      const { app } = await boot(hosting ? { hosting } : {});
+      const frame = `${PORTAL}/projects/closed-project/storybook/build/${PRIV}/iframe.html?id=a--b&globals=theme%3Adark`;
+      const response = await follow(app, frame);
+      expect(response.status).toBe(200);
+      expect(await response.text()).toBe(`<html>preview ${PRIV}</html>`);
+    });
+
+    it(`redirects the trailing-slash variants to the canonical form, query kept (${name})`, async () => {
+      const { app } = await boot(hosting ? { hosting } : {});
+      const slash = await get(app, `${PORTAL}/projects/open-project/storybook/?id=a--b`);
+      expect(slash.status).toBe(302);
+      expect(locationOf(slash)).toBe("/projects/open-project/storybook?id=a--b");
+      const bare = await get(app, `${PORTAL}/projects/open-project/storybook/build/${OLD}?id=a--b`);
+      expect(bare.status).toBe(302);
+      expect(locationOf(bare)).toBe(`/projects/open-project/storybook/build/${OLD}/?id=a--b`);
+      for (const url of [locationOf(slash), locationOf(bare)]) {
+        // oxlint-disable-next-line eslint/no-await-in-loop -- sequential, short
+        expect((await follow(app, `${PORTAL}${url}`)).status).toBe(200);
+      }
+    });
+
     it(`serves the legacy short link in place (${name})`, async () => {
       const { app } = await boot(hosting ? { hosting } : {});
       const response = await get(app, `${PORTAL}/_/open-project/iframe.html`);
       expect(response.status).toBe(200);
       expect(await response.text()).toBe(`<html>preview ${OLD}</html>`);
+    });
+  }
+});
+
+describe("trailing-slash variants tell a stranger nothing (#497)", () => {
+  const MISSING = "01ARZ3NDEKTSV4RRFFQ69G5FA9";
+  for (const hosting of [undefined, { mode: "sandboxed" } as const, SUBDOMAIN]) {
+    it(`answers a private project as a missing one (${hosting?.mode ?? "trusted"})`, async () => {
+      const { app } = await boot({ user: stranger, ...(hosting ? { hosting } : {}) });
+      for (const [closed, missing] of [
+        ["closed-project/storybook/", "no-such-project/storybook/"],
+        [`closed-project/storybook/build/${PRIV}`, `no-such-project/storybook/build/${PRIV}`],
+        [`closed-project/storybook/build/${PRIV}`, `closed-project/storybook/build/${MISSING}`],
+      ] as const) {
+        const answers: unknown[] = [];
+        for (const path of [closed, missing]) {
+          // oxlint-disable-next-line eslint/no-await-in-loop -- sequential, short
+          const first = await get(app, `${PORTAL}/projects/${path}`);
+          expect(first.status, path).toBe(302);
+          // oxlint-disable-next-line eslint/no-await-in-loop -- sequential, short
+          const last = await get(app, `${PORTAL}${locationOf(first)}`);
+          answers.push([last.status, last.headers.get("location")]);
+        }
+        expect(answers[0], closed).toEqual(answers[1]);
+      }
     });
   }
 });
