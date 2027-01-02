@@ -105,18 +105,15 @@ jobs:
             # workflow) can break it in the dev server.
             if grep -qE '^(packages/(app|core)/|nub\.lock|\.github/workflows/ci\.yml)' changed.txt; then app=true; else app=false; fi
             # The Postgres retention lifecycle: its package, the shared contract it must pass, and
-            # the interface that contract exercises (a locking regression must not merge).
-            if grep -qE '^(packages/db/src/postgres/|packages/core/src/test-helpers/|packages/core/src/adapters/database\.ts|\.github/workflows/ci\.yml)' changed.txt; then postgres=true; else postgres=false; fi
+            # the interface and core baseline and retention code those contracts exercise (a locking
+            # regression must not merge). scripts/ci-path-filters.test.mjs checks these paths exist.
+            if grep -qE '^(packages/db/src/postgres/|packages/core/src/test-helpers/|packages/core/src/adapters/database\.ts|packages/core/src/models/baseline|packages/core/src/retention/|\.github/workflows/ci\.yml)' changed.txt; then postgres=true; else postgres=false; fi
             # The MySQL retention lifecycle, on the same terms.
-            if grep -qE '^(packages/db/src/mysql/|packages/core/src/test-helpers/|packages/core/src/adapters/database\.ts|\.github/workflows/ci\.yml)' changed.txt; then mysql=true; else mysql=false; fi
+            if grep -qE '^(packages/db/src/mysql/|packages/core/src/test-helpers/|packages/core/src/adapters/database\.ts|packages/core/src/models/baseline|packages/core/src/retention/|\.github/workflows/ci\.yml)' changed.txt; then mysql=true; else mysql=false; fi
             # A schema or migration file (any dialect's DDL, migrations, Drizzle schema, the boot
             # comparison), the job queue, its consumer or an enqueue path (the mixed-queue test), or
             # the previous-release job itself: ADR 0053, decision 8.
-            if grep -qE '^(packages/db/src/(sqlite|postgres|mysql)/([^/]*(ddl|migrat)[^/]*|schema/)|packages/core/src/adapters/schema-level|packages/core/src/capture/(db-queue|consumer|build-state)/|packages/core/src/(models|schema)/capture-job|packages/app/src/(jobs-setup|job-queue|review-request-data)\.ts|scripts/previous-release|\.github/workflows/ci\.yml)' changed.txt; then schema=true; else schema=false; fi
-            # `schema-break` skips this job. It belonged to the window before 2027-01-01 (ADR 0053
-            # amendment 2026-11-21); do not use it now: contract steps follow ADR 0053's decisions.
-            # Labels are read when this workflow runs (opened, push).
-            if printf '%s' "$LABELS" | grep -qE '(^|,)schema-break(,|$)'; then schema=false; fi
+            if grep -qE '^(packages/db/src/(sqlite|postgres|mysql)/([^/]*(ddl|migrat|rebuild|backfill|foreign-keys)[^/]*|schema/)|packages/core/src/db/tables/|packages/auth/src/auth-(tables|ddl)|packages/core/src/adapters/(schema-level|schema-release|capture-queue)|packages/core/src/(jobs/(db-queue|consumer)|build-state)/|packages/core/src/capture/(capture-handler|forked/child|shards/fan-out)\.ts|packages/core/src/(models|schema)/capture-job|packages/app/src/(jobs-setup|job-queue|build-state-setup|capture-setup|capture-handlers|publish-setup|review-request-data|review-request-job)\.ts|scripts/previous-release|\.github/workflows/ci\.yml)' changed.txt; then schema=true; else schema=false; fi
             if grep -qE "$FULL" changed.txt; then force=true; else force=false; fi
             # A release PR often changes only versions and the changelog (all ignorable above), but it
             # is the deploy gate: the Fly dry run and its browser test must run for it.
@@ -168,7 +165,7 @@ jobs:
       - name: Lint and format-check every tracked file (what the commit hook checks)
         # `verify` lints each package's own globs; this also covers `scripts/` and any file outside them.
         run: |
-          node --test scripts/check-files.test.mjs scripts/audit-check.test.mjs scripts/check-packed-archives.test.mjs scripts/installed-packages.test.mjs scripts/version-manifest.test.mjs scripts/bench/switching.test.mjs scripts/bench/large-fixture.test.mjs scripts/previous-release/expectation.test.ts
+          node --test scripts/check-files.test.mjs scripts/audit-check.test.mjs scripts/check-packed-archives.test.mjs scripts/installed-packages.test.mjs scripts/version-manifest.test.mjs scripts/ci-path-filters.test.mjs scripts/bench/switching.test.mjs scripts/bench/large-fixture.test.mjs scripts/previous-release/expectation.test.ts
           nub run lint:files
 
       - name: Verify (build + Storybook + lint + test)
