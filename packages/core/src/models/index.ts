@@ -14,6 +14,7 @@ export {
   recentMigrations,
   type ProjectMigrations,
 } from "./environment-migration.ts";
+export { isMismatchRow } from "./migrated-row.ts";
 export { previousBaselineOf, type PreviousBaseline } from "./baseline-previous.ts";
 export { resolveBaselineOrigin, type BaselineOriginReader } from "./baseline-origin.ts";
 export {

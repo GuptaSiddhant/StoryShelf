@@ -14,6 +14,7 @@
  * `visibleAt` is non-null only while a row is a poll candidate (a queued job row, a running attempt
  * row), so the poll is one indexed range query that reads at most one row.
  */
+import type { CaptureAttemptStatus, CaptureJobStatus } from "../lifecycle/job-lifecycle.ts";
 
 /** Which of the two row kinds of `capture_jobs` a row is. */
 export type CaptureJobEntry = "job" | "attempt";
@@ -24,17 +25,8 @@ export type CaptureJobEntry = "job" | "attempt";
  */
 export type CaptureJobKind = "capture" | "publish" | "notify" | "review-request";
 
-/** Lifecycle of a job row. */
-export type CaptureJobStatus =
-  | "queued"
-  | "running"
-  | "exhausting"
-  | "done"
-  | "failed"
-  | "cancelled";
-
-/** Lifecycle of an attempt row; `expired` is a lease another instance took over. */
-export type CaptureAttemptStatus = "running" | "done" | "failed" | "expired";
+/** The statuses come from the transition tables that gate every write of them (ADR 0046). */
+export type { CaptureAttemptStatus, CaptureJobStatus } from "../lifecycle/job-lifecycle.ts";
 
 /** One row of `capture_jobs`: a job, or one attempt at it. */
 export interface CaptureJobRow {

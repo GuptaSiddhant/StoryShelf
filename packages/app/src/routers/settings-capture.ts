@@ -12,6 +12,7 @@ import { targetChoices } from "../pages/target-choices.ts";
 import { getStore } from "../store.ts";
 import { assertTargetsSelectable, runnerTargets } from "../targets.ts";
 import { toProjectPatch } from "./capture-config.ts";
+import { refreshEnvironmentPolicy } from "./environment-policy.ts";
 import { flash } from "./flash.ts";
 import { resolveAuthorizedProject } from "./helpers.ts";
 import { hxRedirect } from "./htmx.ts";
@@ -22,6 +23,7 @@ export function registerCaptureSettings(app: ShelfRouter): void {
   app.get("/projects/:slug/settings/capture/extras", handleExtrasFragment);
   app.post("/projects/:slug/settings/capture", handleCaptureUpdate);
   app.post("/projects/:slug/settings/capture/superseded", handleSupersededUpdate);
+  app.post("/projects/:slug/settings/capture/environment", handleEnvironmentUpdate);
   app.post("/projects/:slug/settings/thresholds", handleThresholdsUpdate);
 }
 
@@ -134,6 +136,18 @@ async function handleSupersededUpdate(c: Context): Promise<Response> {
   });
   flash(c, "Superseded-build setting saved");
   return hxRedirect(c, `/projects/${project.slug}/settings/capture`);
+}
+
+/** The environment mismatch policy (ADR 0038); admins only. An unticked box sends no field. */
+async function handleEnvironmentUpdate(c: Context): Promise<Response> {
+  const project = await resolveAuthorizedProject(c, c.req.param("slug") ?? "", "admin");
+  const form = await c.req.formData();
+  const updated = await new ProjectModel(getStore().db).update(project.id, {
+    strictEnvironment: form.get("strictEnvironment") === "true",
+  });
+  await refreshEnvironmentPolicy(project, updated);
+  flash(c, "Environment mismatch setting saved");
+  return hxRedirect(c, settingsHref(project.slug, "capture"));
 }
 
 /** The "Also capture on" boxes for the primary just picked; ticks already made are kept. */

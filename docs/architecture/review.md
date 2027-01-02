@@ -86,6 +86,22 @@ rows with `isMigratedRow`, which also covers rows written before the marker exis
 (`migratedCounts` per build, `recentMigrations` for the site admins' notice) cover captured snapshots
 only.
 
+**Feature-branch mismatch (ADR 0038).** On a build that is not a default-branch build, a known change
+in `envChange` is an environment mismatch (`isMismatchRow`): the pixels are still compared, and the
+review page, the git text and the comment name it. It is never stored as a status.
+
+- By default it is a warning and changes no outcome. With `projects.strict_environment` on,
+  `statusesForBuild` turns the `testing` status of an **approved** build into a failure ("Blocked:
+  environment mismatch in N snapshots, not a pixel change"). An open review stays pending; rejected,
+  failed and cancelled builds keep their own outcome; a skipped build follows its source. Only that
+  status is affected: the build stays `approved`, so webhooks, chat and `upload --wait` do not change.
+- A visual approval does not lift the block. It ends when the comparison no longer has a mismatch:
+  after the default branch migrated, **Re-diff** recomputes `envChange` of the undecided and unchanged
+  snapshots; an approved or rejected snapshot needs a new capture. An approval writes the branch
+  baseline, so the next capture of that branch compares with the approved image.
+- The policy is read when a status is written. Changing it asks for the state of the newest build of
+  each feature branch again (`refreshEnvironmentPolicy`).
+
 **Measurement version.** `measurementVersion` says how the browser-measured components were read. It is
 **not part of `infraHash`**, so changing it never changes a baseline's identity or causes a mass
 migration; a fingerprint stored without it is version 1.

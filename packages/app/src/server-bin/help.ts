@@ -17,6 +17,9 @@ Commands:
                   directory, one directory per instance). Files in the data directory that are not
                   StoryShelf storage are left out and named. Other databases and storage: use
                   their own tools
+  restore         Put a backup archive back (--from <file>), then check storage. The server must be
+                  stopped. --force replaces an instance that has data: the old data is moved aside,
+                  never deleted, and put back if the restore fails
   doctor          Check the installed @storyshelf/* packages and their peers, the instance module, its
                   settings and the schema level (no side effects)
   invite <email>  Invite someone: stage their account and print a one-time link, once (--name, --role
@@ -26,7 +29,7 @@ Commands:
   config migrate  Print the storyshelf.server.jsonc the current environment stands for, then the
                   secret variables that stay in the environment (names only, never values)
 
-purge, check-storage, backup and doctor never migrate and start no job consumer, timer or replay; config
+purge, check-storage, backup, restore and doctor never migrate and start no job consumer, timer or replay; config
 print and config migrate load no instance module at all.
 
 Configuration: storyshelf.server.jsonc, found through SHELF_SERVER_CONFIG_JSON (its content), then

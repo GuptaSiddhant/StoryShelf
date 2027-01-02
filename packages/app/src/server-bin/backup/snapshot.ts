@@ -30,6 +30,28 @@ function isMigrated(db: DatabaseSync): boolean {
   return Number(row?.["found"]) > 0;
 }
 
+/** The release recorded in `schema_meta`. */
+async function schemaReleaseOf(db: DatabaseSync): Promise<string | null> {
+  const store = sqlSchemaLevelStore(
+    async (statement) => await Promise.resolve(db.prepare(statement).all()),
+    "sqlite",
+  );
+  return await store.read();
+}
+
+/**
+ * Check an unpacked snapshot before it replaces anything: a whole SQLite file with StoryShelf's
+ * tables. Returns the release that last migrated it, from the database itself.
+ */
+export async function checkSnapshot(file: string): Promise<string | null> {
+  return await reading(file, async (db) => {
+    const problem = db.prepare("PRAGMA quick_check(1)").get()?.["quick_check"];
+    if (problem !== "ok") throw new Error(`The backup's database is damaged: ${String(problem)}`);
+    if (!isMigrated(db)) throw new Error("The backup's database has no StoryShelf tables");
+    return await schemaReleaseOf(db);
+  });
+}
+
 /**
  * Copy the database at `source` into `target` (absent, or an empty file whose mode is kept) with
  * `VACUUM INTO`: one read transaction, so the copy is one point in time while the server goes on
@@ -46,10 +68,7 @@ export async function snapshotDatabase(source: string, target: string): Promise<
     db.prepare("VACUUM INTO ?").run(target);
   });
   return await reading(target, async (db) => ({
-    schemaRelease: await sqlSchemaLevelStore(
-      async (statement) => await Promise.resolve(db.prepare(statement).all()),
-      "sqlite",
-    ).read(),
+    schemaRelease: await schemaReleaseOf(db),
     projectIds: db
       .prepare("SELECT id FROM projects")
       .all()

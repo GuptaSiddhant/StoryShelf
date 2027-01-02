@@ -35,7 +35,7 @@ Tools that read snapshots, capture logs or AI insights (`list_snapshots`, `get_c
 | ------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
 | `list_projects`, `get_project`                    | Projects (listing needs a site-admin token) and one project's settings                               |
 | `list_builds`, `get_build`                        | Recent builds, filtered by branch or status, and one build's counts                                  |
-| `list_snapshots`                                  | Changed, new, pending and rejected snapshots with diff pixels and ratio (`includeUnchanged` for all) |
+| `list_snapshots`                                  | Changed, new, pending and rejected snapshots with diff pixels and ratio (`includeUnchanged` for all); marks environment migrations and mismatches |
 | `get_capture_logs`                                | Capture attempts and the tail of an attempt's logs                                                   |
 | `get_build_insight`, `get_project_health`         | Latest cached AI triage and health digest (never generates one)                                      |
 | `list_comments`, `add_comment`, `resolve_comment` | Review comments on a build, a story (`storyId`) or a snapshot                                        |

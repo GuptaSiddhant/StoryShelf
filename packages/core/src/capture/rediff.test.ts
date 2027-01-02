@@ -1,10 +1,12 @@
 import { PNG } from "pngjs";
 import { describe, expect, it } from "vitest";
+import { migratedCounts } from "../models/environment-migration.ts";
 import type { Build } from "../schema/build.ts";
 import type { Project } from "../schema/project.ts";
 import { createLatch, deferred } from "../test-helpers/index.ts";
 import { makeDatabase, makeStorage } from "../test-helpers/index.ts";
 import { pngImageEngine } from "../test-helpers/png-image-engine.ts";
+import { buildFingerprint, fingerprintHash, type Fingerprint } from "./fingerprint.ts";
 import { PERSIST_CONCURRENCY } from "./pipeline.ts";
 import { rediffBuild } from "./rediff.ts";
 
@@ -259,5 +261,121 @@ describe("rediffBuild", () => {
 
     expect(await result).toMatchObject({ rediffed: count + 1 });
     expect(peak).toBe(PERSIST_CONCURRENCY);
+  });
+});
+
+const inBrowser = (browserVersion: string): Fingerprint =>
+  buildFingerprint("chromium", { name: "desktop", width: 1280, height: 720 }, { browserVersion });
+
+/** The change a snapshot holds after re-diffs against a baseline in each environment in turn. */
+async function rediffedAgainst(
+  envChange: string | null,
+  ...baselines: (Fingerprint | null)[]
+): Promise<{ changed: string[] } | null> {
+  const { db, storage } = await setup({
+    status: "unchanged",
+    envChange,
+    infraHash: fingerprintHash(inBrowser("157")),
+  });
+  for (const fingerprint of baselines) {
+    // oxlint-disable no-await-in-loop -- each re-diff starts from what the one before stored
+    await db.update(db.tables.baselines, "bl-main", {
+      fingerprint: fingerprint && JSON.stringify(fingerprint),
+    });
+    await rediffBuild({ db, storage, images }, project, build);
+    // oxlint-enable no-await-in-loop
+  }
+  const raw = (await db.get(db.tables.snapshots, "s1"))?.["envChange"];
+  return typeof raw === "string" ? (JSON.parse(raw) as { changed: string[] }) : null;
+}
+
+describe("rediffBuild: the environment change follows the baseline compared now", () => {
+  const mismatch = JSON.stringify({
+    changed: ["browserVersion"],
+    from: inBrowser("151"),
+    to: inBrowser("157"),
+  });
+
+  it("ends the mismatch once the default branch migrated to the same environment", async () => {
+    expect(await rediffedAgainst(mismatch, inBrowser("157"))).toBeNull();
+  });
+
+  it("keeps the mismatch while the baseline is still in the other environment", async () => {
+    expect(await rediffedAgainst(mismatch, inBrowser("151"))).toMatchObject({
+      changed: ["browserVersion"],
+      from: { browserVersion: "151" },
+      to: { browserVersion: "157" },
+    });
+  });
+
+  it("finds the next mismatch: ending one does not forget the capture's environment", async () => {
+    expect(await rediffedAgainst(mismatch, inBrowser("157"), inBrowser("160"))).toMatchObject({
+      from: { browserVersion: "160" },
+      to: { browserVersion: "157" },
+    });
+  });
+
+  it("treats a baseline without a recorded environment as unknown", async () => {
+    expect(await rediffedAgainst(mismatch, null)).toBeNull();
+  });
+
+  it("finds no mismatch when the capture's environment was never recorded", async () => {
+    expect(await rediffedAgainst(null, inBrowser("151"))).toBeNull();
+    expect(await rediffedAgainst("not json", inBrowser("151"))).toBeNull();
+  });
+});
+
+describe("rediffBuild: a default-branch build that did not migrate", () => {
+  const main = { ...build, gitBranch: "main", isDefault: true };
+
+  /** Captured in 157; a later build has since moved the baseline to 160, or removed it. */
+  async function rediffedMain(envChange: string | null, baseline: "moved" | "removed") {
+    const { db, storage } = await setup({
+      status: "unchanged",
+      envChange,
+      infraHash: fingerprintHash(inBrowser("157")),
+      comparisonMetadata: JSON.stringify({
+        version: 1,
+        baselineId: "bl-main",
+        baselineVersion: T1,
+        branch: "main",
+        defaultBranch: true,
+        sourceBuildId: null,
+        sourceSnapshotId: null,
+        imageSha256: "0".repeat(64),
+        baselineFingerprint: JSON.stringify(inBrowser("157")),
+        captureFingerprint: JSON.stringify(inBrowser("157")),
+        mode: null,
+        target: "chromium",
+        width: 1280,
+        height: 720,
+      }),
+    });
+    await (baseline === "moved"
+      ? db.update(db.tables.baselines, "bl-main", { fingerprint: JSON.stringify(inBrowser("160")) })
+      : db.remove(db.tables.baselines, "bl-main"));
+    const { rediffed } = await rediffBuild({ db, storage, images }, project, main);
+    const row = await db.get(db.tables.snapshots, "s1");
+    const counts = await migratedCounts(db, [main]);
+    return { rediffed, envChange: row?.["envChange"], migrated: counts.get(main.id) ?? 0 };
+  }
+
+  it("is not reported as a migration after a later build moved the baselines", async () => {
+    expect(await rediffedMain(null, "moved")).toEqual({
+      rediffed: 1,
+      envChange: null,
+      migrated: 0,
+    });
+  });
+
+  it("keeps what its capture recorded, with or without a baseline", async () => {
+    const unknown = JSON.stringify({ changed: [], unknown: ["fontsHash"], from: null, to: {} });
+    for (const baseline of ["moved", "removed"] as const) {
+      // oxlint-disable-next-line no-await-in-loop -- two separate databases
+      expect(await rediffedMain(unknown, baseline)).toMatchObject({
+        envChange: unknown,
+        migrated: 0,
+      });
+    }
   });
 });

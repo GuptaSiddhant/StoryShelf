@@ -65,6 +65,7 @@ const COLUMN_MIGRATIONS: ColumnMigration[] = [
     definition: "TINYINT(1) NOT NULL DEFAULT 1",
   },
   { table: "projects", column: "switch_stories", definition: "TINYINT(1) NOT NULL DEFAULT 0" },
+  { table: "projects", column: "strict_environment", definition: "TINYINT(1) NOT NULL DEFAULT 0" },
   // Expand step (ADR 0053): nullable, so the previous release keeps working against it.
   { table: "content_uses", column: "size_bytes", definition: "BIGINT NULL" },
   { table: "snapshots", column: "infra_hash", definition: "TEXT" },

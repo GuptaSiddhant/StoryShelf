@@ -22,6 +22,7 @@ export const projects = defineTable("projects", {
   runA11y: bool("run_a11y").notNull().default(true),
   runTests: bool("run_tests").notNull().default(false),
   switchStories: bool("switch_stories").notNull().default(false),
+  strictEnvironment: bool("strict_environment").notNull().default(false),
   detectUnstable: bool("detect_unstable").notNull().default(true),
   browser: key("browser", 64).notNull().default("chromium"),
   viewports: text("viewports"),

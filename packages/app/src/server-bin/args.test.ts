@@ -106,3 +106,22 @@ describe("parseServerArgs: backup", () => {
     expect(parseServerArgs(["purge", "--keep", "1"])).toMatchObject({ kind: "error" });
   });
 });
+
+describe("parseServerArgs: restore", () => {
+  it("takes --from and --force", () => {
+    expect(parseServerArgs(["restore", "--from", "a.tar.gz", "--force"])).toEqual({
+      kind: "run",
+      command: "restore",
+      flags: { from: "a.tar.gz", force: true },
+    });
+  });
+
+  it("needs --from, and keeps both flags to restore", () => {
+    expect(parseServerArgs(["restore"])).toMatchObject({ kind: "error" });
+    expect(parseServerArgs(["backup", "--out", "x", "--force"])).toMatchObject({ kind: "error" });
+    expect(parseServerArgs(["purge", "--from", "x"])).toMatchObject({ kind: "error" });
+    expect(parseServerArgs(["restore", "--from", "x", "--keep", "1"])).toMatchObject({
+      kind: "error",
+    });
+  });
+});

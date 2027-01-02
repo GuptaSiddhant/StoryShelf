@@ -88,8 +88,8 @@ implementations, which is accepted.
 - **Claim and fencing without compare-and-swap:** each attempt is its own row,
   `<jobId>:<attempt>`, created by a unique-key insert, holding owner, lease expiry and result. A
   holder writes only its attempt, so a stale holder cannot overwrite a newer lease. When a lease
-  expires, any instance inserts the next attempt. A job is done once any attempt is `done`; a later
-  attempt notices at its next progress touch and stops. Work is idempotent per attempt.
+  expires, any instance inserts the next attempt, and from then on only that attempt moves the job
+  (amendment 2027-01-02). Work is idempotent per attempt.
 - **One table, two row kinds:** job rows (`entry = 'job'`) and attempt rows
   (`entry = 'attempt'`) share the indexed visibility column, so one query finds a queued job or an
   expired lease. The job row holds kind, build/shard, attempt count, status, `visible_at`, payload
@@ -99,7 +99,10 @@ implementations, which is accepted.
   re-reads the job, gives the claim back if it ended or was cancelled, and marks it `running`; a
   loser waits for the lease and moves `visible_at` forward without changing status. Renewal updates
   only the holder's attempt; a stale nack writes nothing, a valid nack requeues/fails/cancels, and
-  an ack marks attempt and job `done`. Past `max_attempts` the job fails; a late `done` wins.
+  an ack marks attempt and job `done`. Past `max_attempts` the job fails.
+- **Amendment 2027-01-02 (#1192):** a holder's write on the job row carries its attempt number in the
+  same statement. A late `done` used to win; it is now refused once a later attempt or a hook run
+  holds the job, or the job has failed, so a job never ends `done` after its build was failed.
 - **`notify` jobs** differ: the job states `maxAttempts` (five) and the handler its own retry delay
   (10 s doubling to five minutes); they run on a second queue/consumer so capture cannot starve a
   status. Queue views list every polled kind but `notify`.

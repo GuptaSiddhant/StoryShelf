@@ -235,3 +235,50 @@ describe("cancel-superseded setting (ADR 0045)", () => {
     expect(await flag(app)).toBe(true);
   });
 });
+
+const saveEnvironment = async (app: App, fields: Record<string, string>, csrf = getCsrfToken()) =>
+  await app.request("/projects/capture-project/settings/capture/environment", {
+    method: "POST",
+    headers: { "content-type": "application/x-www-form-urlencoded", "x-csrf-token": csrf },
+    body: new URLSearchParams(fields).toString(),
+  });
+const strict = async (app: App) =>
+  (
+    (await (await app.request("/api/v1/projects/capture-project")).json()) as {
+      strictEnvironment?: boolean;
+    }
+  ).strictEnvironment;
+
+describe("environment mismatch policy (ADR 0038)", () => {
+  const box = /name="strictEnvironment"[^>]*checked|checked[^>]*name="strictEnvironment"/u;
+
+  it("is off until an admin ticks it, and off again with an unticked box", async () => {
+    const { app } = await setup();
+    const page = async () =>
+      await (await app.request("/projects/capture-project/settings/capture")).text();
+    expect(await page()).toContain("Block the check on a mismatch");
+    expect(await page()).not.toMatch(box);
+    expect((await saveEnvironment(app, { strictEnvironment: "true" })).status).toBeLessThan(400);
+    expect(await strict(app)).toBe(true);
+    expect(await page()).toMatch(box);
+    await saveEnvironment(app, {});
+    expect(await strict(app)).toBe(false);
+  });
+
+  it("needs a CSRF token", async () => {
+    const { app } = await setup();
+    expect((await saveEnvironment(app, { strictEnvironment: "true" }, "wrong")).status).toBe(403);
+    expect(await strict(app)).not.toBe(true);
+  });
+
+  it("is a field of the project API", async () => {
+    const { app } = await setup();
+    const response = await app.request("/api/v1/projects/capture-project", {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ strictEnvironment: true }),
+    });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ strictEnvironment: true });
+  });
+});

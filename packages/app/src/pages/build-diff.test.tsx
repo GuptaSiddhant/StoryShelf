@@ -254,8 +254,10 @@ async function seedMigrated(
   branch = "main",
   envChange = change,
   diff: Partial<Snapshot> = ZERO_DIFF,
+  strictEnvironment = false,
 ): Promise<string> {
-  const project = await new ProjectModel(db).create({ name: "Env" });
+  const { id } = await new ProjectModel(db).create({ name: "Env" });
+  const project = await new ProjectModel(db).update(id, { strictEnvironment });
   const build = await new BuildModel(db).create(project.id, {
     gitSha: "abc1234def",
     gitBranch: branch,
@@ -281,10 +283,11 @@ async function pageWithMigration(
   branch?: string,
   envChange?: string,
   diff?: Partial<Snapshot>,
+  strict?: boolean,
 ): Promise<string> {
   const { db } = makeDatabase();
   const { storage } = makeStorage();
-  const url = await seedMigrated(db, migrated, branch, envChange, diff);
+  const url = await seedMigrated(db, migrated, branch, envChange, diff, strict);
   const app = createShelfApp({
     testing: { runner: stubRunner() },
     database: db,
@@ -329,13 +332,34 @@ describe("review page: migrated snapshots on the default branch", () => {
   });
 });
 
+describe("review page: the strict environment policy", () => {
+  it("says a strict project blocks the check on it, and offers the re-diff that ends it", async () => {
+    const html = await pageWithMigration(true, "feature/x", change, ZERO_DIFF, true);
+    expect(html).toContain("Environment mismatch blocks the check");
+    expect(html).toContain("approving changes does not lift it");
+    expect(html).toMatch(/action="[^"]*\/rediff"/u);
+  });
+
+  it("never blocks a migration or an unknown component, even in a strict project", async () => {
+    for (const [branch, recorded] of [
+      ["main", change],
+      ["feature/x", unknownChange],
+    ] as const) {
+      // eslint-disable-next-line no-await-in-loop -- two pages
+      const html = await pageWithMigration(true, branch, recorded, ZERO_DIFF, true);
+      expect(html, branch).not.toContain("Environment mismatch");
+    }
+  });
+});
+
 describe("review page: capture environment migration", () => {
   it("explains that a feature branch still diffed, against another environment", async () => {
     const html = await pageWithMigration(true, "feature/x");
-    expect(html).toContain("Capture environment changed");
+    expect(html).toContain("Environment mismatch");
     expect(html).toContain("compared against a baseline from a");
     expect(html).toContain("may come from the environment");
     expect(html).not.toContain("Environment migrated");
+    expect(html).not.toContain("blocks the check");
   });
 
   it("says the environment is partly unknown when only the measurement changed, and migrates nothing", async () => {
@@ -344,7 +368,7 @@ describe("review page: capture environment migration", () => {
       const html = await pageWithMigration(true, branch, unknownChange);
       expect(html, branch).toContain("Environment partly unknown (measurement updated)");
       expect(html, branch).toContain("installed fonts");
-      expect(html, branch).not.toContain("Capture environment changed");
+      expect(html, branch).not.toContain("Environment mismatch");
       expect(html, branch).not.toContain("Environment migrated");
     }
   });
@@ -367,7 +391,7 @@ describe("review page: capture environment migration", () => {
 
   it("shows nothing about the environment for an ordinary build", async () => {
     const html = await pageWithMigration(false);
-    expect(html).not.toContain("Capture environment changed");
+    expect(html).not.toContain("Environment mismatch");
     expect(html).not.toContain("Environment migrated");
   });
 });

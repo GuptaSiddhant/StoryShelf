@@ -236,6 +236,7 @@ const MIN_ROLE: Readonly<Record<string, MinRole>> = {
   "GET /projects/:slug/settings/capture/extras": "admin",
   "POST /projects/:slug/settings/capture": "admin",
   "POST /projects/:slug/settings/capture/superseded": "admin",
+  "POST /projects/:slug/settings/capture/environment": "admin",
   "POST /projects/:slug/settings/thresholds": "admin",
   "POST /projects/:slug/settings/ai": "site-admin",
   "GET /projects/:slug/insights/health/panel": "viewer",

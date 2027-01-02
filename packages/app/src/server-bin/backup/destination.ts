@@ -1,6 +1,7 @@
 /** Where an archive goes: `--out` names a directory (the file name is generated) or a new file. */
 import { realpath, stat } from "node:fs/promises";
-import { basename, dirname, join, relative, resolve, sep } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
+import type { OwnEntries } from "./own-entries.ts";
 import { archiveName } from "./rotation.ts";
 import { isGone } from "./storage-tree.ts";
 
@@ -12,7 +13,7 @@ export interface Destination {
 }
 
 /** Top-level storage directories that belong to no project. */
-const SHARED_DIRECTORIES = ["content", "derived"];
+export const SHARED_DIRECTORIES = ["content", "derived"];
 
 async function kindOf(path: string): Promise<"directory" | "other" | "absent"> {
   try {
@@ -50,24 +51,19 @@ export async function resolveDestination(
   return { dir: await realpath(dirname(path)), name: basename(path) };
 }
 
-/**
- * The top-level entry of the storage directory that holds the archives, if they are kept inside it
- * (one volume for everything, as in the stock image); `undefined` when they are elsewhere or at the
- * top itself.
- */
-export async function archivesInside(storage: string, dir: string): Promise<string | undefined> {
-  const [top] = relative(await realpath(storage), dir).split(sep);
-  return top === "" || top === ".." ? undefined : top;
-}
-
-/** Throw when `top` is a directory of stored objects: leaving it out would lose them. */
-export function refuseStorageDirectory(
-  top: string | undefined,
-  projectIds: readonly string[],
-): void {
-  if (top !== undefined && [...SHARED_DIRECTORIES, ...projectIds].includes(top)) {
+/** Throw when the archives or the database are among stored objects: leaving those out would lose them. */
+export function refuseStorageDirectory(own: OwnEntries, projectIds: readonly string[]): void {
+  const stored = new Set([...SHARED_DIRECTORIES, ...projectIds]);
+  const archives = own.archives.find((name) => stored.has(name));
+  if (archives !== undefined) {
     throw new Error(
-      `--out is inside "${top}", a directory of stored objects. Give the archives a directory of their own`,
+      `--out is inside "${archives}", a directory of stored objects. Give the archives a directory of their own`,
+    );
+  }
+  const database = own.database.find((name) => stored.has(name));
+  if (database !== undefined) {
+    throw new Error(
+      `The database is inside "${database}", a directory of stored objects. Stop the server and give the database a directory of its own`,
     );
   }
 }

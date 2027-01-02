@@ -35,7 +35,11 @@ export async function pollJob(
   return (await rt.wake.wait(waitMs, since)) ? await claimNext(rt) : null;
 }
 
-/** The attempt succeeded: its row and the job row become `done` (a cancelled job stays cancelled). */
+/**
+ * The attempt succeeded: its row and the job row become `done`. The job stays as it is when it was
+ * cancelled, has failed, or is on a later attempt: a holder whose lease ran out and was taken over
+ * only records on its own row that it finished (#1192).
+ */
 export async function ackJob(rt: QueueRuntime, job: PollableJob): Promise<void> {
   const ref = attemptRef(job);
   const row = await rt.model.get(ref.jobId);
@@ -50,7 +54,8 @@ export async function ackJob(rt: QueueRuntime, job: PollableJob): Promise<void> 
 /**
  * The attempt failed. Only the current holder settles the job: a holder whose attempt was taken
  * over (its row is no longer `running`, or the job moved on to a later attempt) writes nothing, so a
- * stale holder can never requeue or fail a job another instance is running.
+ * stale holder can never requeue or fail a job another instance is running. The reads here save a
+ * write; the attempt number in each write is what decides.
  */
 export async function nackJob(
   rt: QueueRuntime,
@@ -105,7 +110,7 @@ async function settleFailure(
   const now = isoAt(rt);
   const error = options.error ?? null;
   if (row.cancelRequestedAt !== null) {
-    await rt.model.finishJob(row.jobId, "cancelled", now, error);
+    await rt.model.finishJob(row.jobId, "cancelled", now, error, row.attempt);
     return;
   }
   if (options.requeue === false || row.attempt >= row.maxAttempts) {
@@ -113,7 +118,7 @@ async function settleFailure(
     return;
   }
   const delayMs = Math.min(Math.max(options.delayMs ?? 0, 0), MAX_NACK_DELAY_MS);
-  await rt.model.requeue(row.jobId, isoAt(rt, delayMs), error, now);
+  await rt.model.requeue(row.jobId, isoAt(rt, delayMs), error, now, row.attempt);
 }
 
 /** Longest a job handed back stays out of the queue unless the caller asks otherwise. */

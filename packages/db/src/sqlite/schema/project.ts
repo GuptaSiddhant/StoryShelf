@@ -16,6 +16,7 @@ export const projects = sqliteTable("projects", {
   runA11y: integer("run_a11y", { mode: "boolean" }).notNull().default(true),
   runTests: integer("run_tests", { mode: "boolean" }).notNull().default(false),
   switchStories: integer("switch_stories", { mode: "boolean" }).notNull().default(false),
+  strictEnvironment: integer("strict_environment", { mode: "boolean" }).notNull().default(false),
   detectUnstable: integer("detect_unstable", { mode: "boolean" }).notNull().default(true),
   browser: text("browser").notNull().default("chromium"),
   viewports: text("viewports"),
@@ -51,6 +52,7 @@ export interface Project {
   runA11y: boolean;
   runTests: boolean;
   switchStories: boolean;
+  strictEnvironment: boolean;
   detectUnstable: boolean;
   browser: string;
   viewports: string | null;

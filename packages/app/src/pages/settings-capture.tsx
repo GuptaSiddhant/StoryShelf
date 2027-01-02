@@ -165,6 +165,39 @@ function SupersededCard(props: {
   );
 }
 
+/** The environment mismatch policy (ADR 0038): its own form, so no other save can turn it off. */
+function EnvironmentCard(props: { project: Project; isAdmin: boolean }): Rendered {
+  const { project, isAdmin } = props;
+  const action = `/projects/${project.slug}/settings/capture/environment`;
+  return (
+    <Card>
+      <SectionTitle>Environment mismatch</SectionTitle>
+      <Meta>
+        A feature-branch snapshot can be compared with a baseline from another browser version, font
+        set or host. The review always says so.
+      </Meta>
+      <Form method="post" action={action} hx-post={action} hx-target="body" hx-swap="outerHTML">
+        {csrfField()}
+        <CheckField
+          label="Block the check on a mismatch"
+          name="strictEnvironment"
+          value="true"
+          checked={project.strictEnvironment === true}
+          disabled={!isAdmin}
+          hint="The testing check of a feature branch fails while a snapshot is known to come from a different environment than its baseline, even when its changes are approved. Default-branch builds are never blocked. After a browser upgrade this blocks open pull requests until the default branch is captured again."
+        />
+        {isAdmin ? (
+          <FormActions>
+            <Button variant="primary" type="submit">
+              Save environment setting
+            </Button>
+          </FormActions>
+        ) : null}
+      </Form>
+    </Card>
+  );
+}
+
 /** The save button for admins, a note for everyone else. */
 function SaveChanges(props: { isAdmin: boolean }): HtmlEscapedString | Promise<HtmlEscapedString> {
   return props.isAdmin ? (
@@ -225,6 +258,7 @@ export function renderSettingsCapture(
         </Form>
       </Card>
       <SupersededCard project={project} isAdmin={isAdmin} defaults={defaults} />
+      <EnvironmentCard project={project} isAdmin={isAdmin} />
     </div>
   );
 }

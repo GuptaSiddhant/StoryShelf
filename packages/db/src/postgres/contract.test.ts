@@ -2,6 +2,7 @@ import { PGlite } from "@electric-sql/pglite";
 import {
   buildLifecycleContractSuite,
   databaseContractSuite,
+  jobLifecycleContractSuite,
   pushSubscriptionContractSuite,
 } from "@storyshelf/core/test-helpers";
 import { afterEach } from "vitest";
@@ -32,6 +33,7 @@ function emptyPglite(): ReturnType<typeof createPgliteDatabase> {
 
 databaseContractSuite("pglite", emptyPglite);
 buildLifecycleContractSuite("pglite", emptyPglite);
+jobLifecycleContractSuite("pglite", emptyPglite);
 pushSubscriptionContractSuite("pglite", emptyPglite);
 
 // Real Postgres, on the same disposable database the live lifecycle suite uses (see
@@ -42,6 +44,9 @@ const LIVE =
   process.env["DATABASE_URL"] !== undefined;
 if (LIVE) {
   buildLifecycleContractSuite("postgres", () =>
+    createPostgresDatabase({ url: process.env["DATABASE_URL"] ?? "" }),
+  );
+  jobLifecycleContractSuite("postgres", () =>
     createPostgresDatabase({ url: process.env["DATABASE_URL"] ?? "" }),
   );
 }

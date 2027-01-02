@@ -15,12 +15,11 @@ import { TAR_BLOCK, tarFileHeader } from "./tar-format.ts";
 export const MANIFEST_ENTRY = "manifest.json";
 /** The database snapshot's name in the archive. */
 export const DATABASE_ENTRY = "database.sqlite";
-/** The prefix of every stored object in the archive; the rest of the name is its storage key. */
-export const STORAGE_PREFIX = "storage/";
 
 const FORMAT = "storyshelf-backup";
 const FORMAT_VERSION = 1;
-const MANIFEST_BYTES = 8 * TAR_BLOCK;
+/** The manifest's size in the archive, padding included. */
+export const MANIFEST_BYTES = 8 * TAR_BLOCK;
 
 /** What a backup archive says about itself. */
 export interface BackupManifest {

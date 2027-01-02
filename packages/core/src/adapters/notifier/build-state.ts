@@ -12,6 +12,7 @@ import { openChanges } from "./build-comment-headline.ts";
 import { percentOf } from "./build-comment-text.ts";
 import { buildCommentMarkdown, skippedCommentMarkdown } from "./build-comment.ts";
 import type { CommentChange } from "./build-comment.ts";
+import { mismatchOf, sourceBlocked, withMismatch } from "./environment-mismatch.ts";
 import type { StateOutputs } from "./outputs.ts";
 import type { NotifierState, StateAnnotation } from "./types.ts";
 
@@ -69,6 +70,8 @@ export interface BuildStateSource {
   status: string;
   /** The source's Storybook is published and its content present. */
   available: boolean;
+  /** Snapshots of the source with a known environment mismatch ({@link BuildStateInput.strictEnvironment}). */
+  environmentMismatches?: number | undefined;
 }
 
 /** The part of a snapshot row the annotations read. */
@@ -112,6 +115,11 @@ export interface BuildStateInput {
   >;
   flags: BuildStateFlags;
   publishing: PublishingState;
+  /**
+   * The project blocks on a known environment mismatch (`projects.strict_environment`, ADR 0038).
+   * Absent or false, a mismatch is only named.
+   */
+  strictEnvironment?: boolean | undefined;
   /**
    * Approval progress of the build-level review: the approvals among each reviewer's latest
    * verdict and the approvals the project requires. Shown on `<prefix>/review` while it waits.
@@ -313,19 +321,28 @@ function skippedGate(input: BuildStateInput): DesiredStatus {
     name,
     context: `${prefix}/${name}`,
     url: linksOf(input).build,
-    ...skippedOutcome(source, flags.testing),
+    ...skippedOutcome(source, flags.testing, sourceBlocked(input, source)),
   };
 }
 
-/** What the source's status means for the skipped build (`approved` is the only green). */
-function skippedOutcome(source: BuildStateSource | undefined, testing: boolean): Outcome {
+/** What the source's status means for the skipped build (`approved`, and not blocked, is the only green). */
+function skippedOutcome(
+  source: BuildStateSource | undefined,
+  testing: boolean,
+  blocked: boolean,
+): Outcome {
   if (source === undefined) {
     return { state: "failure", description: "Compared build no longer exists" };
   }
   const since = `since ${shortSha(source.gitSha)}`;
   switch (source.status) {
     case "approved": {
-      return { state: "success", description: `No story changed ${since}` };
+      return blocked
+        ? {
+            state: "failure",
+            description: `No story changed ${since}, which an environment mismatch blocks`,
+          }
+        : { state: "success", description: `No story changed ${since}` };
     }
     case "rejected": {
       return { state: "failure", description: `No story changed ${since}, which was rejected` };
@@ -359,6 +376,7 @@ function skippedComment(input: BuildStateInput, links: Links, sourceBuildUrl?: s
   const { source } = input;
   return skippedCommentMarkdown({
     buildUrl: links.build,
+    blocked: sourceBlocked(input, source),
     source:
       source === undefined || sourceBuildUrl === undefined
         ? undefined
@@ -435,6 +453,7 @@ function commentOf(
       changes: testing ? commentChanges(input) : undefined,
       approvals: input.approvals,
       migrated: migratedOf(input),
+      environmentMismatch: mismatchOf(input),
       capture: captureOf(build),
       updatedAt: build.updatedAt,
       supersededBy: supersededLink(input),
@@ -498,7 +517,14 @@ function linksOf(input: BuildStateInput): Links {
 function gateStatus(input: BuildStateInput, url: string): DesiredStatus[] {
   const { flags, build, prefix } = input;
   if (flags.testing) {
-    return [{ name: "testing", context: `${prefix}/testing`, url, ...testingOutcome(input) }];
+    return [
+      {
+        name: "testing",
+        context: `${prefix}/testing`,
+        url,
+        ...withMismatch(testingOutcome(input), input),
+      },
+    ];
   }
   if (flags.review) {
     return [
