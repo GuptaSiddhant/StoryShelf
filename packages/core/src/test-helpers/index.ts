@@ -42,6 +42,7 @@ export {
   buildLifecycleContractSuite,
   type BuildLifecycleDatabaseFactory,
 } from "./build-lifecycle-contract.ts";
+export { jobHoldContractSuite, type JobHoldDatabaseFactory } from "./job-hold-contract.ts";
 export {
   jobLifecycleContractSuite,
   type JobLifecycleDatabaseFactory,

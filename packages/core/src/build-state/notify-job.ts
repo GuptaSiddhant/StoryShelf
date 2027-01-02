@@ -13,6 +13,8 @@ import type { QueueJobInput } from "../jobs/db-queue/types.ts";
 import type { Logger } from "../logger.ts";
 import { DeliveryLogModel } from "../models/delivery-log.ts";
 import { GitRepositoryLinkModel } from "../models/git-repository-link.ts";
+import { JobHoldLostError } from "../models/job-hold-lost.ts";
+import { jobHoldOf, rethrowIfAbandoned, type JobHold } from "../models/job-hold.ts";
 import { NotificationChannelModel } from "../models/notification-channel.ts";
 import { deliveryFailureText } from "../utils/delivery-error.ts";
 import { HttpError } from "../utils/http.ts";
@@ -120,16 +122,31 @@ async function runAttempt(
   context: { logger: Logger; signal: AbortSignal },
 ): Promise<void> {
   const target = targetOf(job) ?? { channelId: "" };
+  const hold = jobHoldOf(options.deps.db, job, context.logger);
   try {
     context.signal.throwIfAborted();
-    const result = await deliver(options.deps, { job, target }, context);
+    const result = await deliver(options.deps, { job, target }, { ...context, hold });
     if (result === "delivered") await logLinkAttempt(options.deps, target, null);
   } catch (error) {
-    if (!context.signal.aborted) await logLinkAttempt(options.deps, target, error);
-    if (!context.signal.aborted && isFinalAttempt(job)) {
-      await surfaceFailure(options, { target, buildId: job.buildId, error }, context.signal);
+    if (!context.signal.aborted) {
+      await recordFailedAttempt(options, job, { target, error }, { signal: context.signal, hold });
     }
     throw error;
+  }
+}
+
+/** Log a failed attempt and, on the last one, surface it; throws when another attempt delivers now. */
+async function recordFailedAttempt(
+  options: NotifyHandlerOptions,
+  job: ConsumerJob,
+  failed: { target: TargetRef; error: unknown },
+  limits: Limits,
+): Promise<void> {
+  // The newer attempt's outcome is the one to record.
+  await rethrowIfAbandoned(failed.error, limits.hold);
+  await logLinkAttempt(options.deps, failed.target, failed.error);
+  if (isFinalAttempt(job)) {
+    await surfaceFailure(options, { ...failed, buildId: job.buildId }, limits);
   }
 }
 
@@ -175,15 +192,16 @@ function keyOf(job: ConsumerJob): string {
 async function deliver(
   deps: BuildStateDeps,
   what: { job: ConsumerJob; target: TargetRef },
-  context: { logger: Logger; signal: AbortSignal },
+  context: { logger: Logger; signal: AbortSignal; hold: JobHold | undefined },
 ): Promise<"delivered" | "skipped"> {
   const { job, target } = what;
-  const result = await deliverBuildState(deps, { buildId: job.buildId, ...target }, context.signal);
+  const { signal, hold } = context;
+  const result = await deliverBuildState(deps, { buildId: job.buildId, ...target }, signal, hold);
   context.signal.throwIfAborted();
   if (result === "delivered") {
     // A link has no delivery-error column: its state (and `reason` when broken) is what it shows.
     if ("channelId" in target) {
-      await channelModel(deps).recordOutcome(target.channelId, undefined, context.signal);
+      await channelModel(deps).recordOutcome(target.channelId, undefined, signal, hold);
     }
   } else {
     context.logger.info({ result }, "nothing to deliver");
@@ -201,14 +219,21 @@ export function notifyExhausted(
 ): (job: ConsumerJob, error: string) => Promise<void> {
   return async (job, error) => {
     const target = targetOf(job) ?? { channelId: "" };
-    await surfaceFailure(options, { target, buildId: job.buildId, error });
+    const hold = jobHoldOf(options.deps.db, job, options.deps.logger);
+    await surfaceFailure(options, { target, buildId: job.buildId, error }, { hold });
   };
+}
+
+/** What can still stop an attempt from recording its outcome. */
+interface Limits {
+  signal?: AbortSignal;
+  hold: JobHold | undefined;
 }
 
 async function surfaceFailure(
   options: NotifyHandlerOptions,
   failure: { target: TargetRef; buildId: string; error: unknown },
-  signal?: AbortSignal,
+  limits: Limits,
 ): Promise<void> {
   const { deps } = options;
   const text = sanitizeErrorText(deliveryFailureText(failure.error), MAX_ERROR_LENGTH);
@@ -216,9 +241,10 @@ async function surfaceFailure(
   deps.logger.error({ ...target, buildId, error: text }, "state delivery given up");
   try {
     await ("channelId" in target
-      ? recordAndAlert(options, { channelId: target.channelId, buildId, error: text }, signal)
-      : alertLink(options, { linkId: target.linkId, buildId, error: text }, signal));
+      ? recordAndAlert(options, { channelId: target.channelId, buildId, error: text }, limits)
+      : alertLink(options, { linkId: target.linkId, buildId, error: text }, limits));
   } catch (error) {
+    if (error instanceof JobHoldLostError) throw error;
     deps.logger.warn({ err: error, ...target }, "failed to record the failure");
   }
 }
@@ -227,14 +253,15 @@ async function surfaceFailure(
 async function alertLink(
   options: NotifyHandlerOptions,
   failure: { linkId: string; buildId: string; error: string },
-  signal?: AbortSignal,
+  limits: Limits,
 ): Promise<void> {
   const link = await new GitRepositoryLinkModel(options.deps.db).get(failure.linkId);
-  signal?.throwIfAborted();
   if (link === null) {
     return;
   }
   const connection = await options.deps.gitConnections?.get(link.connectionId);
+  await limits.hold?.check();
+  limits.signal?.throwIfAborted();
   await options.onFailed?.({
     channelId: link.id,
     linkId: link.id,
@@ -249,15 +276,17 @@ async function alertLink(
 async function recordAndAlert(
   options: NotifyHandlerOptions,
   failure: { channelId: string; buildId: string; error: string },
-  signal?: AbortSignal,
+  limits: Limits,
 ): Promise<void> {
+  const { signal, hold } = limits;
   const model = channelModel(options.deps);
   const row = await model.get(failure.channelId);
   signal?.throwIfAborted();
   if (row === null) {
     return;
   }
-  await model.recordOutcome(row.id, failure.error, signal);
+  await model.recordOutcome(row.id, failure.error, signal, hold);
+  await hold?.check();
   signal?.throwIfAborted();
   await options.onFailed?.({
     channelId: row.id,

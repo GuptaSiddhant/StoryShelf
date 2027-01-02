@@ -36,11 +36,12 @@ export async function reduceBuild(
   final = true,
   progress?: CaptureProgress,
 ): Promise<FinalSummary | null> {
-  const shards = new CaptureShardModel(target.options.db);
+  const { db, hold } = target.options;
+  const shards = new CaptureShardModel(db, undefined, hold);
   const rows = await closedShards(shards, target.build.id);
-  if (!rows || !(await shards.claimFinalize(target.project.id, target.build.id))) {
-    return null;
-  }
+  if (!rows) return null;
+  await hold?.check();
+  if (!(await shards.claimFinalize(target.project.id, target.build.id))) return null;
   return await finalizeClaimed(target, shards, rows, { final, progress });
 }
 
@@ -107,10 +108,9 @@ async function failFinalize(
   plan: CaptureShard | null,
   error: unknown,
 ): Promise<FinalSummary> {
-  await new BuildModel(target.options.db, target.options.tables).setStatus(
-    target.build.id,
-    "failed",
-  );
+  const { db, tables, logger, hold } = target.options;
+  await hold?.check();
+  await new BuildModel(db, tables, logger, hold).setStatus(target.build.id, "failed");
   return {
     storyCount: planResultOf(plan).storyIds?.length ?? 0,
     failedCount: 0,

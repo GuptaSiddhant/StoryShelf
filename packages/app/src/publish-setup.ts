@@ -17,7 +17,7 @@ import type { ShelfConfig, ResolvedShelfOptions } from "@storyshelf/core/config"
 import { DEFAULT_SCRATCH_DIR } from "@storyshelf/core/config";
 import type { KindHandler } from "@storyshelf/core/jobs";
 import type { Logger } from "@storyshelf/core/logger";
-import { BuildModel } from "@storyshelf/core/models";
+import { BuildModel, jobHoldOf } from "@storyshelf/core/models";
 import {
   createPublishCompleter,
   createPublishHandler,
@@ -91,7 +91,7 @@ export function setupPublishing(
   if (!jobs.kinds.includes("publish")) {
     return { completer, afterPublish, catalog, enqueuePublish: undefined, handler: null };
   }
-  hookPublishJobs(jobs, completer, delivery.buildState);
+  hookPublishJobs(jobs, completer, delivery.buildState, options.database);
   return {
     completer,
     afterPublish,
@@ -119,12 +119,13 @@ function hookPublishJobs(
   jobs: JobQueue,
   completer: PublishCompleter,
   buildState: BuildStatePublisher,
+  db: DatabaseAdapter,
 ): void {
   // A publish whose last attempt lost its lease has no running handler to fail the build. Every
   // exhausted-job hook run failing (abandoned) ends it the same way, or a reviewed build would
   // keep a pending Storybook check.
   jobs.exhausted.publish = async (job, error): Promise<void> => {
-    await completer.complete(job.buildId, { ok: false, error });
+    await completer.complete(job.buildId, { ok: false, error }, jobHoldOf(db, job));
   };
   jobs.abandoned.publish = jobs.exhausted.publish;
   jobs.ended.publish = async (job): Promise<void> => {

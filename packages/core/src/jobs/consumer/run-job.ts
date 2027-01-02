@@ -4,6 +4,7 @@
  */
 import type { PollableCaptureQueue } from "../../adapters/capture-queue.ts";
 import type { Logger } from "../../logger.ts";
+import { JobHoldLostError } from "../../models/job-hold-lost.ts";
 import { roundedTimings, runWithTimings } from "../../utils/timing.ts";
 import { keepJobLease, type JobLeaseKeeper, type LeaseEnd } from "../db-queue/keeper.ts";
 import { REAL_TIMERS, type QueueTimers } from "../db-queue/timers.ts";
@@ -301,6 +302,8 @@ async function settle(
     held.logger.info("consumer completed job");
     return "completed";
   }
+  // The handler found the job with a later attempt before the lease check did, and said so once.
+  if (raced.error instanceof JobHoldLostError) return "lost";
   return await retryOrFail(rt, held, raced.error);
 }
 

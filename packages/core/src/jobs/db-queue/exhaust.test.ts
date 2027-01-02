@@ -1,7 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
 import { BuildModel } from "../../models/build.ts";
 import { CaptureJobModel } from "../../models/capture-job.ts";
+import { JobHoldLostError } from "../../models/job-hold-lost.ts";
 import { makeDatabase } from "../../test-helpers/fake-database.ts";
+import { stubLogger } from "../consumer/test-fixtures.ts";
 import { claimNext } from "./claim.ts";
 import { toQueueEntry } from "./codec.ts";
 import { LEASE_EXHAUSTED_ERROR, MAX_HOOK_RUNS } from "./exhaust.ts";
@@ -93,6 +95,43 @@ describe("exhausted-job recovery", () => {
     });
     expect(await rt.model.get("j1:2")).toMatchObject({ status: "expired" });
     expect(await rt.model.get("j1:3")).toMatchObject({ status: "done", visibleAt: null });
+  });
+
+  it("hands each hook the receipt of the run that holds the job, the last one's alert included (#1192)", async () => {
+    const { rt, clock } = runtime();
+    const held: (readonly [string | undefined, number | undefined])[] = [];
+    const record = async (job: { receipt?: string; jobId: string }): Promise<void> => {
+      held.push([job.receipt, (await rt.model.get(job.jobId))?.attempt]);
+      throw new Error("hook failed");
+    };
+    rt.onExhausted = record;
+    rt.onAbandoned = record;
+    await spendAttempts(rt, clock);
+    for (let run = 0; run <= MAX_HOOK_RUNS; run += 1) {
+      // oxlint-disable-next-line no-await-in-loop -- one hook run after another
+      await claimNext(rt);
+      clock.now += 1001;
+    }
+
+    expect(held).toEqual(
+      Array.from({ length: MAX_HOOK_RUNS + 1 }, (_unused, run) => [
+        `j1:${String(run + 3)}`,
+        run + 3,
+      ]),
+    );
+    expect((await rt.model.get("j1"))?.status).toBe("failed");
+  });
+
+  it("does not report a hook that stopped because a later run took the job over", async () => {
+    const { rt, clock } = runtime();
+    const log = stubLogger();
+    rt.logger = log.logger;
+    rt.onExhausted = async () => await Promise.reject(new JobHoldLostError());
+    await spendAttempts(rt, clock);
+
+    await claimNext(rt);
+
+    expect(log.calls.filter((call) => call.level === "error")).toEqual([]);
   });
 
   it("keeps the job exhausting, and shows it as recovering, after a failed hook run", async () => {

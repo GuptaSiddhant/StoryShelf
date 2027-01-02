@@ -43,6 +43,18 @@ visible_at LIMIT 1`, a range scan of `capture_jobs_poll_idx`. Only candidates ha
    the same statement, or is checked on the row a transaction holds. A holder whose job went to a
    later attempt or hook run changes nothing: no status, no successor, no `onEnded`, one log line
    with both numbers. Its own attempt row may still record that it finished.
+   A holder that dies while it settles leaves a job another instance can take: both rows are written
+   in one transaction where the database has one, and the job row first where it does not.
+   **A handler's own writes follow the same fence** through `JobHold`
+   (`core/src/models/job-hold.ts`, made from the job's receipt by `jobHoldOf`). A status, verdict or
+   shard update carries `isMine()` in its statement. What no condition can cover (an insert, a file
+   delete, a call to a git host) comes right after `check()`, which reads the job row once; the time
+   between that read and the act stays open. Clearing an earlier run's snapshots reads
+   the rows before the lease, so it never removes one a later attempt stored. A stored snapshot is inserted, then checked once per
+   story, and removed again if the job moved on; a holder that finds a stale row in its way replaces
+   it. A refused handler stops with `JobHoldLostError`: one log line, no nack, outcome `lost`. Jobs
+   without a database receipt have no hold and write as before. In a forked capture the child stops
+   the same way, and the parent's nack is refused by the queue.
 5. **Cancel.** `cancel(jobId | buildId)` ends a queued job at once and flags a running one on its
    job and attempt rows; a build id covers every job kind of the build (capture, publish, notify).
 

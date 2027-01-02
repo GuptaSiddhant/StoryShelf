@@ -103,6 +103,9 @@ implementations, which is accepted.
 - **Amendment 2027-01-02 (#1192):** a holder's write on the job row carries its attempt number in the
   same statement. A late `done` used to win; it is now refused once a later attempt or a hook run
   holds the job, or the job has failed, so a job never ends `done` after its build was failed.
+  Handlers use the same fence for what they write to a build (`JobHold`); inserts, file deletes and
+  outbound calls are only checked right before, so a short window remains. A holder that dies while
+  settling leaves the job recoverable on every database.
 - **`notify` jobs** differ: the job states `maxAttempts` (five) and the handler its own retry delay
   (10 s doubling to five minutes); they run on a second queue/consumer so capture cannot starve a
   status. Queue views list every polled kind but `notify`.

@@ -1,9 +1,9 @@
 import { CaptureShardModel } from "../../models/capture-shard.ts";
+import { rethrowIfAbandoned } from "../../models/job-hold.ts";
 import { SnapshotModel } from "../../models/snapshot.ts";
 import { removeShardScratch } from "../../publish/scratch.ts";
 import type { CaptureShard } from "../../schema/capture-shard.ts";
 /** The render stage: one shard of a sharded capture, run by whichever worker picked up its job. */
-import { JobAbortedError } from "../../utils/job-aborted.ts";
 import { classifyFailures } from "../failure-sets.ts";
 import { prepareStorybook } from "../materialize.ts";
 import { renderWork } from "../matrix.ts";
@@ -97,6 +97,11 @@ async function reduceFinished(
   return { status: "reduced", summary };
 }
 
+/** The shard model bounded by the running job's hold. */
+function heldShards(options: CaptureJobOptions): CaptureShardModel {
+  return new CaptureShardModel(options.db, undefined, options.hold);
+}
+
 /** Run the shard; a failure is recorded on its row (and, if final, reduces the build) then rethrown. */
 async function runShard(
   target: ShardTarget,
@@ -104,18 +109,16 @@ async function runShard(
   input: ShardRunInput,
   final: boolean,
 ): Promise<void> {
-  const shards = new CaptureShardModel(target.options.db);
+  const shards = heldShards(target.options);
   await shards.markRunning(shard.id);
   input.progress?.();
   try {
     await renderShard(target, shard, { progress: input.progress, delivery: input.delivery });
   } catch (error) {
-    // Abandoned at its deadline: the redelivery settles the shard, this run records nothing.
-    if (error instanceof JobAbortedError) throw error;
+    // Abandoned at its deadline or taken over: the redelivery settles the shard, this run records nothing.
+    await rethrowIfAbandoned(error, target.options.hold);
     await recordFailure(shards, shard, error, final);
-    if (final) {
-      await finalizeAfterFailure(target, input, error);
-    }
+    if (final) await finalizeAfterFailure(target, input, error);
     throw error;
   }
 }
@@ -196,7 +199,7 @@ async function renderShard(
       delivery: run.delivery,
     });
     const durationMs = Math.round(performance.now() - started);
-    await new CaptureShardModel(options.db).complete(
+    await heldShards(options).complete(
       shard.id,
       JSON.stringify({ ...result, durationMs } satisfies ShardResult),
     );
@@ -269,7 +272,8 @@ function shardScope(payload: ShardPayload): ReadonlySet<string> {
  * dropped: the work an earlier attempt had stored and this one has just captured again.
  */
 async function clearEarlierRun(target: ShardTarget, payload: ShardPayload): Promise<number> {
-  return await new SnapshotModel(target.options.db, target.options.tables).removeRendered(
+  const { db, tables, hold } = target.options;
+  return await new SnapshotModel(db, tables, hold).removeRendered(
     target.build.id,
     payload.browsers.map((engine) => ({
       browser: engine.browser,

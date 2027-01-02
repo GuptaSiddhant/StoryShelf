@@ -202,33 +202,56 @@ export class CaptureJobModel {
        * The attempt that ran the job, ended in the same transaction: its lease goes with the end,
        * so a rollback leaves it running and the job is redelivered when the lease runs out.
        */
-      attempt?: { id: string; status: "done" | "failed"; error?: string | null };
+      attempt?: EndedAttempt;
     },
     now: string,
   ): Promise<JobEnd | null> {
+    const from = end.onlyOpen === true ? OPEN_JOB_STATUSES : jobAllowedFrom(end.status);
+    const move = { to: end.status, from, held: end.held, attempt: end.attempt };
+    return await this.#settleIn(jobId, move, now, async (tx, before) => {
+      if (before === null) return { applied: false, successor: null };
+      return await endIn(tx, this.#table, { before, end }, now);
+    });
+  }
+
+  /**
+   * Settle a job and the attempt that ran it in one transaction: the attempt ends, and `apply`
+   * writes the job's move, given the row the transaction holds (null when the move is refused: the
+   * job's status or attempt number does not allow it). Null, with nothing written, on a database
+   * with no transactions, or only sequential ones.
+   */
+  async #settleIn<R>(
+    jobId: string,
+    move: {
+      to: string;
+      from: readonly string[];
+      held: number | undefined;
+      attempt: EndedAttempt | undefined;
+    },
+    now: string,
+    apply: (tx: TxStore, before: CaptureJobRow | null) => Promise<R>,
+  ): Promise<R | null> {
     if (this.#db.transact === undefined || this.#db.metadata.transactions === "sequential") {
       return null;
     }
     const refusals: RefusedMove[] = [];
-    const ended = await this.#db.transact<JobEnd>(async (tx) => {
+    const settled = await this.#db.transact<R>(async (tx) => {
       // An adapter may run this again after a rollback; only the run that commits is reported.
       refusals.length = 0;
       // A write first: it takes the row (and, on SQLite, the write lock, waiting for another process
       // as a plain statement does). A transaction that reads first and then writes holds a read
       // snapshot another process's commit makes stale, and SQLite refuses its upgrade at once.
       await tx.update(this.#table, jobId, { updatedAt: now });
-      const kept = await settleAttemptIn(tx, this.#table, end.attempt, now);
+      const kept = await settleAttemptIn(tx, this.#table, move.attempt, now);
       if (kept !== null) refusals.push({ jobId, ...kept });
       const before = (await tx.get(this.#table, jobId)) as unknown as CaptureJobRow | null;
       if (before === null) throw new Error("row not found");
-      if (!mayEnd(before, end)) {
-        refusals.push(refusal({ jobId }, end.status, before, end.held));
-        return { applied: false, successor: null };
-      }
-      return await endIn(tx, this.#table, { before, end }, now);
+      if (mayMove(before, move)) return await apply(tx, before);
+      refusals.push(refusal({ jobId }, move.to, before, move.held));
+      return await apply(tx, null);
     });
     for (const refused of refusals) this.#onRefused?.(refused);
-    return ended;
+    return settled;
   }
 
   /**
@@ -459,6 +482,36 @@ export class CaptureJobModel {
       { to: "queued", from: jobAllowedFrom("queued"), held },
       { visibleAt, error, updatedAt: now },
     );
+  }
+
+  /**
+   * The attempt `attemptId` of a job failed and another one follows: the attempt ends and the job is
+   * queued again ({@link requeue}). One transaction where the database has one. Without, the job row
+   * is written first, as {@link handBack} does: a crash between the two then leaves an attempt whose
+   * lease runs out, never a running job with no attempt left to expire.
+   */
+  async retryAttempt(
+    attemptId: string,
+    retry: { jobId: string; held: number; visibleAt: string; error: string | null },
+    now: string,
+  ): Promise<boolean> {
+    const { jobId, held, visibleAt, error } = retry;
+    const from = jobAllowedFrom("queued");
+    const attempt: EndedAttempt = { id: attemptId, status: "failed", error };
+    const values = { status: "queued", visibleAt, error, updatedAt: now };
+    const applied = await this.#settleIn(
+      jobId,
+      { to: "queued", from, held, attempt },
+      now,
+      async (tx, before) => {
+        if (before !== null) await tx.update(this.#table, jobId, values);
+        return before !== null;
+      },
+    );
+    if (applied !== null) return applied;
+    const queued = await this.requeue(jobId, visibleAt, error, now, held);
+    await this.finishAttempt(attemptId, "failed", now, error);
+    return queued;
   }
 
   /**
@@ -840,14 +893,19 @@ export interface JobEnd {
   successor: CaptureJobRow | null;
 }
 
-/** Whether the row a transaction holds may end that way, by a holder of attempt `held` if given. */
-function mayEnd(
+/** The attempt that ran a job, and how it ended. */
+interface EndedAttempt {
+  id: string;
+  status: "done" | "failed";
+  error?: string | null;
+}
+
+/** Whether the row a transaction holds may move that way, by a holder of attempt `held` if given. */
+function mayMove(
   row: CaptureJobRow,
-  end: { status: JobEndStatus; onlyOpen?: boolean; held?: number | undefined },
+  move: { from: readonly string[]; held: number | undefined },
 ): boolean {
-  const from = end.onlyOpen === true ? OPEN_JOB_STATUSES : jobAllowedFrom(end.status);
-  const holds = end.held === undefined || row.attempt === end.held;
-  return holds && (from as readonly string[]).includes(row.status);
+  return (move.held === undefined || row.attempt === move.held) && move.from.includes(row.status);
 }
 
 /** A refused write of `to`, naming both attempts when a later one than the writer's holds the job. */
@@ -893,7 +951,7 @@ function endValues(
 async function settleAttemptIn(
   tx: TxStore,
   table: Table,
-  attempt: { id: string; status: "done" | "failed"; error?: string | null } | undefined,
+  attempt: EndedAttempt | undefined,
   now: string,
 ): Promise<Omit<RefusedMove, "jobId"> | null> {
   if (attempt === undefined) return null;

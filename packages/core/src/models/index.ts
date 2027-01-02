@@ -50,6 +50,8 @@ export {
   type CaptureJobTables,
   type NewCaptureJob,
 } from "./capture-job.ts";
+export { JobHold, jobHoldOf } from "./job-hold.ts";
+export { JobHoldLostError } from "./job-hold-lost.ts";
 export { CaptureShardModel, type CaptureShardTables } from "./capture-shard.ts";
 export { AiBudgetAlertModel, type AiBudgetAlertTables } from "./ai-budget-alert.ts";
 export {

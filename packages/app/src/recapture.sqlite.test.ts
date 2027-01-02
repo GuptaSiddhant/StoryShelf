@@ -2,6 +2,7 @@
 import type { CaptureRunner } from "@storyshelf/core/adapter/capture-runner";
 import type { DatabaseAdapter } from "@storyshelf/core/adapter/database";
 import { createCaptureHandler } from "@storyshelf/core/capture";
+import { createDatabaseCaptureQueue } from "@storyshelf/core/jobs";
 import { createShelfLogger } from "@storyshelf/core/logger";
 import {
   BaselineModel,
@@ -118,6 +119,25 @@ function dyingWhileStoring(db: DatabaseAdapter, after: number, died: () => void)
   });
 }
 
+/** `db` of a worker that stalls before it first reads the build's snapshots, until `resume` settles. */
+function stallingBeforeTheClear(db: DatabaseAdapter, resume: () => Promise<void>): DatabaseAdapter {
+  let stalled: Promise<void> | undefined;
+  return new Proxy(db, {
+    get: (target, key) => {
+      const value: unknown = Reflect.get(target, key, target);
+      if (typeof value !== "function") return value;
+      if (key !== "list") return value.bind(target) as unknown;
+      return async (...args: unknown[]): Promise<unknown> => {
+        if (args[0] === db.tables.snapshots) {
+          stalled ??= resume();
+          await stalled;
+        }
+        return await (value.apply(target, args) as Promise<unknown>);
+      };
+    },
+  });
+}
+
 async function world(mode: { sharded: boolean }) {
   const db = await connect();
   const { storage, objects } = makeStorage();
@@ -148,10 +168,16 @@ async function world(mode: { sharded: boolean }) {
         await Promise.resolve();
       },
     });
-  const run = async (id: string, on: DatabaseAdapter = db, shard?: string, attempts = 2) => {
+  const run = async (
+    id: string,
+    on: DatabaseAdapter = db,
+    shard?: string,
+    attempts = 2,
+    receipt?: string,
+  ) => {
     const generation = (await builds.get(id))?.captureGeneration ?? 0;
     await handler(on).run(
-      { buildId: id, shard, attempts, data: { generation } },
+      { buildId: id, shard, attempts, receipt, data: { generation } },
       { logger, touch: () => {}, signal: new AbortController().signal },
     );
   };
@@ -328,6 +354,39 @@ describe.each([
       (attempt) => attempt.status === "queued" || attempt.status === "running",
     );
     expect(open).toEqual([]);
+  });
+
+  it("keeps the newer worker's snapshots when one that lost its lease resumes late", async () => {
+    const w = await world({ sharded });
+    const clock = { now: Date.now() };
+    const queue = createDatabaseCaptureQueue(w.db, {
+      leaseMs: 60_000,
+      retries: 2,
+      now: () => clock.now,
+    });
+    await queue.enqueue({ buildId: w.build.id });
+    const older = await queue.poll();
+    let stored: Snapshot[] = [];
+
+    const stalling = stallingBeforeTheClear(await connect(), async () => {
+      clock.now += 60_001;
+      const newer = await queue.poll();
+      if (!newer) throw new Error("the job was not redelivered");
+      await w.run(w.build.id, w.db, undefined, newer.attempts, newer.receipt);
+      await w.drainShards(w.build.id);
+      await queue.ack(newer);
+      stored = await w.rowsOf(w.build.id);
+    });
+    await expect(
+      w.run(w.build.id, stalling, undefined, older?.attempts, older?.receipt),
+    ).rejects.toMatchObject({ name: "JobHoldLostError" });
+
+    expect(stored).toHaveLength(5);
+    expect(await w.rowsOf(w.build.id)).toEqual(stored);
+    expect(w.shards).toEqual([]);
+    expect(await w.builds.get(w.build.id)).toMatchObject({ status: "approved", snapshotCount: 5 });
+    const attempts = await new CaptureAttemptModel(w.db).listByBuild(w.build.id);
+    expect(attempts.at(-1)?.status).toBe("completed");
   });
 
   it("keeps the comments on a replaced snapshot, on its story", async () => {

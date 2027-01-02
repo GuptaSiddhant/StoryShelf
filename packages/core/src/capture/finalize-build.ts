@@ -42,7 +42,7 @@ export async function finalizeBuild(
   flakyFailedStoryIds: ReadonlySet<string> = new Set(),
   a11yFailedStoryIds: ReadonlySet<string> = new Set(),
 ): Promise<void> {
-  const builds = new BuildModel(ctx.db, ctx.tables, ctx.logger);
+  const builds = new BuildModel(ctx.db, ctx.tables, ctx.logger, ctx.hold);
   if (await isCancelled(ctx, builds)) return;
   const build = await builds.updateCounts(ctx.build.id);
   const hasCaptures = storyIds.size > 0;
@@ -91,7 +91,7 @@ async function logNonBlocking(ctx: CaptureContext, sets: FailureSets): Promise<v
   }
 }
 
-/** Write the status at this run's generation; false when a cancel or retry landed first. */
+/** Write the status at this run's generation; false when a cancel or retry landed first. Throws when the job went to a later attempt. */
 async function writeFinalStatus(
   ctx: CaptureContext,
   builds: BuildModel,
@@ -103,6 +103,8 @@ async function writeFinalStatus(
     ctx.build.captureGeneration ?? 0,
   );
   if (!applied) {
+    // Refused because another attempt runs the job: this run stops, and that one ends the build.
+    await ctx.hold?.check();
     // A cancel or a retry landed after the check above: the status write was refused, so the run
     // neither finishes the build nor drops baselines of the stories a partial run did not reach.
     ctx.logger?.info(

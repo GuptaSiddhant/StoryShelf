@@ -7,9 +7,11 @@ import type { DatabaseAdapter } from "../adapters/database.ts";
 import type { StorageAdapter } from "../adapters/storage.ts";
 import type { Logger } from "../logger.ts";
 import { BuildModel } from "../models/build.ts";
+import type { JobHold } from "../models/job-hold.ts";
 import { ProjectModel } from "../models/project.ts";
 import type { Build } from "../schema/build.ts";
 import type { Project } from "../schema/project.ts";
+import { JobAbortedError } from "../utils/job-aborted.ts";
 import { publishVerdict } from "./accept.ts";
 import { dropUploadZip } from "./drop-zip.ts";
 
@@ -32,9 +34,11 @@ export type AfterPublishHook = (context: AfterPublishContext) => Promise<void>;
 export interface PublishCompleter {
   /**
    * Record the end of a build's publishing. Resolves to the build, or null when it is gone.
-   * Safe to repeat: a build that left `pending` keeps its status.
+   * Safe to repeat: a build that left `pending` keeps its status. With `hold` (a `publish` job's),
+   * its writes apply only while the job is that attempt's, and a run that lost it throws a
+   * `JobHoldLostError` before it deletes the upload or runs the hooks (#1192).
    */
-  complete(buildId: string, outcome: PublishOutcome): Promise<Build | null>;
+  complete(buildId: string, outcome: PublishOutcome, hold?: JobHold): Promise<Build | null>;
 }
 
 /** What {@link createPublishCompleter} needs. */
@@ -55,14 +59,15 @@ export interface PublishCompleterOptions {
 /** A completer over `options.db`. */
 export function createPublishCompleter(options: PublishCompleterOptions): PublishCompleter {
   return {
-    complete: async (buildId, outcome) => {
+    complete: async (buildId, outcome, hold) => {
       const target = await load(options.db, buildId);
       if (!target) {
         options.logger.warn({ buildId }, "build is gone; nothing to complete");
         return null;
       }
-      const build = await applyVerdict(options, target.build, target.project, outcome);
-      if (outcome.ok) await dropZip(options, build);
+      const build = await applyVerdict(options, target, outcome, hold);
+      await hold?.check();
+      if (outcome.ok) await dropZip(options, build, hold);
       await runHooks(options, { build, project: target.project, outcome });
       return build;
     },
@@ -81,10 +86,12 @@ async function load(
 /** Move the build per the rule. No approval event or webhook: `build:created` announced the upload. */
 async function applyVerdict(
   options: PublishCompleterOptions,
-  build: Build,
-  project: Project,
+  target: { build: Build; project: Project },
   outcome: PublishOutcome,
+  hold: JobHold | undefined,
 ): Promise<Build> {
+  const { build, project } = target;
+  const builds = new BuildModel(options.db, undefined, options.logger, hold);
   const verdict = publishVerdict({
     published: outcome.ok,
     captureWillRun: options.captureWillRun,
@@ -96,24 +103,29 @@ async function applyVerdict(
     options.logger.error({ buildId: build.id, error: outcome.error, verdict }, "publish failed");
     // A failed publish gives the manifest claim back, so a corrected manifest can be sent again.
     if (build.manifestSha256) {
-      await new BuildModel(options.db).releaseManifest(build.id, build.manifestSha256);
+      await builds.releaseManifest(build.id, build.manifestSha256);
     }
   }
   if (verdict === "unchanged") {
     return build;
   }
-  return await new BuildModel(options.db).setStatus(build.id, verdict);
+  return await builds.setStatus(build.id, verdict);
 }
 
 /** Free the upload once the statics are stored once. A failure is logged: the zip is only kept longer. */
-async function dropZip(options: PublishCompleterOptions, build: Build): Promise<void> {
+async function dropZip(
+  options: PublishCompleterOptions,
+  build: Build,
+  hold: JobHold | undefined,
+): Promise<void> {
   if (options.storage === undefined) return;
   try {
     await dropUploadZip(
-      { storage: options.storage, db: options.db, logger: options.logger },
+      { storage: options.storage, db: options.db, logger: options.logger, hold },
       { projectId: build.projectId, buildId: build.id },
     );
   } catch (error) {
+    if (error instanceof JobAbortedError) throw error;
     options.logger.warn({ err: error, buildId: build.id }, "upload zip not deleted");
   }
 }

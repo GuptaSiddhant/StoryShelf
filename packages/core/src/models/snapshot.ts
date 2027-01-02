@@ -9,6 +9,7 @@ import type { SnapshotStatus } from "../types.ts";
 import { ulid } from "../utils/ulid.ts";
 import { col } from "./columns.ts";
 import { CommentModel } from "./comment.ts";
+import type { JobHold } from "./job-hold.ts";
 
 /** Tables required by {@link SnapshotModel}. */
 export interface SnapshotTables {
@@ -84,13 +85,16 @@ export type SnapshotSummary = Omit<Snapshot, "a11yViolations">;
 export class SnapshotModel {
   private readonly tables: SnapshotTables;
   private readonly db: DatabaseAdapter;
+  private readonly hold: JobHold | undefined;
 
   /**
    * @param db - Database adapter.
    * @param tables - Table handles.
+   * @param hold - The running job's hold; its updates and deletes then apply only while it lasts.
    */
-  constructor(db: DatabaseAdapter, tables?: SnapshotTables) {
+  constructor(db: DatabaseAdapter, tables?: SnapshotTables, hold?: JobHold) {
     this.db = db;
+    this.hold = hold;
     this.tables = tables ?? { snapshots: db.tables.snapshots };
   }
 
@@ -101,8 +105,50 @@ export class SnapshotModel {
    * @param buildId - Build ID.
    * @param input - Snapshot creation input.
    * @returns The created snapshot.
+   *
+   * With a hold (#1192), which an insert cannot carry: the lease is read after the insert, once per
+   * story, and a run that lost it removes its own row and stops. A row such a run left in the way of
+   * the holder's is replaced.
    */
   async create(projectId: string, buildId: string, input: SnapshotCreateInput): Promise<Snapshot> {
+    const { hold } = this;
+    if (hold === undefined) return await this.#insert(projectId, buildId, input);
+    const row = await this.#insert(projectId, buildId, input).catch(async (error: unknown) => {
+      await this.#clearTheWay(hold, buildId, input, error);
+      return await this.#insert(projectId, buildId, input);
+    });
+    try {
+      await hold.checkOnce(`snapshot:${input.storyId}`);
+    } catch (error) {
+      await this.db.remove(this.tables.snapshots, row.id);
+      throw error;
+    }
+    return row;
+  }
+
+  /** Remove the row that made an insert fail; rethrows `error` when there is none, and only for the holder. */
+  async #clearTheWay(
+    hold: JobHold,
+    buildId: string,
+    input: SnapshotCreateInput,
+    error: unknown,
+  ): Promise<void> {
+    const { snapshots } = this.tables;
+    const [row] = (await this.db.list(snapshots, {
+      where: and(
+        eq(col(snapshots, "buildId"), buildId),
+        eq(col(snapshots, "storyId"), input.storyId),
+        eq(col(snapshots, "viewportName"), input.viewportName),
+        eq(col(snapshots, "browser"), input.browser ?? DEFAULT_BROWSER),
+      ),
+      limit: 1,
+    })) as unknown as Snapshot[];
+    if (row === undefined) throw error;
+    await hold.check();
+    await this.#removeAll([row]);
+  }
+
+  async #insert(projectId: string, buildId: string, input: SnapshotCreateInput): Promise<Snapshot> {
     const now = new Date().toISOString();
     return (await this.db.insert(this.tables.snapshots, {
       id: ulid(),
@@ -142,13 +188,19 @@ export class SnapshotModel {
             engine.browser === (row.browser ?? DEFAULT_BROWSER) && engine.storyIds.has(row.storyId),
         ),
     );
+    await this.hold?.check();
     await this.#removeAll(doomed);
     return doomed.length;
   }
 
-  /** Delete every snapshot of a build: a new run of it starts clean. */
+  /**
+   * Delete every snapshot of a build: a new run of it starts clean. With a hold, the rows are read
+   * before the lease, so each one was stored while this run still held the job: a later attempt that
+   * takes over after the check cannot lose a row here.
+   */
   async removeForBuild(buildId: string): Promise<number> {
     const doomed = await this.listByBuild(buildId);
+    await this.hold?.check();
     await this.#removeAll(doomed);
     return doomed.length;
   }
@@ -288,10 +340,11 @@ export class SnapshotModel {
 
   /** Update mutable fields of a snapshot. */
   async update(id: string, patch: Partial<Snapshot>): Promise<Snapshot> {
-    return (await this.db.update(this.tables.snapshots, id, {
-      ...patch,
-      updatedAt: new Date().toISOString(),
-    })) as unknown as Snapshot;
+    const values = { ...patch, updatedAt: new Date().toISOString() };
+    const { snapshots } = this.tables;
+    return (await (this.hold === undefined
+      ? this.db.update(snapshots, id, values)
+      : this.db.updateWhere(snapshots, id, values, this.hold.isMine()))) as unknown as Snapshot;
   }
 
   /** Set the status of a snapshot. */

@@ -11,6 +11,7 @@ import { ulid } from "../utils/ulid.ts";
 import { supersedeBuilds } from "./build-supersede.ts";
 import type { SupersedeOptions, SupersedingBuild } from "./build-supersede.ts";
 import { col } from "./columns.ts";
+import type { JobHold } from "./job-hold.ts";
 import { SkipSourceRefused } from "./skip-source-refused.ts";
 
 /** The verdict statuses; a build leaving them for `pending` is reopened. */
@@ -62,11 +63,17 @@ export class BuildModel {
   private readonly tables: BuildTables;
   private readonly db: DatabaseAdapter;
   private readonly logger: Logger | undefined;
+  private readonly hold: JobHold | undefined;
 
-  /** `logger` only reports a status write the lifecycle table refuses, at debug. */
-  constructor(db: DatabaseAdapter, tables?: BuildTables, logger?: Logger) {
+  /**
+   * `logger` only reports a status write the lifecycle table refuses, at debug. With `hold` (the
+   * model of a running job), every write a run makes on its build applies only while the job is
+   * still that attempt's (#1192); a refused one returns the row as it is.
+   */
+  constructor(db: DatabaseAdapter, tables?: BuildTables, logger?: Logger, hold?: JobHold) {
     this.db = db;
     this.logger = logger;
+    this.hold = hold;
     this.tables = tables ?? {
       builds: db.tables.builds,
       buildLabels: db.tables.buildLabels,
@@ -429,13 +436,27 @@ export class BuildModel {
   ): Promise<Build> {
     const values = { ...patch, updatedAt: new Date().toISOString() };
     if (patch.status === undefined) {
-      return (await this.db.update(this.tables.builds, id, values)) as unknown as Build;
+      return await this.patch(id, values);
     }
     if (patch.status === "pending" && fence === undefined) {
       const reopened = await this.reopen(id, values);
       if (reopened) return reopened;
     }
     return await this.moveStatus(id, values, patch.status, fence);
+  }
+
+  /** The condition a running job's writes carry besides their own; empty outside a job. */
+  private held(): SQL[] {
+    return this.hold === undefined ? [] : [this.hold.isMine()];
+  }
+
+  /** Write fields no lifecycle gates; a running job's write applies only while it holds the job. */
+  private async patch(id: string, values: Record<string, unknown>): Promise<Build> {
+    const { builds } = this.tables;
+    const [mine] = this.held();
+    return (await (mine === undefined
+      ? this.db.update(builds, id, values)
+      : this.db.updateWhere(builds, id, values, mine))) as unknown as Build;
   }
 
   /** A status write the lifecycle table gates: a refused one returns the row as it is. */
@@ -453,6 +474,7 @@ export class BuildModel {
       allOf(
         inArray(statusColumn, [...allowedFrom(status)]),
         ...(fence === undefined ? [] : [fence]),
+        ...this.held(),
       ),
     )) as unknown as Build | null;
     if (!current) throw new Error("Build not found");
@@ -574,7 +596,7 @@ export class BuildModel {
       builds,
       id,
       { manifestSha256: null },
-      eq(col(builds, "manifestSha256"), sha256),
+      allOf(eq(col(builds, "manifestSha256"), sha256), ...this.held()),
     );
   }
 
@@ -731,6 +753,7 @@ export class BuildModel {
           allowedFrom(status).filter((from) => from === "capturing" || from === status),
         ),
         eq(col(columns, "captureGeneration"), generation),
+        ...this.held(),
       ),
     )) as unknown as Build | null;
     // A refused write returns the row another writer left, whose stamp can equal ours in the same
@@ -760,6 +783,7 @@ export class BuildModel {
       allOf(
         inArray(col(columns, "status"), [...enteringFrom("failed")]),
         eq(col(columns, "captureJobId"), jobId),
+        ...this.held(),
       ),
     )) as unknown as Build | null;
     // `updateWhere` returns the row either way; only our own write carries our stamp. Compared as
@@ -820,18 +844,18 @@ export class BuildModel {
     id: string,
     standing: { isDefault: boolean; verification: BranchVerification | null },
   ): Promise<Build> {
-    return (await this.db.update(this.tables.builds, id, {
+    return await this.patch(id, {
       isDefault: standing.isDefault,
       branchVerified: standing.verification,
       updatedAt: new Date().toISOString(),
-    })) as unknown as Build;
+    });
   }
 
   async setTestResults(id: string, results: readonly unknown[] | null): Promise<Build> {
-    return (await this.db.update(this.tables.builds, id, {
+    return await this.patch(id, {
       testResults: results === null ? null : JSON.stringify(results),
       updatedAt: new Date().toISOString(),
-    })) as unknown as Build;
+    });
   }
 
   /**
@@ -853,14 +877,14 @@ export class BuildModel {
     ).length;
     const rejectedCount = rows.filter((s) => s.status === "rejected").length;
     const inheritedCount = rows.filter((s) => s.inherited).length;
-    return (await this.db.update(this.tables.builds, id, {
+    return await this.patch(id, {
       snapshotCount,
       changedCount,
       approvedCount,
       rejectedCount,
       inheritedCount,
       updatedAt: new Date().toISOString(),
-    })) as unknown as Build;
+    });
   }
 
   async remove(id: string): Promise<void> {
