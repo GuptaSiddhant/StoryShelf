@@ -26,15 +26,8 @@ const resolverOf = (tables: Record<string, unknown>) =>
 const TABLES = ns.NEUTRAL_TABLES.map((table) => table.name);
 
 /** Every remaining difference, `today → generated`, with its classification. */
-const DIFFERENCES: readonly { difference: string; kind: "equivalent" | "factory" | "schema" }[] = [
-  {
-    // SQLite's DDL indexes the foreign key; Postgres and MySQL never did, and the generator keeps it so
-    // (`NOT_CREATED` in `ddl-generator/left-out.ts`). The neutral table
-    // indexes it everywhere: a new non-unique index, an ADR 0053 expand step.
-    difference: "index user_invite_tokens_user_id_idx: only generated",
-    kind: "schema",
-  },
-];
+const DIFFERENCES: readonly { difference: string; kind: "equivalent" | "factory" | "schema" }[] =
+  [];
 
 /** No DEFAULT on a MySQL TEXT column: the json<T> default is applied on insert. */
 const JSON_DDL = /`body` text NOT NULL,\n\t`extra` text\n/u;
