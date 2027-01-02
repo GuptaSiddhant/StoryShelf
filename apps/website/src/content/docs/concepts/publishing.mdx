@@ -23,6 +23,8 @@ Publishing needs no capture: an instance without the `testing` option hosts Stor
 
 ### Compressed files
 
+The CLI gzips each text file it sends (JavaScript, CSS, HTML, JSON, source maps, SVG, WebAssembly and plain text, from 1 KiB up) if that makes it smaller; images, fonts and files over 16 MiB go as they are. This saves most on a first upload; to a server on the same machine it costs a little CPU time for no gain. A server that predates compression gets plain files, and a compressed request answered `400` (as can happen during a rolling upgrade) is sent again plain, with no further compression in that run.
+
 The `/dedup` answer lists the encodings `/content` accepts (`"encodings": ["gzip"]`). A client may then send a file gzip-compressed, in a multipart field named `gzip:<hash>` instead of `<hash>`. The hash is still that of the original file: the server expands it, checks the hash and stores the original bytes. The compressed files of one request may expand to 64 MiB in all; past that the request is refused with `413` and nothing is stored. A field that does not expand to its hash (truncated or corrupt included) is refused with `400`, as a plain one is.
 
 On a **serverless** host (`AWS_LAMBDA_FUNCTION_NAME`, `VERCEL` or `NETLIFY` is set) no consumer runs, so a zip over the inline limit is refused with `413` and a message pointing to the file-by-file route. Small zips still extract inline there.

@@ -7,7 +7,7 @@ import { readFile, stat } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { RequestError, type createClient } from "../client.ts";
 import { describeFileProgress } from "../output.ts";
-import { compressFiles } from "./compress.ts";
+import { compressFiles, type ContentFile } from "./compress.ts";
 import { hashFiles, walkFiles, type HashedFile } from "./dedup.ts";
 
 /** Progress sink for callers that show none. */
@@ -86,10 +86,11 @@ async function sendAll(
   progress: (text: string) => void,
 ): Promise<void> {
   let sent = 0;
+  let gzip = target.gzip;
   progress(describeFileProgress(sent, toSend.length));
   for (const batch of batches(toSend)) {
     // oxlint-disable-next-line no-await-in-loop -- batches go one after another to bound memory
-    await sendBatch(client, target, batch);
+    gzip = await sendBatch(client, { ...target, gzip }, batch);
     sent += batch.length;
     progress(describeFileProgress(sent, toSend.length));
   }
@@ -149,20 +150,47 @@ function fitsBatch(batch: HashedFile[], file: HashedFile): boolean {
   return batch.length < BATCH_FILES && bytes + file.size <= BATCH_BYTES;
 }
 
+/** Send one batch; answers whether to go on compressing. */
 async function sendBatch(
   client: ReturnType<typeof createClient>,
   target: SendTarget,
   batch: HashedFile[],
-): Promise<void> {
+): Promise<boolean> {
   const root = resolve(target.cwd, target.buildDir);
   const files = await Promise.all(
     batch.map(async ({ rel, hash }) => ({ rel, hash, data: await readFile(join(root, rel)) })),
   );
   // A file over the batch size travels alone and plain: the server limits what one request expands to.
   const compress = target.gzip && batch.every((file) => file.size <= BATCH_BYTES);
-  await client.projects.builds.uploadContent(
-    target.slug,
-    target.buildId,
-    compress ? await compressFiles(files) : files.map(({ hash, data }) => ({ hash, data })),
+  const plain = files.map(({ hash, data }) => ({ hash, data }));
+  const content = compress ? await compressFiles(files) : plain;
+  const refused = await sendContent(client, target, content, plain);
+  return target.gzip && !refused;
+}
+
+/** Send the request; true when its compressed form was refused and it went again plain. */
+async function sendContent(
+  client: ReturnType<typeof createClient>,
+  target: FileUploadTarget,
+  content: ContentFile[],
+  plain: ContentFile[],
+): Promise<boolean> {
+  try {
+    await client.projects.builds.uploadContent(target.slug, target.buildId, content);
+    return false;
+  } catch (error) {
+    if (!isRefusedCompression(error, content)) throw error;
+    // In a rolling deploy `/dedup` may be answered by a new copy and `/content` by an old one.
+    await client.projects.builds.uploadContent(target.slug, target.buildId, plain);
+    return true;
+  }
+}
+
+/** A 400 for a request with compressed files: the server that got it may not read them. */
+function isRefusedCompression(error: unknown, content: readonly ContentFile[]): boolean {
+  return (
+    error instanceof RequestError &&
+    error.status === 400 &&
+    content.some((file) => file.encoding !== undefined)
   );
 }

@@ -184,7 +184,7 @@ A build with nothing to review prints `Build approved` and `View: <url>` instead
 
 **Servers without `testing`.** An instance that [hosts Storybooks only](/concepts/hosting-only/) reports `testing: false` when the build is created. `storyshelf upload` then skips the affected-capture computation, uploads as usual, and ends with `Testing is off on this server: the Storybook is published, but no captures or visual checks will run.`
 
-**Compression.** When the server accepts it, the CLI gzips each text file it sends (JavaScript, CSS, HTML, JSON, source maps, SVG, WebAssembly and plain text, from 1 KiB up) if that makes it smaller. Images and fonts go as they are, and so does a file over 16 MiB. On a first upload this is most of the bytes; on a very fast link, such as a server on the same machine, it costs a little CPU time for no gain. A server that predates compression gets plain files.
+**Compression.** The CLI gzips text files it sends when the server accepts it ([details](/concepts/publishing/#compressed-files)).
 
 **Servers without the hash routes.** An older server answers `404` to `/dedup`. The CLI then prints `The server has no hash upload routes; uploading a zip instead` and sends the zip as before. `--zip` (or `SHELF_ZIP=1`) skips the hash path and always sends the zip.
 

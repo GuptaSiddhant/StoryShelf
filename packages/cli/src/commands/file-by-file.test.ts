@@ -227,3 +227,62 @@ describe("compressed content (#1735)", () => {
     expect(parts.map(([name]) => name)).toContain(sha(huge));
   });
 });
+
+/** Answers `/content` 400 for a `gzip:` part (or always), and records each request's names. */
+function stubRefusing(always = false): string[][] {
+  const requests: string[][] = [];
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url: string, init?: RequestInit) => {
+      await Promise.resolve();
+      if (url.endsWith("/dedup")) {
+        const { hashes } = JSON.parse(init?.body as string) as { hashes: string[] };
+        return json({ needed: hashes, encodings: ["gzip"] });
+      }
+      if (url.endsWith("/content")) {
+        const form = init?.body as FormData;
+        const names = [...form.keys()];
+        requests.push(names);
+        if (always || names.some((name) => name.startsWith("gzip:"))) {
+          return new Response("Invalid content hash", { status: 400 });
+        }
+      }
+      return json({ ok: true });
+    }),
+  );
+  return requests;
+}
+
+const upload = async (): Promise<void> => {
+  await uploadFileByFile(
+    createClient("https://shelf.example.com", "ci"),
+    { slug: "demo", buildId: "b1", cwd: dir, buildDir: "storybook-static" },
+    () => {},
+  );
+};
+
+/** Two batches' worth of compressible files. */
+function writeTwoBatches(): void {
+  const files: Record<string, string> = {};
+  for (let i = 0; i < 60; i += 1) {
+    files[`f${i}.js`] = `// ${i}\n${"export const story = 1;\n".repeat(100)}`;
+  }
+  writeBuild(files);
+}
+
+describe("a server that refuses compressed content (#1735)", () => {
+  it("resends the batch plain once and compresses no more in that run", async () => {
+    writeTwoBatches();
+    const requests = stubRefusing();
+    await upload();
+    const compressed = requests.map((names) => names.some((name) => name.startsWith("gzip:")));
+    expect(compressed).toEqual([true, false, false]);
+  });
+
+  it("gives up when the plain resend is refused too", async () => {
+    writeTwoBatches();
+    const requests = stubRefusing(true);
+    await expect(upload()).rejects.toMatchObject({ status: 400 });
+    expect(requests).toHaveLength(2);
+  });
+});
