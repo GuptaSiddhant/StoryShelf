@@ -10,6 +10,7 @@ import type * as PromisesModule from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { restoreMarker } from "../../restore-marker.ts";
 import { swapData, type SwapPlan } from "./swap.ts";
 
 /**
@@ -169,8 +170,9 @@ describe("swapData", () => {
     // The first move is allowed, its way back is not.
     broken.renames = ["data/p3", "data/p2"];
     await expect(swapData(swap)).rejects.toThrow(
-      `Do not start the server; first, in this order: move ${join(root, "data/.old/p2")} back to ${join(root, "data/p2")}`,
+      `Do not start the server; first, in this order: move ${join(root, "data/.old/p2")} back to ${join(root, "data/p2")}; delete ${restoreMarker(swap.location.database)}`,
     );
+    expect(existsSync(restoreMarker(swap.location.database))).toBe(true);
     expect(tree(root)).toMatchObject({
       "data/p1/a": "old a",
       "data/.old/p2/b": "old b",

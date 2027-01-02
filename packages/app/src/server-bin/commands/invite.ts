@@ -1,3 +1,4 @@
+import { refuseHalfRestore } from "../../restore-marker.ts";
 import { adminCall, adminTokenOf } from "../admin-call.ts";
 import { withInstance, type CommandContext } from "./context.ts";
 
@@ -15,6 +16,7 @@ interface InviteResult {
 export async function invite(ctx: CommandContext): Promise<number> {
   const { email, name, role } = ctx.flags;
   return await withInstance(ctx, "tool", async ({ app, options }) => {
+    await refuseHalfRestore(options.database);
     const result = await adminCall<InviteResult>(
       app,
       adminTokenOf(options, ctx.env),

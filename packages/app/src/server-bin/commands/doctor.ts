@@ -2,6 +2,7 @@ import { decideMigration, readSchemaRelease } from "@storyshelf/core/adapter/dat
 import { readSetting } from "@storyshelf/core/config";
 import type { LoadedServerConfig } from "@storyshelf/core/config";
 import { packageVersion } from "../../package-version.ts";
+import { halfRestore } from "../../restore-marker.ts";
 import { buildInstance, loadInstance, type BuiltInstance } from "../instance.ts";
 import { configCheck } from "./config-check.ts";
 import type { CommandContext } from "./context.ts";
@@ -119,11 +120,21 @@ async function instanceChecks(
   }
 }
 
+/** A killed restore, as a warning: `doctor` only reads. */
+async function restoreChecks(built: BuiltInstance): Promise<Check[]> {
+  const line = await halfRestore(built.options.database);
+  return line === undefined ? [] : [{ status: "warn", message: line }];
+}
+
 /** The checks that need the built app; it is torn down afterwards, whatever they find. */
 async function builtChecks(built: BuiltInstance, env: NodeJS.ProcessEnv): Promise<Check[]> {
   try {
     const adminToken = built.options.config?.adminToken ?? env["SHELF_ADMIN_TOKEN"];
-    return [await schemaCheck(built), ...settingChecks(env, adminToken)];
+    return [
+      ...(await restoreChecks(built)),
+      await schemaCheck(built),
+      ...settingChecks(env, adminToken),
+    ];
   } finally {
     await built.app.lifecycle.teardown();
   }
