@@ -17,12 +17,12 @@ import { captureFingerprintOf, environmentChange } from "./capture-fingerprint.t
 import {
   freezeComparisonWithImage,
   isComparisonImagePath,
-  parseComparisonReference,
   sourceSnapshotId,
 } from "./comparison-reference.ts";
 import { diffStoredScreenshots, writeDiffOverlay } from "./diff-record.ts";
-import { parseFingerprint, type EnvironmentChange, type Fingerprint } from "./fingerprint.ts";
+import { parseFingerprint, type Fingerprint } from "./fingerprint.ts";
 import { diffStatus, PERSIST_CONCURRENCY } from "./pipeline.ts";
+import { snapshotEnvironment } from "./snapshot-environment.ts";
 
 /** Dependencies for {@link rediffBuild}. */
 export interface RediffDeps {
@@ -134,24 +134,6 @@ function noBaselinePatch(): Partial<Snapshot> {
 }
 
 /**
- * The environment the row was captured in, as recorded at capture; null when it was not. A row from
- * before the comparison was frozen has it only in its environment change.
- */
-function capturedIn(row: Snapshot): Fingerprint | null {
-  const recorded = parseComparisonReference(row.comparisonMetadata)?.captureFingerprint;
-  return parseFingerprint(recorded) ?? changedTo(row.envChange);
-}
-
-function changedTo(envChange: string | null): Fingerprint | null {
-  try {
-    const { to } = JSON.parse(envChange ?? "{}") as Partial<EnvironmentChange>;
-    return to ?? null;
-  } catch {
-    return null;
-  }
-}
-
-/**
  * The environment change against the baseline compared now: the one recorded at capture belongs to
  * the earlier baseline, and would keep naming (and, with the strict policy, blocking on) a mismatch
  * that ended when the default branch migrated.
@@ -168,7 +150,7 @@ async function diffPatch(
   row: Snapshot,
   baseline: Baseline,
 ): Promise<Partial<Snapshot>> {
-  const captured = capturedIn(row);
+  const captured = parseFingerprint(snapshotEnvironment(row).fingerprint);
   const { image, ...comparison } = await freezeComparisonWithImage(
     deps.storage,
     project.id,

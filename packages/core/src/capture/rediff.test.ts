@@ -5,7 +5,7 @@ import type { Project } from "../schema/project.ts";
 import { createLatch, deferred } from "../test-helpers/index.ts";
 import { makeDatabase, makeStorage } from "../test-helpers/index.ts";
 import { pngImageEngine } from "../test-helpers/png-image-engine.ts";
-import { buildFingerprint, type Fingerprint } from "./fingerprint.ts";
+import { buildFingerprint, fingerprintHash, type Fingerprint } from "./fingerprint.ts";
 import { PERSIST_CONCURRENCY } from "./pipeline.ts";
 import { rediffBuild } from "./rediff.ts";
 
@@ -271,7 +271,11 @@ async function rediffedAgainst(
   envChange: string | null,
   ...baselines: (Fingerprint | null)[]
 ): Promise<{ changed: string[] } | null> {
-  const { db, storage } = await setup({ status: "unchanged", envChange });
+  const { db, storage } = await setup({
+    status: "unchanged",
+    envChange,
+    infraHash: fingerprintHash(inBrowser("157")),
+  });
   for (const fingerprint of baselines) {
     // oxlint-disable no-await-in-loop -- each re-diff starts from what the one before stored
     await db.update(db.tables.baselines, "bl-main", {
