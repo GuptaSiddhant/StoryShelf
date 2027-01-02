@@ -106,7 +106,9 @@ async function rediffSnapshot(
     project.gitDefaultBranch,
     row.browser,
   );
-  const patch = baseline ? await diffPatch(deps, project, build, row, baseline) : noBaselinePatch();
+  const patch = baseline
+    ? await diffPatch(deps, project, build, row, baseline)
+    : noBaselinePatch(build);
   await new SnapshotModel(deps.db).update(row.id, patch);
   if (
     row.comparisonImagePath &&
@@ -118,7 +120,7 @@ async function rediffSnapshot(
   return patch.status === row.status ? "same" : "changed";
 }
 
-function noBaselinePatch(): Partial<Snapshot> {
+function noBaselinePatch(build: Build): Partial<Snapshot> {
   return {
     status: "new",
     diffPath: null,
@@ -129,8 +131,20 @@ function noBaselinePatch(): Partial<Snapshot> {
     baselineVersion: NO_BASELINE,
     comparisonImagePath: null,
     comparisonMetadata: null,
-    envChange: null,
+    ...envChangePatch(build, null),
   };
+}
+
+/**
+ * The environment change to store, except on a default-branch build: there a known change means the
+ * capture migrated the baseline (`isMigratedRow`), which a re-diff never does, so the row keeps what
+ * its capture recorded.
+ */
+function envChangePatch(
+  build: Pick<Build, "isDefault">,
+  envChange: string | null,
+): Pick<Partial<Snapshot>, "envChange"> {
+  return build.isDefault ? {} : { envChange };
 }
 
 /**
@@ -186,7 +200,7 @@ async function diffPatch(
     diffPassed: result.passed,
     baselineId: baseline.id,
     baselineVersion: baseline.updatedAt,
-    envChange: envChangeOf(captured, baseline),
+    ...envChangePatch(build, envChangeOf(captured, baseline)),
     ...comparison,
   };
 }

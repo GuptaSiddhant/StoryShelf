@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createUrlBuilder } from "../../urls.ts";
 import { statusesForBuild, type BuildStateChange, type BuildStateInput } from "./build-state.ts";
+import { MAX_DESCRIPTION } from "./environment-mismatch.ts";
 
 const KNOWN = JSON.stringify({ changed: ["browserVersion"], from: null, to: {} });
 const REMEASURED = JSON.stringify({ changed: [], unknown: ["fontsHash"], from: null, to: {} });
@@ -179,5 +180,49 @@ describe("a skipped build repeats an accepted build with a mismatch", () => {
   ])("stays green with %s", (_name, strict, environmentMismatches) => {
     const set = run({ strict, build: skipped, source: { ...source, environmentMismatches } });
     expect(set.statuses[0]).toMatchObject({ state: "success" });
+  });
+});
+
+describe("the length of a description", () => {
+  const MANY = 12_345;
+  const many = Array.from({ length: MANY }, (_, idx) => snapshot(idx, { status: "approved" }));
+
+  it("leaves the suffix out when the host would refuse the text, and the comment keeps it", () => {
+    const gitBranch = `release/${"long-name-".repeat(6)}`;
+    const claim = {
+      status: "reviewing",
+      changedCount: MANY,
+      gitBranch,
+      branchVerified: "unreachable",
+    };
+    for (const strict of [false, true]) {
+      const set = run({ strict, build: claim, changes: many });
+      expect(set.statuses[0]?.description).toBe(
+        `Git host could not confirm ${gitBranch}: 12345 changes to review`,
+      );
+      expect(set.comment?.markdown).toContain("**Environment mismatch:** 12345 snapshots");
+      expect(set.statuses[0]?.summary).toContain("**Environment mismatch:**");
+    }
+  });
+
+  it("fits for every other text, with large counts", () => {
+    const source = {
+      id: "src1",
+      gitSha: "f".repeat(40),
+      status: "approved",
+      available: true,
+      environmentMismatches: MANY,
+    };
+    const cases: Case[] = [
+      { strict: false, changes: many },
+      { strict: true, changes: many },
+      { strict: true, changes: many, build: { status: "reviewing", changedCount: MANY } },
+      { strict: true, build: { status: "skipped" }, source },
+    ];
+    for (const input of cases) {
+      const description = gate(input)?.description ?? "";
+      expect(description).toContain("environment mismatch");
+      expect(description.length).toBeLessThanOrEqual(MAX_DESCRIPTION);
+    }
   });
 });

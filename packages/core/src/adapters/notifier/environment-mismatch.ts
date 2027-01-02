@@ -28,6 +28,15 @@ export function mismatchOf(input: BuildStateInput): EnvironmentMismatch | undefi
   return snapshots === 0 ? undefined : { snapshots, blocks: input.strictEnvironment === true };
 }
 
+/** GitHub refuses a commit status whose description is longer. */
+export const MAX_DESCRIPTION = 140;
+
+/** `description` with the mismatch named after it, or as it was when that would not fit. */
+function withSuffix(outcome: Outcome, suffix: string): Outcome {
+  const description = `${outcome.description}; ${suffix}`;
+  return description.length > MAX_DESCRIPTION ? outcome : { ...outcome, description };
+}
+
 /** `environment mismatch in 3 snapshots`. */
 function mismatchText(count: number): string {
   return `environment mismatch in ${String(count)} snapshot${count === 1 ? "" : "s"}`;
@@ -45,11 +54,11 @@ export function withMismatch(outcome: Outcome, input: BuildStateInput): Outcome 
   }
   const text = mismatchText(mismatch.snapshots);
   if (!mismatch.blocks) {
-    return { ...outcome, description: `${outcome.description}; ${text}` };
+    return withSuffix(outcome, text);
   }
   return input.build.status === "approved"
     ? { state: "failure", description: `Blocked: ${text}, not a pixel change` }
-    : { ...outcome, description: `${outcome.description}; ${text} also blocks` };
+    : withSuffix(outcome, `${text} also blocks`);
 }
 
 /** Whether a skipped build repeats an accepted build that its project blocks (ADR 0044). */

@@ -1,18 +1,8 @@
 ---
-"@storyshelf/affected": patch
-"@storyshelf/ai": patch
-"@storyshelf/app": patch
-"@storyshelf/auth": patch
-"@storyshelf/common": patch
-"@storyshelf/core": patch
-"@storyshelf/db": patch
-"@storyshelf/mcp": patch
-"@storyshelf/observability": patch
-"@storyshelf/runner": patch
-"@storyshelf/storage": patch
-"@storyshelf/storybook-addon": patch
-"create-storyshelf": patch
-"storyshelf": patch
+"@storyshelf/app": minor
+"@storyshelf/core": minor
+"@storyshelf/db": minor
+"@storyshelf/mcp": minor
 ---
 
 Added: a project can block the check when a branch and its baseline use different environments (#328).
