@@ -29,6 +29,11 @@ import {
   recordsManyHashes,
   claimsManyIdleHashes,
   advancesPastInt32,
+  claimSeesTheAdmissionItWaitedFor,
+  LOCK_WAITS,
+  STRICTER_DEFAULT,
+  takesEachStepOnce,
+  untilLockWait,
 } from "./test-fixtures/retention-support.ts";
 
 const silent = createShelfLogger({ level: "silent" });
@@ -140,6 +145,42 @@ describe.skipIf(!LIVE)("real Postgres, one connection per lifecycle", () => {
     await adapter.lifecycle?.setup({ config: {}, logger: silent });
     const lifecycle = createBuildReferenceLifecycle(drizzlePostgres({ client: one }));
     await advancesPastInt32(adapter, lifecycle);
+  });
+
+  it("gives each deletion step to one of two cleaners that ask at the same moment", async () => {
+    const [one, two] = clients;
+    const adapter = createPostgresDatabase({ client: one });
+    await adapter.lifecycle?.setup({ config: {}, logger: silent });
+    await takesEachStepOnce(adapter, [
+      createBuildReferenceLifecycle(drizzlePostgres({ client: one })),
+      createBuildReferenceLifecycle(drizzlePostgres({ client: two })),
+    ]);
+  });
+
+  it("protects a just-pinned build on a server whose default isolation is stricter", async () => {
+    const [one, , reader] = clients;
+    const adapter = createPostgresDatabase({ client: one });
+    await adapter.lifecycle?.setup({ config: {}, logger: silent });
+    const strict = [0, 1].map(() =>
+      postgres(url, { connection: { default_transaction_isolation: STRICTER_DEFAULT } }),
+    );
+    const [writer, claimer] = strict as [(typeof strict)[0], (typeof strict)[0]];
+    try {
+      const [level] = await claimer`SHOW transaction_isolation`;
+      expect(level?.["transaction_isolation"]).toBe(STRICTER_DEFAULT);
+      await claimSeesTheAdmissionItWaitedFor(
+        adapter,
+        [
+          createBuildReferenceLifecycle(drizzlePostgres({ client: writer })),
+          createBuildReferenceLifecycle(drizzlePostgres({ client: claimer })),
+        ],
+        async () => {
+          await untilLockWait(async () => Number((await reader.unsafe(LOCK_WAITS))[0]?.["n"]));
+        },
+      );
+    } finally {
+      await Promise.all(strict.map(async (client) => await client.end()));
+    }
   });
 
   it("widens an INTEGER generation while two instances boot at once", async () => {
