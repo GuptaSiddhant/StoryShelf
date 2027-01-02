@@ -15,6 +15,7 @@ const LOADERS: Record<ServerCommand, (ctx: CommandContext) => Promise<number>> =
   purge: async (ctx) => (await import("./commands/purge.ts")).purge(ctx),
   "check-storage": async (ctx) => (await import("./commands/check-storage.ts")).checkStorage(ctx),
   backup: async (ctx) => (await import("./commands/backup.ts")).backup(ctx),
+  restore: async (ctx) => (await import("./commands/restore.ts")).restore(ctx),
   doctor: async (ctx) => (await import("./commands/doctor.ts")).doctor(ctx),
   invite: async (ctx) => (await import("./commands/invite.ts")).invite(ctx),
   config: async (ctx) =>

@@ -20,7 +20,8 @@ export const STORAGE_PREFIX = "storage/";
 
 const FORMAT = "storyshelf-backup";
 const FORMAT_VERSION = 1;
-const MANIFEST_BYTES = 8 * TAR_BLOCK;
+/** The manifest's size in the archive, padding included. */
+export const MANIFEST_BYTES = 8 * TAR_BLOCK;
 
 /** What a backup archive says about itself. */
 export interface BackupManifest {

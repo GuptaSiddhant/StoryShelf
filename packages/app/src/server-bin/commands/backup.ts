@@ -1,9 +1,9 @@
-import { onShutdownSignals } from "../../node/signals.ts";
 import { packageVersion } from "../../package-version.ts";
 import { createBackup, type BackupResult } from "../backup/create-backup.ts";
 import { locateData } from "../backup/data-location.ts";
 import { resolveDestination } from "../backup/destination.ts";
 import { rotateArchives } from "../backup/rotation.ts";
+import { interruptible } from "../interruptible.ts";
 import type { Io } from "../io.ts";
 import { withInstance, type CommandContext } from "./context.ts";
 
@@ -31,23 +31,6 @@ function report(result: BackupResult, io: Io): void {
   }
   if (leftOut.length > 0) {
     io.err(`Not in the archive, because they are not StoryShelf storage: ${leftOut.join(", ")}`);
-  }
-}
-
-/** Run `fn` with a signal that SIGINT or SIGTERM aborts, so it can clean up before the exit. */
-async function interruptible<T>(fn: (signal: AbortSignal) => Promise<T>): Promise<T> {
-  const controller = new AbortController();
-  const release = onShutdownSignals((name) => {
-    controller.abort(new Error(`interrupted by ${name}`));
-  });
-  try {
-    return await fn(controller.signal);
-  } catch (error) {
-    // A stream reports an abort as its own error; the reason says more.
-    controller.signal.throwIfAborted();
-    throw error;
-  } finally {
-    release();
   }
 }
 

@@ -1,0 +1,430 @@
+import AdmZip from "adm-zip";
+import { once } from "node:events";
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  openSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  statSync,
+  truncateSync,
+  writeFileSync,
+  writeSync,
+  closeSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import { describe, expect, it, vi } from "vitest";
+import { instanceDir, recordingIo } from "../__fixtures__/instance-dir.ts";
+import {
+  spawnBin,
+  startServerProcess,
+  type RunningServer,
+} from "../__fixtures__/server-process.ts";
+import { encodeManifest, readArchiveManifest } from "../backup/manifest.ts";
+import { runServerBin } from "../main.ts";
+
+// A source run reports 0.0.0, which has no schema level; pin a release so archives carry one.
+vi.mock("../../package-version.ts", () => ({ packageVersion: () => "1.2.3" }));
+
+const NOW = "2027-01-02T00:00:00.000Z";
+
+type Run = ReturnType<typeof recordingIo> & { code: number };
+
+async function run(command: string, dir: string, ...args: string[]): Promise<Run> {
+  const io = recordingIo();
+  const code = await runServerBin([command, "--dir", dir, ...args], io, {});
+  return Object.assign(io, { code });
+}
+
+function write(path: string, content: string): void {
+  mkdirSync(dirname(path), { recursive: true });
+  writeFileSync(path, content);
+}
+
+function sql(dataDir: string, statement: string, ...values: string[]): unknown[] {
+  const db = new DatabaseSync(join(dataDir, "shelf.db"));
+  try {
+    return db.prepare(statement).all(...values);
+  } finally {
+    db.close();
+  }
+}
+
+/** A migrated instance with one project, named and stored after `id`. */
+async function instance(id: string): Promise<{ dir: string; dataDir: string }> {
+  const found = instanceDir();
+  expect((await run("migrate", found.dir)).code).toBe(0);
+  sql(
+    found.dataDir,
+    "INSERT INTO projects (id, name, slug, created_at, updated_at) VALUES (?, ?, ?, ?, ?)",
+    id,
+    id,
+    id,
+    NOW,
+    NOW,
+  );
+  write(join(found.dataDir, `${id}/content/a.png`), `${id} image`);
+  write(join(found.dataDir, "content/shared"), `${id} shared`);
+  return found;
+}
+
+/** An archive of `dir` in a directory of its own. */
+async function backup(dir: string): Promise<string> {
+  const out = join(realpathSync(mkdtempSync(join(tmpdir(), "storyshelf-out-"))), "a.tar.gz");
+  const result = await run("backup", dir, "--out", out);
+  expect([result.code, result.stderr]).toEqual([0, []]);
+  return out;
+}
+
+/** What an instance holds: its project ids and its files. The database's own files are left out. */
+function contents(dataDir: string): unknown {
+  const files = readdirSync(dataDir, { recursive: true, withFileTypes: true })
+    .filter((entry) => entry.isFile() && !entry.name.startsWith("shelf.db"))
+    .map((entry) => join(entry.parentPath, entry.name))
+    .map((path) => [path.slice(dataDir.length + 1), readFileSync(path, "utf8")]);
+  return {
+    top: readdirSync(dataDir)
+      .filter((name) => !name.startsWith("shelf.db"))
+      .toSorted(),
+    files: Object.fromEntries(files) as Record<string, string>,
+    projects: sql(dataDir, "SELECT id FROM projects"),
+  };
+}
+
+const replacedIn = (dataDir: string): string[] =>
+  readdirSync(dataDir).filter((name) => name.startsWith(".storyshelf-"));
+
+describe("restore", () => {
+  it("fills an empty instance, and says the data needs its secret", async () => {
+    const source = await instance("p1");
+    const archive = await backup(source.dir);
+    const target = instanceDir();
+    rmSync(target.dataDir, { recursive: true });
+
+    const result = await run("restore", target.dir, "--from", archive);
+
+    expect([result.code, result.stderr]).toEqual([0, []]);
+    expect(result.stdout[0]).toMatch(
+      /^Restored the backup of .* \(release 1\.2\.3\): .* 2 stored/u,
+    );
+    expect(result.stdout[1]).toContain("SHELF_SECRET");
+    expect(result.stdout.at(-1)).toBe("Storage is consistent with the database.");
+    expect(contents(target.dataDir)).toEqual(contents(source.dataDir));
+    expect(replacedIn(target.dataDir)).toEqual([]);
+    expect(statSync(join(target.dataDir, "shelf.db")).mode.toString(8)).toBe("100600");
+  });
+
+  it("refuses an instance with data, and with --force keeps the old data aside", async () => {
+    const archive = await backup((await instance("p1")).dir);
+    const target = await instance("p2");
+    write(join(target.dataDir, ".env"), "mine");
+    const before = contents(target.dataDir);
+
+    const refused = await run("restore", target.dir, "--from", archive);
+    expect([refused.code, refused.stderr[0]]).toEqual([1, expect.stringMatching(/data already/u)]);
+    expect(contents(target.dataDir)).toEqual(before);
+
+    const forced = await run("restore", target.dir, "--from", archive, "--force");
+    expect([forced.code, forced.stderr]).toEqual([0, []]);
+    expect(sql(target.dataDir, "SELECT id FROM projects")).toEqual([{ id: "p1" }]);
+    const [aside = ""] = replacedIn(target.dataDir);
+    expect(
+      readdirSync(target.dataDir)
+        .filter((name) => !name.startsWith("shelf.db-"))
+        .toSorted(),
+    ).toEqual([".env", aside, "content", "p1", "shelf.db"].toSorted());
+    expect(forced.stdout[1]).toContain(join(target.dataDir, aside));
+    // The old instance is whole in there.
+    expect(contents(join(target.dataDir, aside))).toMatchObject({
+      files: { "p2/content/a.png": "p2 image", "content/shared": "p2 shared" },
+      projects: [{ id: "p2" }],
+    });
+  });
+
+  it("refuses storage with files even when the database is empty", async () => {
+    const archive = await backup((await instance("p1")).dir);
+    const target = instanceDir();
+    write(join(target.dataDir, "content/shared"), "precious");
+    const { code, stderr } = await run("restore", target.dir, "--from", archive);
+    expect([code, stderr[0]]).toEqual([1, expect.stringMatching(/data already: .*content/u)]);
+    expect(readFileSync(join(target.dataDir, "content/shared"), "utf8")).toBe("precious");
+  });
+
+  it("restores from an archive kept in the data directory, and leaves it there", async () => {
+    const { dir, dataDir } = await instance("p1");
+    mkdirSync(join(dataDir, "backups"));
+    const archive = join(dataDir, "backups/a.tar.gz");
+    expect((await run("backup", dir, "--out", archive)).code).toBe(0);
+    write(join(dataDir, "p1/content/later.png"), "later");
+    expect((await run("restore", dir, "--from", archive, "--force")).code).toBe(0);
+    expect(existsSync(archive)).toBe(true);
+    expect(readdirSync(join(dataDir, "p1/content"))).toEqual(["a.png"]);
+  });
+
+  it("leaves the old data in place when it fails half-way", async () => {
+    const archive = await backup((await instance("p1")).dir);
+    const target = await instance("p2");
+    const before = contents(target.dataDir);
+
+    // While it unpacks: the archive ends too early.
+    const short = `${archive}.short`;
+    cpSync(archive, short);
+    truncateSync(short, statSync(archive).size - 20);
+    const cut = await run("restore", target.dir, "--from", short, "--force");
+    expect(cut.code).toBe(1);
+    expect(contents(target.dataDir)).toEqual(before);
+
+    // While it swaps: a file of the operator's is where a directory has to go.
+    write(join(target.dataDir, "p1"), "mine");
+    const blocked = await run("restore", target.dir, "--from", archive, "--force");
+    expect([blocked.code, blocked.stderr[0]]).toEqual([
+      1,
+      expect.stringMatching(/The old data is back in place$/u),
+    ]);
+    rmSync(join(target.dataDir, "p1"));
+    expect(contents(target.dataDir)).toEqual(before);
+  });
+
+  it("refuses a schema this release cannot run, also when only the database says so", async () => {
+    const source = await instance("p1");
+    const target = instanceDir();
+    const at = async (version: string): Promise<string> => {
+      sql(source.dataDir, "UPDATE schema_meta SET version = ?", version);
+      return await backup(source.dir);
+    };
+
+    const newer = await at("1.4.0");
+    const refused = await run("restore", target.dir, "--from", newer);
+    expect([refused.code, refused.stderr[0]]).toEqual([
+      1,
+      expect.stringMatching(/migrated by release 1\.4\.0, and this is release 1\.2\.3/u),
+    ]);
+
+    const { format: _format, formatVersion: _version, ...facts } = await readArchiveManifest(newer);
+    const file = openSync(newer, "r+");
+    writeSync(file, encodeManifest({ ...facts, schemaRelease: "1.2.3" }), 0, null, 0);
+    closeSync(file);
+    const lying = await run("restore", target.dir, "--from", newer);
+    expect([lying.code, lying.stderr[0]]).toEqual([1, refused.stderr[0]]);
+    expect(sql(target.dataDir, "SELECT name FROM sqlite_master")).toEqual([]);
+
+    // One minor ahead runs (ADR 0053), and an older one migrates at the next boot.
+    for (const version of ["1.3.0", "1.1.0"]) {
+      // oxlint-disable-next-line no-await-in-loop -- one archive at a time
+      const result = await run("restore", instanceDir().dir, "--from", await at(version));
+      expect(result.code).toBe(0);
+    }
+  });
+
+  it("says so when an older database cannot be checked before it is migrated", async () => {
+    const source = await instance("p1");
+    sql(source.dataDir, "UPDATE schema_meta SET version = '1.1.0'");
+    sql(source.dataDir, "ALTER TABLE builds DROP COLUMN test_results");
+    const archive = await backup(source.dir);
+    const target = instanceDir();
+    const result = await run("restore", target.dir, "--from", archive);
+    expect(result.code).toBe(0);
+    expect(result.stderr).toEqual([expect.stringMatching(/from release 1\.1\.0\)\. Start the/u)]);
+  });
+
+  it("exits 1 when the restored database names files that are missing", async () => {
+    const source = await instance("p1");
+    sql(
+      source.dataDir,
+      "INSERT INTO baselines (id, project_id, story_id, branch, screenshot_path, created_at, updated_at) VALUES ('x', 'p1', 's', 'main', 'p1/content/gone.png', ?, ?)",
+      NOW,
+      NOW,
+    );
+    const archive = await backup(source.dir);
+    const result = await run("restore", instanceDir().dir, "--from", archive);
+    expect(result.code).toBe(1);
+    expect(result.stdout).toContain("Baseline images missing: 1 (previous images: 0)");
+  });
+
+  it("refuses other adapters, something that is no archive, and a missing one", async () => {
+    const archive = await backup((await instance("p1")).dir);
+    const cloud = instanceDir({
+      source: `import { defineShelfInstance } from "\${APP}";
+import { fixtureOptions } from "\${FIXTURE}";
+export default defineShelfInstance(async () => {
+  const options = fixtureOptions("\${DATA}");
+  return { ...options, storage: { ...options.storage, localDirectory: undefined, metadata: { ...options.storage.metadata, name: "S3", kind: "s3" } } };
+});
+`,
+    });
+    const other = await run("restore", cloud.dir, "--from", archive);
+    expect([other.code, other.stderr]).toEqual([1, [expect.stringContaining("backup-restore/")]]);
+
+    write(`${archive}.txt`, "not an archive");
+    const { dir } = instanceDir();
+    const text = await run("restore", dir, "--from", `${archive}.txt`);
+    expect([text.code, text.stderr[0]]).toEqual([1, expect.stringMatching(/not a StoryShelf/u)]);
+    expect((await run("restore", dir, "--from", `${archive}.nope`)).code).toBe(1);
+  });
+
+  it("says what to do about a damaged database", async () => {
+    const archive = await backup((await instance("p1")).dir);
+    const { dir, dataDir } = instanceDir();
+    write(join(dataDir, "shelf.db"), "garbage ".repeat(1000));
+    const { code, stderr } = await run("restore", dir, "--from", archive, "--force");
+    expect([code, stderr[0]]).toEqual([1, expect.stringMatching(/move the file and its -wal/u)]);
+    expect(readFileSync(join(dataDir, "shelf.db"), "utf8")).toMatch(/^garbage/u);
+  });
+});
+
+function storybookZip(index: number): Buffer {
+  const zip = new AdmZip();
+  zip.addFile("iframe.html", Buffer.from(`<html><body>storybook ${index}</body></html>`));
+  zip.addFile("index.json", Buffer.from(JSON.stringify({ v: 5, entries: {} })));
+  return zip.toBuffer();
+}
+
+async function api<T>(server: RunningServer, path: string, init?: RequestInit): Promise<T> {
+  const response = await fetch(new URL(path, server.url), init);
+  expect(response.ok, `${path}: ${response.status}`).toBe(true);
+  return (await response.json()) as T;
+}
+
+/** Upload a Storybook the way the CLI does; returns the build's id. */
+async function upload(server: RunningServer, index: number): Promise<string> {
+  const created = await api<{ build: { id: string }; uploadUrl: string }>(
+    server,
+    "/api/v1/projects/demo/builds",
+    {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ gitSha: String(index).padStart(7, "0"), gitBranch: `b${index}` }),
+    },
+  );
+  const sent = await fetch(new URL(created.uploadUrl, server.url), {
+    method: "PUT",
+    headers: { "content-type": "application/zip" },
+    body: new Uint8Array(storybookZip(index)),
+  });
+  expect(sent.ok).toBe(true);
+  return created.build.id;
+}
+
+describe("backup and restore of a running server", () => {
+  it("brings back the same builds, baselines and Storybooks, taken while builds were written", async () => {
+    const source = instanceDir();
+    const target = instanceDir();
+    const live = await startServerProcess(source.dir);
+    const project = await api<{ id: string }>(live, "/api/v1/projects", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ name: "Demo", slug: "demo" }),
+    });
+    write(join(source.dataDir, `${project.id}/content/base.png`), "baseline image");
+    sql(
+      source.dataDir,
+      "INSERT INTO baselines (id, project_id, story_id, branch, screenshot_path, created_at, updated_at) VALUES ('base', ?, 's', 'main', ?, ?, ?)",
+      project.id,
+      `${project.id}/content/base.png`,
+      NOW,
+      NOW,
+    );
+    const done: string[] = [];
+    const uploads = { stop: false };
+    const client = (async () => {
+      // oxlint-disable-next-line no-await-in-loop -- a busy project: one upload after another
+      while (!uploads.stop) done.push(await upload(live, done.length));
+    })();
+    await expect.poll(() => done.length, { timeout: 20_000 }).toBeGreaterThan(3);
+    const settled = [...done];
+    const archive = await backup(source.dir);
+    await expect.poll(() => done.length).toBeGreaterThan(settled.length);
+
+    // The same server is still up: restoring over it is refused, whatever the flags.
+    const refused = await run("restore", source.dir, "--from", archive, "--force");
+    expect([refused.code, refused.stderr[0]]).toEqual([
+      1,
+      expect.stringMatching(/Another process has .*shelf\.db open\. Stop the server/u),
+    ]);
+    uploads.stop = true;
+    await client;
+
+    const restored = await run("restore", target.dir, "--from", archive);
+    expect([restored.code, restored.stderr]).toEqual([0, []]);
+    expect(restored.stdout).toContain("Storage is consistent with the database.");
+
+    const back = await startServerProcess(target.dir);
+    for (const id of settled) {
+      const path = `/api/v1/projects/demo/builds/${id}`;
+      // oxlint-disable-next-line no-await-in-loop -- one build at a time
+      expect(await api(back, path)).toEqual(await api(live, path));
+      // oxlint-disable-next-line no-await-in-loop -- as above
+      const pages = await Promise.all(
+        [live, back].map(async ({ url }) => {
+          const response = await fetch(new URL(`/_/${id}/iframe.html`, url));
+          return [response.status, await response.text()];
+        }),
+      );
+      expect(pages[0]?.[0]).toBe(200);
+      expect(pages[1]).toEqual(pages[0]);
+    }
+    await live.stop();
+    await back.stop();
+    const baselines = "SELECT * FROM baselines";
+    expect(sql(target.dataDir, baselines)).toEqual(sql(source.dataDir, baselines));
+    expect((await run("check-storage", target.dir)).code).toBe(0);
+    // And over the instance it came from, now that it is stopped.
+    expect((await run("restore", source.dir, "--from", archive, "--force")).code).toBe(0);
+  }, 90_000);
+
+  it("can restore over a server that was killed", async () => {
+    const source = await instance("p1");
+    const archive = await backup(source.dir);
+    const server = await startServerProcess(source.dir);
+    await server.stop("SIGKILL");
+    expect((await run("restore", source.dir, "--from", archive, "--force")).code).toBe(0);
+  }, 30_000);
+});
+
+describe("restore of a large archive", () => {
+  it("streams, and an interrupt leaves the old data in place", async () => {
+    const source = await instance("p1");
+    write(join(source.dataDir, "content/large"), "");
+    truncateSync(join(source.dataDir, "content/large"), 1024 ** 3);
+    const archive = await backup(source.dir);
+    const target = await instance("p2");
+    const before = contents(target.dataDir);
+
+    const child = spawnBin("restore", "--dir", target.dir, "--from", archive, "--force");
+    const errors: string[] = [];
+    child.stderr?.on("data", (chunk: Buffer) => errors.push(chunk.toString()));
+    child.stdout?.resume();
+    const unpacked = (): number => {
+      const staging = readdirSync(target.dataDir)
+        .filter((name) => name.startsWith(".storyshelf-restore-"))
+        .map((name) => join(target.dataDir, name, "content/large"))
+        .find((path) => existsSync(path));
+      return staging === undefined ? 0 : statSync(staging).size;
+    };
+    await expect.poll(unpacked, { timeout: 20_000, interval: 5 }).toBeGreaterThan(0);
+    child.kill("SIGTERM");
+    const [code] = (await once(child, "exit")) as [number | null];
+    expect([code, errors.join("")]).toEqual([1, expect.stringMatching(/interrupted by SIGTERM/u)]);
+    expect(contents(target.dataDir)).toEqual(before);
+
+    const probe = { peak: 0 };
+    const start = process.memoryUsage().rss;
+    const timer = setInterval(() => {
+      probe.peak = Math.max(probe.peak, process.memoryUsage().rss - start);
+    }, 20);
+    const result = await run("restore", target.dir, "--from", archive, "--force");
+    clearInterval(timer);
+    expect(result.code).toBe(0);
+    expect(statSync(join(target.dataDir, "content/large")).size).toBe(1024 ** 3);
+    expect(probe.peak).toBeGreaterThan(0);
+    expect(probe.peak).toBeLessThan(400 * 1024 ** 2);
+    // A real gigabyte, unlike the sparse original.
+    rmSync(target.dir, { recursive: true });
+  }, 90_000);
+});

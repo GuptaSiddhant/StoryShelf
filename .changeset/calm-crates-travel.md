@@ -11,5 +11,4 @@ archives in the directory and deletes only older ones it wrote itself. The paths
 configuration; a deployment on another database or on cloud storage is refused with a pointer to the guide.
 The archive holds password hashes, sessions and encrypted credentials, and never `SHELF_SECRET`.
 
-`StorageAdapter` has a new optional `localDirectory`, which `createLocalStorage` sets. The command that
-restores an archive follows separately.
+`StorageAdapter` has a new optional `localDirectory`, which `createLocalStorage` sets.
