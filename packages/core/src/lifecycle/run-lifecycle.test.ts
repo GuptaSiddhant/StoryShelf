@@ -10,7 +10,7 @@ describe("run lifecycle", () => {
       running: ["queued", "running", "failed"],
       completed: ["queued", "running", "completed", "failed"],
       failed: ["queued", "running", "completed", "failed"],
-      cancelled: ["queued", "running", "completed", "failed", "cancelled"],
+      cancelled: ["queued", "running", "cancelled"],
     });
   });
 });

@@ -146,17 +146,17 @@ export class CaptureAttemptModel {
   /**
    * Close every attempt of a build still `queued` or `running` other than `keepId`, as `cancelled`
    * with `reason`: a new plan of the build supersedes them, and nothing else would ever close them.
+   * A run that ends after it was listed keeps its result. Resolves to the number closed here.
    */
   async closeOthers(buildId: string, keepId: string | null, reason: string): Promise<number> {
     const open = (await this.listByBuild(buildId)).filter(
       (row) => row.id !== keepId && OPEN_RUN_STATUSES.includes(row.status),
     );
-    await Promise.all(
-      open.map(async (row) => {
-        await this.markFinished(row.id, "cancelled", reason);
-      }),
+    const counts = { storyCount: 0, failedCount: 0 };
+    const closed = await Promise.all(
+      open.map(async (row) => await this.closeIfOpen(row.id, "cancelled", reason, counts)),
     );
-    return open.length;
+    return closed.filter((row) => row !== null).length;
   }
 }
 

@@ -106,6 +106,20 @@ export function runLifecycleContractSuite(label: string, make: RunLifecycleDatab
   describe(`run lifecycle contract: ${label}`, () => {
     pairCases(make);
 
+    it("keeps the result of a run that ends between closeOthers' list and its write", async () => {
+      const f = await setUp(make);
+      const run = await f.start("running");
+      const list = f.runs.listByBuild.bind(f.runs);
+      f.runs.listByBuild = async (buildId) => {
+        const listed = await list(buildId);
+        await f.runs.markFinished(run.id, "completed", undefined, COUNTS);
+        return listed;
+      };
+
+      expect(await f.runs.closeOthers(run.buildId, null, "superseded")).toBe(0);
+      expect(await f.read(run.id)).toMatchObject({ status: "completed", error: null, ...COUNTS });
+    });
+
     it("leaves a status this release does not know alone, without throwing (ADR 0053)", async () => {
       const f = await setUp(make);
       const before = await f.start("paused");
