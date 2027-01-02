@@ -3,6 +3,7 @@ import type { SQLWrapper, Table } from "drizzle-orm";
 import type { Logger } from "pino";
 import type { JobStatus } from "../adapters/capture-queue.ts";
 import type { DatabaseAdapter } from "../adapters/database.ts";
+import { OPEN_RUN_STATUSES, runAllowedFrom } from "../lifecycle/run-lifecycle.ts";
 import type { CaptureAttempt, CaptureLogLevel } from "../schema/capture-attempt.ts";
 /** Capture attempts and their log lines: per-run history for a build. */
 import { JobAbortedError } from "../utils/job-aborted.ts";
@@ -69,17 +70,10 @@ export class CaptureAttemptModel {
     })) as unknown as CaptureAttempt;
   }
 
+  /** Start a run; resolves to the row as it stands when the lifecycle refuses the move. */
   async markRunning(id: string): Promise<CaptureAttempt> {
-    const settled = await this.#cancelled(id);
-    if (settled) {
-      return settled;
-    }
     const now = new Date().toISOString();
-    return (await this.db.update(this.tables.captureAttempts, id, {
-      status: "running",
-      startedAt: now,
-      updatedAt: now,
-    })) as unknown as CaptureAttempt;
+    return await this.#move(id, "running", { startedAt: now, updatedAt: now });
   }
 
   async markFinished(
@@ -88,19 +82,14 @@ export class CaptureAttemptModel {
     error?: string,
     counts?: { storyCount: number; failedCount: number },
   ): Promise<CaptureAttempt> {
-    const settled = status === "cancelled" ? null : await this.#cancelled(id);
-    if (settled) {
-      return settled;
-    }
     const now = new Date().toISOString();
-    return (await this.db.update(this.tables.captureAttempts, id, {
-      status,
+    return await this.#move(id, status, {
       error: error ?? null,
       storyCount: counts?.storyCount ?? 0,
       failedCount: counts?.failedCount ?? 0,
       finishedAt: now,
       updatedAt: now,
-    })) as unknown as CaptureAttempt;
+    });
   }
 
   /**
@@ -127,7 +116,7 @@ export class CaptureAttemptModel {
         finishedAt: stamp,
         updatedAt: stamp,
       },
-      inArray(columnsOf(table, "status"), ["queued", "running"]),
+      inArray(columnsOf(table, "status"), [...OPEN_RUN_STATUSES]),
     )) as unknown as CaptureAttempt | null;
     // `updateWhere` returns the row whether or not the write applied; only ours carries our stamp,
     // compared as instants because Postgres hands the column back in its own text form.
@@ -137,31 +126,37 @@ export class CaptureAttemptModel {
   }
 
   /**
-   * The attempt row when a cancel already closed it (ADR 0006): a run that ends after a user
-   * cancelled the build must not rewrite the row as `completed` or `failed`. Null otherwise.
+   * Write `status`, in one conditional write, only from the states the run lifecycle allows for it
+   * (ADR 0046). A refused write answers with the row as it stands: the newer state stands.
    */
-  async #cancelled(id: string): Promise<CaptureAttempt | null> {
-    const row = (await this.db.get(
-      this.tables.captureAttempts,
+  async #move(
+    id: string,
+    status: Exclude<JobStatus, "queued">,
+    values: Record<string, string | number | null>,
+  ): Promise<CaptureAttempt> {
+    const table = this.tables.captureAttempts;
+    return (await this.db.updateWhere(
+      table,
       id,
-    )) as unknown as CaptureAttempt | null;
-    return row?.status === "cancelled" ? row : null;
+      { status, ...values },
+      inArray(columnsOf(table, "status"), [...runAllowedFrom(status)]),
+    )) as unknown as CaptureAttempt;
   }
 
   /**
    * Close every attempt of a build still `queued` or `running` other than `keepId`, as `cancelled`
    * with `reason`: a new plan of the build supersedes them, and nothing else would ever close them.
+   * A run that ends after it was listed keeps its result. Resolves to the number closed here.
    */
   async closeOthers(buildId: string, keepId: string | null, reason: string): Promise<number> {
     const open = (await this.listByBuild(buildId)).filter(
-      (row) => row.id !== keepId && (row.status === "queued" || row.status === "running"),
+      (row) => row.id !== keepId && OPEN_RUN_STATUSES.includes(row.status),
     );
-    await Promise.all(
-      open.map(async (row) => {
-        await this.markFinished(row.id, "cancelled", reason);
-      }),
+    const counts = { storyCount: 0, failedCount: 0 };
+    const closed = await Promise.all(
+      open.map(async (row) => await this.closeIfOpen(row.id, "cancelled", reason, counts)),
     );
-    return open.length;
+    return closed.filter((row) => row !== null).length;
   }
 }
 
