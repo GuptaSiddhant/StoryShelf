@@ -9,6 +9,7 @@ import { createShelfLogger } from "../logger.ts";
 import { BuildModel } from "../models/build.ts";
 import { CaptureJobModel } from "../models/capture-job.ts";
 import { CaptureShardModel } from "../models/capture-shard.ts";
+import { CommentModel } from "../models/comment.ts";
 import { JobHoldLostError } from "../models/job-hold-lost.ts";
 import { JobHold } from "../models/job-hold.ts";
 import { NotificationChannelModel } from "../models/notification-channel.ts";
@@ -220,11 +221,7 @@ const SHARD_WRITES: FencedWrite[] = (
 }));
 
 /** Run the contract against a factory; the in-memory fake has no unique indexes, every database does. */
-export function jobHoldContractSuite(
-  label: string,
-  make: JobHoldDatabaseFactory,
-  options: { uniqueIndexes?: boolean } = {},
-): void {
+export function jobHoldContractSuite(label: string, make: JobHoldDatabaseFactory): void {
   describe(`job hold contract: ${label}`, () => {
     const shared = sharedDatabase(make);
     it.each([...STATUS_WRITES, ...FIELD_WRITES, ...SHARD_WRITES])(
@@ -244,7 +241,7 @@ export function jobHoldContractSuite(
     holdCases(shared);
     finalizeClaimCases(shared);
     snapshotCases(shared);
-    if (options.uniqueIndexes !== false) replacedSnapshotCase(shared);
+    replacedSnapshotCase(shared);
   });
 }
 
@@ -336,7 +333,11 @@ function snapshotCases(shared: Shared): void {
 function replacedSnapshotCase(shared: Shared): void {
   it("replaces a snapshot an earlier attempt left in the way of the holder's", async () => {
     const w = await setUp(shared);
-    await oneSnapshot(w);
+    const comments = new CommentModel(w.db);
+    const comment = await comments.create(w.projectId, w.buildId, null, {
+      body: "cut off",
+      snapshotId: await oneSnapshot(w),
+    });
     const other = { ...SNAPSHOT, viewportName: "mobile" };
     await new SnapshotModel(w.db).create(w.projectId, w.buildId, other);
 
@@ -349,6 +350,10 @@ function replacedSnapshotCase(shared: Shared): void {
     const rows = await held.listByBuild(w.buildId);
     expect(rows).toHaveLength(2);
     expect(rows.find((row) => row.viewportName === "desktop")?.id).toBe(written.id);
+    // A comment on the replaced row stays, on its story.
+    expect(await comments.listByBuild(w.buildId)).toMatchObject([
+      { id: comment.id, snapshotId: null, storyId: SNAPSHOT.storyId },
+    ]);
     // Without a hold nobody may say the row is a leftover: the conflict is an error, as before.
     await expect(oneSnapshot(w)).rejects.toThrow();
   });

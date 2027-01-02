@@ -151,17 +151,14 @@ export async function renderWork(
 ): Promise<MatrixResult> {
   const result: MatrixResult = { captures: [], failures: [], inherited: [], renderCount: 0 };
   for (const engine of work) {
-    const mirror = mirrorAttemptLog(input.logger, input.recordLog, flakyDowngrade(input.stories));
-    try {
-      // oxlint-disable-next-line no-await-in-loop -- engines run sequentially by design
-      const pass = await isolatedPass(input, engine.browser, mirror, engine.stories, []);
-      result.captures.push(...pass.captures);
-      result.failures.push(...pass.failures);
-      result.renderCount += pass.renderCount;
-    } finally {
-      // oxlint-disable-next-line no-await-in-loop -- flush before the next engine starts
-      await mirror.flush();
-    }
+    // oxlint-disable-next-line no-await-in-loop -- engines run sequentially by design
+    const pass = await withMirror(
+      input,
+      async (mirror) => await isolatedPass(input, engine.browser, mirror, engine.stories, []),
+    );
+    result.captures.push(...pass.captures);
+    result.failures.push(...pass.failures);
+    result.renderCount += pass.renderCount;
   }
   return result;
 }
@@ -320,12 +317,33 @@ function fillEnvironment(captures: RenderedSnapshot[]): RenderedSnapshot[] {
 }
 
 async function captureOnBrowser(input: MatrixInput, browser: CaptureTarget): Promise<MatrixResult> {
+  return await withMirror(input, async (mirror) => await passOnBrowser(input, browser, mirror));
+}
+
+/**
+ * Run `pass` with a mirror of the attempt log, and flush it however the pass ends. A flush throws
+ * only when the run was abandoned, and that is then how the run ends, so that it records nothing;
+ * any other error of the pass is logged first.
+ */
+async function withMirror<T>(
+  input: MatrixInput,
+  pass: (mirror: AttemptMirror) => Promise<T>,
+): Promise<T> {
   const mirror = mirrorAttemptLog(input.logger, input.recordLog, flakyDowngrade(input.stories));
+  let result: T;
   try {
-    return await passOnBrowser(input, browser, mirror);
-  } finally {
-    await mirror.flush();
+    result = await pass(mirror);
+  } catch (error) {
+    await mirror.flush().catch((abandoned: unknown) => {
+      if (!(error instanceof JobAbortedError)) {
+        input.logger?.warn({ err: error, buildId: input.build.id }, "abandoned render pass failed");
+      }
+      throw abandoned;
+    });
+    throw error;
   }
+  await mirror.flush();
+  return result;
 }
 
 /**

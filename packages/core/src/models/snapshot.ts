@@ -8,6 +8,7 @@ import type { Snapshot } from "../schema/snapshot.ts";
 import type { SnapshotStatus } from "../types.ts";
 import { ulid } from "../utils/ulid.ts";
 import { col } from "./columns.ts";
+import { CommentModel } from "./comment.ts";
 import type { JobHold } from "./job-hold.ts";
 
 /** Tables required by {@link SnapshotModel}. */
@@ -144,7 +145,7 @@ export class SnapshotModel {
     })) as unknown as Snapshot[];
     if (row === undefined) throw error;
     await hold.check();
-    await this.db.remove(snapshots, row.id);
+    await this.#removeAll([row]);
   }
 
   async #insert(projectId: string, buildId: string, input: SnapshotCreateInput): Promise<Snapshot> {
@@ -192,7 +193,11 @@ export class SnapshotModel {
     return doomed.length;
   }
 
-  /** Delete every snapshot of a build: a new plan of it starts clean. */
+  /**
+   * Delete every snapshot of a build: a new run of it starts clean. With a hold, the rows are read
+   * before the lease, so each one was stored while this run still held the job: a later attempt that
+   * takes over after the check cannot lose a row here.
+   */
   async removeForBuild(buildId: string): Promise<number> {
     const doomed = await this.listByBuild(buildId);
     await this.hold?.check();
@@ -200,7 +205,9 @@ export class SnapshotModel {
     return doomed.length;
   }
 
+  /** Comments on a removed snapshot would be deleted with it, so they move to its story first. */
   async #removeAll(rows: readonly Snapshot[]): Promise<void> {
+    await new CommentModel(this.db).moveToStories(rows);
     await Promise.all(
       rows.map(async (row) => {
         await this.db.remove(this.tables.snapshots, row.id);

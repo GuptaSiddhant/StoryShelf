@@ -155,6 +155,28 @@ describe("CommentModel", () => {
       model.create(mockProject.id, "b1", "u", { body: "x", storyId: "a--b", snapshotId: "s1" }),
     ).rejects.toThrow("not several");
   });
+  it("moves the comments on given snapshots to their stories, and no other comment", async () => {
+    const model = await modelOf();
+    const on = async (buildId: string, snapshotId?: string) =>
+      await model.create(mockProject.id, buildId, "u1", {
+        body: "x",
+        ...(snapshotId === undefined ? {} : { snapshotId }),
+      });
+    const moved = await on("b1", "s1");
+    const kept = [await on("b1", "s2"), await on("b1"), await on("b2", "s9")];
+    await model.moveToStories([{ id: "s1", buildId: "b1", storyId: "button--primary" }]);
+    await model.moveToStories([]);
+    expect(await model.get(moved.id)).toEqual({
+      ...moved,
+      snapshotId: null,
+      storyId: "button--primary",
+    });
+    for (const comment of kept) {
+      // oxlint-disable-next-line no-await-in-loop -- three rows
+      expect(await model.get(comment.id)).toEqual(comment);
+    }
+  });
+
   describe("mentions", () => {
     it("stores resolved mentions as ids with the handle as typed, and reads them back", async () => {
       const model = await modelOf();

@@ -357,6 +357,32 @@ describe("createDispatchJob attempt history", () => {
     expect(logs.map((row) => row.message)).toContain("capture failed");
   });
 
+  it.each([
+    ["a failure the queue will retry", 1, "capturing", 1],
+    ["the last failure", 2, "failed", 2],
+  ])("after %s, the build is as it should be", async (_label, attempts, status, requests) => {
+    const { db } = makeDatabase();
+    const { storage } = makeStorage();
+    const { project, build } = await seedBuild(db);
+    await storage.write(storybookZipPath(project.id, build.id), zipWithIndex());
+    const deps = depsFor(
+      db,
+      storage,
+      fakeRunner(vi.fn(async () => await Promise.reject(new Error("browser crashed")))),
+    );
+    const request = vi.fn(async () => {});
+    const runJob = createDispatchJob({ ...deps, maxRetries: 2, buildState: { request } as never });
+
+    await expect(runJob({ buildId: build.id, attempts })).rejects.toThrow("browser crashed");
+
+    expect((await new BuildModel(db, tables(db)).get(build.id))?.status).toBe(status);
+    const [attempt] = await new CaptureAttemptModel(db, tables(db)).listByBuild(build.id);
+    expect(attempt).toMatchObject({ status: "failed" });
+    expect(attempt?.error).toContain("browser crashed");
+    // One request as the run starts; the end is reported once, by the attempt that ends the build.
+    expect(request).toHaveBeenCalledTimes(requests);
+  });
+
   it("fails the build without a retry when the signed URL lifetime cannot fit the pass", async () => {
     const { db } = makeDatabase();
     const { storage } = makeStorage();
@@ -366,7 +392,10 @@ describe("createDispatchJob attempt history", () => {
       await Promise.resolve();
       throw new SignedUrlLifetimeError("increase or clear the project lifetime override");
     });
-    const runJob = createDispatchJob(depsFor(db, storage, fakeRunner(render)));
+    const runJob = createDispatchJob({
+      ...depsFor(db, storage, fakeRunner(render)),
+      maxRetries: 2,
+    });
 
     await expect(runJob({ buildId: build.id })).resolves.toBeUndefined();
 

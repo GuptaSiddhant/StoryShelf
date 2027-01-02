@@ -1,12 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { stubLogger } from "../jobs/consumer/test-fixtures.ts";
+import { createTestBuild, createTestProject } from "../test-helpers/create-project.ts";
 import { makeDatabase } from "../test-helpers/fake-database.ts";
 import { jobHoldContractSuite } from "../test-helpers/job-hold-contract.ts";
 import { CaptureJobModel } from "./capture-job.ts";
 import { JobHoldLostError } from "./job-hold-lost.ts";
 import { JobHold, jobHoldOf, rethrowIfAbandoned } from "./job-hold.ts";
+import { SnapshotModel } from "./snapshot.ts";
 
-jobHoldContractSuite("fake database", () => makeDatabase().db, { uniqueIndexes: false });
+jobHoldContractSuite("fake database", () => makeDatabase().db);
 
 const NOW = "2026-01-01T00:00:00.000Z";
 
@@ -90,5 +92,36 @@ describe("JobHold", () => {
     await expect(
       rethrowIfAbandoned(boom, new JobHold(db, { jobId: "J1", attempt: 1 })),
     ).rejects.toThrow(JobHoldLostError);
+  });
+});
+
+const shot = (storyId: string) => ({
+  storyId,
+  storyName: storyId,
+  storyTitle: "Button",
+  viewportName: "desktop",
+  viewportWidth: 1,
+  viewportHeight: 1,
+  screenshotPath: `${storyId}.png`,
+});
+
+describe("clearing a build's snapshots with a hold", () => {
+  it("removes only rows from before the check, so a takeover right after it loses nothing", async () => {
+    const { db } = await jobOnAttempt(1);
+    const project = await createTestProject(db, db.tables);
+    const build = await createTestBuild(db, db.tables, project.id);
+    const anyone = new SnapshotModel(db);
+    await anyone.create(project.id, build.id, shot("old"));
+    const hold = new JobHold(db, { jobId: "J1", attempt: 1 });
+    const check = hold.check.bind(hold);
+    hold.check = async () => {
+      await check();
+      // The next attempt takes the job here and stores its first snapshot.
+      await anyone.create(project.id, build.id, shot("new"));
+    };
+
+    await new SnapshotModel(db, undefined, hold).removeForBuild(build.id);
+
+    expect((await anyone.listByBuild(build.id)).map((row) => row.storyId)).toEqual(["new"]);
   });
 });

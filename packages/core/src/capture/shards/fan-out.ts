@@ -2,11 +2,11 @@
 import type { Logger } from "pino";
 import type { CaptureTarget } from "../../adapters/capture-runner.ts";
 import type { Viewport } from "../../adapters/story-source.ts";
-import { CaptureAttemptModel, emitAttemptLog } from "../../models/capture-attempt.ts";
+import { emitAttemptLog } from "../../models/capture-attempt.ts";
 import { CaptureShardModel } from "../../models/capture-shard.ts";
-import { SnapshotModel } from "../../models/snapshot.ts";
 import type { CaptureShard } from "../../schema/capture-shard.ts";
 import { affectedPathsFor, type InheritedStory } from "../affected.ts";
+import { closeEarlierAttempts, dropEarlierResult } from "../earlier-run.ts";
 import { partitionBrowsers, type MatrixInput } from "../matrix.ts";
 import type { CaptureJobInput, CaptureSummary } from "../orchestrator.ts";
 import { freshBrowsersOf, persistInherited } from "../pipeline.ts";
@@ -115,13 +115,8 @@ async function commitPlan(
  * and the attempts it left open are closed, since only the newest plan's attempt is ever closed.
  */
 async function supersedeEarlierRuns(args: FanOutInput): Promise<void> {
-  const { db, tables, hold } = args.options;
-  await new SnapshotModel(db, tables, hold).removeForBuild(args.build.id);
-  await new CaptureAttemptModel(db, tables).closeOthers(
-    args.build.id,
-    args.input.attempt?.id ?? null,
-    "superseded by a new capture plan",
-  );
+  await dropEarlierResult(args);
+  await closeEarlierAttempts(args, args.input.attempt?.id, "superseded by a new capture plan");
 }
 
 async function recordPlan(

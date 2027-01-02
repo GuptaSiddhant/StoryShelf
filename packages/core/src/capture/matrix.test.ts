@@ -465,6 +465,35 @@ describe("a cancelled job (#1154)", () => {
     expect(calls.map((call) => call.target)).toEqual(["chromium@sprite"]);
   });
 
+  it("ends as abandoned, with the pass's own error logged, when a log write fails during the render", async () => {
+    const unhandled = vi.fn();
+    process.on("unhandledRejection", unhandled);
+    try {
+      const abandoned = new JobAbortedError(new Error("lease lost"));
+      const launch = new TargetLaunchError("chromium", "gone");
+      const { runner } = runnerOf(async (render) => {
+        render.logger?.info("line");
+        // The render goes on for a while after the write has failed.
+        await new Promise((resolve) => {
+          setImmediate(resolve);
+        });
+        throw launch;
+      });
+      const warn = vi.fn();
+      const logger = { info: vi.fn(), warn, error: vi.fn(), debug: vi.fn() } as never;
+      const recordLog = async () => await Promise.reject(abandoned);
+      const { input } = setup({ runner, logger, recordLog });
+      await expect(captureAcrossBrowsers(input)).rejects.toBe(abandoned);
+      expect(warn).toHaveBeenCalledWith(
+        { err: launch, buildId: "build-1" },
+        "abandoned render pass failed",
+      );
+      expect(unhandled).not.toHaveBeenCalled();
+    } finally {
+      process.off("unhandledRejection", unhandled);
+    }
+  });
+
   it("starts no render of a slice of work once the job is cancelled", async () => {
     const { controller, progress } = cancellable();
     controller.abort(new Error("job lease lost"));

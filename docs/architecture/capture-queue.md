@@ -49,7 +49,8 @@ visible_at LIMIT 1`, a range scan of `capture_jobs_poll_idx`. Only candidates ha
    (`core/src/models/job-hold.ts`, made from the job's receipt by `jobHoldOf`). A status, verdict or
    shard update carries `isMine()` in its statement. What no condition can cover (an insert, a file
    delete, a call to a git host) comes right after `check()`, which reads the job row once; the time
-   between that read and the act stays open. A stored snapshot is inserted, then checked once per
+   between that read and the act stays open. Clearing an earlier run's snapshots reads
+   the rows before the lease, so it never removes one a later attempt stored. A stored snapshot is inserted, then checked once per
    story, and removed again if the job moved on; a holder that finds a stale row in its way replaces
    it. A refused handler stops with `JobHoldLostError`: one log line, no nack, outcome `lost`. Jobs
    without a database receipt have no hold and write as before. In a forked capture the child stops
@@ -72,7 +73,8 @@ queues a slot loop with the idle backoff of 250 ms doubling to 5 s for queues th
 once). A failing job is requeued with delay `1000 ms * 2^attempts` (capped at 30 s) until its last
 attempt (a handler may state its own `backoff`, and a job its own `maxAttempts`), `attempt >= maxAttempts` for the database queue (`attempts >= maxRetries` for queues that
 only count deliveries), then nacked without requeue so it ends `failed`; the constants live in
-`consumer/retry.ts`. The lease is kept by heartbeat and progress (`keepJobLease`): a lost lease or a `cancelled`
+`consumer/retry.ts`. A failed attempt that will be retried closes only its own attempt row: the build keeps its
+state (`capturing`) and no status is sent, in one piece as in shards; the last attempt fails the build. The lease is kept by heartbeat and progress (`keepJobLease`): a lost lease or a `cancelled`
 reading stops the run through `runner.cancel(buildId, shard)`; a lost lease writes nothing (the
 new holder settles the job), a cancel ends the job `cancelled`. `stop()` (SIGTERM) stops polling
 and waits for the jobs in flight. `stop({ graceMs })` bounds that wait (#912, `consumer/shutdown.ts`):
