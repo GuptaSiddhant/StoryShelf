@@ -15,6 +15,7 @@ import { timed } from "../utils/timing.ts";
 import { affectedPathsFor } from "./affected.ts";
 import { assertSupportedBrowsers, resolveBrowsers } from "./browsers.ts";
 import { logInvalidDesigns } from "./design.ts";
+import { closeEarlierAttempts, dropEarlierResult } from "./earlier-run.ts";
 import { assertModeCaps, enrichStories } from "./enrich.ts";
 import { classifyFailures, type FailureSets } from "./failure-sets.ts";
 import { prepareStorybook } from "./materialize.ts";
@@ -30,6 +31,7 @@ import { StorybookAdapter } from "./storybook.ts";
 import { switchStoriesFor } from "./switch-stories.ts";
 import { offeredTargets } from "./targets.ts";
 import { runProjectTests } from "./tests.ts";
+import { isRetried } from "./token-chunks.ts";
 
 /** What every phase of one capture job reads. */
 interface PhaseEnv {
@@ -131,6 +133,7 @@ async function runPhases(env: PhaseEnv): Promise<CaptureSummary> {
     await env.cleanScratch();
     return fanned;
   }
+  await closeEarlierAttempts(env, env.input.attempt?.id, "superseded by a new capture run");
   return await renderAndPersist(env, prepared, testRun);
 }
 
@@ -365,6 +368,8 @@ async function persistResults(
   failures: FailureSets,
 ): Promise<void> {
   const { options, build, project } = env;
+  // Only now: a run that fails before it has anything to store leaves the earlier result readable.
+  await dropEarlierResult(env);
   await timed("capture.persist", async () => {
     await withSpan("capture.persist", async () => {
       await persistCapture(
@@ -396,13 +401,15 @@ async function persistResults(
 }
 
 /**
- * Record a failed capture and rethrow. An abandoned run (deadline) writes nothing: a redelivery
+ * Record a failed capture and rethrow. A run the queue will retry logs its error and leaves the
+ * build as it is: `failed` is an end state, which the retry could not leave. An abandoned run (deadline) writes nothing: a redelivery
  * may own the scratch and the build.
  */
 async function failCapture(env: PhaseEnv, error: unknown): Promise<never> {
   if (error instanceof JobAbortedError) throw error;
   await env.cleanScratch();
   await logDuration(env, "error", "capture failed", performance.now() - env.startTime, error);
+  if (isRetried(error, env.input.final)) throw error;
   await env.builds.setStatus(env.build.id, "failed").catch((markError: unknown) => {
     env.logger?.error({ err: markError }, "failed to mark build failed after capture error");
   });

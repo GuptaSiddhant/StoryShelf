@@ -66,8 +66,8 @@ export interface BaselineTables {
   baselines: Table;
 }
 
-/** Refuse a fingerprint backfill when the row is no longer the one that was read. */
-function assertSameForBackfill(current: Baseline | null, read: Baseline): void {
+/** Refuse to annotate a baseline when the row is no longer the one that was read. */
+function assertSameBaseline(current: Baseline | null, read: Baseline): void {
   if (
     !current ||
     current.projectId !== read.projectId ||
@@ -76,7 +76,7 @@ function assertSameForBackfill(current: Baseline | null, read: Baseline): void {
     current.screenshotPath !== read.screenshotPath ||
     current.fingerprint !== read.fingerprint
   )
-    throw new BaselineWriteConflict("Baseline changed during fingerprint backfill; retry");
+    throw new BaselineWriteConflict("Baseline changed while it was being annotated; retry");
 }
 
 /** Data operations for baseline screenshots. */
@@ -191,6 +191,22 @@ export class BaselineModel {
     infraHash: string,
     fingerprint: string,
   ): Promise<void> {
+    await this.#annotate(baseline, { infraHash, fingerprint });
+  }
+
+  /**
+   * Point a baseline at the snapshot that now shows its image: its build was captured again, which
+   * replaced the snapshot it was made from. The image and the source build stay.
+   */
+  async relinkSnapshot(baseline: Baseline, snapshotId: string): Promise<void> {
+    await this.#annotate(baseline, { snapshotId });
+  }
+
+  /**
+   * Record facts about the image a baseline already holds. Not a new version: `updatedAt` stays, so
+   * no open review turns stale. Refused when the row is no longer the one that was read.
+   */
+  async #annotate(baseline: Baseline, facts: Partial<Baseline>): Promise<void> {
     const lifecycle = this.db.buildReferenceLifecycle;
     if (lifecycle) {
       const owner = { type: "baseline" as const, id: baseline.id, projectId: baseline.projectId };
@@ -204,16 +220,16 @@ export class BaselineModel {
             this.tables.baselines,
             baseline.id,
           )) as unknown as Baseline | null;
-          assertSameForBackfill(current, baseline);
-          await tx.update(this.tables.baselines, baseline.id, { infraHash, fingerprint });
+          assertSameBaseline(current, baseline);
+          await tx.update(this.tables.baselines, baseline.id, facts);
         },
       );
       return;
     }
     // No transaction to fence in: the narrowest window is a check right before the write.
     const current = await this.db.get(this.tables.baselines, baseline.id);
-    assertSameForBackfill(current as unknown as Baseline | null, baseline);
-    await this.db.update(this.tables.baselines, baseline.id, { infraHash, fingerprint });
+    assertSameBaseline(current as unknown as Baseline | null, baseline);
+    await this.db.update(this.tables.baselines, baseline.id, facts);
   }
 
   /**

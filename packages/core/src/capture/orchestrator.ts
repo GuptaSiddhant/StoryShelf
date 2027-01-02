@@ -106,6 +106,11 @@ export interface CaptureJobInput {
   attempt?: CaptureAttemptRef;
   /** Recorder mirroring phase logs into the attempt's log history. */
   recordLog?: AttemptLogRecorder;
+  /**
+   * Whether a failure now is the last word. A queue that redelivers failed jobs passes false until
+   * its retries are used up, so a run that will be retried does not fail the build.
+   */
+  final?: boolean | undefined;
   /** Reports render and persist progress to the job's lease, apart from logging. */
   progress?: CaptureProgress | undefined;
 }

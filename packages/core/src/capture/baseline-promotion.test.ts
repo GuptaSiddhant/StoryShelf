@@ -4,6 +4,7 @@ import { BaselineWriteConflict } from "../models/baseline-conflict.ts";
 import { BaselinePromotionRefused } from "../models/baseline-promotion-refused.ts";
 import { BaselineModel } from "../models/baseline.ts";
 import type { Baseline } from "../schema/baseline.ts";
+import type { Snapshot } from "../schema/snapshot.ts";
 import {
   CONTEXT_VIEWPORT,
   makeCaptureContext,
@@ -16,6 +17,7 @@ import {
   backfillBaselineFingerprint,
   promoteBaseline,
   refreshDefaultBaseline,
+  relinkOwnBaseline,
   upsertDefaultBaseline,
 } from "./baseline-promotion.ts";
 import { fingerprintOf } from "./capture-fingerprint.ts";
@@ -108,6 +110,36 @@ describe("backfillBaselineFingerprint", () => {
     await expect(backfillBaselineFingerprint(ctx, { id: "bl1" } as Baseline, now)).rejects.toThrow(
       "db",
     );
+  });
+});
+
+describe("relinkOwnBaseline", () => {
+  const snapshot = { id: "s2", screenshotPath: "/shot.png" } as Snapshot;
+
+  async function relink(own: Partial<Baseline>): Promise<{ before: Baseline; after: unknown }> {
+    const ctx = await makeCaptureContext();
+    await seedContextBaseline(ctx);
+    const before = (await ctx.db.update(ctx.db.tables.baselines, "bl1", {
+      sourceBuildId: "b1",
+      snapshotId: "s1",
+      screenshotPath: "/shot.png",
+      ...own,
+    })) as unknown as Baseline;
+    await relinkOwnBaseline(ctx, before, snapshot);
+    return { before, after: await ctx.db.get(ctx.db.tables.baselines, "bl1") };
+  }
+
+  it("names the new snapshot and changes nothing else, the version included", async () => {
+    const { before, after } = await relink({});
+    expect(after).toEqual({ ...before, snapshotId: "s2" });
+  });
+
+  it.each([
+    ["another build's baseline", { sourceBuildId: "b0" }],
+    ["another image", { screenshotPath: "/older.png" }],
+  ])("leaves %s alone", async (_label, own) => {
+    const { before, after } = await relink(own);
+    expect(after).toEqual(before);
   });
 });
 

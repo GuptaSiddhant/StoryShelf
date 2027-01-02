@@ -16,7 +16,10 @@ export interface AttemptMirror {
   logger: Logger;
   /** Record one line on the attempt (and in pino); serialized with the mirrored lines. */
   log(level: CaptureLogLevel, message: string, fields?: Record<string, unknown>): void;
-  /** Wait for every recorded line to be written. */
+  /**
+   * Wait for the recorded lines to be written. Throws the first write's failure, if one failed: the
+   * lines after it were not written. Every run that made a mirror must call it, however it ends.
+   */
   flush(): Promise<void>;
 }
 
@@ -26,6 +29,9 @@ export interface AttemptMirror {
  * Writes go through one promise chain: `capture_logs` numbers lines with a
  * read-then-insert, so concurrent appends (parallel pages failing at once)
  * would collide on `seq`. With no recorder the logger is returned unchanged.
+ *
+ * Nobody waits for a line when it is logged, so a failed write is kept for `flush` to throw: the
+ * chain itself never rejects.
  */
 export function mirrorAttemptLog(
   logger: Logger | undefined,
@@ -36,11 +42,17 @@ export function mirrorAttemptLog(
   ) => level,
 ): AttemptMirror {
   let chain: Promise<void> = Promise.resolve();
+  let failure: { error: unknown } | undefined;
   const enqueue = (level: CaptureLogLevel, message: string, fields?: unknown): void => {
     if (!record) return;
     const recorded = levelFor(level, fields as Record<string, unknown> | undefined);
     chain = chain.then(async () => {
-      await emitAttemptLog(record, logger, recorded, message, fields);
+      if (failure) return;
+      try {
+        await emitAttemptLog(record, logger, recorded, message, fields);
+      } catch (error) {
+        failure = { error };
+      }
     });
   };
   const base = logger ?? silentLogger();
@@ -65,6 +77,7 @@ export function mirrorAttemptLog(
     },
     flush: async () => {
       await chain;
+      if (failure) throw failure.error;
     },
   };
 }

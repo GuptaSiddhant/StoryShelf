@@ -1,8 +1,9 @@
 /** Build and snapshot review comments. */
-import { eq } from "drizzle-orm";
+import { and, eq, isNotNull } from "drizzle-orm";
 import type { Table } from "drizzle-orm";
 import type { DatabaseAdapter } from "../adapters/database.ts";
 import type { Comment, CommentMention } from "../schema/comment.ts";
+import type { Snapshot } from "../schema/snapshot.ts";
 import type { CommentKind } from "../types.ts";
 import { ulid } from "../utils/ulid.ts";
 import { col } from "./columns.ts";
@@ -102,6 +103,33 @@ export class CommentModel {
       resolvedBy: userId,
       updatedAt: now,
     })) as unknown as Comment;
+  }
+
+  /**
+   * Move the comments on `snapshots` (rows of one build) to the stories they show. A build captured
+   * again replaces its snapshots, and the database deletes a snapshot's comments with it. The text,
+   * author, replies and change-request state stay; the viewport and browser are lost.
+   */
+  async moveToStories(
+    snapshots: readonly Pick<Snapshot, "id" | "buildId" | "storyId">[],
+  ): Promise<void> {
+    const buildId = snapshots[0]?.buildId;
+    if (buildId === undefined) {
+      return;
+    }
+    const storyOf = new Map(snapshots.map((snapshot) => [snapshot.id, snapshot.storyId]));
+    const { comments } = this.tables;
+    const anchored = (await this.db.list(comments, {
+      where: and(eq(col(comments, "buildId"), buildId), isNotNull(col(comments, "snapshotId"))),
+    })) as unknown as Comment[];
+    await Promise.all(
+      anchored.map(async ({ id, snapshotId }) => {
+        const storyId = storyOf.get(snapshotId ?? "");
+        if (storyId !== undefined) {
+          await this.db.update(comments, id, { snapshotId: null, storyId });
+        }
+      }),
+    );
   }
 
   /** Open a resolved comment again; who resolved it and when are cleared. */

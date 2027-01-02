@@ -8,6 +8,7 @@ import { diffPath } from "../utils/paths.ts";
 import {
   backfillBaselineFingerprint,
   refreshDefaultBaseline,
+  relinkOwnBaseline,
   upsertDefaultBaseline,
 } from "./baseline-promotion.ts";
 import { baselineFingerprintOf, type CaptureFingerprint } from "./capture-fingerprint.ts";
@@ -183,6 +184,7 @@ export async function persistDiff(input: BaselineCapture): Promise<void> {
       ...diff,
     },
   );
+  await relinkOwnBaseline(ctx, baseline, snapshot);
   if (ctx.build.isDefault) {
     const target = baselineFingerprintOf(baseline, input.now);
     await refreshDefaultBaseline(ctx, {

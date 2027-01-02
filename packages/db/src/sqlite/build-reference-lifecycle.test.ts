@@ -466,7 +466,7 @@ describe("SQLite reference lifecycle primitive", () => {
           updatedAt: "2026-01-02T00:00:00.000Z",
         });
         await expect(model.backfillFingerprint(original, "hash", "fingerprint")).rejects.toThrow(
-          "Baseline changed during fingerprint backfill",
+          "Baseline changed while it was being annotated",
         );
         expect((await model.getFor("p", "story", "desktop", "main"))?.fingerprint).toBeNull();
         expect(await lifecycle.referenceGeneration(owner)).toBe(0);

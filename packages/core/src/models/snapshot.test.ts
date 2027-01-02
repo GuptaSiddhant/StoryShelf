@@ -193,7 +193,12 @@ describe("SnapshotModel.listByImportPath", () => {
     const { db } = makeDatabase();
     const model = new SnapshotModel(db, { snapshots: db.tables.snapshots });
     const row = (storyId: string, browser: string, inherited: boolean) =>
-      model.create("p1", "b1", { ...timedRow(storyId, "desktop", null), browser, inherited });
+      // A story inherited at one viewport and rendered at another: one row per key, as the index says.
+      model.create("p1", "b1", {
+        ...timedRow(storyId, inherited ? "mobile" : "desktop", null),
+        browser,
+        inherited,
+      });
     await row("a", "chromium", true);
     await row("a", "firefox", false);
     await row("a", "chromium", false);
