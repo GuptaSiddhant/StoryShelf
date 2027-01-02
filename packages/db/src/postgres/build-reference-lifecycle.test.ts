@@ -19,7 +19,7 @@ import {
 import { drizzle as drizzlePglite } from "drizzle-orm/pglite";
 import { drizzle as drizzlePostgres } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
-import { afterAll, describe, it, vi } from "vitest";
+import { afterAll, describe, expect, it, vi } from "vitest";
 import { createBuildReferenceLifecycle } from "./build-reference-lifecycle.ts";
 import { createPostgresDatabase } from "./index.ts";
 import { createPgliteDatabase } from "./pglite.ts";
@@ -28,6 +28,7 @@ import {
   marker,
   recordsManyHashes,
   claimsManyIdleHashes,
+  advancesPastInt32,
 } from "./test-fixtures/retention-support.ts";
 
 const silent = createShelfLogger({ level: "silent" });
@@ -82,6 +83,11 @@ previousBaselineContractSuite("Postgres (PGlite, one connection)", async (use) =
   });
 });
 
+it("fences a generation above 2^31 (PGlite)", async () => {
+  const { client, adapter } = await sharedPglite();
+  await advancesPastInt32(adapter, createBuildReferenceLifecycle(drizzlePglite({ client })));
+});
+
 it("claims tens of thousands of idle hashes in one pass (PGlite)", async () => {
   const { client, adapter } = await sharedPglite();
   await claimsManyIdleHashes(adapter, createBuildReferenceLifecycle(drizzlePglite({ client })));
@@ -126,6 +132,28 @@ describe.skipIf(!LIVE)("real Postgres, one connection per lifecycle", () => {
         return Number(rows[0]?.["n"]);
       }),
     });
+  });
+
+  it("fences a generation above 2^31 (real server)", async () => {
+    const [one] = clients;
+    const adapter = createPostgresDatabase({ client: one });
+    await adapter.lifecycle?.setup({ config: {}, logger: silent });
+    const lifecycle = createBuildReferenceLifecycle(drizzlePostgres({ client: one }));
+    await advancesPastInt32(adapter, lifecycle);
+  });
+
+  it("widens an INTEGER generation while two instances boot at once", async () => {
+    const [one, two, reader] = clients;
+    await reader`DELETE FROM build_reference_generations WHERE generation > 2147483647`;
+    await reader`ALTER TABLE build_reference_generations ALTER COLUMN generation TYPE INTEGER`;
+    await Promise.all(
+      [one, two].map(async (client) => {
+        await createPostgresDatabase({ client }).lifecycle?.setup({ config: {}, logger: silent });
+      }),
+    );
+    const columns = await reader`SELECT data_type FROM information_schema.columns
+      WHERE table_name = 'build_reference_generations' AND column_name = 'generation'`;
+    expect(columns[0]?.["data_type"]).toBe("bigint");
   });
 
   it("records tens of thousands of hashes in one call (real server)", async () => {
