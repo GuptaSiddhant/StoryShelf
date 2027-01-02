@@ -5,7 +5,7 @@
  */
 import type { Build, Project, Snapshot } from "@storyshelf/core/schema";
 import type { HtmlEscapedString } from "hono/utils/html";
-import { Icon, Thumbnail, statusTone } from "../ui/components.tsx";
+import { Icon, Thumbnail } from "../ui/components.tsx";
 import {
   filmGroup,
   filmGroupHead,
@@ -26,6 +26,8 @@ import {
   snapshotPageUrl,
   type SnapshotGroup,
 } from "./build-diff-model.ts";
+import { isMigrated, migrationCompared } from "./environment-change.ts";
+import { snapshotState } from "./snapshot-state.ts";
 
 type Rendered = HtmlEscapedString | Promise<HtmlEscapedString>;
 
@@ -122,6 +124,12 @@ function itemLabel(group: SnapshotGroup, multiBrowser: boolean): string {
   return `${group.representative.storyName}${mode}${browsers}`;
 }
 
+/** The share of pixels that differ; nothing for a migration whose images were never compared. */
+function percentText(snapshot: Snapshot, build: Build): string {
+  const uncompared = isMigrated(snapshot, build) && !migrationCompared(snapshot);
+  return uncompared ? "" : (diffPercent(snapshot) ?? "");
+}
+
 /** One story/mode: a link that swaps the comparison in place (and is a plain link without JS). */
 function FilmItem(props: { ctx: FilmContext; group: SnapshotGroup }): Rendered {
   const { project, build, selectedId, multiBrowser } = props.ctx;
@@ -129,7 +137,7 @@ function FilmItem(props: { ctx: FilmContext; group: SnapshotGroup }): Rendered {
   const snap = group.representative;
   const active = group.members.some((member) => member.id === selectedId);
   const url = snapshotPageUrl(project, build, snap.id);
-  const percent = diffPercent(snap);
+  const state = snapshotState(snap, build);
   const carrier = a11yCarrierOf(snap, group.members);
   const a11yCount = a11yFindingsOf(carrier).length;
   const decided = snap.status === "approved" || snap.status === "rejected";
@@ -154,9 +162,9 @@ function FilmItem(props: { ctx: FilmContext; group: SnapshotGroup }): Rendered {
       <span class={filmStatus}>
         {a11yCount > 0 ? `a11y ${a11yCount}${a11yOrigin(carrier, multiBrowser)} ` : ""}
         {decided ? <Icon name="check" size="sm" /> : null}
-        <span class={statusDots[statusTone(snap.status)]} aria-hidden="true" />
-        <span class="visually-hidden">{snap.status}</span>
-        {percent ?? ""}
+        <span class={statusDots[state.tone]} aria-hidden="true" />
+        <span class="visually-hidden">{state.label}</span>
+        {percentText(snap, build)}
       </span>
     </a>
   );

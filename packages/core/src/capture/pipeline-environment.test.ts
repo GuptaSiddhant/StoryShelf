@@ -98,6 +98,7 @@ function world() {
     isDefault: boolean;
     branch?: string;
     viewport?: typeof VIEWPORT;
+    images?: CaptureContext["images"];
   }): Promise<CaptureContext> => {
     count += 1;
     const build = {
@@ -120,7 +121,7 @@ function world() {
         baselines: db.tables.baselines,
       },
       storage,
-      images: pngImageEngine(),
+      images: options.images ?? pngImageEngine(),
       project,
       build,
       viewports: [VIEWPORT],
@@ -148,7 +149,7 @@ describe("capture environment migration", () => {
     expect((await snapshotOf("b1"))?.["infraHash"]).toBe(baseline?.infraHash);
   });
 
-  it("accepts a changed environment without diffing and rewrites the default baseline", async () => {
+  it("accepts a changed environment, compares the images and rewrites the default baseline", async () => {
     const { run, baselines, snapshotOf, objects } = world();
     await run({ shot: RED, environment: ENV_A, isDefault: true });
     const before = (await baselines())[0];
@@ -159,20 +160,45 @@ describe("capture environment migration", () => {
 
     expect(snapshot).toMatchObject({
       status: "unchanged",
-      diffPassed: true,
-      diffPixels: 0,
-      diffRatio: 0,
-      diffPath: null,
+      diffPassed: false,
+      diffPixels: 16,
+      diffRatio: 1,
     });
+    // The regression a migration could hide stays visible: overlay stored, old image frozen.
+    expect(objects.has(String(snapshot?.["diffPath"]))).toBe(true);
+    expect(objects.get(String(snapshot?.["comparisonImagePath"]))?.equals(RED)).toBe(true);
     const change = JSON.parse(snapshot?.["envChange"] ?? "null") as EnvironmentChange;
     expect(change.changed).toEqual(["browserVersion"]);
     expect(change.from?.browserVersion).toBe("124.0.1");
     expect(change.to.browserVersion).toBe("126.0.0");
+    expect(change.migration).toEqual({ compared: true });
 
     const after = (await baselines())[0];
     expect(after?.infraHash).not.toBe(before?.infraHash);
     expect(JSON.parse(after?.fingerprint ?? "{}").browserVersion).toBe("126.0.0");
     expect(objects.get(after?.screenshotPath ?? "")?.equals(GREEN)).toBe(true);
+  });
+
+  it("still migrates when the images cannot be compared, and says so instead of reporting zero", async () => {
+    const { run, baselines, snapshotOf } = world();
+    await run({ shot: RED, environment: ENV_A, isDefault: true });
+    await run({
+      shot: GREEN,
+      environment: ENV_B,
+      isDefault: true,
+      images: { ...pngImageEngine(), compare: async () => await Promise.reject(new Error("bad")) },
+    });
+    const snapshot = await snapshotOf("b2");
+    expect(snapshot).toMatchObject({
+      status: "unchanged",
+      diffPath: null,
+      diffPixels: null,
+      diffRatio: null,
+      diffPassed: null,
+    });
+    const change = JSON.parse(String(snapshot?.["envChange"])) as EnvironmentChange;
+    expect(change.migration).toEqual({ compared: false });
+    expect((await baselines())[0]?.snapshotId).toBe(snapshot?.["id"]);
   });
 
   it("still diffs a feature-branch snapshot under a changed environment", async () => {
@@ -188,6 +214,7 @@ describe("capture environment migration", () => {
     expect(snapshot?.["diffPixels"]).toBeGreaterThan(0);
     const change = JSON.parse(snapshot?.["envChange"] ?? "null") as EnvironmentChange;
     expect(change.changed).toEqual(["browserVersion"]);
+    expect(change.migration).toBeUndefined();
     const after = await baselines();
     expect(after).toHaveLength(1);
     expect(after[0]?.updatedAt).toBe(before?.updatedAt);
@@ -362,7 +389,7 @@ describe("capture environment migration", () => {
       const migrated = await snapshotOf(real.build.id);
       const realChange = JSON.parse(migrated?.["envChange"] ?? "{}") as EnvironmentChange;
       expect(realChange.changed).toEqual(["browserVersion"]);
-      expect(migrated?.["diffPixels"]).toBe(0);
+      expect(realChange.migration).toEqual({ compared: true });
     } finally {
       delete REMEASURED_IN[1];
     }

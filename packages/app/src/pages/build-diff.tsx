@@ -28,6 +28,7 @@ import { DiffNav } from "./build-diff-nav.tsx";
 import type { LinkedUsageItem } from "./build-diff-usage.tsx";
 import { DiffViewer } from "./build-diff-viewer.tsx";
 import type { DesignItem } from "./design-links.tsx";
+import { migrationOutcome } from "./environment-change.ts";
 
 /** Data required to render the three-up build diff review page. */
 export interface BuildDiffData {
@@ -221,7 +222,10 @@ function DetailsPanel(props: {
         project={project}
         build={build}
         details={details}
-        snapshotCount={snapshots.length}
+        counts={{
+          snapshots: snapshots.length,
+          migrated: migrationOutcome(snapshots, build).count,
+        }}
         a11y={a11ySummaryOf(snapshots)}
         staleCount={Object.keys(drifted).length}
         canReview={canReview}

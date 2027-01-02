@@ -69,19 +69,18 @@ const authorCell = css`
 `;
 
 /** "4 to review · 1 approved · 1 rejected · 12 snapshots", leaving out zero counts. */
-export function changeSummary(build: Build): string {
-  const parts: string[] = [];
-  if (build.changedCount > 0) {
-    parts.push(`${build.changedCount} to review`);
-  }
-  if (build.approvedCount > 0) {
-    parts.push(`${build.approvedCount} approved`);
-  }
-  if (build.rejectedCount > 0) {
-    parts.push(`${build.rejectedCount} rejected`);
-  }
-  parts.push(`${build.snapshotCount} ${build.snapshotCount === 1 ? "snapshot" : "snapshots"}`);
-  return parts.join(" · ");
+export function changeSummary(build: Build, migrated = 0): string {
+  const counts: [number, string][] = [
+    [build.changedCount, "to review"],
+    // The stored count holds every accepted snapshot, migrations included.
+    [build.approvedCount - migrated, "approved"],
+    [build.rejectedCount, "rejected"],
+    [migrated, migrated === 1 ? "environment migration" : "environment migrations"],
+  ];
+  return [
+    ...counts.filter(([count]) => count > 0).map(([count, text]) => `${count} ${text}`),
+    `${build.snapshotCount} ${build.snapshotCount === 1 ? "snapshot" : "snapshots"}`,
+  ].join(" · ");
 }
 
 /** "No story changed since a1b2c3d", the sha linking to the build this one repeats. */
@@ -177,10 +176,12 @@ function BuildRow({
   project,
   build,
   source,
+  migrated,
 }: {
   project: Project;
   build: Build;
   source: SkipSource | undefined;
+  migrated: number | undefined;
 }): HtmlEscapedString | Promise<HtmlEscapedString> {
   return (
     <tr>
@@ -197,7 +198,7 @@ function BuildRow({
           {build.status === "skipped" ? (
             <SkippedSummary project={project} build={build} source={source} />
           ) : (
-            changeSummary(build)
+            changeSummary(build, migrated)
           )}
         </Meta>
       </td>
@@ -224,11 +225,14 @@ export function BuildsTable({
   project,
   builds,
   sources = new Map(),
+  migrated = new Map(),
 }: {
   project: Project;
   builds: Build[];
   /** What each skipped build repeats, keyed by the skipped build's id. */
   sources?: Map<string, SkipSource>;
+  /** Snapshots each build migrated to a new capture environment, keyed by build id. */
+  migrated?: ReadonlyMap<string, number>;
 }): HtmlEscapedString | Promise<HtmlEscapedString> {
   return (
     <Table label="Builds" stackOnPhone>
@@ -252,6 +256,7 @@ export function BuildsTable({
               project={project}
               build={build}
               source={sources.get(build.id)}
+              migrated={migrated.get(build.id)}
             />
           ))}
         </tbody>

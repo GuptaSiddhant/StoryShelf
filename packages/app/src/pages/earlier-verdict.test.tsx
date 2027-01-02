@@ -98,4 +98,14 @@ describe("builds list summary", () => {
       "25 approved · 26 snapshots",
     );
   });
+
+  it("counts environment migrations apart from what was approved or changed", () => {
+    const build = { ...builds[0], changedCount: 0, approvedCount: 3, rejectedCount: 0 };
+    expect(changeSummary({ ...build, snapshotCount: 3 } as never, 2)).toBe(
+      "1 approved · 2 environment migrations · 3 snapshots",
+    );
+    expect(changeSummary({ ...build, approvedCount: 1, snapshotCount: 1 } as never, 1)).toBe(
+      "1 environment migration · 1 snapshot",
+    );
+  });
 });
