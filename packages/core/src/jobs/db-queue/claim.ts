@@ -125,9 +125,13 @@ async function takeOver(
   job: CaptureJobRow,
   attempt: number,
   stale: CaptureJobRow | null,
-): Promise<DatabaseJob> {
+): Promise<DatabaseJob | null> {
   await retire(rt, stale);
-  await rt.model.markRunning(job.jobId, attempt, isoAt(rt));
+  if (!(await rt.model.markRunning(job.jobId, attempt, isoAt(rt)))) {
+    // The job ended after the read above: give the claim back, as when that read had seen it.
+    await rt.model.finishAttempt(attemptRowId(job.jobId, attempt), "expired", isoAt(rt));
+    return null;
+  }
   rt.logger?.debug({ jobId: job.jobId, attempt }, "job claimed");
   return toDatabaseJob(job, attempt, rt.leaseMs);
 }
