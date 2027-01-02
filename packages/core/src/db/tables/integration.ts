@@ -1,7 +1,7 @@
 /**
  * The tables of the built-in integrations (ADR 0049): design links, credentials and nodes, AI
- * insights and usage, and git connections with their repository links, as neutral tables. Not
- * wired into any adapter: the hand-written Drizzle schemas and `ddl.ts` stay authoritative.
+ * insights and usage, and git connections with their repository links, as neutral tables. `@storyshelf/db`
+ * generates its boot DDL from them; its adapters still query through the hand-written Drizzle schemas.
  */
 import type { GitConnectionProvider, GitRepositoryLinkState } from "../../schema/git-connection.ts";
 import { bool, id, int, key, text, timestamp, type NeutralColumn } from "../columns.ts";

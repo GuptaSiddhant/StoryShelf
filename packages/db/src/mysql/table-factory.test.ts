@@ -1,7 +1,7 @@
 import * as ns from "@storyshelf/core/db";
 /**
  * Spike #800 (ADR 0041 decisions 2 and 3): the neutral tables built by `mysqlTableOf` generate,
- * through drizzle-kit, the same DDL as `ddl.ts` apart from the differences listed and classified
+ * through drizzle-kit, the same DDL as `boot-ddl.ts` apart from the differences listed and classified
  * below, and infer exactly the hand-written Drizzle row types.
  */
 import type { BuildLabel, LabelType, User } from "@storyshelf/core/schema";
@@ -12,7 +12,7 @@ import { getTableColumns, getTableName, is, Table } from "drizzle-orm";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, expectTypeOf, it } from "vitest";
-import { DDL } from "./ddl.ts";
+import { DDL } from "./boot-ddl.ts";
 import * as schema from "./schema/index.ts";
 import { mysqlTableOf } from "./table-factory.ts";
 
@@ -28,7 +28,8 @@ const TABLES = ns.NEUTRAL_TABLES.map((table) => table.name);
 /** Every remaining difference, `today → generated`, with its classification. */
 const DIFFERENCES: readonly { difference: string; kind: "equivalent" | "factory" | "schema" }[] = [
   {
-    // SQLite's ddl.ts indexes the foreign key; Postgres and MySQL never did. The neutral table
+    // SQLite's DDL indexes the foreign key; Postgres and MySQL never did, and the generator keeps it so
+    // (`NOT_CREATED` in `ddl-generator/left-out.ts`). The neutral table
     // indexes it everywhere: a new non-unique index, an ADR 0053 expand step.
     difference: "index user_invite_tokens_user_id_idx: only generated",
     kind: "schema",
@@ -60,7 +61,7 @@ function uniqueDrift(): string[] {
 }
 
 describe("MySQL table factory (spike #800)", () => {
-  it("generates the DDL of ddl.ts apart from the classified differences", async () => {
+  it("generates the DDL of boot-ddl.ts apart from the classified differences", async () => {
     const today = ddlShape([DDL, ...indexStatementsIn(MIGRATE_SOURCE)].join(";\n"), "mysql");
     const generated = ddlShape(await generatedDdl(), "mysql");
     expect(compareDdlShapes(TABLES, today, generated)).toEqual(

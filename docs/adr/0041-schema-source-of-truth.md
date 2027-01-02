@@ -4,8 +4,9 @@
 
 Accepted (owner, 2026-11-08; amended the same day: one neutral table definition in core, generated
 DDL, shared queries; adapter packages stay, thinner). The spike in follow-up task 2 (#800,
-2026-11-20) succeeded: decisions 2 and 3 hold (see "Spike result"). Until the neutral tables land,
-ADR 0002 describes current behavior.
+2026-11-20) succeeded: decisions 2 and 3 hold (see "Spike result"). The neutral tables and the
+generated DDL have landed (tasks 3a and 4, see "Generated DDL"); the adapters still query through the
+hand-written Drizzle schemas.
 
 ## Context
 
@@ -158,9 +159,29 @@ the remaining differences, each classified:
   schema; MySQL's Drizzle schema says `text` where its DDL says `VARCHAR(n)` (the parity test
   compares type families only); `generation` was BIGINT on MySQL only until #1227.
 - **Costs**: `drizzle-kit` (with `esbuild` and `tsx`) is a dev dependency of the three adapters.
-  Its output is migration DDL (no `IF NOT EXISTS`): it replaces the boot DDL only together with
-  decision 4's baseline. The factories type columns as `$Type` over a text builder, so row types
-  are exact but Drizzle's per-column metadata types are not.
+  Its output is migration DDL (no `IF NOT EXISTS`), so task 4 rewrites it for the boot path. The
+  factories type columns as `$Type` over a text builder, so row types are exact but Drizzle's
+  per-column metadata types are not.
+
+## Generated DDL (#1228, 2027-01-02)
+
+`packages/db/src/ddl-generator/` turns `drizzle-kit`'s statements into DDL that every boot can run, and
+`<dialect>/generated-ddl.ts` is its checked-in output. `boot-ddl.ts` appends the auth engine tables,
+still hand-written, in `auth-ddl.ts`. The additive `ALTER`s did not change.
+
+- **Idempotent.** Tables are `IF NOT EXISTS` with every key inside them, so a table that exists is left
+  alone. Indexes are statements of their own, so a missing one is created on the next boot.
+- **SQLite reads the DDL as data.** It adds a missing column from that column's line, so a foreign key
+  stays on the line; a table-level key would be lost on upgrade.
+- **Order.** The DDL runs before the `ALTER`s. An index on a column an `ALTER` adds, or a unique index
+  old rows may violate, is left out (`left-out.ts`) and created where it was before;
+  `upgrade-order.test.ts` fails when one is missing from that list. MySQL's hand-written DDL had one
+  such index too early (`snapshots_project_story_mode_idx`), which stopped the boot of a database from
+  before `snapshots.browser`.
+- **Same schema.** The live catalogs before and after were identical on SQLite, Postgres 16 and MySQL 8:
+  a new database, one from the published 0.23.0, and both upgrade fixtures.
+- **Open.** The neutral table declares `user_invite_tokens_user_id_idx`, which Postgres and MySQL never
+  had. The generator leaves it out there; adding it is an expand step of its own.
 
 ## Adapter packages
 
@@ -186,7 +207,8 @@ Data lane, after #376:
    dialect, generate the DDL with `drizzle-kit`, and diff it against today's `ddl.ts`. If a feature
    cannot be expressed, record it here and stop at (a). Done (#800); see "Spike result".
 3. Move the remaining tables; derive the core row types; remove the model casts.
-4. DDL generation with a CI drift check; remove the hand-written `ddl.ts` files.
+4. DDL generation with a CI drift check; remove the hand-written `ddl.ts` files. Done (#1228); see
+   "Generated DDL".
 5. The `Dialect` interface, and the retention lifecycle written once.
 6. Generated migrations from a baseline.
 7. Correct `docs/repo-structure.md` and `docs/architecture/` to describe the model.

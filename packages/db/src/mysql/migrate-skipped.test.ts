@@ -4,7 +4,7 @@
  * neither again. The round trip on a real server is the gated live suites.
  */
 import { describe, expect, it } from "vitest";
-import { DDL } from "./ddl.ts";
+import { DDL } from "./boot-ddl.ts";
 import { runMigrations } from "./migrate.ts";
 
 describe("the skipped-build column on an old MySQL database", () => {

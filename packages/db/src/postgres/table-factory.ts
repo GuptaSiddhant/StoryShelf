@@ -1,7 +1,7 @@
 /**
  * Postgres table factory (ADR 0041 decision 2; spike #800): builds a Drizzle `pgTable` from a
- * neutral table. Tables not yet
- * defined in core stay hand-written in `schema/` and `ddl.ts`.
+ * neutral table. The boot DDL is generated from it (`ddl-generator/`); the adapter still queries
+ * through the hand-written tables in `schema/`.
  */
 import * as ns from "@storyshelf/core/db";
 import {

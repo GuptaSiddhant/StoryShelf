@@ -72,7 +72,7 @@ flowchart TB
     subgraph Core["Domain — packages/core"]
         adapters["Adapter Interfaces\ncore/adapter/*"]
         models["Models\ncore/models/*\n(constructor-injected)"]
-        schema["Schema\ncore/schema/* + ddl.ts"]
+        schema["Schema\ncore/schema/* + core/db/tables/*"]
         capture["Capture\ncore/capture/*\norchestrator / pipeline / queue\nstorybook discovery"]
         diff["Image engine contract\ncore/adapter/capture-runner\n(runner/images: pixelmatch + pngjs)"]
         retention["Retention\ncore/retention/purge.ts"]

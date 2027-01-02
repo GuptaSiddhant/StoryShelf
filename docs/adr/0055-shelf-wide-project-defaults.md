@@ -24,7 +24,7 @@ Facts read in the code on 2026-12-02:
   - `review_enabled 1`, `review_approvals 1`, `require_verified_default 1`;
   - `cancel_superseded 1`.
 
-  These live in `packages/db/src/sqlite/ddl.ts` and the matching DDL of the other dialects.
+  These live in core's neutral `projects` table (`packages/core/src/db/tables/project.ts`), from which every dialect's DDL is generated.
 
 - **Some settings are nullable, meaning "use the server's value":**
   - `viewports`, `browsers`, `modes_allowlist`;

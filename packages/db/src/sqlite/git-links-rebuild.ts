@@ -4,7 +4,7 @@
  * connection has no row there, so the key refused every link to one. The new table is the current
  * one from `DDL`, not a frozen copy. Internal: not part of the published DDL surface.
  */
-import { DDL, tableColumns } from "./ddl.ts";
+import { DDL, tableColumns } from "./boot-ddl.ts";
 
 const LINKS_TABLE = /CREATE TABLE IF NOT EXISTS git_repository_links \((?<body>[\s\S]*?)\n\);/u;
 const LINKS_INDEXES = /^CREATE (?:UNIQUE )?INDEX IF NOT EXISTS git_repository_links_.*;$/gmu;

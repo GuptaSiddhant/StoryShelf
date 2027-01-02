@@ -5,7 +5,7 @@
  * `build-reference-lifecycle.live.test.ts`.
  */
 import { describe, expect, it } from "vitest";
-import { DDL } from "./ddl.ts";
+import { DDL } from "./boot-ddl.ts";
 import { FOREIGN_KEYS } from "./foreign-keys.ts";
 import { runMigrations } from "./migrate.ts";
 

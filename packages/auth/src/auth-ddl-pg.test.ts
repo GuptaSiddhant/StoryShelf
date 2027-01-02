@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { baseAuthDateFieldsPg, baseAuthTablesPg } from "./auth-tables-pg.ts";
 
 /** `@storyshelf/db` does not publish its `ddl` module, so load it by file: a static import would pull another package's source into this package's type-check and declaration build. */
-const ddlModule = new URL("../../db/src/postgres/ddl.ts", import.meta.url).href;
+const ddlModule = new URL("../../db/src/postgres/boot-ddl.ts", import.meta.url).href;
 const { DDL } = (await import(ddlModule)) as { DDL: string };
 
 /**
