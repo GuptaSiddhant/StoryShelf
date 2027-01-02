@@ -1,5 +1,7 @@
 /** Shapes the pull-request comment builder reads; plain data, resolved by the caller. */
 
+import type { EnvironmentMismatch } from "./environment-mismatch.ts";
+
 /** One changed or new story in the table. */
 export interface CommentChange {
   /** `Title / Name`. */
@@ -52,6 +54,8 @@ export interface BuildCommentInput {
   failedTests?: readonly string[] | undefined;
   /** Snapshots whose baseline moved to a new capture environment; they are not called unchanged. */
   migrated?: number | undefined;
+  /** Snapshots compared across capture environments, and whether that blocks the check. */
+  environmentMismatch?: EnvironmentMismatch | undefined;
   /** Accessibility findings, a count only: they never change the headline. */
   a11yCount?: number | undefined;
   /** Who gave the verdict; shown for an approved or rejected build. */

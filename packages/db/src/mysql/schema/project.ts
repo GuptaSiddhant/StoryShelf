@@ -17,6 +17,7 @@ export const projects = mysqlTable("projects", {
   runA11y: boolean("run_a11y").notNull().default(true),
   runTests: boolean("run_tests").notNull().default(false),
   switchStories: boolean("switch_stories").notNull().default(false),
+  strictEnvironment: boolean("strict_environment").notNull().default(false),
   detectUnstable: boolean("detect_unstable").notNull().default(true),
   browser: text("browser").notNull().default("chromium"),
   viewports: text("viewports"),
@@ -50,6 +51,7 @@ export interface Project {
   runA11y?: boolean;
   runTests?: boolean;
   switchStories?: boolean;
+  strictEnvironment?: boolean;
   detectUnstable?: boolean;
   browser?: string;
   viewports?: string | null;

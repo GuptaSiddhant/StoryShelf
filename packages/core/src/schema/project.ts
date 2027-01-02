@@ -23,6 +23,11 @@ export interface Project {
    * subject to the operator veto (`switchStoriesAllowed`).
    */
   switchStories?: boolean;
+  /**
+   * A known environment mismatch on a feature branch fails the `testing` check, whatever the review
+   * says (ADR 0038); off by default, where it is only a warning.
+   */
+  strictEnvironment?: boolean;
   /** Re-render a changed snapshot once and flag it when the two renders differ; on by default. */
   detectUnstable?: boolean;
   browser?: string;

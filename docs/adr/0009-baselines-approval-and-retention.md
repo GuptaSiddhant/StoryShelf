@@ -92,7 +92,7 @@ A difference in any other component is an **environment change**, recorded on th
   required) with the environment change attached, so the review page can say "probably the
   environment". Auto-accepting there would suppress every diff on every branch until the default
   branch re-rendered each story, which can be indefinite when affected capture leaves stories
-  unrendered.
+  unrendered. A project can choose to fail its `testing` status on a known change here (ADR 0038).
 
 A capture pool should be homogeneous (same image, architecture and fonts), or feature builds show
 environment noise until the default branch migrates. Baselines from before fingerprints are

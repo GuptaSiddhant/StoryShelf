@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { BuildReviewModel } from "../models/build-review.ts";
 import { CaptureJobModel } from "../models/capture-job.ts";
+import { ProjectModel } from "../models/project.ts";
 import { SnapshotModel } from "../models/snapshot.ts";
 import { publicOriginOf } from "../test-helpers/public-origin.ts";
 import { storybookDir } from "../utils/paths.ts";
@@ -70,6 +71,48 @@ const skippedFromApproved = async () => {
     );
   return { w, run };
 };
+
+/** The skipped build's source has one snapshot with a known environment mismatch. */
+async function mismatched() {
+  const made = await skippedFromApproved();
+  const { w } = made;
+  await new SnapshotModel(w.db).create(w.project.id, w.build.id, {
+    storyId: "a",
+    storyName: "A",
+    storyTitle: "T",
+    storyImportPath: "",
+    viewportName: "desktop",
+    viewportWidth: 1,
+    viewportHeight: 1,
+    screenshotPath: "a.png",
+    status: "unchanged",
+    envChange: JSON.stringify({ changed: ["browserVersion"], from: null, to: {} }),
+  });
+  await w.builds.updateCounts(w.build.id);
+  return made;
+}
+const last = (w: Awaited<ReturnType<typeof world>>) =>
+  statusLog(w.git).findLast(([context]) => context === "storyshelf/testing")?.[1];
+
+describe("deliverBuildState: the environment mismatch policy (ADR 0038)", () => {
+  it("reads the project's setting at delivery, for the build and the one skipped from it", async () => {
+    const { w, run } = await mismatched();
+    const projects = new ProjectModel(w.db);
+    for (const [strictEnvironment, state] of [
+      [false, "success"],
+      [true, "failure"],
+      [false, "success"],
+    ] as const) {
+      // oxlint-disable no-await-in-loop -- each step reads what the one before wrote
+      await projects.update(w.project.id, { strictEnvironment });
+      await deliver(w);
+      expect(last(w)).toBe(state);
+      await run();
+      expect(last(w)).toBe(state);
+      // oxlint-enable no-await-in-loop
+    }
+  });
+});
 
 describe("deliverBuildState: a skipped build's Storybook status (ADR 0044)", () => {
   it("links the source's Storybook while the source is published", async () => {

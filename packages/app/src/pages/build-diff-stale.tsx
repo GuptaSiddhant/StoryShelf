@@ -48,6 +48,23 @@ export function StaleBaselineNotice(
   );
 }
 
+/** The Re-diff action on its own, for a notice that explains why. */
+export function RediffForm(props: {
+  project: Pick<Project, "slug">;
+  build: Pick<Build, "id">;
+}): HtmlEscapedString | Promise<HtmlEscapedString> {
+  const url = urls.buildRediff(props.project.slug, props.build.id);
+  return (
+    <HStack>
+      <form method="post" action={url} hx-post={url} hx-target="body">
+        <Button variant="secondary" size="sm" type="submit">
+          Re-diff
+        </Button>
+      </form>
+    </HStack>
+  );
+}
+
 /** The header's one-line version: the same warning with the Re-diff action, no explanation. */
 export function StaleBaselineLine(
   props: StaleBaselineNoticeProps,

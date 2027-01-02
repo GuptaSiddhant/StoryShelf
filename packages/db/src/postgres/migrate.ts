@@ -131,6 +131,8 @@ const RUN_TESTS_ALTER =
   "ALTER TABLE projects ADD COLUMN IF NOT EXISTS run_tests BOOLEAN NOT NULL DEFAULT false";
 const SWITCH_STORIES_ALTER =
   "ALTER TABLE projects ADD COLUMN IF NOT EXISTS switch_stories BOOLEAN NOT NULL DEFAULT false";
+const STRICT_ENVIRONMENT_ALTER =
+  "ALTER TABLE projects ADD COLUMN IF NOT EXISTS strict_environment BOOLEAN NOT NULL DEFAULT false";
 const WEBHOOK_SECRET_ALTER =
   "ALTER TABLE webhooks ADD COLUMN IF NOT EXISTS secret_encrypted TEXT NOT NULL DEFAULT ''";
 const WEBHOOK_SECRET_DROP = "ALTER TABLE webhooks DROP COLUMN IF EXISTS secret";
@@ -276,6 +278,7 @@ async function migrateProjectExtras(run: MigrationRunner, logger?: Logger): Prom
 async function migrateProjectSwitches(run: MigrationRunner): Promise<void> {
   await run(RUN_TESTS_ALTER);
   await run(SWITCH_STORIES_ALTER);
+  await run(STRICT_ENVIRONMENT_ALTER);
 }
 
 /** Columns added after the first adapter release; each is an idempotent `ADD COLUMN IF NOT EXISTS`. */

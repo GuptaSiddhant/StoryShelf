@@ -12,6 +12,7 @@ import { createProjectWithDefaults } from "../shelf-defaults.ts";
 import { getStore } from "../store.ts";
 import { assertTargetsSelectable } from "../targets.ts";
 import { toProjectPatch } from "./capture-config.ts";
+import { refreshEnvironmentPolicy } from "./environment-policy.ts";
 import { forbidden, requireSiteAdmin, resolveAuthorizedProject } from "./helpers.ts";
 import { runSwitchOffPass } from "./review-switch-off.ts";
 import {
@@ -163,6 +164,7 @@ export function registerProjects(app: ShelfRouter): void {
     );
     const updated = await new ProjectModel(getStore().db).update(project.id, toProjectPatch(body));
     await runSwitchOffPass(project, updated);
+    await refreshEnvironmentPolicy(project, updated);
     return c.json(updated);
   });
 

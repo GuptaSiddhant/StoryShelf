@@ -129,6 +129,9 @@
           "cancelSuperseded": {
             "type": "boolean"
           },
+          "strictEnvironment": {
+            "type": "boolean"
+          },
           "requireVerifiedDefault": {
             "type": "boolean"
           },
@@ -307,6 +310,9 @@
             "maximum": 20
           },
           "cancelSuperseded": {
+            "type": "boolean"
+          },
+          "strictEnvironment": {
             "type": "boolean"
           },
           "requireVerifiedDefault": {

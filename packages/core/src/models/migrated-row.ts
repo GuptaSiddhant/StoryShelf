@@ -11,3 +11,21 @@ export function isMigratedRow(
 ): boolean {
   return build.isDefault === true && snapshot.envChange?.startsWith(KNOWN_CHANGE_PREFIX) === true;
 }
+
+/** A change whose earlier environment was never recorded: unknown, so never a mismatch. */
+const UNKNOWN_CHANGE_PREFIX = '{"changed":["unknown"';
+
+/**
+ * Whether a snapshot row is an environment mismatch (ADR 0038): a build that is not a default-branch
+ * build was compared with a baseline from a known different capture environment.
+ */
+export function isMismatchRow(
+  snapshot: { envChange?: string | null | undefined },
+  build: { isDefault?: boolean | undefined },
+): boolean {
+  return (
+    build.isDefault === false &&
+    snapshot.envChange?.startsWith(KNOWN_CHANGE_PREFIX) === true &&
+    !snapshot.envChange.startsWith(UNKNOWN_CHANGE_PREFIX)
+  );
+}

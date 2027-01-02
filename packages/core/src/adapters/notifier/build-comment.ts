@@ -8,6 +8,7 @@ import {
 import { actionLinks, approvalsText, headlineOf } from "./build-comment-headline.ts";
 import { commitCode, utcTime } from "./build-comment-text.ts";
 import type { BuildCommentInput } from "./build-comment-types.ts";
+import { mismatchSection } from "./environment-mismatch.ts";
 
 export type {
   BuildCommentInput,
@@ -20,7 +21,7 @@ export const MAX_COMMENT_CHARS = 60_000;
 
 /**
  * Comment body (below the idempotency marker): a headline with one state, the links, the changed
- * stories, and a footer. An approved build shrinks to one line. A body over the cap loses rows of
+ * stories, and a footer. An approved build shrinks to one line, plus its environment mismatch if any. A body over the cap loses rows of
  * its lists (the `<details>` rows, then history), never its headline or links.
  */
 export function buildCommentMarkdown(input: BuildCommentInput): string {
@@ -39,7 +40,8 @@ function render(input: BuildCommentInput, hidden: number, history: number): stri
   const { emoji, text } = headlineOf(input);
   const links = actionLinks(input);
   if (input.status === "approved") {
-    return `### ${emoji} StoryShelf: ${text} · ${links}`;
+    const line = `### ${emoji} StoryShelf: ${text} · ${links}`;
+    return [line, ...mismatchSection(input.environmentMismatch)].join("\n\n");
   }
   const heading = `### ${emoji} StoryShelf: ${text}`;
   const approvals = approvalsText(input);
@@ -47,6 +49,7 @@ function render(input: BuildCommentInput, hidden: number, history: number): stri
     heading,
     links,
     ...(approvals === undefined ? [] : [approvals]),
+    ...mismatchSection(input.environmentMismatch),
     ...failedTestsSection(input.failedTests),
     ...changesSection(input.changes ?? [], hidden),
     ...removedSection(input.removed),
@@ -94,10 +97,13 @@ export function skippedCommentMarkdown(input: {
   buildUrl: string;
   /** The compared build's short commit and page; absent when that build no longer exists. */
   source?: { sha: string; url: string } | undefined;
+  /** The compared build is accepted, but its environment mismatch blocks the check. */
+  blocked?: boolean | undefined;
 }): string {
   const compared =
     input.source === undefined
       ? "a build that no longer exists"
       : `[${commitCode(input.source.sha)}](${input.source.url})`;
-  return `### ⏭️ StoryShelf: Skipped: no story changed since ${compared} · [Build](${input.buildUrl})`;
+  const blocked = input.blocked === true ? ", blocked by its environment mismatch" : "";
+  return `### ⏭️ StoryShelf: Skipped: no story changed since ${compared}${blocked} · [Build](${input.buildUrl})`;
 }
