@@ -12,6 +12,11 @@ Commands:
   check-storage   Read-only: report blobs, baseline images and snapshot images (current, baseline
                   copy, diff) of available builds that the database references but storage lacks
                   (--sample <n>; exits 1 when something is missing)
+  backup          Write the SQLite database and local storage to one .tar.gz while the server runs
+                  (--out <file or directory>; --keep <n> keeps the newest n archives in that
+                  directory, one directory per instance). Files in the data directory that are not
+                  StoryShelf storage are left out and named. Other databases and storage: use
+                  their own tools
   doctor          Check the installed @storyshelf/* packages and their peers, the instance module, its
                   settings and the schema level (no side effects)
   invite <email>  Invite someone: stage their account and print a one-time link, once (--name, --role
@@ -21,7 +26,7 @@ Commands:
   config migrate  Print the storyshelf.server.jsonc the current environment stands for, then the
                   secret variables that stay in the environment (names only, never values)
 
-purge, check-storage and doctor never migrate and start no job consumer, timer or replay; config
+purge, check-storage, backup and doctor never migrate and start no job consumer, timer or replay; config
 print and config migrate load no instance module at all.
 
 Configuration: storyshelf.server.jsonc, found through SHELF_SERVER_CONFIG_JSON (its content), then

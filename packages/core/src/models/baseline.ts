@@ -66,6 +66,19 @@ export interface BaselineTables {
   baselines: Table;
 }
 
+/** Refuse a fingerprint backfill when the row is no longer the one that was read. */
+function assertSameForBackfill(current: Baseline | null, read: Baseline): void {
+  if (
+    !current ||
+    current.projectId !== read.projectId ||
+    current.updatedAt !== read.updatedAt ||
+    current.sourceBuildId !== read.sourceBuildId ||
+    current.screenshotPath !== read.screenshotPath ||
+    current.fingerprint !== read.fingerprint
+  )
+    throw new BaselineWriteConflict("Baseline changed during fingerprint backfill; retry");
+}
+
 /** Data operations for baseline screenshots. */
 export class BaselineModel {
   private readonly tables: BaselineTables;
@@ -191,20 +204,15 @@ export class BaselineModel {
             this.tables.baselines,
             baseline.id,
           )) as unknown as Baseline | null;
-          if (
-            !current ||
-            current.projectId !== baseline.projectId ||
-            current.updatedAt !== baseline.updatedAt ||
-            current.sourceBuildId !== baseline.sourceBuildId ||
-            current.screenshotPath !== baseline.screenshotPath ||
-            current.fingerprint !== baseline.fingerprint
-          )
-            throw new BaselineWriteConflict("Baseline changed during fingerprint backfill; retry");
+          assertSameForBackfill(current, baseline);
           await tx.update(this.tables.baselines, baseline.id, { infraHash, fingerprint });
         },
       );
       return;
     }
+    // No transaction to fence in: the narrowest window is a check right before the write.
+    const current = await this.db.get(this.tables.baselines, baseline.id);
+    assertSameForBackfill(current as unknown as Baseline | null, baseline);
     await this.db.update(this.tables.baselines, baseline.id, { infraHash, fingerprint });
   }
 

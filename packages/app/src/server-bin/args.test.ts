@@ -87,3 +87,22 @@ describe("parseServerArgs: config", () => {
     expect(parseServerArgs(["config", "print", "--name", "x"])).toMatchObject({ kind: "error" });
   });
 });
+
+describe("parseServerArgs: backup", () => {
+  it("takes --out and --keep", () => {
+    expect(parseServerArgs(["backup", "--out", "/backups", "--keep", "7"])).toEqual({
+      kind: "run",
+      command: "backup",
+      flags: { out: "/backups", keep: 7 },
+    });
+  });
+
+  it("needs --out, a positive --keep, and keeps both to backup", () => {
+    expect(parseServerArgs(["backup"])).toMatchObject({ kind: "error" });
+    expect(parseServerArgs(["backup", "--out", "x", "--keep", "0"])).toMatchObject({
+      kind: "error",
+    });
+    expect(parseServerArgs(["purge", "--out", "x"])).toMatchObject({ kind: "error" });
+    expect(parseServerArgs(["purge", "--keep", "1"])).toMatchObject({ kind: "error" });
+  });
+});

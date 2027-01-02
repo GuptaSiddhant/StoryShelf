@@ -6,6 +6,7 @@ export const SERVER_COMMANDS = [
   "migrate",
   "purge",
   "check-storage",
+  "backup",
   "doctor",
   "invite",
   "config",
@@ -28,6 +29,10 @@ export interface ServerFlags {
   ttlDays?: number;
   /** `check-storage`: check only the newest n builds. */
   sample?: number;
+  /** `backup`: the archive to write, or the directory to write it into. */
+  out?: string;
+  /** `backup`: how many archives to keep in the `--out` directory. */
+  keep?: number;
   /** `invite`: the display name (default: the part of the email before the `@`). */
   name?: string;
   /** `invite`: the site role (default `member`). */
@@ -58,6 +63,8 @@ const OPTIONS = {
   port: { type: "string" },
   "ttl-days": { type: "string" },
   sample: { type: "string" },
+  out: { type: "string" },
+  keep: { type: "string" },
   name: { type: "string" },
   role: { type: "string" },
   help: { type: "boolean", short: "h" },
@@ -79,6 +86,8 @@ interface RawValues {
   port?: string | undefined;
   "ttl-days"?: string | undefined;
   sample?: string | undefined;
+  out?: string | undefined;
+  keep?: string | undefined;
   name?: string | undefined;
   role?: string | undefined;
 }
@@ -89,6 +98,7 @@ function flagsOf(values: RawValues): ServerFlags | Error {
     port: positiveInt("port", values.port),
     ttlDays: positiveInt("ttl-days", values["ttl-days"]),
     sample: positiveInt("sample", values.sample),
+    keep: positiveInt("keep", values.keep),
   };
   const bad = Object.values(parsed).find((value) => value instanceof Error);
   if (bad instanceof Error) return bad;
@@ -96,6 +106,7 @@ function flagsOf(values: RawValues): ServerFlags | Error {
     ...(values.dir === undefined ? {} : { dir: values.dir }),
     ...(values.entry === undefined ? {} : { entry: values.entry }),
     ...(values.watch === true ? { watch: true } : {}),
+    ...(values.out === undefined ? {} : { out: values.out }),
     ...(values.name === undefined ? {} : { name: values.name }),
     ...(values.role === undefined ? {} : { role: values.role }),
   };
@@ -143,6 +154,16 @@ function configProblem(flags: ServerFlags, action: string | undefined): string |
   return undefined;
 }
 
+/** `backup` needs `--out`, and `--out` and `--keep` belong to it; the problem, if any. */
+function backupProblem(command: ServerCommand, flags: ServerFlags): string | undefined {
+  if (command === "backup") {
+    return flags.out ? undefined : "backup needs --out <file or directory>";
+  }
+  return flags.out === undefined && flags.keep === undefined
+    ? undefined
+    : "--out and --keep are only for `backup`";
+}
+
 /** Bind `invite`'s email or `config`'s action into `flags`; the problem with the flags, if any. */
 function commandProblem(
   command: ServerCommand,
@@ -170,7 +191,8 @@ function runOf(
 ): ParsedArgs {
   const flags = flagsOf(parsed.values);
   if (flags instanceof Error) return { kind: "error", message: flags.message };
-  const problem = commandProblem(command, flags, parsed.positionals[1]);
+  const problem =
+    backupProblem(command, flags) ?? commandProblem(command, flags, parsed.positionals[1]);
   return problem === undefined
     ? { kind: "run", command, flags }
     : { kind: "error", message: problem };

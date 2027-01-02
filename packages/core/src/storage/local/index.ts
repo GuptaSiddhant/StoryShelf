@@ -25,6 +25,7 @@ export function createLocalStorage(dataDir: string): StorageAdapter {
       kind: "local",
       category: "storage",
     },
+    localDirectory: root,
     lifecycle: {
       setup: async () => {
         await mkdir(root, { recursive: true });

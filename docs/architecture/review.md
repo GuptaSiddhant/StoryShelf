@@ -72,7 +72,10 @@ leaves the rest null, never the replaced image's. Approval reads it from the sna
 (`snapshotEnvironment`): the row's `infraHash`, plus whichever recorded fingerprint hashes to it (the
 capture's or the compared baseline's in `comparisonMetadata`, or `envChange.to`). A first capture with
 nothing to compare against records no fingerprint, so its approved baseline has the hash only. The
-next default-branch capture backfills it; a feature-branch capture does not.
+next default-branch capture backfills it. A feature-branch capture backfills only its own branch's
+baseline, and only when its hash equals the baseline's `infraHash` (the same environment); a baseline
+inherited from the default branch is never written, and no backfill changes an image, a source build or
+a snapshot status.
 
 **Reporting a migration (ADR 0038).** A migrated snapshot keeps the stored status `unchanged`, because
 it needs no decision, but it is not evidence of equal pixels. `envChange.migration.compared` says
