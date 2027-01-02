@@ -10,7 +10,7 @@
  *   runs one more pass;
  * - the holder ended meanwhile: the key is free, so the request becomes a job of its own.
  */
-import { isTerminalJob } from "../../models/capture-job.ts";
+import { isTerminalJob, parseAttemptRowId } from "../../models/capture-job.ts";
 import type { CaptureJobRow, CaptureJobStatus } from "../../schema/capture-job.ts";
 import { ulid } from "../../utils/ulid.ts";
 import { isoAt } from "./clock.ts";
@@ -90,8 +90,10 @@ async function covered(rt: QueueRuntime, holder: CaptureJobRow): Promise<boolean
  * a second step ({@link startSuccessor}); a crash between the two loses the request, and that gap
  * is the price of a database with no transactions or only sequential ones (`metadata.transactions`).
  *
- * A job that ended another way since it was read (a cancel, a late holder) keeps that end: whoever
- * wrote it handed the key over and told the host, so nothing more happens here.
+ * The write carries the attempt number the caller ends the job for: `attempt`'s, else the one `row`
+ * was read on. A job that went to a later attempt since (the caller's lease ran out) is that
+ * attempt's to end, and one that ended another way (a cancel) keeps that end: nothing more happens
+ * here in either case.
  *
  * `row` is the job row as read before the write; the key is gone from the row once it ends.
  * `attempt` is the attempt that ran the job: with transactions it ends in the same commit (a
@@ -104,11 +106,13 @@ export async function finishJob(
   error: string | null = null,
   attempt?: { id: string; error?: string | null },
 ): Promise<void> {
+  const held = attempt === undefined ? row.attempt : parseAttemptRowId(attempt.id)?.attempt;
   const ended = await rt.model.endJob(
     row.jobId,
     {
       status,
       error,
+      held,
       ...(attempt === undefined ? {} : { attempt: { ...attempt, status } }),
     },
     isoAt(rt),
@@ -117,7 +121,7 @@ export async function finishJob(
     if (attempt !== undefined) {
       await rt.model.finishAttempt(attempt.id, status, isoAt(rt), attempt.error ?? null);
     }
-    if (!(await rt.model.finishJob(row.jobId, status, isoAt(rt), error))) return;
+    if (!(await rt.model.finishJob(row.jobId, status, isoAt(rt), error, held))) return;
     await startSuccessor(rt, row);
   } else {
     if (!ended.applied) return;
