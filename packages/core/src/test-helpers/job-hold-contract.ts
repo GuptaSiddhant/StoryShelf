@@ -3,7 +3,7 @@
  * its attempt holds the job and changes nothing once a later attempt does. Every case runs the
  * adapter's own SQL, since the condition is a subquery on `capture_jobs` inside the same `UPDATE`.
  */
-import { describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { DatabaseAdapter } from "../adapters/database.ts";
 import { createShelfLogger } from "../logger.ts";
 import { BuildModel } from "../models/build.ts";
@@ -32,9 +32,26 @@ interface World {
   stale: JobHold;
 }
 
-async function setUp(make: JobHoldDatabaseFactory): Promise<World> {
-  const db = await make();
-  await db.lifecycle?.setup({ config: {}, logger: createShelfLogger({ level: "silent" }) });
+/** The suite's one database: starting an engine and migrating it is the slow part of these tests. */
+type Shared = () => DatabaseAdapter;
+
+const ENGINE_START_MS = 60_000;
+
+function sharedDatabase(make: JobHoldDatabaseFactory): Shared {
+  let db: DatabaseAdapter | undefined;
+  beforeAll(async () => {
+    db = await make();
+    await db.lifecycle?.setup({ config: {}, logger: createShelfLogger({ level: "silent" }) });
+  }, ENGINE_START_MS);
+  afterAll(async () => {
+    await db?.lifecycle?.teardown?.();
+  });
+  return () => db!;
+}
+
+/** A project, build and job of the test's own, so the tests can share the database. */
+async function setUp(shared: Shared): Promise<World> {
+  const db = shared();
   const project = await createTestProject(db, db.tables);
   const build = await createTestBuild(db, db.tables, project.id);
   const jobs = new CaptureJobModel(db);
@@ -209,10 +226,11 @@ export function jobHoldContractSuite(
   options: { uniqueIndexes?: boolean } = {},
 ): void {
   describe(`job hold contract: ${label}`, () => {
+    const shared = sharedDatabase(make);
     it.each([...STATUS_WRITES, ...FIELD_WRITES, ...SHARD_WRITES])(
       "writes $name for the attempt that holds the job, and nothing for an earlier one",
       async ({ prepare, write, read }) => {
-        const w = await setUp(make);
+        const w = await setUp(shared);
         const id = await prepare(w);
         const before = await read(w, id);
 
@@ -223,16 +241,16 @@ export function jobHoldContractSuite(
         expect(await read(w, id)).not.toEqual(before);
       },
     );
-    holdCases(make);
-    finalizeClaimCases(make);
-    snapshotCases(make);
-    if (options.uniqueIndexes !== false) replacedSnapshotCase(make);
+    holdCases(shared);
+    finalizeClaimCases(shared);
+    snapshotCases(shared);
+    if (options.uniqueIndexes !== false) replacedSnapshotCase(shared);
   });
 }
 
-function holdCases(make: JobHoldDatabaseFactory): void {
+function holdCases(shared: Shared): void {
   it("is lost to a later attempt, to the job's end and to a requeue, and kept by an exhausted-hook run", async () => {
-    const w = await setUp(make);
+    const w = await setUp(shared);
     expect(await w.stale.lost()).toBe(true);
     expect(await w.current.lost()).toBe(false);
     await expect(w.stale.check()).rejects.toThrow(JobHoldLostError);
@@ -248,7 +266,7 @@ function holdCases(make: JobHoldDatabaseFactory): void {
   });
 
   it("is lost once the job was queued again", async () => {
-    const w = await setUp(make);
+    const w = await setUp(shared);
     await w.jobs.requeue(w.jobId, now(), "boom", now(), 2);
     expect(await w.current.lost()).toBe(true);
     await capturing(w);
@@ -256,9 +274,9 @@ function holdCases(make: JobHoldDatabaseFactory): void {
   });
 }
 
-function finalizeClaimCases(make: JobHoldDatabaseFactory): void {
+function finalizeClaimCases(shared: Shared): void {
   it("lets a later attempt take over the finalize claim of an earlier one at once, and only once", async () => {
-    const w = await setUp(make);
+    const w = await setUp(shared);
     await oneShard(w);
     const older = shards(w, w.stale);
     expect(await older.claimFinalize(w.projectId, w.buildId)).toBe(true);
@@ -279,7 +297,7 @@ function finalizeClaimCases(make: JobHoldDatabaseFactory): void {
   });
 
   it("gives a finalize claim up so that exactly one of the next runs takes it", async () => {
-    const w = await setUp(make);
+    const w = await setUp(shared);
     await oneShard(w);
     const first = shards(w, w.current);
     expect(await first.claimFinalize(w.projectId, w.buildId)).toBe(true);
@@ -293,9 +311,9 @@ function finalizeClaimCases(make: JobHoldDatabaseFactory): void {
   });
 }
 
-function snapshotCases(make: JobHoldDatabaseFactory): void {
+function snapshotCases(shared: Shared): void {
   it("keeps the snapshot of the run that holds the job, and none of a run that lost it", async () => {
-    const w = await setUp(make);
+    const w = await setUp(shared);
     const model = (hold: JobHold): SnapshotModel => new SnapshotModel(w.db, undefined, hold);
     const shots = async (): Promise<string[]> =>
       (await new SnapshotModel(w.db).listByBuild(w.buildId)).map((row) => row.screenshotPath);
@@ -315,9 +333,9 @@ function snapshotCases(make: JobHoldDatabaseFactory): void {
   });
 }
 
-function replacedSnapshotCase(make: JobHoldDatabaseFactory): void {
+function replacedSnapshotCase(shared: Shared): void {
   it("replaces a snapshot an earlier attempt left in the way of the holder's", async () => {
-    const w = await setUp(make);
+    const w = await setUp(shared);
     await oneSnapshot(w);
     const other = { ...SNAPSHOT, viewportName: "mobile" };
     await new SnapshotModel(w.db).create(w.projectId, w.buildId, other);
