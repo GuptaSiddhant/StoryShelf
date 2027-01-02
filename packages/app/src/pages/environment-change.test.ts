@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
+  describeChange,
   environmentChangeOf,
+  isMigrated,
   labelOf,
+  migrationOutcome,
   summariseEnvironmentChanges,
   summarisePartlyUnknown,
 } from "./environment-change.ts";
@@ -91,5 +94,50 @@ describe("components compared as unknown across measurement versions", () => {
         { envChange: null },
       ]),
     ).toEqual({ count: 2, fields: ["installed fonts", "host platform"] });
+  });
+});
+
+const migrated = (compared: boolean, diffRatio: number | null, diffPassed: boolean | null) => ({
+  envChange: JSON.stringify({
+    changed: ["browserVersion"],
+    from: fingerprint("124"),
+    to: fingerprint("126"),
+    migration: { compared },
+  }),
+  diffRatio,
+  diffPassed,
+});
+
+describe("environment migrations", () => {
+  const main = { isDefault: true };
+
+  it("recognises a recorded migration anywhere, and an older row by its default-branch build", () => {
+    expect(isMigrated(migrated(true, 0, true))).toBe(true);
+    expect(isMigrated(change("124", "126"))).toBe(false);
+    expect(isMigrated(change("124", "126"), main)).toBe(true);
+    expect(isMigrated(change("124", "126"), { isDefault: false })).toBe(false);
+  });
+
+  it("never counts an unknown component as a migration", () => {
+    expect(isMigrated(unknownOnly(["fontsHash"]), main)).toBe(false);
+    expect(isMigrated({ envChange: null }, main)).toBe(false);
+  });
+
+  it("sorts the differences by size and keeps the uncompared apart from the equal", () => {
+    const small = migrated(true, 0.02, false);
+    const large = migrated(true, 0.4, false);
+    const legacy = { ...change("124", "126"), diffRatio: 0, diffPassed: true };
+    const rows = [small, migrated(true, 0, true), large, migrated(false, null, null), legacy];
+    expect(migrationOutcome(rows, main)).toEqual({
+      count: 5,
+      different: [large, small],
+      within: 1,
+      notCompared: 2,
+    });
+  });
+
+  it("names the values that read as one, and only the component otherwise", () => {
+    const read = environmentChangeOf(change("124", "126", ["browserVersion", "fontsHash"]));
+    expect(read && describeChange(read)).toBe("browser version (124 → 126), installed fonts");
   });
 });

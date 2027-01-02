@@ -50,6 +50,8 @@ export interface BuildCommentInput {
   removed?: readonly string[] | undefined;
   /** Names of failing Storybook tests; they block the merge. */
   failedTests?: readonly string[] | undefined;
+  /** Snapshots whose baseline moved to a new capture environment; they are not called unchanged. */
+  migrated?: number | undefined;
   /** Accessibility findings, a count only: they never change the headline. */
   a11yCount?: number | undefined;
   /** Who gave the verdict; shown for an approved or rejected build. */

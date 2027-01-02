@@ -1,8 +1,4 @@
-import {
-  worstStatus,
-  type ComponentHistoryRow,
-  type ComponentPresence,
-} from "@storyshelf/core/models";
+import type { ComponentHistoryRow, ComponentPresence } from "@storyshelf/core/models";
 import type { Build, Project } from "@storyshelf/core/schema";
 import { createUrlBuilder } from "@storyshelf/core/urls";
 import type { HtmlEscapedString } from "hono/utils/html";
@@ -24,8 +20,6 @@ import {
   Tabs,
   Thumbnail,
   VStack,
-  statusLabel,
-  statusTone,
 } from "../ui/components.tsx";
 import {
   snapshotCardBody,
@@ -45,6 +39,7 @@ import {
   showBuildHref,
 } from "./component-stories.tsx";
 import { DesignReferences, DesignStrip, type DesignItem } from "./design-links.tsx";
+import { rollupState, snapshotState, stateOf } from "./snapshot-state.ts";
 type Rendered = HtmlEscapedString | Promise<HtmlEscapedString>;
 
 /** Tabs of the component page. */
@@ -187,12 +182,15 @@ function HeaderMeta(props: { data: ComponentPageData }): Rendered {
   if (!captured) {
     return <>{counts}</>;
   }
-  const status = worstStatus(captured.groups.map((group) => group.primary.status));
+  const state = rollupState(
+    captured.groups.map((group) => group.primary),
+    captured.shownBuild,
+  );
   const modes = new Set(captured.groups.map((group) => group.modeKey)).size;
   return (
     <>
-      <Badge tone={statusTone(status)} icon>
-        {statusLabel(status)}
+      <Badge tone={state.tone} icon>
+        {state.label}
       </Badge>{" "}
       on {captured.shownBuild.gitBranch} · {captured.shownBuild.gitSha.slice(0, 7)} · {counts} ·{" "}
       {modes} {modes === 1 ? "mode" : "modes"}
@@ -261,8 +259,8 @@ function StatesTab(props: { data: ComponentPageData }): Rendered {
             <div class={snapshotCardHead}>
               <strong>{group.primary.storyName}</strong>
               <span class={snapshotCardMeta}>
-                <Badge tone={statusTone(group.primary.status)}>
-                  {statusLabel(group.primary.status)}
+                <Badge tone={snapshotState(group.primary, shownBuild).tone}>
+                  {snapshotState(group.primary, shownBuild).label}
                 </Badge>{" "}
                 {snapshotVariant(group.primary)}
               </span>
@@ -328,6 +326,7 @@ function CapturedHistory(props: {
 
 function CapturedRow(props: { row: ComponentHistoryRow; data: ComponentPageData }): Rendered {
   const { row, data } = props;
+  const state = stateOf(row.status, row.migrated);
   const urls = createUrlBuilder("/", data.publishedBaseDomain);
   const slug = data.project.slug;
   return (
@@ -341,7 +340,7 @@ function CapturedRow(props: { row: ComponentHistoryRow; data: ComponentPageData 
         {row.changedStates} / {row.states}
       </td>
       <td>
-        <Badge tone={statusTone(row.status)}>{statusLabel(row.status)}</Badge>
+        <Badge tone={state.tone}>{state.label}</Badge>
       </td>
       <td>
         <HStack>

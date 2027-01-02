@@ -757,6 +757,10 @@
           "inherited": {
             "type": "boolean"
           },
+          "envChange": {
+            "type": "string",
+            "nullable": true
+          },
           "a11yViolations": {
             "type": "string",
             "nullable": true

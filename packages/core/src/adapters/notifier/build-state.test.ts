@@ -85,6 +85,17 @@ describe("statusesForBuild: the testing status", () => {
     });
     expect(gate(set)?.description).toBe("Review closed: no visual changes");
   });
+
+  it("counts environment migrations instead of claiming no visual changes", () => {
+    const envChange = JSON.stringify({ changed: ["browserVersion"], from: null, to: {} });
+    const set = run({
+      build: { status: "approved", snapshotCount: 3, changedCount: 0, isDefault: true },
+      changes: [1, 2, 3].map((id) =>
+        change(id, { status: "unchanged", ...(id < 3 ? { envChange } : {}) }),
+      ),
+    });
+    expect(gate(set)?.description).toBe("Review closed: 2 environment migrations");
+  });
 });
 
 const unchanged = (from: number, count: number) =>

@@ -88,15 +88,23 @@ export function removedSection(titles: readonly string[] | undefined): string[] 
   ];
 }
 
+/** What a compared build did not put up for review: the unchanged, and the environment migrations. */
+function comparedParts(input: BuildCommentInput): string[] {
+  if (!input.testing || !["reviewing", "approved", "rejected"].includes(input.status)) {
+    return [];
+  }
+  const migrated = input.migrated ?? 0;
+  const unchanged = input.counts.snapshotCount - input.counts.changedCount - migrated;
+  return [
+    ...(unchanged > 0 ? [`${String(unchanged)} unchanged`] : []),
+    ...(migrated > 0 ? [plural(migrated, "environment migration")] : []),
+  ];
+}
+
 /** `117 unchanged · 2 a11y findings · 1 earlier build`: the summary of the closing details block. */
 export function detailsSummary(input: BuildCommentInput): string | undefined {
-  const { counts } = input;
   const parts = [
-    ...(input.testing &&
-    ["reviewing", "approved", "rejected"].includes(input.status) &&
-    counts.snapshotCount > counts.changedCount
-      ? [`${String(counts.snapshotCount - counts.changedCount)} unchanged`]
-      : []),
+    ...comparedParts(input),
     ...((input.a11yCount ?? 0) > 0 ? [plural(input.a11yCount ?? 0, "a11y finding")] : []),
     ...((input.earlier?.length ?? 0) > 0
       ? [plural(input.earlier?.length ?? 0, "earlier build")]

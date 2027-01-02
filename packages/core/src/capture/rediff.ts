@@ -5,6 +5,7 @@ import type { StorageAdapter } from "../adapters/storage.ts";
 import type { Logger } from "../logger.ts";
 import { NO_BASELINE } from "../models/baseline-status.ts";
 import { BaselineModel } from "../models/baseline.ts";
+import { isMigratedRow } from "../models/migrated-row.ts";
 import { SnapshotModel } from "../models/snapshot.ts";
 import type { Baseline } from "../schema/baseline.ts";
 import type { Build } from "../schema/build.ts";
@@ -53,7 +54,7 @@ const REDIFFABLE_SNAPSHOT_STATUSES: ReadonlySet<string> = new Set(["new", "chang
  * Re-diff the build's undecided snapshots against the baselines that apply today.
  *
  * Approved and rejected snapshots are decisions and stay untouched; inherited snapshots were never
- * rendered. The caller refreshes the build rollup afterwards.
+ * rendered, and an environment migration keeps the comparison with the image it replaced. The caller refreshes the build rollup afterwards.
  */
 export async function rediffBuild(
   deps: RediffDeps,
@@ -62,7 +63,11 @@ export async function rediffBuild(
 ): Promise<RediffResult> {
   const snapshots = new SnapshotModel(deps.db);
   const rows = (await snapshots.listByBuild(build.id)).filter(
-    (row) => !row.inherited && REDIFFABLE_SNAPSHOT_STATUSES.has(row.status),
+    (row) =>
+      !row.inherited &&
+      REDIFFABLE_SNAPSHOT_STATUSES.has(row.status) &&
+      // Its own image is the baseline now: a re-diff would replace what the migration changed with 0.
+      !isMigratedRow(row, build),
   );
   const outcomes = await mapLimit(
     rows,

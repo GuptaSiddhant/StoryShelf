@@ -1,5 +1,5 @@
 import { createShelfAuth } from "@storyshelf/auth";
-import { UserModel } from "@storyshelf/core/models";
+import { BuildModel, ProjectModel, SnapshotModel, UserModel } from "@storyshelf/core/models";
 import { makeDatabase, makeStorage, fakeImageEngine } from "@storyshelf/core/test-helpers";
 import { createSqliteDatabase } from "@storyshelf/db/sqlite";
 import { pino } from "pino";
@@ -245,6 +245,48 @@ describe("admin system page: default-branch verification (#910)", () => {
     expect(html).toContain("Default-branch builds counted unverified");
     expect(html).toContain('href="/projects/trusting/settings/tests"');
     expect(html).not.toContain('href="/projects/verified/settings/tests"');
+  });
+});
+
+describe("admin system page: environment migrations (#327)", () => {
+  it("names the projects whose baselines recently moved to a new capture environment", async () => {
+    const { db } = makeDatabase();
+    const { storage } = makeStorage();
+    const app = createShelfApp({
+      database: db,
+      storage,
+      logger: silentLogger,
+      testing: { runner: inProcessRunner() },
+    });
+    await app.lifecycle.setup();
+    const project = await new ProjectModel(db).create({ name: "Web" });
+    const build = await new BuildModel(db).create(project.id, {
+      gitBranch: "main",
+      gitSha: "a",
+      isDefault: true,
+    });
+    const snapshot = await new SnapshotModel(db).create(project.id, build.id, {
+      storyId: "a",
+      storyName: "A",
+      storyTitle: "A",
+      screenshotPath: "a.png",
+      viewportName: "desktop",
+      viewportWidth: 1280,
+      viewportHeight: 720,
+    });
+    const title = "Baselines migrated to a new capture environment";
+    expect(await (await app.request("/admin")).text()).not.toContain(title);
+
+    const envChange = JSON.stringify({ changed: ["browserVersion"], from: null, to: {} });
+    await new SnapshotModel(db).update(snapshot.id, { envChange });
+    const html = await (await app.request("/admin")).text();
+    expect(html).toContain(title);
+    expect(html).toContain(`href="/projects/web/builds/${build.id}/diff"`);
+    expect(html).toContain("1 snapshot)");
+    // The builds list counts it too.
+    expect(await (await app.request("/projects/web/builds")).text()).toContain(
+      "1 environment migration",
+    );
   });
 });
 

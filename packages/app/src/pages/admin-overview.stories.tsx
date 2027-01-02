@@ -50,6 +50,17 @@ export const UnverifiedDefaultBranch = pageStory(() =>
   ),
 );
 
+export const EnvironmentMigrations = pageStory(() =>
+  renderAdminOverviewPage(
+    adminData({
+      migrations: [
+        { name: "Design system", slug: "design-system", snapshots: 212, latestBuildId: "01JB1" },
+        { name: "Web app", slug: "web-app", snapshots: 1, latestBuildId: "01JB2" },
+      ],
+    }),
+  ),
+);
+
 export const IntegrationsTurnedOffChannels = pageStory(() =>
   renderAdminOverviewPage(
     adminData({

@@ -1,23 +1,35 @@
 import type { Build, Project, Snapshot } from "@storyshelf/core/schema";
 import type { HtmlEscapedString } from "hono/utils/html";
 import { Alert } from "../ui/components.tsx";
+import { diffPercent, snapshotPageUrl, snapshotVariant } from "./build-diff-model.ts";
 import { StaleBaselineLine } from "./build-diff-stale.tsx";
 import {
+  MIGRATED_LABEL,
+  describeChange,
   environmentChangeOf,
+  isMigrated,
   labelOf,
+  migrationCompared,
+  migrationOutcome,
   summariseEnvironmentChanges,
   summarisePartlyUnknown,
+  type EnvironmentChangeSummary,
 } from "./environment-change.ts";
 /**
  * Build-level note: some snapshots were captured in a different environment than their baseline.
- * The default branch migrates them without a diff; a feature branch still diffs them (ADR 0005).
+ * The default branch migrates them (ADR 0038); a feature branch diffs them for review (ADR 0005).
  */
 export function EnvironmentChangeNotice(props: {
+  project: Project;
+  build: Build;
   snapshots: readonly Snapshot[];
-  migrated: boolean;
 }): HtmlEscapedString | Promise<HtmlEscapedString> | null {
   const unknown = summarisePartlyUnknown(props.snapshots);
-  const changed = <EnvironmentMigrationNotice {...props} />;
+  const changed = props.build.isDefault ? (
+    <EnvironmentMigrationNotice {...props} />
+  ) : (
+    <EnvironmentMismatchNotice snapshots={props.snapshots} />
+  );
   return unknown ? (
     <>
       {changed}
@@ -43,30 +55,90 @@ function PartlyUnknownNotice(props: {
   );
 }
 
+/** "the browser version, installed fonts changed (124 → 126)". */
+function whatChanged(summary: EnvironmentChangeSummary): string {
+  const { fields, browserVersion } = summary;
+  return `the ${fields.join(", ")} changed${
+    browserVersion ? ` (${browserVersion.from} → ${browserVersion.to})` : ""
+  }`;
+}
+
+/** How many of the most different migrated snapshots the notice links to. */
+const LINKED_DIFFERENCES = 5;
+
+/** A default-branch build: how many baselines migrated, and what the comparisons showed. */
 function EnvironmentMigrationNotice(props: {
+  project: Project;
+  build: Build;
   snapshots: readonly Snapshot[];
-  migrated: boolean;
+}): HtmlEscapedString | Promise<HtmlEscapedString> | null {
+  const { project, build, snapshots } = props;
+  const summary = summariseEnvironmentChanges(snapshots);
+  if (!summary) {
+    return null;
+  }
+  const outcome = migrationOutcome(snapshots, build);
+  return (
+    <Alert tone="info" title={MIGRATED_LABEL}>
+      <p>
+        {outcome.count} of {snapshots.length} {snapshots.length === 1 ? "snapshot" : "snapshots"} in
+        this build moved {outcome.count === 1 ? "its baseline" : "their baselines"} to a new capture
+        environment without review, because {whatChanged(summary)}. Baselines this build did not
+        capture keep their earlier environment.
+      </p>
+      <p>
+        Compared with the previous images: {outcome.different.length} differ, {outcome.within}{" "}
+        within tolerance, {outcome.notCompared} not compared. A difference may come from the
+        environment or from the code.
+      </p>
+      <LargestDifferences project={project} build={build} different={outcome.different} />
+    </Alert>
+  );
+}
+
+/** Links to the migrated snapshots that differ most: where a masked regression would show. */
+function LargestDifferences(props: {
+  project: Project;
+  build: Build;
+  different: readonly Snapshot[];
+}): HtmlEscapedString | Promise<HtmlEscapedString> | null {
+  const { project, build, different } = props;
+  if (different.length === 0) {
+    return null;
+  }
+  return (
+    <p>
+      Largest differences:{" "}
+      {different
+        .slice(0, LINKED_DIFFERENCES)
+        .map((snapshot, index): HtmlEscapedString | Promise<HtmlEscapedString> => (
+          <span key={snapshot.id}>
+            {index > 0 ? ", " : ""}
+            <a href={snapshotPageUrl(project, build, snapshot.id)}>
+              {snapshot.storyTitle} / {snapshot.storyName}
+            </a>{" "}
+            ({snapshotVariant(snapshot)}, {diffPercent(snapshot)})
+          </span>
+        ))}
+    </p>
+  );
+}
+
+/** Any other branch: the snapshots were diffed, against a baseline of another environment. */
+function EnvironmentMismatchNotice(props: {
+  snapshots: readonly Snapshot[];
 }): HtmlEscapedString | Promise<HtmlEscapedString> | null {
   const summary = summariseEnvironmentChanges(props.snapshots);
   if (!summary) {
     return null;
   }
-  const { count, fields, browserVersion } = summary;
-  const what = `the ${fields.join(", ")} changed${
-    browserVersion ? ` (${browserVersion.from} → ${browserVersion.to})` : ""
-  }`;
-  return props.migrated ? (
-    <Alert tone="info" title="Capture environment changed">
-      {count} {count === 1 ? "snapshot was" : "snapshots were"} accepted without a pixel diff
-      because {what}. The same code renders differently here, so a diff would only show the
-      environment. The baselines were updated to match.
-    </Alert>
-  ) : (
+  const { count } = summary;
+  return (
     <Alert tone="info" title="Capture environment changed">
       {count} {count === 1 ? "snapshot was" : "snapshots were"} compared against a baseline from a
-      different capture environment: {what}. A difference may come from the environment rather than
-      the code; once the default branch captures in the new environment, a rebuild compares like
-      with like.
+      different capture environment: {whatChanged(summary)}. A difference may come from the
+      environment rather than the code; once the default branch captures in the new environment, a
+      rebuild compares like with like.
     </Alert>
   );
 }
@@ -74,7 +146,7 @@ function EnvironmentMigrationNotice(props: {
 /** Per-snapshot note shown above the viewer for a snapshot whose capture environment changed. */
 export function EnvironmentChangeSnapshotNotice(props: {
   snapshot: Pick<Snapshot, "envChange">;
-  migrated: boolean;
+  build: Pick<Build, "isDefault">;
 }): HtmlEscapedString | Promise<HtmlEscapedString> | null {
   const change = environmentChangeOf(props.snapshot);
   if (!change) {
@@ -85,12 +157,15 @@ export function EnvironmentChangeSnapshotNotice(props: {
   if (change.changed.length === 0) {
     return note;
   }
-  const what = change.changed.map((field) => labelOf(field)).join(", ");
+  const what = describeChange(change);
   return (
     <>
-      {props.migrated ? (
-        <Alert tone="info" title="No diff: capture environment changed">
-          This snapshot was not compared pixel by pixel. What changed: {what}.
+      {isMigrated(props.snapshot, props.build) ? (
+        <Alert tone="info" title={MIGRATED_LABEL}>
+          The baseline moved to this capture without review because the environment changed: {what}.{" "}
+          {migrationCompared(props.snapshot)
+            ? "The previous image is compared below; a difference may come from the environment or from the code."
+            : "No pixel comparison with the previous image is available."}
         </Alert>
       ) : (
         <Alert tone="info" title="Capture environment changed">
@@ -123,7 +198,7 @@ export function ReviewNotices(props: {
           canReview={canReview}
         />
       ) : null}
-      <EnvironmentChangeNotice snapshots={snapshots} migrated={build.isDefault} />
+      <EnvironmentChangeNotice project={project} build={build} snapshots={snapshots} />
     </>
   );
 }
