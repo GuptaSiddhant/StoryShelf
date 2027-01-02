@@ -43,6 +43,10 @@ export {
   type BuildLifecycleDatabaseFactory,
 } from "./build-lifecycle-contract.ts";
 export {
+  jobLifecycleContractSuite,
+  type JobLifecycleDatabaseFactory,
+} from "./job-lifecycle-contract.ts";
+export {
   buildReferenceContractSuite,
   type BuildReferenceContractFixture,
   type BuildReferenceContractFixtureRunner,

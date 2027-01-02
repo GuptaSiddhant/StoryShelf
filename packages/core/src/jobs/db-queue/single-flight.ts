@@ -90,6 +90,9 @@ async function covered(rt: QueueRuntime, holder: CaptureJobRow): Promise<boolean
  * a second step ({@link startSuccessor}); a crash between the two loses the request, and that gap
  * is the price of a database with no transactions or only sequential ones (`metadata.transactions`).
  *
+ * A job that ended another way since it was read (a cancel, a late holder) keeps that end: whoever
+ * wrote it handed the key over and told the host, so nothing more happens here.
+ *
  * `row` is the job row as read before the write; the key is gone from the row once it ends.
  * `attempt` is the attempt that ran the job: with transactions it ends in the same commit (a
  * rollback keeps its lease, so the job is redelivered); without them it ends first.
@@ -114,9 +117,10 @@ export async function finishJob(
     if (attempt !== undefined) {
       await rt.model.finishAttempt(attempt.id, status, isoAt(rt), attempt.error ?? null);
     }
-    await rt.model.finishJob(row.jobId, status, isoAt(rt), error);
+    if (!(await rt.model.finishJob(row.jobId, status, isoAt(rt), error))) return;
     await startSuccessor(rt, row);
   } else {
+    if (!ended.applied) return;
     announceSuccessor(rt, ended.successor);
   }
   await notifyEnded(rt, row);
