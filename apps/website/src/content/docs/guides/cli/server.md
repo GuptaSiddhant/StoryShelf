@@ -68,6 +68,7 @@ storyshelf-server migrate                         # run the database migrations,
 storyshelf-server purge [--ttl-days 30]           # purge expired builds
 storyshelf-server check-storage [--sample 50]     # read-only: blobs, baseline and snapshot images
 storyshelf-server backup --out <path> [--keep 7]  # SQLite and local storage in one .tar.gz
+storyshelf-server restore --from <file> [--force] # put a backup back; stop the server first
 storyshelf-server doctor                          # installed packages and peers, module, settings, schema level
 ```
 
@@ -86,8 +87,8 @@ export default defineShelfInstance(
 );
 ```
 
-`storyshelf-server` loads `.env` (the shell's variables win), refuses renamed settings, calls the factory and creates the app for the command. `serve` runs everything; `migrate` sets only the database up; `purge`, `check-storage`, `backup` and `doctor` run as tools: they never migrate and start no job consumer, timers or replay, so the database must already be at this release's level (`doctor` reports it). A module that exports a constructed app is refused. A missing optional peer (a database driver, a storage SDK) fails with the `npm install` line to run; `doctor` also fails on mixed `@storyshelf/*` versions or a second copy of `@storyshelf/core`. `--entry <file>` or `"storyshelf": { "server": "<file>" }` in `package.json` names the module; otherwise the usual names are searched. `purge` and `check-storage` run in-process with the instance's admin token (`config.adminToken`, `SHELF_ADMIN_TOKEN`).
+`storyshelf-server` loads `.env` (the shell's variables win), calls the factory and creates the app for the command. `serve` runs everything; `migrate` sets only the database up; `purge`, `check-storage`, `backup`, `restore` and `doctor` run as tools: they never migrate and start no job consumer, timers or replay, so the database must already be at this release's level (`doctor` reports it). A module that exports a constructed app is refused. A missing optional peer (a database driver, a storage SDK) fails with the `npm install` line to run; `doctor` also fails on mixed `@storyshelf/*` versions or a second copy of `@storyshelf/core`. `--entry <file>` or `"storyshelf": { "server": "<file>" }` in `package.json` names the module; otherwise the usual names are searched. `purge` and `check-storage` run in-process with the instance's admin token (`config.adminToken`, `SHELF_ADMIN_TOKEN`).
 
-`backup` needs SQLite and local storage. The archive holds password hashes and sessions, so keep it private; `--keep` removes only older archives `backup` wrote. There is no restore command yet: to recover, follow [Back up and restore](/guides/backup-restore/).
+`backup` and `restore` need SQLite and local storage: see [Back up and restore](/guides/backup-restore/).
 
 See [Getting started](/guides/getting-started/) for the full init flow and [Configuration](/guides/config/) for env vars.

@@ -17,6 +17,9 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+// The bin and the instance module import these on demand. Imported here, the app's source graph is
+// transformed when the file is collected, not on the first test's timeout.
+import "./migrate.ts";
 import { fixtureOptions } from "../__fixtures__/instance-app.ts";
 import { instanceDir, recordingIo, recordRelease } from "../__fixtures__/instance-dir.ts";
 import { readArchiveManifest } from "../backup/manifest.ts";
@@ -116,6 +119,31 @@ describe("backup", () => {
     expect(entries).toEqual(["manifest.json", "database.sqlite", "storage/content/abc"]);
   });
 
+  it("archives a directory it does not know, and names it", async () => {
+    const { dir, dataDir, out } = await instance();
+    store(dataDir, "p1/content/a.png");
+    store(dataDir, "derived/published-gzip/x.gz");
+    store(dataDir, "old-backups/shelf.tar.gz");
+    const { code, stderr } = await backup(dir, "--out", out);
+    expect([code, stderr]).toEqual([
+      0,
+      [expect.stringMatching(/no project in the database has this id: old-backups\. /u)],
+    ]);
+    const { entries } = unpack(join(out, readdirSync(out)[0] ?? ""));
+    expect(entries).toContain("storage/old-backups/shelf.tar.gz");
+  });
+
+  it("refuses a stored file whose name no archive can hold", async () => {
+    const { dir, dataDir, out } = await instance();
+    store(dataDir, "p1/content/a\nb");
+    const { code, stderr } = await backup(dir, "--out", out);
+    expect([code, stderr[0]]).toEqual([
+      1,
+      expect.stringContaining(String.raw`"p1/content/a\nb" has a`),
+    ]);
+    expect(readdirSync(out)).toEqual([]);
+  });
+
   it("rotates with --keep, and only after the new archive is in place", async () => {
     const { dir, dataDir, out } = await instance();
     store(out, "mine.tar.gz");
@@ -151,6 +179,24 @@ describe("backup", () => {
     expect(readFileSync(join(out, "taken.tar.gz"), "utf8")).toBe("precious");
     expect(readdirSync(out)).toEqual(["taken.tar.gz"]);
     expect(readdirSync(join(dataDir, "p1/content"))).toEqual(["a.png"]);
+  });
+
+  it("refuses a database among stored objects, which it would have to leave out", async () => {
+    const { dir, dataDir } = instanceDir({
+      source: `import { defineShelfInstance } from "\${APP}";
+import { fixtureOptions } from "\${FIXTURE}";
+export default defineShelfInstance(async () => fixtureOptions("\${DATA}", "content/shelf.db"));
+`,
+    });
+    mkdirSync(join(dataDir, "content"));
+    expect(await runServerBin(["migrate", "--dir", dir], recordingIo(), {})).toBe(0);
+    const out = mkdtempSync(join(tmpdir(), "storyshelf-out-"));
+    const { code, stderr } = await backup(dir, "--out", out);
+    expect([code, stderr[0]]).toEqual([
+      1,
+      expect.stringMatching(/database is inside "content", a directory of stored objects/u),
+    ]);
+    expect(readdirSync(out)).toEqual([]);
   });
 
   it("refuses an empty database, which a wrong data directory opens as", async () => {

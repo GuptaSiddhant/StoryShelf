@@ -56,4 +56,11 @@ data/
 
 1. `manifest.json`: format and version, `complete`, the time, the release, the schema level (ADR 0053), and the sizes of both halves. It is a gzip member of fixed length, written as a placeholder and overwritten once the rest is in the file, so a reader learns everything from the first few kilobytes.
 2. `database.sqlite`: a `VACUUM INTO` snapshot, taken before any object is read. `CONTENT_GRACE_MS` keeps the shared objects it names in storage meanwhile.
-3. `storage/<key>`: every file below the top-level directories of the storage directory. **Every storage key therefore needs a top-level directory that does not start with a dot**: a loose file there is not part of a backup.
+3. `storage/<key>`: every file below the top-level directories of the storage directory. **Every storage key therefore needs a top-level directory that does not start with a dot**: a loose file there is not part of a backup. The top-level entries that hold the database or the archives (`own-entries.ts`, by real path) are not storage either: `backup` leaves them out and `restore` never moves or replaces them.
+
+`storyshelf-server restore` puts an archive back, and is built so that a failure leaves the old data in place:
+
+- **The database must be closed.** Every server opens SQLite in WAL mode, and such a connection holds a shared lock for as long as it is open. Leaving WAL mode needs the file exclusively, so `PRAGMA journal_mode = DELETE` answers "busy" while another process has it open. `restore` then holds an exclusive transaction until it is done. Locks do not reach other hosts.
+- **The archive is hostile input.** The reader accepts only regular files, named as above, and the exact counts and sizes of the manifest. It unpacks into `.storyshelf-restore-*` directories beside each half of the data, and then checks the database (`quick_check`, tables, schema level).
+- **The swap is renames, undone in reverse on failure.** It moves top-level storage directories, never the storage directory itself (it may be a mount point). The old data goes to `.storyshelf-replaced-<time>`. Replacing the database is the last step and a single rename, so a server never finds a missing one.
+- It ends with the `check-storage` check.

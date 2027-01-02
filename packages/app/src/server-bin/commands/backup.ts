@@ -1,9 +1,9 @@
-import { onShutdownSignals } from "../../node/signals.ts";
 import { packageVersion } from "../../package-version.ts";
 import { createBackup, type BackupResult } from "../backup/create-backup.ts";
 import { locateData } from "../backup/data-location.ts";
 import { resolveDestination } from "../backup/destination.ts";
 import { rotateArchives } from "../backup/rotation.ts";
+import { interruptible } from "../interruptible.ts";
 import type { Io } from "../io.ts";
 import { withInstance, type CommandContext } from "./context.ts";
 
@@ -16,7 +16,7 @@ export function humanBytes(bytes: number): string {
 
 /** Say what the archive holds, and what it does not. */
 function report(result: BackupResult, io: Io): void {
-  const { database, storage, vanished, leftOut } = result;
+  const { database, storage, vanished, unknown, leftOut } = result;
   io.out(`Backup written: ${result.path}`);
   io.out(
     `Database ${humanBytes(database.bytes)}, ${storage.files} stored file(s) ${humanBytes(storage.bytes)}`,
@@ -29,25 +29,13 @@ function report(result: BackupResult, io: Io): void {
       `${vanished} stored file(s) were deleted while the backup ran (a purge or a deleted build). Builds removed in that time may be incomplete in this archive.`,
     );
   }
+  if (unknown.length > 0) {
+    io.err(
+      `In the archive, although no project in the database has this id: ${unknown.join(", ")}. If this is an old archive directory or something else of yours, move it out of the storage directory, or every backup will hold it.`,
+    );
+  }
   if (leftOut.length > 0) {
     io.err(`Not in the archive, because they are not StoryShelf storage: ${leftOut.join(", ")}`);
-  }
-}
-
-/** Run `fn` with a signal that SIGINT or SIGTERM aborts, so it can clean up before the exit. */
-async function interruptible<T>(fn: (signal: AbortSignal) => Promise<T>): Promise<T> {
-  const controller = new AbortController();
-  const release = onShutdownSignals((name) => {
-    controller.abort(new Error(`interrupted by ${name}`));
-  });
-  try {
-    return await fn(controller.signal);
-  } catch (error) {
-    // A stream reports an abort as its own error; the reason says more.
-    controller.signal.throwIfAborted();
-    throw error;
-  } finally {
-    release();
   }
 }
 
