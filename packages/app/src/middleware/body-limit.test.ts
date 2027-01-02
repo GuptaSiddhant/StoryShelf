@@ -1,5 +1,6 @@
 import { Hono } from "hono";
 import { describe, expect, it } from "vitest";
+import { chunked } from "../test-chunked-body.ts";
 import {
   BODY_TOO_LARGE_MESSAGE,
   DEFAULT_BODY_BYTES,
@@ -34,25 +35,6 @@ function app(maxUploadBytes?: number): Hono {
     c.text(await length(c.req.raw)),
   );
   return router;
-}
-
-/** A body of `bytes` that names no length, and how many chunks were asked of it. */
-function chunked(bytes: number): { body: ReadableStream<Uint8Array>; pulls: () => number } {
-  let left = bytes;
-  let pulls = 0;
-  const body = new ReadableStream<Uint8Array>(
-    {
-      pull(controller): void {
-        pulls += 1;
-        const size = Math.min(left, 64 * 1024);
-        left -= size;
-        if (size === 0) controller.close();
-        else controller.enqueue(new Uint8Array(size));
-      },
-    },
-    { highWaterMark: 0 },
-  );
-  return { body, pulls: () => pulls };
 }
 
 const post = (body: BodyInit, headers: Record<string, string> = {}): RequestInit =>
