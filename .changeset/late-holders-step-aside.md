@@ -2,7 +2,7 @@
 "@storyshelf/core": patch
 ---
 
-Fixed: a worker that lost its lease can no longer finish or requeue a job another instance is running (#1192).
+Fixed: a worker that lost its lease can no longer finish or requeue a job taken over from it (#1192).
 
 Every write a worker makes on a queue job now carries its attempt number in the same statement. When
 a later attempt, or the recovery of an exhausted job, holds the job, a late finish, failure or retry
