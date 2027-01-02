@@ -139,7 +139,7 @@ describe.each([
 });
 
 describe("BaselineModel.upsert without the lifecycle capability", () => {
-  it("keeps the fingerprint data of the baseline it updates when the new write has none", async () => {
+  it("keeps the mode but not the replaced image's environment when the new write has none", async () => {
     const { model } = await modelWith({ fenced: false, webhooks: false });
     const first = await upsert(
       model,
@@ -156,8 +156,8 @@ describe("BaselineModel.upsert without the lifecycle capability", () => {
     expect(second).toMatchObject({
       id: first.id,
       snapshotId: "snap-2",
-      infraHash: "hash-1",
-      fingerprint: '{"os":"linux"}',
+      infraHash: null,
+      fingerprint: null,
       mode: "dark",
     });
   });
