@@ -68,6 +68,11 @@ const DESIGN_NODE_NOTIFIED_ALTER =
   "ALTER TABLE design_nodes ADD COLUMN IF NOT EXISTS notified_version TEXT";
 const DESIGN_LINKS_UNIQUE_INDEX =
   "CREATE UNIQUE INDEX IF NOT EXISTS design_links_project_import_path_idx ON design_links (project_id, import_path)";
+// Expand step (ADR 0053): widens INTEGER to BIGINT, which rewrites the table under an exclusive lock.
+const REFERENCE_GENERATION_TYPE_QUERY =
+  "SELECT data_type FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'build_reference_generations' AND column_name = 'generation'";
+const REFERENCE_GENERATION_WIDEN =
+  "ALTER TABLE build_reference_generations ALTER COLUMN generation TYPE BIGINT";
 /** Pre-adapter Figma tables (replaced by design_nodes / design_credentials; no data is carried over). */
 const LEGACY_DESIGN_DROPS = [
   "DROP TABLE IF EXISTS figma_nodes",
@@ -440,6 +445,18 @@ async function migrateCoreColumns(run: MigrationRunner): Promise<void> {
   await run(TOKEN_USER_ALTER);
   await run(MEMBER_SOURCE_ALTER);
   await migrateBuildsListIndexes(run);
+  await widenReferenceGeneration(run);
+}
+
+/**
+ * Only a column that is still INTEGER is altered, so later boots take no lock. A preset without the
+ * advisory lock can send the ALTER twice; on a BIGINT column Postgres then rewrites nothing.
+ */
+async function widenReferenceGeneration(run: MigrationRunner): Promise<void> {
+  const rows = (await run(REFERENCE_GENERATION_TYPE_QUERY)) as { data_type: string }[];
+  if (rows[0]?.data_type === "integer") {
+    await run(REFERENCE_GENERATION_WIDEN);
+  }
 }
 
 async function applyIdentityStatements(run: MigrationRunner, logger?: Logger): Promise<void> {

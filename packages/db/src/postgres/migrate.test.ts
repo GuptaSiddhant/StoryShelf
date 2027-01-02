@@ -859,3 +859,52 @@ describe("runMigrations: default-branch verification (#910)", () => {
     await client.close();
   }, 60_000);
 });
+
+describe("runMigrations: an INTEGER reference generation (#1227)", () => {
+  const typeOf =
+    "SELECT data_type FROM information_schema.columns WHERE table_name = 'build_reference_generations' AND column_name = 'generation'";
+  const fileOf = "SELECT relfilenode FROM pg_class WHERE relname = 'build_reference_generations'";
+
+  it("widens it once and keeps the rows and the check", async () => {
+    const client = new PGlite();
+    const run = runnerFor(client);
+    await runMigrations(run);
+    await client.exec(`
+      ALTER TABLE build_reference_generations ALTER COLUMN generation TYPE INTEGER;
+      INSERT INTO projects (id, name, slug, created_at, updated_at) VALUES ('p', 'P', 'p', now(), now());
+      INSERT INTO build_reference_generations (project_id, owner_type, owner_id, generation)
+        VALUES ('p', 'baseline', 'a', 0), ('p', 'baseline', 'b', 2147483647);
+    `);
+    const statements: string[] = [];
+    const spy = async (statement: string): Promise<unknown[]> => {
+      statements.push(statement);
+      return await run(statement);
+    };
+
+    await runMigrations(spy);
+    const rewritten = await run(fileOf);
+    await runMigrations(spy);
+
+    expect(await run(typeOf)).toEqual([{ data_type: "bigint" }]);
+    expect(await run(fileOf)).toEqual(rewritten);
+    expect(
+      statements.filter((statement) => statement.endsWith("COLUMN generation TYPE BIGINT")),
+    ).toHaveLength(1);
+    const rows = await client.query<{ generation: string }>(
+      "SELECT generation::text AS generation FROM build_reference_generations ORDER BY owner_id",
+    );
+    expect(rows.rows).toEqual([{ generation: "0" }, { generation: "2147483647" }]);
+    await expect(
+      client.exec("UPDATE build_reference_generations SET generation = -1"),
+    ).rejects.toThrow(/generation_check/u);
+    await client.close();
+  }, 60_000);
+
+  it("creates a new database with BIGINT", async () => {
+    const client = new PGlite();
+    const run = runnerFor(client);
+    await runMigrations(run);
+    expect(await run(typeOf)).toEqual([{ data_type: "bigint" }]);
+    await client.close();
+  }, 60_000);
+});

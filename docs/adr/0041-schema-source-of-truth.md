@@ -129,11 +129,11 @@ Nothing is wired into an adapter; the neutral layer reaches the factories throug
 `ddl.ts` (plus the indexes `migrate.ts` adds) into one structural shape (`ddlShape`) and asserts
 the remaining differences, each classified:
 
-| Dialect  | Difference (today → generated)                             | Class                                                  |
-| -------- | ---------------------------------------------------------- | ------------------------------------------------------ |
-| SQLite   | `users.email` unique index: SQLite's autoindex → named     | Equivalent                                             |
-| Postgres | `build_reference_generations.generation`: INTEGER → BIGINT | Schema: MySQL already has BIGINT; an ADR 0053 widening |
-| MySQL    | none                                                       |                                                        |
+| Dialect  | Difference (today → generated)                         | Class      |
+| -------- | ------------------------------------------------------ | ---------- |
+| SQLite   | `users.email` unique index: SQLite's autoindex → named | Equivalent |
+| Postgres | none (`generation` was INTEGER until #1227 widened it) |            |
+| MySQL    | none                                                   |            |
 
 - **Equivalent spellings** the comparison normalises: `IF NOT EXISTS`, quoting, `INT`/`INTEGER`,
   `TINYINT(1)`/`BOOLEAN`, `TIMESTAMPTZ`, `DEFAULT 0`/`false`, inline against table-level keys,
@@ -156,7 +156,7 @@ the remaining differences, each classified:
   `branchVerified` (Drizzle reads `string`). Deriving the core types (task 3) settles these.
 - **Drift the neutral tables expose**: `users.email` is `UNIQUE` in every `ddl.ts` but in no Drizzle
   schema; MySQL's Drizzle schema says `text` where its DDL says `VARCHAR(n)` (the parity test
-  compares type families only); `generation` is BIGINT on MySQL only.
+  compares type families only); `generation` was BIGINT on MySQL only until #1227.
 - **Costs**: `drizzle-kit` (with `esbuild` and `tsx`) is a dev dependency of the three adapters.
   Its output is migration DDL (no `IF NOT EXISTS`): it replaces the boot DDL only together with
   decision 4's baseline. The factories type columns as `$Type` over a text builder, so row types
