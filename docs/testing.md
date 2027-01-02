@@ -184,16 +184,6 @@ It uploads the fixture with the built CLI three times (first, unchanged, one ass
 
 - **Storage:** bytes and objects after each upload and its capture, split into Storybook files (`content/`), per-build zips, screenshots and metadata.
 - **Capture:** wall time from upload to a finished build, the orchestrator's `timed()` sums (`db`, `storage`, `capture.extract`, `capture.render`, `capture.persist`) and render time per screenshot. Navigation, settle, screenshot and diff are inside `capture.render`: nothing records them separately yet.
-
-### The `schema-break` label
-
-Do not use it. It belonged to the window before 2027-01-01 in which a contract step could ship in the
-release that needed it (ADR 0053 amendment, 2026-11-21). Contract steps, new job kinds and new status
-values now follow ADR 0053's decisions, and the job above runs on them. `ci.yml` and
-`scripts/changeset-check.mjs` still read the label: it skips the job and requires a changeset that
-starts with `Breaking:` and has a `Schema: <the contract step>` line (`checkSchemaBreak`, tested in
-`scripts/changeset-lib.test.mjs`).
-
 - **Database:** queries between the build turning `capturing` and the `capture timings` log, by method, with the slowest. `transact` counts as one call; the statements inside it are not counted.
 - **Published serving:** storage calls (`exists`, `read`, `readStream`) and wall time to load `/_/<buildId>/` and one story's `iframe.html` in Chromium until the network is idle.
 - **App pages:** response bytes and time for the project, build and component pages.
