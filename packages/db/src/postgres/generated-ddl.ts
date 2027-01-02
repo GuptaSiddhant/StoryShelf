@@ -214,6 +214,7 @@ CREATE TABLE IF NOT EXISTS user_invite_tokens (
   created_at TIMESTAMP WITH TIME ZONE NOT NULL,
   CONSTRAINT user_invite_tokens_user_id_fkey FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 );
+CREATE INDEX IF NOT EXISTS user_invite_tokens_user_id_idx ON user_invite_tokens (user_id);
 CREATE TABLE IF NOT EXISTS user_connections (
   id TEXT PRIMARY KEY,
   user_id TEXT NOT NULL,

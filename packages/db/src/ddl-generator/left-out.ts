@@ -30,6 +30,6 @@ export const AFTER_COLUMNS: Record<Dialect, readonly string[]> = {
  */
 export const NOT_CREATED: Record<Dialect, readonly string[]> = {
   sqlite: [],
-  postgres: ["user_invite_tokens_user_id_idx"],
-  mysql: ["user_invite_tokens_user_id_idx"],
+  postgres: [],
+  mysql: [],
 };
