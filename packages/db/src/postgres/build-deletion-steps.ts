@@ -100,20 +100,24 @@ export async function completeDeletion<T>(
 /**
  * The recorded steps of a `deleting` build of the project, or null when it is not one. The build
  * row stays locked until the transaction ends, so two cleaners take their steps one after another.
+ *
+ * Two statements, never one join locking only the build: the unlocked side of such a join is read
+ * from the statement's start, before the wait for the lock, and would miss the step the previous
+ * holder committed. The second statement sees it because {@link inTransaction} runs at READ
+ * COMMITTED, where every statement takes a new snapshot.
  */
 async function deletionState(
   tx: LifecycleTx,
   projectId: string,
   buildId: string,
 ): Promise<State | null> {
-  const rows =
-    await tx.query(sql`SELECT b.retention_state, d.content_released_at, d.storage_deleted_at
-    FROM builds b LEFT JOIN build_deletions d ON d.build_id = b.id
-    WHERE b.project_id = ${projectId} AND b.id = ${buildId} FOR UPDATE OF b`);
-  const row = rows[0];
-  if (row?.["retention_state"] !== "deleting") return null;
+  const build = await tx.query(sql`SELECT retention_state FROM builds
+    WHERE project_id = ${projectId} AND id = ${buildId} FOR UPDATE`);
+  if (build[0]?.["retention_state"] !== "deleting") return null;
+  const steps = await tx.query(sql`SELECT content_released_at, storage_deleted_at
+    FROM build_deletions WHERE build_id = ${buildId}`);
   return {
-    contentReleased: isoOf(row["content_released_at"]) !== null,
-    storageDeleted: isoOf(row["storage_deleted_at"]) !== null,
+    contentReleased: isoOf(steps[0]?.["content_released_at"]) !== null,
+    storageDeleted: isoOf(steps[0]?.["storage_deleted_at"]) !== null,
   };
 }

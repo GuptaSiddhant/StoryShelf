@@ -1,7 +1,8 @@
 /** OpenAPI route definitions of the build endpoints (`builds.ts` registers their handlers). */
 import { createRoute, z } from "@hono/zod-openapi";
 import { CONTENT_HASH_PATTERN } from "@storyshelf/core/utils";
-import { buildCreateJsonSchema, buildListQuery } from "./builds.handlers.ts";
+import { authorizeBeforeBody } from "./authorize-before-body.ts";
+import { buildCreateJsonSchema, buildListQuery, DEVELOPER_ROLES } from "./builds.handlers.ts";
 import {
   badRequest,
   buildSchema,
@@ -73,6 +74,7 @@ export const createBuildRoute = createRoute({
 });
 
 export const uploadZipRoute = createRoute({
+  middleware: authorizeBeforeBody(...DEVELOPER_ROLES),
   method: "put",
   tags: ["Builds"],
   summary: "Upload the Storybook zip",
@@ -123,6 +125,7 @@ const dedupNeededSchema = z.object({
   }),
 });
 export const dedupRoute = createRoute({
+  middleware: authorizeBeforeBody(...DEVELOPER_ROLES),
   method: "post",
   tags: ["Builds"],
   summary: "Check which files need uploading",
@@ -143,6 +146,7 @@ export const dedupRoute = createRoute({
 });
 
 export const contentUploadRoute = createRoute({
+  middleware: authorizeBeforeBody(...DEVELOPER_ROLES),
   method: "post",
   tags: ["Builds"],
   summary: "Upload build content",
@@ -165,7 +169,8 @@ export const contentUploadRoute = createRoute({
     },
     413: {
       content: { "application/json": { schema: errorSchema } },
-      description: "The compressed fields expand past the limit; nothing is stored",
+      description:
+        "The request body, or its compressed fields once expanded, pass the limit; nothing is stored",
     },
     ...notFoundResponse,
   },
@@ -173,6 +178,7 @@ export const contentUploadRoute = createRoute({
 
 const manifestFileSchema = z.object({ rel: z.string(), hash: contentHashSchema, size: z.number() });
 export const manifestRoute = createRoute({
+  middleware: authorizeBeforeBody(...DEVELOPER_ROLES),
   method: "post",
   tags: ["Builds"],
   summary: "Store the build manifest",
@@ -208,6 +214,7 @@ const affectedPayloadSchema = z.object({
   affectedImportPaths: z.array(z.string()).max(20_000).nullable(),
 });
 export const affectedRoute = createRoute({
+  middleware: authorizeBeforeBody(...DEVELOPER_ROLES),
   method: "post",
   tags: ["Builds"],
   summary: "Record the affected stories",
@@ -235,6 +242,7 @@ const usageEntrySchema = z.object({
 });
 const usagePayloadSchema = z.object({ usage: usageEntrySchema.array().max(20_000) });
 export const usageRoute = createRoute({
+  middleware: authorizeBeforeBody(...DEVELOPER_ROLES),
   method: "post",
   tags: ["Builds"],
   summary: "Record the dependency packages each story uses",

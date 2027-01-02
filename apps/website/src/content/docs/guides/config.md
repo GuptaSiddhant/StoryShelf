@@ -68,6 +68,7 @@ This page's server half names the options of `createShelfApp` (`ShelfConfig`, `t
 
 Publishing a Storybook zip is bounded by three options (see [Published Storybook](/concepts/publishing/)):
 
+- Request bodies: every route has a limit, and a request over it is answered `413` with `Request body too large`. Forms, pages and most API calls take 1 MiB. The CLI's build reports (`/dedup`, `/manifest`, `/affected`, `/usage`, `/builds/skipped`) take 32 MiB. One `/content` request takes `maxUploadBytes`, at most 512 MiB and never under 17 MiB (one CLI batch), so a single file larger than that is uploaded with `--zip`. The zip upload and the baseline import keep their own limits above.
 - `maxInlineUnzipSize` (default 50 MB): zips up to this many bytes are extracted inline in the upload request, so the Storybook is live when the upload returns. Larger zips are published by a background `publish` job on any instance with a database; on a serverless host they are refused with `413`, pointing to the file-by-file upload route (`/dedup`, `/content`, `/manifest`). `0` sends every zip to a job. The size is counted while streaming, not from `Content-Length`.
 - `maxZipEntries` (default 50 000): the most entries a zip may hold.
 - `maxUnzippedBytes` (default 2 GiB): the most uncompressed bytes a zip may expand to, counted while extracting.

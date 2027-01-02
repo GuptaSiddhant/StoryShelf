@@ -9,7 +9,10 @@ export type Row = Record<string, unknown>;
 
 /** What the lifecycle needs of a Drizzle Postgres database: a transaction with `execute`. */
 export interface LifecycleDatabase {
-  transaction<R>(fn: (tx: unknown) => Promise<R>): Promise<R>;
+  transaction<R>(
+    fn: (tx: unknown) => Promise<R>,
+    config: { isolationLevel: "read committed" },
+  ): Promise<R>;
 }
 
 /** A transaction: `query` runs SQL in it, `store` is the handle domain writes use. */
@@ -24,18 +27,28 @@ export function rowsOf(result: unknown): Row[] {
   return (result as { rows?: Row[] } | undefined)?.rows ?? [];
 }
 
-/** Run `fn` in one transaction: it commits when `fn` resolves and rolls back when it throws. */
+/**
+ * Run `fn` in one transaction: it commits when `fn` resolves and rolls back when it throws.
+ *
+ * Always at READ COMMITTED, said out loud rather than left to the server's
+ * `default_transaction_isolation`: the lifecycle takes a lock and then reads what its previous holder
+ * committed, which needs a new snapshot per statement. At REPEATABLE READ a deletion claim that waited
+ * for an admission would not see the reference it committed, and would tombstone a pinned build.
+ */
 export async function inTransaction<R>(
   db: LifecycleDatabase,
   fn: (tx: LifecycleTx) => Promise<R>,
 ): Promise<R> {
-  return await db.transaction(async (handle) => {
-    const executor = handle as { execute(statement: SQL): Promise<unknown> };
-    return await fn({
-      query: async (statement) => rowsOf(await executor.execute(statement)),
-      store: transactionStore(handle),
-    });
-  });
+  return await db.transaction(
+    async (handle) => {
+      const executor = handle as { execute(statement: SQL): Promise<unknown> };
+      return await fn({
+        query: async (statement) => rowsOf(await executor.execute(statement)),
+        store: transactionStore(handle),
+      });
+    },
+    { isolationLevel: "read committed" },
+  );
 }
 
 /** `(a, b, c)` as bound parameters, for an `IN` list; callers never pass an empty list. */

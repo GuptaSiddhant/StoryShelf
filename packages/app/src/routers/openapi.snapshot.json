@@ -3131,7 +3131,7 @@
             }
           },
           "413": {
-            "description": "The compressed fields expand past the limit; nothing is stored",
+            "description": "The request body, or its compressed fields once expanded, pass the limit; nothing is stored",
             "content": {
               "application/json": {
                 "schema": {
