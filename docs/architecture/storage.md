@@ -49,3 +49,11 @@ data/
 - **No "container" abstraction.** Just paths. Storage adapter is `read/write/delete/exists/list` over a flat path namespace.
 - **Content-addressed images.** Screenshots and published files are stored once by SHA-256. A baseline is a row that names a content hash, so approving a screenshot does not copy it.
 - **Baselines are separate from builds.** A build's own objects live under `builds/{buildId}/` and are deleted when the build is purged. Baselines persist, and are released only through the retention lifecycle (see [Retention](./retention.md)).
+
+## Backup archives
+
+`storyshelf-server backup` (`packages/app/src/server-bin/backup/`) writes a SQLite file and local storage to one `.tar.gz`, from a live server. It finds them through the instance's own adapters: `PRAGMA database_list`, and `StorageAdapter.localDirectory`, which only an adapter whose objects are plain files sets. Entries, in order:
+
+1. `manifest.json`: format and version, `complete`, the time, the release, the schema level (ADR 0053), and the sizes of both halves. It is a gzip member of fixed length, written as a placeholder and overwritten once the rest is in the file, so a reader learns everything from the first few kilobytes.
+2. `database.sqlite`: a `VACUUM INTO` snapshot, taken before any object is read. `CONTENT_GRACE_MS` keeps the shared objects it names in storage meanwhile.
+3. `storage/<key>`: every file below the top-level directories of the storage directory. **Every storage key therefore needs a top-level directory that does not start with a dot**: a loose file there is not part of a backup.

@@ -57,6 +57,11 @@ describe("createLocalStorage", () => {
     expect(data.toString()).toBe("hello");
   });
 
+  it("names the absolute directory its objects are in", () => {
+    expect(createLocalStorage(dir).localDirectory).toBe(dir);
+    expect(createLocalStorage("data").localDirectory).toBe(join(process.cwd(), "data"));
+  });
+
   it("exists and delete round-trip", async () => {
     const storage = createLocalStorage(dir);
     expect(await storage.exists("a/b.txt")).toBe(false);

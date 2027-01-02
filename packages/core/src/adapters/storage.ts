@@ -7,6 +7,11 @@ import type { Adapter } from "./metadata.ts";
 
 /** Blob storage abstraction for screenshots, diffs and Storybook archives. */
 export interface StorageAdapter extends Adapter<{ readonly category: "storage" }> {
+  /**
+   * The absolute directory that holds every object, each at its key, when the objects are plain
+   * files on this host. Only such an adapter sets it: `storyshelf-server backup` reads the files there.
+   */
+  readonly localDirectory?: string;
   /** Read the bytes stored at `path`. */
   read(path: string): Promise<Buffer>;
   /** Write `data` to `path`, creating parent directories as needed. */
