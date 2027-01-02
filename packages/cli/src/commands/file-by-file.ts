@@ -7,6 +7,7 @@ import { readFile, stat } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { RequestError, type createClient } from "../client.ts";
 import { describeFileProgress } from "../output.ts";
+import { compressFiles, type ContentFile } from "./compress.ts";
 import { hashFiles, walkFiles, type HashedFile } from "./dedup.ts";
 
 /** Progress sink for callers that show none. */
@@ -62,7 +63,7 @@ export async function uploadFileByFile(
     target.buildDir,
     await walkFiles(target.cwd, target.buildDir),
   );
-  const needed = await neededHashes(client, target, files).catch((error: unknown) => {
+  const { needed, gzip } = await neededHashes(client, target, files).catch((error: unknown) => {
     if (error instanceof RequestError && error.status === 404) {
       throw new HashRoutesMissingError("The server has no /dedup route", { cause: error });
     }
@@ -70,22 +71,26 @@ export async function uploadFileByFile(
   });
   const toSend = firstFileOfEach(files, needed);
   log(`Uploading ${toSend.length} of ${files.length} files (the server has the rest)`);
-  await sendAll(client, target, toSend, progress);
+  await sendAll(client, { ...target, gzip }, toSend, progress);
   await client.projects.builds.postManifest(target.slug, target.buildId, files);
 }
+
+/** The build's files and whether the server takes them compressed. */
+type SendTarget = FileUploadTarget & { gzip: boolean };
 
 /** Send the files in batches, reporting `sent/total files` after each. */
 async function sendAll(
   client: ReturnType<typeof createClient>,
-  target: FileUploadTarget,
+  target: SendTarget,
   toSend: HashedFile[],
   progress: (text: string) => void,
 ): Promise<void> {
   let sent = 0;
+  let gzip = target.gzip;
   progress(describeFileProgress(sent, toSend.length));
   for (const batch of batches(toSend)) {
     // oxlint-disable-next-line no-await-in-loop -- batches go one after another to bound memory
-    await sendBatch(client, target, batch);
+    gzip = await sendBatch(client, { ...target, gzip }, batch);
     sent += batch.length;
     progress(describeFileProgress(sent, toSend.length));
   }
@@ -95,9 +100,10 @@ async function neededHashes(
   client: ReturnType<typeof createClient>,
   target: FileUploadTarget,
   files: HashedFile[],
-): Promise<Set<string>> {
+): Promise<{ needed: Set<string>; gzip: boolean }> {
   const unique = [...new Set(files.map((file) => file.hash))];
   const needed = new Set<string>();
+  let gzip = false;
   for (let at = 0; at < unique.length; at += DEDUP_CHUNK) {
     // oxlint-disable-next-line no-await-in-loop -- sequential chunks keep the request size bounded
     const answer = await client.projects.builds.dedup(
@@ -105,11 +111,12 @@ async function neededHashes(
       target.buildId,
       unique.slice(at, at + DEDUP_CHUNK),
     );
-    for (const hash of answer) {
+    for (const hash of answer.needed) {
       needed.add(hash);
     }
+    gzip = answer.encodings?.includes("gzip") ?? false;
   }
-  return needed;
+  return { needed, gzip };
 }
 
 /** One file per needed hash (identical files are sent once). */
@@ -143,14 +150,47 @@ function fitsBatch(batch: HashedFile[], file: HashedFile): boolean {
   return batch.length < BATCH_FILES && bytes + file.size <= BATCH_BYTES;
 }
 
+/** Send one batch; answers whether to go on compressing. */
 async function sendBatch(
   client: ReturnType<typeof createClient>,
-  target: FileUploadTarget,
+  target: SendTarget,
   batch: HashedFile[],
-): Promise<void> {
+): Promise<boolean> {
   const root = resolve(target.cwd, target.buildDir);
   const files = await Promise.all(
-    batch.map(async (file) => ({ hash: file.hash, data: await readFile(join(root, file.rel)) })),
+    batch.map(async ({ rel, hash }) => ({ rel, hash, data: await readFile(join(root, rel)) })),
   );
-  await client.projects.builds.uploadContent(target.slug, target.buildId, files);
+  // A file over the batch size travels alone and plain: the server limits what one request expands to.
+  const compress = target.gzip && batch.every((file) => file.size <= BATCH_BYTES);
+  const plain = files.map(({ hash, data }) => ({ hash, data }));
+  const content = compress ? await compressFiles(files) : plain;
+  const refused = await sendContent(client, target, content, plain);
+  return target.gzip && !refused;
+}
+
+/** Send the request; true when its compressed form was refused and it went again plain. */
+async function sendContent(
+  client: ReturnType<typeof createClient>,
+  target: FileUploadTarget,
+  content: ContentFile[],
+  plain: ContentFile[],
+): Promise<boolean> {
+  try {
+    await client.projects.builds.uploadContent(target.slug, target.buildId, content);
+    return false;
+  } catch (error) {
+    if (!isRefusedCompression(error, content)) throw error;
+    // In a rolling deploy `/dedup` may be answered by a new copy and `/content` by an old one.
+    await client.projects.builds.uploadContent(target.slug, target.buildId, plain);
+    return true;
+  }
+}
+
+/** A 400 for a request with compressed files: the server that got it may not read them. */
+function isRefusedCompression(error: unknown, content: readonly ContentFile[]): boolean {
+  return (
+    error instanceof RequestError &&
+    error.status === 400 &&
+    content.some((file) => file.encoding !== undefined)
+  );
 }

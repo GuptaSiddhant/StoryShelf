@@ -107,7 +107,7 @@ export const uploadZipRoute = createRoute({
     413: {
       content: { "application/json": { schema: errorSchema } },
       description:
-        "Upload exceeds the configured size limit, or the zip is over the inline limit and this host (serverless) runs no publish consumer: upload file by file instead (POST /dedup, PUT /content, POST /manifest)",
+        "Upload exceeds the configured size limit, or the zip is over the inline limit and this host (serverless) runs no publish consumer: upload file by file instead (POST /dedup, POST /content, POST /manifest)",
     },
     ...badRequest,
     ...forbiddenResponse,
@@ -117,7 +117,13 @@ export const uploadZipRoute = createRoute({
 
 const contentHashSchema = z.string().regex(CONTENT_HASH_PATTERN, "Invalid content hash");
 const dedupHashesSchema = z.object({ hashes: z.array(contentHashSchema) });
-const dedupNeededSchema = z.object({ needed: z.array(z.string()) });
+const dedupNeededSchema = z.object({
+  needed: z.array(z.string()),
+  encodings: z.array(z.string()).optional().openapi({
+    description:
+      "Encodings a file may be sent in to /content (currently `gzip`). Absent on servers that predate the field: send files as they are.",
+  }),
+});
 export const dedupRoute = createRoute({
   middleware: authorizeBeforeBody(...DEVELOPER_ROLES),
   method: "post",
@@ -145,7 +151,7 @@ export const contentUploadRoute = createRoute({
   tags: ["Builds"],
   summary: "Upload build content",
   description:
-    "File-by-file upload, step 2: store the missing files content-addressed (multipart, or one file with an X-Content-Hash header).",
+    "File-by-file upload, step 2: store the missing files content-addressed. In the multipart body each field is named by the SHA-256 of its file. When /dedup lists `gzip`, a file may instead be sent gzip-compressed in a field named `gzip:<hash>`, the hash still that of the original bytes; the compressed files of one request may expand to 64 MiB in all.",
   path: "/api/v1/projects/{slug}/builds/{buildId}/content",
   request: {
     params: z.object({ slug: z.string(), buildId: z.string() }),
@@ -155,6 +161,16 @@ export const contentUploadRoute = createRoute({
     200: {
       content: { "application/json": { schema: z.object({ ok: z.boolean() }) } },
       description: "Content uploaded",
+    },
+    400: {
+      content: { "application/json": { schema: errorSchema } },
+      description:
+        "A field is not named by a content hash, or its bytes (expanded, for a compressed field) do not match it; nothing is stored",
+    },
+    413: {
+      content: { "application/json": { schema: errorSchema } },
+      description:
+        "The request body, or its compressed fields once expanded, pass the limit; nothing is stored",
     },
     ...notFoundResponse,
   },

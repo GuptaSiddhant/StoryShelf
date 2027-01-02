@@ -184,6 +184,8 @@ A build with nothing to review prints `Build approved` and `View: <url>` instead
 
 **Servers without `testing`.** An instance that [hosts Storybooks only](/concepts/hosting-only/) reports `testing: false` when the build is created. `storyshelf upload` then skips the affected-capture computation, uploads as usual, and ends with `Testing is off on this server: the Storybook is published, but no captures or visual checks will run.`
 
+**Compression.** The CLI gzips text files it sends when the server accepts it ([details](/concepts/publishing/#compressed-files)).
+
 **Servers without the hash routes.** An older server answers `404` to `/dedup`. The CLI then prints `The server has no hash upload routes; uploading a zip instead` and sends the zip as before. `--zip` (or `SHELF_ZIP=1`) skips the hash path and always sends the zip.
 
 **Large Storybooks on hosts without a job consumer.** With `--zip`, a zip over the server's `maxInlineUnzipSize` is normally published by a background job. A serverless host runs no consumer, so it answers `413` with a message pointing to the file-by-file route (`/dedup`, `/content`, `/manifest`). `storyshelf upload --zip` handles that by itself: it prints `Zip is over the server's inline publish limit; uploading file by file instead`, hashes the build directory, uploads only the files the server lacks, and posts the manifest, which completes publishing. A `413` for `maxUploadBytes` is not retried this way; raise the limit instead.

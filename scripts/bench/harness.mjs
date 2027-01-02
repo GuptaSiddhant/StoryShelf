@@ -11,7 +11,8 @@ import { createRequire } from "node:module";
 import { join, relative, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 import { promisify } from "node:util";
-import { instrument } from "./instrument.mjs";
+import { instrument, round } from "./instrument.mjs";
+import { meterUploads } from "./upload-meter.mjs";
 
 export const root = join(import.meta.dirname, "../..");
 export const TOKEN = "bench-admin-token-of-at-least-32-characters";
@@ -61,7 +62,8 @@ export async function startApp(dir, options = {}) {
     config: { adminToken: TOKEN, scratchDir: `${dir}-scratch`, serverTiming: true },
   });
   await app.lifecycle.setup();
-  const server = serve({ fetch: app.fetch, port: 0 });
+  const meter = meterUploads(app.fetch);
+  const server = serve({ fetch: meter.fetch, port: 0 });
   await new Promise((done) => server.once("listening", done));
   const base = `http://127.0.0.1:${server.address().port}`;
   const created = await fetch(`${base}/api/v1/projects`, {
@@ -83,6 +85,7 @@ export async function startApp(dir, options = {}) {
     dbCalls,
     storageCalls,
     logs,
+    meter,
     builds,
     snapshots,
     stop: async () => {
@@ -92,10 +95,14 @@ export async function startApp(dir, options = {}) {
   };
 }
 
-/** Upload a built Storybook with the CLI; resolves to the new build's id. */
+/** Upload a built Storybook with the CLI; resolves to the new build's id and what the upload cost. */
 export async function upload(system, buildDir, sha) {
-  const { stdout } = await run(process.execPath, [
-    join(root, "packages/cli/dist/index.js"),
+  const started = performance.now();
+  const { stdout, stderr } = await run(process.execPath, [
+    "--import",
+    pathToFileURL(join(root, "scripts/bench/cpu-report.mjs")).href,
+    // `BENCH_CLI` times another CLI, such as the last release, against this server.
+    process.env.BENCH_CLI ?? join(root, "packages/cli/dist/index.js"),
     "upload",
     "--url",
     system.base,
@@ -115,7 +122,9 @@ export async function upload(system, buildDir, sha) {
     /^\s*Build:\s+([0-9A-Z]{26})\s*$/mu.exec(stdout)?.[1] ??
     /Build created: (\w+)/u.exec(stdout)?.[1];
   if (!id) throw new Error(`no build id in CLI output: ${stdout}`);
-  return id;
+  const wallMs = round(performance.now() - started);
+  const cliCpuMs = Number(/bench-cpu-ms=(\d+)/u.exec(stderr)?.[1]);
+  return { id, cost: { wallMs, cliCpuMs, ...(await system.meter.take()) } };
 }
 
 /** Poll until the build leaves pending/capturing; `onStatus` sees every status seen first. */

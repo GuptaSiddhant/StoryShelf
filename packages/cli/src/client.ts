@@ -1,3 +1,4 @@
+import type { ContentFile } from "./commands/compress.ts";
 import { printError } from "./output.ts";
 
 /**
@@ -63,6 +64,12 @@ export function isTokenRefusal(error: unknown): error is RequestError {
 export function tokenRefusedMessage(serverUrl: string, slug: string): string {
   const origin = URL.canParse(serverUrl) ? new URL(serverUrl).origin : "[invalid url]";
   return `The server at ${origin} refused the token for project ${slug}. Check SHELF_TOKEN (it may be wrong, revoked, or for another project), or run \`storyshelf whoami\` to see which token is in use`;
+}
+
+/** Answer of `POST …/dedup`; servers that predate `encodings` take plain files only. */
+export interface DedupAnswer {
+  needed: string[];
+  encodings?: string[];
 }
 
 /** One stored file of a file-by-file upload. */
@@ -204,13 +211,9 @@ interface Client {
       inFlight: (slug: string, branch: string) => Promise<{ id: string; sha: string }[]>;
       uploadZip: (uploadUrl: string, body: NodeJS.ReadableStream) => Promise<unknown>;
       /** File-by-file upload, step 1: which of these content hashes the server lacks. */
-      dedup: (slug: string, buildId: string, hashes: string[]) => Promise<string[]>;
+      dedup: (slug: string, buildId: string, hashes: string[]) => Promise<DedupAnswer>;
       /** File-by-file upload, step 2: store files by content hash. */
-      uploadContent: (
-        slug: string,
-        buildId: string,
-        files: { hash: string; data: Buffer }[],
-      ) => Promise<unknown>;
+      uploadContent: (slug: string, buildId: string, files: ContentFile[]) => Promise<unknown>;
       /** File-by-file upload, step 3: store the path-to-hash manifest (completes publishing). */
       postManifest: (slug: string, buildId: string, files: ManifestFile[]) => Promise<unknown>;
       postAffected: (slug: string, buildId: string, json: AffectedInput) => Promise<unknown>;
@@ -375,24 +378,21 @@ function createFileUploadApi(
 ): Pick<Client["projects"]["builds"], "dedup" | "uploadContent" | "postManifest"> {
   return {
     dedup: async (slug: string, buildId: string, hashes: string[]) => {
-      const answer = (await fetchJsonRetrying(
+      return (await fetchJsonRetrying(
         `${baseUrl}/api/v1/projects/${slug}/builds/${buildId}/dedup`,
         {
           method: "POST",
           headers: requestHeaders("application/json"),
           body: JSON.stringify({ hashes }),
         },
-      )) as { needed: string[] };
-      return answer.needed;
+      )) as DedupAnswer;
     },
-    uploadContent: async (
-      slug: string,
-      buildId: string,
-      files: { hash: string; data: Buffer }[],
-    ) => {
+    uploadContent: async (slug: string, buildId: string, files: ContentFile[]) => {
       const form = new FormData();
       for (const file of files) {
-        form.set(file.hash, new File([new Uint8Array(file.data)], file.hash));
+        // A `gzip:` name tells the server to expand the bytes before checking the hash.
+        const name = file.encoding === "gzip" ? `gzip:${file.hash}` : file.hash;
+        form.set(name, new File([new Uint8Array(file.data)], file.hash));
       }
       // No content-type header: fetch adds the multipart boundary itself.
       return await fetchJsonRetrying(

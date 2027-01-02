@@ -64,7 +64,7 @@ describe("file-by-file upload calls", () => {
       "b1",
       ["a", "b"],
     );
-    expect(needed).toEqual(["b"]);
+    expect(needed).toEqual({ needed: ["b"] });
     expect(fetchMock).toHaveBeenCalledWith(
       "https://shelf.test/api/v1/projects/demo/builds/b1/dedup",
       expect.objectContaining({ method: "POST", body: JSON.stringify({ hashes: ["a", "b"] }) }),
@@ -79,8 +79,14 @@ describe("file-by-file upload calls", () => {
     const init = fetchMock.mock.calls[0]?.[1] as RequestInit;
     const form = init.body as FormData;
     expect([...form.keys()]).toEqual(["h1"]);
+    await builds.uploadContent("demo", "b1", [
+      { hash: "h2", data: Buffer.from("z"), encoding: "gzip" },
+    ]);
+    const [, second] = fetchMock.mock.calls as [string, RequestInit][];
+    const marked = second?.[1].body as FormData;
+    expect([...marked.keys()]).toEqual(["gzip:h2"]);
     await builds.postManifest("demo", "b1", [{ rel: "a.js", hash: "h1", size: 1 }]);
-    expect(fetchMock.mock.calls[1]?.[0]).toBe(
+    expect(fetchMock.mock.calls[2]?.[0]).toBe(
       "https://shelf.test/api/v1/projects/demo/builds/b1/manifest",
     );
   });

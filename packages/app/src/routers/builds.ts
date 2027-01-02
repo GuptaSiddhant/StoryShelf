@@ -41,6 +41,7 @@ import {
   usageRoute,
 } from "./builds.routes.ts";
 import { registerComments } from "./comments.ts";
+import { CONTENT_ENCODINGS } from "./content-encoding.ts";
 import { flashHx } from "./flash.ts";
 import { resolveAuthorizedProject } from "./helpers.ts";
 import { hxRefresh } from "./htmx.ts";
@@ -137,7 +138,8 @@ function registerBuildUploads(app: ShelfRouter): void {
     const { slug, buildId } = c.req.valid("param");
     const project = await resolveAuthorizedProject(c, slug, ...DEVELOPER_ROLES);
     await buildForProject(project.id, buildId);
-    return c.json({ needed: await missingHashes(c.req.valid("json").hashes) });
+    const needed = await missingHashes(c.req.valid("json").hashes);
+    return c.json({ needed, encodings: [...CONTENT_ENCODINGS] });
   });
 
   app.openapi(contentUploadRoute, async (c) => {
@@ -145,7 +147,7 @@ function registerBuildUploads(app: ShelfRouter): void {
     const project = await resolveAuthorizedProject(c, slug, ...DEVELOPER_ROLES);
     await buildForProject(project.id, buildId);
     await storeContentUpload(project.id, buildId, c.req);
-    return c.json({ ok: true });
+    return c.json({ ok: true }, 200);
   });
 
   app.openapi(manifestRoute, async (c) => {
