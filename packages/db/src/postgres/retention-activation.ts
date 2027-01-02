@@ -7,56 +7,27 @@
  * Only a preset whose every connection is a real session of a shared server calls this (the
  * lifecycle opens one transaction per operation and relies on row locks between sessions).
  */
-import type {
-  BuildReferenceLifecycle,
-  DatabaseAdapter,
-  ReadOnlyRetentionContext,
-  RetentionPause,
-} from "@storyshelf/core/adapter/database";
-import {
-  assertRetentionReady,
-  BaselineSourceIntegrityError,
-  sqlSchemaLevelStore,
-} from "@storyshelf/core/adapter/database";
-import type { Logger } from "@storyshelf/core/logger";
+import type { ReadOnlyRetentionContext } from "@storyshelf/core/adapter/database";
+import { assertRetentionReady, sqlSchemaLevelStore } from "@storyshelf/core/adapter/database";
 import { sql } from "drizzle-orm";
-import { prepareBaselineReferences } from "./baseline-preparation.ts";
+import {
+  prepareAndExpose,
+  resetActivation,
+  type RetentionActivation,
+} from "../lifecycle/retention-activation.ts";
 import { createBuildReferenceLifecycle } from "./build-reference-lifecycle.ts";
+import { postgresLifecycle } from "./lifecycle-dialect.ts";
 import { inTransaction, type LifecycleDatabase } from "./lifecycle-transaction.ts";
 
-/** What boot decided; read through getters, so the adapter reflects a later activation. */
-export interface RetentionActivation {
-  lifecycle?: BuildReferenceLifecycle;
-  pause?: RetentionPause;
-  logger?: Logger;
-}
+export { attachRetention, type RetentionActivation } from "../lifecycle/retention-activation.ts";
 
-/**
- * Prepare the baselines and expose the capability. Any failure other than a
- * {@link BaselineSourceIntegrityError} propagates: the boot fails rather than guess.
- */
+/** Prepare the baselines and expose the capability, or the pause (see {@link prepareAndExpose}). */
 export async function activateRetention(
   database: unknown,
   state: RetentionActivation,
 ): Promise<void> {
-  delete state.lifecycle;
-  delete state.pause;
-  try {
-    await prepareAndExpose(database, state);
-  } catch (error) {
-    if (!(error instanceof BaselineSourceIntegrityError)) throw error;
-    pauseRetention(state, error);
-  }
-}
-
-async function prepareAndExpose(database: unknown, state: RetentionActivation): Promise<void> {
-  const startedAt = performance.now();
-  const prepared = await prepareBaselineReferences(database);
-  state.lifecycle = createBuildReferenceLifecycle(database);
-  state.logger?.info(
-    { ...prepared, ms: Math.round(performance.now() - startedAt) },
-    "baseline references prepared; build retention is active",
-  );
+  resetActivation(state);
+  await prepareAndExpose(postgresLifecycle(database), state, state.logger);
 }
 
 /**
@@ -69,8 +40,7 @@ export async function activateRetentionReadOnly(
   state: RetentionActivation,
   context: ReadOnlyRetentionContext,
 ): Promise<void> {
-  delete state.lifecycle;
-  delete state.pause;
+  resetActivation(state);
   const query = async (statement: string): Promise<unknown[]> =>
     await inTransaction(database as LifecycleDatabase, async (tx) => {
       return await tx.query(sql.raw(statement));
@@ -81,46 +51,4 @@ export async function activateRetentionReadOnly(
     query,
   });
   state.lifecycle = createBuildReferenceLifecycle(database);
-}
-
-/** Keep the capability off and say why, once, so the System page and the log agree. */
-function pauseRetention(state: RetentionActivation, error: BaselineSourceIntegrityError): void {
-  const { baselineId, buildId, problem } = error;
-  state.pause = { baselineId, buildId, problem };
-  state.logger?.error(
-    { baselineId, buildId, problem },
-    "retention is paused: a baseline has an invalid source build; fix the data and restart",
-  );
-}
-
-/** Define the capability, the pause and `setLogger` on the adapter, reading `state` when asked. */
-export function attachRetention(
-  adapter: DatabaseAdapter,
-  state: RetentionActivation,
-  readOnly?: (context: ReadOnlyRetentionContext) => Promise<void>,
-): DatabaseAdapter {
-  if (readOnly) {
-    Object.defineProperty(adapter, "activateRetentionReadOnly", {
-      enumerable: true,
-      value: readOnly,
-    });
-  }
-  Object.defineProperties(adapter, {
-    // Assignable, so a test can swap in a wrapped capability; production code only reads it.
-    buildReferenceLifecycle: {
-      enumerable: true,
-      get: () => state.lifecycle,
-      set: (value: BuildReferenceLifecycle | undefined) => {
-        state.lifecycle = value;
-      },
-    },
-    retentionPause: { enumerable: true, get: () => state.pause },
-    setLogger: {
-      enumerable: true,
-      value: (logger: Logger): void => {
-        state.logger = logger;
-      },
-    },
-  });
-  return adapter;
 }

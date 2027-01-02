@@ -2,10 +2,8 @@
 import type { TxStore } from "@storyshelf/core/adapter/database";
 import type { SQL } from "drizzle-orm";
 import { sql } from "drizzle-orm";
+import type { Row } from "../lifecycle/dialect.ts";
 import { transactionStore } from "./drizzle-factory-pg.ts";
-
-/** One row, keyed by column name. */
-export type Row = Record<string, unknown>;
 
 /** What the lifecycle needs of a Drizzle Postgres database: a transaction with `execute`. */
 export interface LifecycleDatabase {
@@ -15,8 +13,8 @@ export interface LifecycleDatabase {
   ): Promise<R>;
 }
 
-/** A transaction: `query` runs SQL in it, `store` is the handle domain writes use. */
-export interface LifecycleTx {
+/** A Postgres transaction: `query` runs SQL in it, `store` is the handle domain writes use. */
+export interface PostgresTx {
   query: (statement: SQL) => Promise<Row[]>;
   store: TxStore;
 }
@@ -37,7 +35,7 @@ export function rowsOf(result: unknown): Row[] {
  */
 export async function inTransaction<R>(
   db: LifecycleDatabase,
-  fn: (tx: LifecycleTx) => Promise<R>,
+  fn: (tx: PostgresTx) => Promise<R>,
 ): Promise<R> {
   return await db.transaction(
     async (handle) => {
@@ -48,14 +46,6 @@ export async function inTransaction<R>(
       });
     },
     { isolationLevel: "read committed" },
-  );
-}
-
-/** `(a, b, c)` as bound parameters, for an `IN` list; callers never pass an empty list. */
-export function valueList(values: readonly string[]): SQL {
-  return sql.join(
-    values.map((value) => sql`${value}`),
-    sql`, `,
   );
 }
 
@@ -90,11 +80,4 @@ export function textArray(values: readonly string[]): SQL {
 /** An ISO instant as a bound `timestamptz`. */
 export function instant(iso: string): SQL {
   return sql`${iso}::timestamptz`;
-}
-
-/** Read a timestamp column back as the ISO string the capability speaks. */
-export function isoOf(value: unknown): string | null {
-  if (value === null || value === undefined) return null;
-  if (value instanceof Date) return value.toISOString();
-  return new Date(value as string | number).toISOString();
 }

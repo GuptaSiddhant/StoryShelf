@@ -20,6 +20,10 @@ import { drizzle as drizzlePglite } from "drizzle-orm/pglite";
 import { drizzle as drizzlePostgres } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import { afterAll, describe, expect, it, vi } from "vitest";
+import {
+  claimSeesTheAdmissionItWaitedFor,
+  takesEachStepOnce,
+} from "../lifecycle/test-fixtures/races.ts";
 import { createBuildReferenceLifecycle } from "./build-reference-lifecycle.ts";
 import { createPostgresDatabase } from "./index.ts";
 import { createPgliteDatabase } from "./pglite.ts";
@@ -29,10 +33,8 @@ import {
   recordsManyHashes,
   claimsManyIdleHashes,
   advancesPastInt32,
-  claimSeesTheAdmissionItWaitedFor,
   LOCK_WAITS,
   STRICTER_DEFAULT,
-  takesEachStepOnce,
   untilLockWait,
 } from "./test-fixtures/retention-support.ts";
 
@@ -151,10 +153,13 @@ describe.skipIf(!LIVE)("real Postgres, one connection per lifecycle", () => {
     const [one, two] = clients;
     const adapter = createPostgresDatabase({ client: one });
     await adapter.lifecycle?.setup({ config: {}, logger: silent });
-    await takesEachStepOnce(adapter, [
-      createBuildReferenceLifecycle(drizzlePostgres({ client: one })),
-      createBuildReferenceLifecycle(drizzlePostgres({ client: two })),
-    ]);
+    await takesEachStepOnce(
+      async () => await seed(adapter),
+      [
+        createBuildReferenceLifecycle(drizzlePostgres({ client: one })),
+        createBuildReferenceLifecycle(drizzlePostgres({ client: two })),
+      ],
+    );
   });
 
   it("protects a just-pinned build on a server whose default isolation is stricter", async () => {
@@ -169,7 +174,7 @@ describe.skipIf(!LIVE)("real Postgres, one connection per lifecycle", () => {
       const [level] = await claimer`SHOW transaction_isolation`;
       expect(level?.["transaction_isolation"]).toBe(STRICTER_DEFAULT);
       await claimSeesTheAdmissionItWaitedFor(
-        adapter,
+        async () => await seed(adapter),
         [
           createBuildReferenceLifecycle(drizzlePostgres({ client: writer })),
           createBuildReferenceLifecycle(drizzlePostgres({ client: claimer })),

@@ -121,7 +121,12 @@ by preset, so it cannot by itself carry this guarantee.
   explanation (`POST /api/v1/admin/purge` answers 503). There is no sequential fallback for the
   reference-sensitive path. Presets are enabled one at a time: SQLite first (#536, done), then
   Postgres (#375, done) and MySQL (#376, done).
-- **Postgres lifecycle** (`db/src/postgres/build-reference-lifecycle.ts`, #375). Where SQLite
+- **Written once** (#1229, ADR 0041 decision 5). The operations Postgres and MySQL share are in
+  `db/src/lifecycle/`, over a small internal `Dialect`; each dialect's `lifecycle-dialect.ts` and
+  `content-uses.ts` keep its fence, row locks, transaction, retries and content locks. SQLite still has
+  its own copy. Every transaction sets READ COMMITTED itself: an operation takes a lock, then reads what
+  the previous holder committed, which a snapshot from before the wait would miss.
+- **Postgres lifecycle** (`db/src/postgres/lifecycle-dialect.ts`, #375). Where SQLite
   serializes through its write lock, Postgres takes row locks in one fixed order: each owner's
   generation row `FOR UPDATE` (the fence), then the referenced builds `FOR SHARE`, which conflicts
   with the tombstone's `FOR UPDATE` of the same build row, so an admission and a deletion claim of
@@ -129,7 +134,7 @@ by preset, so it cannot by itself carry this guarantee.
   hash take a transaction-scoped advisory lock on the hash, in hash order, and re-read after it.
   Activation follows.
 - **Postgres activation** (`createPostgresDatabase`, `db/src/postgres/retention-activation.ts`,
-  `baseline-preparation.ts`). Same sequence as SQLite: after the migration, `prepareBaselineReferences`
+  `db/src/lifecycle/baseline-preparation.ts`). Same sequence as SQLite: after the migration, `prepareBaselineReferences`
   once, then expose the capability, or `retentionPause` on a `BaselineSourceIntegrityError`. One
   transaction visits every baseline owner (those with provenance, plus those a pin still names) in
   the order the fenced writers lock, locking each owner's generation row `FOR UPDATE` before it
@@ -146,7 +151,7 @@ by preset, so it cannot by itself carry this guarantee.
   (`transactions: "sequential"`) and stays fail closed. The activation suite
   runs unchanged on PGlite and on a real server; the race tests (interrupted preparation, a writer
   in flight, two instances) need the real server.
-- **MySQL lifecycle and activation** (`db/src/mysql/build-reference-lifecycle.ts`,
+- **MySQL lifecycle and activation** (`db/src/mysql/lifecycle-dialect.ts`,
   `retention-activation.ts`, #376). The Postgres lock order on InnoDB, every transaction at READ
   COMMITTED on a pooled connection of its own (InnoDB's REPEATABLE READ would answer a domain
   write's plain reads from a snapshot older than the fence). The fence row is created with

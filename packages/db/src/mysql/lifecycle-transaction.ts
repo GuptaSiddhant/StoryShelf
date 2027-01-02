@@ -9,11 +9,9 @@
  */
 import type { TxStore } from "@storyshelf/core/adapter/database";
 import { drizzle } from "drizzle-orm/mysql2";
+import type { Row } from "../lifecycle/dialect.ts";
 import { transactionStore } from "./drizzle-factory-mysql.ts";
 import { toMySqlDateTime } from "./schema/datetime.ts";
-
-/** One row, keyed by column name. */
-export type Row = Record<string, unknown>;
 
 /** A connection the pool lends out (mysql2/promise `PoolConnection`). */
 export interface LifecycleConnection {
@@ -27,8 +25,8 @@ export interface LifecyclePool {
   getConnection(): Promise<LifecycleConnection>;
 }
 
-/** A transaction: `query` reads rows, `run` writes and counts the rows changed, `store` is for domain writes. */
-export interface LifecycleTx {
+/** A MySQL transaction: `query` reads rows, `run` writes and counts the rows changed, `store` is for domain writes. */
+export interface MysqlTx {
   query: (statement: string, values?: readonly unknown[]) => Promise<Row[]>;
   run: (statement: string, values?: readonly unknown[]) => Promise<number>;
   store: TxStore;
@@ -52,7 +50,7 @@ function changedOf(result: unknown): number {
 }
 
 /** Statements on one borrowed connection, outside or inside a transaction. */
-export function statementsOn(connection: LifecycleConnection): Omit<LifecycleTx, "store"> {
+export function statementsOn(connection: LifecycleConnection): Omit<MysqlTx, "store"> {
   return {
     query: async (statement, values) => rowsOf(await connection.query(statement, values)),
     run: async (statement, values) => changedOf(await connection.query(statement, values)),
@@ -84,7 +82,7 @@ export async function onConnection<R>(
 export async function transaction<R>(
   connection: LifecycleConnection,
   broken: () => void,
-  fn: (tx: LifecycleTx) => Promise<R>,
+  fn: (tx: MysqlTx) => Promise<R>,
 ): Promise<R> {
   await connection.query("SET TRANSACTION ISOLATION LEVEL READ COMMITTED");
   await connection.query("START TRANSACTION");
@@ -126,7 +124,7 @@ export async function retryingDeadlocks<R>(fn: () => Promise<R>): Promise<R> {
 /** One transaction on its own connection; `retry` repeats it after a deadlock (see {@link retryingDeadlocks}). */
 export async function inTransaction<R>(
   pool: LifecyclePool,
-  fn: (tx: LifecycleTx) => Promise<R>,
+  fn: (tx: MysqlTx) => Promise<R>,
   retry = true,
 ): Promise<R> {
   return await onConnection(pool, async (connection, broken) => {

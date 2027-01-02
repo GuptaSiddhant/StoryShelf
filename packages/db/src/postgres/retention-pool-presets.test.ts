@@ -20,12 +20,12 @@ import { drizzle as drizzleNeon } from "drizzle-orm/neon-serverless";
 import { drizzle as drizzlePg } from "drizzle-orm/node-postgres";
 import { Pool as PgPool } from "pg";
 import { describe, expect, it, vi } from "vitest";
+import { claimSeesTheAdmissionItWaitedFor } from "../lifecycle/test-fixtures/races.ts";
 import { createBuildReferenceLifecycle } from "./build-reference-lifecycle.ts";
 import { createNeonDatabase } from "./neon.ts";
 import { createPgDatabase } from "./pg.ts";
 import { activateRetention, type RetentionActivation } from "./retention-activation.ts";
 import {
-  claimSeesTheAdmissionItWaitedFor,
   claimsManyIdleHashes,
   freshProject,
   LOCK_WAITS,
@@ -171,7 +171,7 @@ function runPreset(preset: Preset): void {
       const inherited = `SELECT (current_setting('transaction_isolation') = '${STRICTER_DEFAULT}')::int AS n`;
       expect(await preset.count(claimer, inherited)).toBe(1);
       await claimSeesTheAdmissionItWaitedFor(
-        adapter,
+        async () => await seed(adapter),
         [
           createBuildReferenceLifecycle(preset.database(strict())),
           createBuildReferenceLifecycle(preset.database(claimer)),

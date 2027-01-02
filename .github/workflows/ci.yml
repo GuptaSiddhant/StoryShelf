@@ -104,12 +104,13 @@ jobs:
             # The app's Storybook imports core, so a change to either (or the lockfile, or this
             # workflow) can break it in the dev server.
             if grep -qE '^(packages/(app|core)/|nub\.lock|\.github/workflows/ci\.yml)' changed.txt; then app=true; else app=false; fi
-            # The Postgres retention lifecycle: its package, the shared contract it must pass, and
-            # the interface and core baseline and retention code those contracts exercise (a locking
-            # regression must not merge). scripts/ci-path-filters.test.mjs checks these paths exist.
-            if grep -qE '^(packages/db/src/postgres/|packages/core/src/test-helpers/|packages/core/src/adapters/database\.ts|packages/core/src/models/baseline|packages/core/src/retention/|\.github/workflows/ci\.yml)' changed.txt; then postgres=true; else postgres=false; fi
+            # The Postgres retention lifecycle: its folder, the operations the dialects share, the
+            # contract it must pass, and the interface and core baseline and retention code those
+            # contracts exercise (a locking regression must not merge).
+            # scripts/ci-path-filters.test.mjs checks these paths exist.
+            if grep -qE '^(packages/db/src/(postgres|lifecycle)/|packages/core/src/test-helpers/|packages/core/src/adapters/database\.ts|packages/core/src/models/baseline|packages/core/src/retention/|\.github/workflows/ci\.yml)' changed.txt; then postgres=true; else postgres=false; fi
             # The MySQL retention lifecycle, on the same terms.
-            if grep -qE '^(packages/db/src/mysql/|packages/core/src/test-helpers/|packages/core/src/adapters/database\.ts|packages/core/src/models/baseline|packages/core/src/retention/|\.github/workflows/ci\.yml)' changed.txt; then mysql=true; else mysql=false; fi
+            if grep -qE '^(packages/db/src/(mysql|lifecycle)/|packages/core/src/test-helpers/|packages/core/src/adapters/database\.ts|packages/core/src/models/baseline|packages/core/src/retention/|\.github/workflows/ci\.yml)' changed.txt; then mysql=true; else mysql=false; fi
             # A schema or migration file (any dialect's DDL, migrations, Drizzle schema, the boot
             # comparison), the job queue, its transition tables, its consumer or an enqueue path (the
             # mixed-queue test), or the previous-release job itself: ADR 0053, decision 8.

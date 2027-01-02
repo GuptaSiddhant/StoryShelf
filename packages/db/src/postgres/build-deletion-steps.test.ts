@@ -5,12 +5,6 @@ import { sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/pglite";
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import {
-  completeDeletion,
-  listDeleting,
-  markStorageDeleted,
-  releaseBuildContent,
-} from "./build-deletion-steps.ts";
 import { createBuildReferenceLifecycle } from "./build-reference-lifecycle.ts";
 import { inTransaction } from "./lifecycle-transaction.ts";
 import { createPgliteDatabase } from "./pglite.ts";
@@ -21,6 +15,7 @@ const now = "2026-01-01T00:00:00.000Z";
 const client = new PGlite();
 const db = drizzle({ client });
 const lifecycle = createBuildReferenceLifecycle(db);
+const { completeDeletion, listDeleting, markStorageDeleted, releaseBuildContent } = lifecycle;
 
 beforeAll(async () => {
   const adapter = createPgliteDatabase({ client });
@@ -83,7 +78,7 @@ describe("releaseBuildContent", () => {
     const { projectId, buildId, hashes } = await seedBuild(true);
     const [first, second] = hashes;
     // The manifest names two hashes (one twice); the build holds a third use the manifest lacks.
-    const result = await releaseBuildContent(db, projectId, buildId, [
+    const result = await releaseBuildContent(projectId, buildId, [
       first,
       first,
       second,
@@ -97,16 +92,16 @@ describe("releaseBuildContent", () => {
 
   it("changes nothing when it is repeated", async () => {
     const { projectId, buildId, hashes } = await seedBuild(true);
-    expect(await releaseBuildContent(db, projectId, buildId, hashes)).toBe("done");
+    expect(await releaseBuildContent(projectId, buildId, hashes)).toBe("done");
 
-    expect(await releaseBuildContent(db, projectId, buildId, hashes)).toBe("already-done");
+    expect(await releaseBuildContent(projectId, buildId, hashes)).toBe("already-done");
     expect(await count("build_content_releases", buildId)).toBe(3);
   });
 
   it("does nothing for a build that is not being deleted", async () => {
     const { projectId, buildId, hashes } = await seedBuild(false);
 
-    expect(await releaseBuildContent(db, projectId, buildId, hashes)).toBe("not-deleting");
+    expect(await releaseBuildContent(projectId, buildId, hashes)).toBe("not-deleting");
     expect(await count("build_content_releases", buildId)).toBe(0);
     expect(await count("build_deletions", buildId)).toBe(0);
   });
@@ -123,7 +118,7 @@ describe("releaseBuildContent", () => {
     `);
     try {
       // Drizzle reports the failing statement; the trigger's message is its cause.
-      await expect(releaseBuildContent(db, projectId, buildId, hashes)).rejects.toThrow(
+      await expect(releaseBuildContent(projectId, buildId, hashes)).rejects.toThrow(
         /Failed query: UPDATE build_deletions/u,
       );
     } finally {
@@ -134,14 +129,14 @@ describe("releaseBuildContent", () => {
     expect(await count("build_deletions", buildId)).toBe(0);
     expect(await unreleasedUses(buildId)).toBe(3);
     // Nothing was half done: the same call now succeeds from the start.
-    expect(await releaseBuildContent(db, projectId, buildId, hashes)).toBe("done");
+    expect(await releaseBuildContent(projectId, buildId, hashes)).toBe("done");
     expect(await count("build_content_releases", buildId)).toBe(3);
   });
 
   it("records an empty manifest and still releases the uses", async () => {
     const { projectId, buildId } = await seedBuild(true);
 
-    expect(await releaseBuildContent(db, projectId, buildId, [])).toBe("done");
+    expect(await releaseBuildContent(projectId, buildId, [])).toBe("done");
     expect(await count("build_content_releases", buildId)).toBe(0);
     expect(await unreleasedUses(buildId)).toBe(0);
   });
@@ -150,17 +145,17 @@ describe("releaseBuildContent", () => {
 describe("the steps in order", () => {
   it("refuses a step taken out of order and finishes in order", async () => {
     const { projectId, buildId, hashes } = await seedBuild(true);
-    const removeBuild = async (tx: Parameters<Parameters<typeof completeDeletion>[3]>[0]) => {
+    const removeBuild = async (tx: Parameters<Parameters<typeof completeDeletion>[2]>[0]) => {
       await tx.remove(schema.builds, buildId);
       return "removed";
     };
 
-    expect(await markStorageDeleted(db, projectId, buildId)).toBe("out-of-order");
-    expect(await releaseBuildContent(db, projectId, buildId, hashes)).toBe("done");
-    expect(await completeDeletion(db, projectId, buildId, removeBuild)).toBe("out-of-order");
-    expect(await markStorageDeleted(db, projectId, buildId)).toBe("done");
-    expect(await markStorageDeleted(db, projectId, buildId)).toBe("already-done");
-    expect(await completeDeletion(db, projectId, buildId, removeBuild)).toEqual({
+    expect(await markStorageDeleted(projectId, buildId)).toBe("out-of-order");
+    expect(await releaseBuildContent(projectId, buildId, hashes)).toBe("done");
+    expect(await completeDeletion(projectId, buildId, removeBuild)).toBe("out-of-order");
+    expect(await markStorageDeleted(projectId, buildId)).toBe("done");
+    expect(await markStorageDeleted(projectId, buildId)).toBe("already-done");
+    expect(await completeDeletion(projectId, buildId, removeBuild)).toEqual({
       result: "removed",
     });
 
@@ -168,16 +163,16 @@ describe("the steps in order", () => {
     expect(await count("builds", buildId)).toBe(0);
     expect(await count("build_deletions", buildId)).toBe(0);
     expect(await count("build_content_releases", buildId)).toBe(0);
-    expect(await completeDeletion(db, projectId, buildId, removeBuild)).toBe("not-deleting");
+    expect(await completeDeletion(projectId, buildId, removeBuild)).toBe("not-deleting");
   });
 
   it("keeps the build and its records when removing the rows fails", async () => {
     const { projectId, buildId, hashes } = await seedBuild(true);
-    await releaseBuildContent(db, projectId, buildId, hashes);
-    await markStorageDeleted(db, projectId, buildId);
+    await releaseBuildContent(projectId, buildId, hashes);
+    await markStorageDeleted(projectId, buildId);
 
     await expect(
-      completeDeletion(db, projectId, buildId, async (tx) => {
+      completeDeletion(projectId, buildId, async (tx) => {
         await tx.remove(schema.builds, buildId);
         throw new Error("cleanup failed");
       }),
@@ -208,18 +203,18 @@ describe("listDeleting", () => {
     const { projectId, buildId, hashes } = await seedBuild(true);
     const other = await seedBuild(true);
 
-    const before = await listDeleting(db, projectId);
+    const before = await listDeleting(projectId);
     expect(before).toEqual([{ projectId, buildId, contentReleased: false, storageDeleted: false }]);
 
-    await releaseBuildContent(db, projectId, buildId, hashes);
-    expect(await listDeleting(db, projectId)).toEqual([
+    await releaseBuildContent(projectId, buildId, hashes);
+    expect(await listDeleting(projectId)).toEqual([
       { projectId, buildId, contentReleased: true, storageDeleted: false },
     ]);
-    await markStorageDeleted(db, projectId, buildId);
-    expect(await listDeleting(db, projectId)).toEqual([
+    await markStorageDeleted(projectId, buildId);
+    expect(await listDeleting(projectId)).toEqual([
       { projectId, buildId, contentReleased: true, storageDeleted: true },
     ]);
     // Another project's deleting build is not listed.
-    expect(await listDeleting(db, other.projectId)).toHaveLength(1);
+    expect(await listDeleting(other.projectId)).toHaveLength(1);
   });
 });

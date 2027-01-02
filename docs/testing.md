@@ -88,7 +88,7 @@ Rules:
   locks fails it. That half needs `LIVE_CLOUD=1`, `DATABASE_URL` and `POSTGRES_SCHEMA_MUTATION_TEST=1`;
   the last says the database is disposable, because the suite clears `content_uses` and its
   collector pass claims every idle hash. CI runs that half on every pull request that
-  touches `packages/db/src/postgres/`, `packages/core/src/test-helpers/` or
+  touches `packages/db/src/postgres/`, `packages/db/src/lifecycle/`, `packages/core/src/test-helpers/` or
   `packages/core/src/adapters/database.ts` (job `postgres-lifecycle`, a `postgres:16` service
   container), and the nightly database workflow runs it with the rest of the live suite.
 - The `pg` and `./neon` presets (`db/src/postgres/retention-pool-presets.test.ts`) run both suites on a
@@ -104,7 +104,7 @@ Rules:
   (interrupted preparation, a writer in flight, two instances booting, a claim against preparation)
   and a use of a hash racing a collector's claim. Gates: `LIVE_CLOUD=1`, `MYSQL_SCHEMA_MUTATION_TEST=1`
   and `MYSQL_DATABASE_URL` (a user that may `CREATE DATABASE`: the skipped-build cases each get a
-  scratch database). CI runs it on every pull request that touches `packages/db/src/mysql/`,
+  scratch database). CI runs it on every pull request that touches `packages/db/src/mysql/`, `packages/db/src/lifecycle/`,
   `packages/core/src/test-helpers/` or `packages/core/src/adapters/database.ts` (job `mysql-lifecycle`,
   a `mysql:8.0` service container), and the nightly MySQL job runs it with the rest of the live suite.
   Removing the row locks or the named content locks fails it. The hermetic half
