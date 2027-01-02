@@ -1,4 +1,3 @@
-/* oxlint-disable typescript/no-unnecessary-condition, typescript/no-unnecessary-boolean-literal-compare -- removed in the next commit (#1226) */
 /**
  * Comment mentions at the app layer (#463): who a comment can mention (the project's members),
  * how they are named, and what a `comment:mentioned` notification carries. The parsing itself is
@@ -32,7 +31,7 @@ export async function mentionCandidates(
   const users = new UserModel(db);
   const found = await Promise.all(members.map(async (member) => await users.get(member.userId)));
   return found.flatMap((user) =>
-    user === null || user.disabled === true
+    user === null || user.disabled
       ? []
       : [{ candidate: { userId: user.id, handles: handlesOf(user) }, user }],
   );

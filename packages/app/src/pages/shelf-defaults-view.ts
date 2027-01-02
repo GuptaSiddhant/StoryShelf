@@ -1,4 +1,3 @@
-/* oxlint-disable typescript/no-unnecessary-condition, typescript/no-unnecessary-boolean-literal-compare -- removed in the next commit (#1226) */
 /**
  * What the Defaults tab and the project settings marker know about each shelf default (ADR 0055,
  * decision 5): its label, how it reads from and writes to a form, and how a project's own value is
@@ -146,7 +145,7 @@ const PROJECT_VALUES: Record<keyof ShelfDefaults, Reader> = {
   browsers: (project) => parseBrowsers(project.browsers) ?? [project.browser ?? "chromium"],
   viewports: (project) => parseViewports(project.viewports),
   modesAllowlist: (project) => parseModesAllowlist(project.modesAllowlist) ?? [],
-  runTests: (project) => project.runTests === true,
+  runTests: (project) => project.runTests,
   executePlay: (project) => project.executePlay,
   runA11y: (project) => on(project.runA11y),
   detectUnstable: (project) => on(project.detectUnstable),

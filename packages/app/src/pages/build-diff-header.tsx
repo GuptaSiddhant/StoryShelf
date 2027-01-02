@@ -1,4 +1,3 @@
-/* oxlint-disable typescript/no-unnecessary-condition, typescript/no-unnecessary-boolean-literal-compare -- removed in the next commit (#1226) */
 import type { Build, Project } from "@storyshelf/core/schema";
 import { CANCELLABLE_BUILD_STATUSES } from "@storyshelf/core/types";
 import { createUrlBuilder } from "@storyshelf/core/urls";
@@ -174,7 +173,7 @@ function MoreMenu(props: DiffHeaderProps & { showReject: boolean }): Rendered {
 function HeaderActions(props: DiffHeaderProps): Rendered {
   const { project, build, pendingCount, canReview, canManage = false, details } = props;
   const testing = details?.testing ?? true;
-  const showApprove = testing && canReview && project.reviewEnabled !== false && pendingCount > 0;
+  const showApprove = testing && canReview && project.reviewEnabled && pendingCount > 0;
   return (
     <>
       {build.status === "failed" ? (

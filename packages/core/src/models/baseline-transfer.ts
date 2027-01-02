@@ -1,10 +1,8 @@
-/* oxlint-disable typescript/no-unnecessary-condition, typescript/no-unnecessary-boolean-literal-compare -- removed in the next commit (#1226) */
 /**
  * Baseline portability: export a project's baselines as a zip archive and
  * import (upsert) them from the same format. Format and limits live in
  * `baseline-archive.ts`; see the portability guide in the docs site.
  */
-import { DEFAULT_BROWSER } from "../adapters/capture-runner.ts";
 import type { DatabaseAdapter, TxStore } from "../adapters/database.ts";
 import type { StorageAdapter } from "../adapters/storage.ts";
 import type { Baseline } from "../schema/baseline.ts";
@@ -88,7 +86,7 @@ export class BaselineTransferModel {
         baselineIdentity({
           storyId: row.storyId,
           viewport: row.viewportName,
-          browser: row.browser ?? DEFAULT_BROWSER,
+          browser: row.browser,
           branch: row.branch,
         }),
         row,
@@ -153,7 +151,7 @@ export class BaselineTransferModel {
         found.snapshotId !== row.snapshotId ||
         found.sourceBuildId !== row.sourceBuildId ||
         found.screenshotPath !== row.screenshotPath ||
-        (found.browser ?? DEFAULT_BROWSER) !== (row.browser ?? DEFAULT_BROWSER)
+        found.browser !== row.browser
       ) {
         throw new BaselineWriteConflict("Baseline changed during import; retry");
       }

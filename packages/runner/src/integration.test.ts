@@ -1,4 +1,3 @@
-/* oxlint-disable typescript/no-unnecessary-condition, typescript/no-unnecessary-boolean-literal-compare -- removed in the next commit (#1226) */
 import { createShelfApp } from "@storyshelf/app";
 import type { StoryEntry } from "@storyshelf/core/adapter/capture-runner";
 import type { DatabaseAdapter } from "@storyshelf/core/adapter/database";
@@ -462,7 +461,7 @@ describe.skipIf(process.env["RUN_INTEGRATION"] !== "1")("browser integration smo
     const engines = (key: string): string[] =>
       snapshots
         .filter((snapshot) => `${snapshot.storyId}/${snapshot.viewportName}` === key)
-        .map((snapshot) => snapshot.browser ?? "")
+        .map((snapshot) => snapshot.browser)
         .toSorted();
     expect(engines("components-button--primary/desktop")).toEqual(["chromium", "firefox"]);
     expect(engines("components-themed--surface/dark")).toEqual(["chromium", "firefox"]);

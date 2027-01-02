@@ -1,5 +1,3 @@
-/* oxlint-disable typescript/no-unnecessary-condition, typescript/no-unnecessary-boolean-literal-compare -- removed in the next commit (#1226) */
-import { DEFAULT_BROWSER } from "../adapters/capture-runner.ts";
 import type { Baseline, Build, Snapshot } from "../schema/index.ts";
 
 /** The records needed to prove which build rendered a baseline image. */
@@ -51,7 +49,7 @@ function matchesImage(baseline: Baseline, snapshot: Snapshot): boolean {
     baseline.projectId === snapshot.projectId &&
     baseline.storyId === snapshot.storyId &&
     baseline.viewportName === snapshot.viewportName &&
-    (baseline.browser ?? DEFAULT_BROWSER) === (snapshot.browser ?? DEFAULT_BROWSER) &&
+    baseline.browser === snapshot.browser &&
     baseline.screenshotPath === snapshot.screenshotPath
   );
 }

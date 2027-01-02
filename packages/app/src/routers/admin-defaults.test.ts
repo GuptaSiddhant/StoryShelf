@@ -79,7 +79,7 @@ describe("create paths apply the shelf defaults", () => {
     const first = (await (await create(app, { name: "One" })).json()) as Record<string, unknown>;
     expect(first["reviewApprovals"]).toBe(3);
     expect(first["requireVerifiedDefault"]).toBe(false);
-    expect(first["runTests"]).toBeUndefined();
+    expect(first["runTests"]).toBe(false); // the column default, not the skipped shelf default
     const second = (await (
       await create(app, { name: "Two", reviewApprovals: 1 })
     ).json()) as Record<string, unknown>;
@@ -99,7 +99,7 @@ describe("create paths apply the shelf defaults", () => {
       unknown
     >;
     expect(project["reviewEnabled"]).toBe(false);
-    expect(project["reviewApprovals"]).toBeUndefined();
+    expect(project["reviewApprovals"]).toBe(1); // the column default
     expect(await new ShelfDefaultsModel(db).get()).toEqual({ reviewEnabled: false });
   });
 

@@ -1,4 +1,3 @@
-/* oxlint-disable typescript/no-unnecessary-condition, typescript/no-unnecessary-boolean-literal-compare -- removed in the next commit (#1226) */
 import type { ShelfDefaults } from "@storyshelf/core/models";
 import type { Project } from "@storyshelf/core/schema";
 import {
@@ -21,7 +20,7 @@ function reviewItems(
   isAdmin: boolean,
   defaults: ShelfDefaults | undefined,
 ): SummaryItem[] {
-  const on = project.reviewEnabled !== false;
+  const on = project.reviewEnabled;
   const approvals = project.reviewApprovals ?? 1;
   const note = `${differsNote(project, "reviewEnabled", defaults)}${differsNote(project, "reviewApprovals", defaults)}`;
   return [

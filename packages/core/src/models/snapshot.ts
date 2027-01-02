@@ -1,4 +1,3 @@
-/* oxlint-disable typescript/no-unnecessary-condition, typescript/no-unnecessary-boolean-literal-compare -- removed in the next commit (#1226) */
 /** Snapshot records for captured stories within a build. */
 import { and, eq, inArray, sql } from "drizzle-orm";
 import type { Table } from "drizzle-orm";
@@ -179,10 +178,7 @@ export class SnapshotModel {
     const doomed = (await this.listByBuild(buildId)).filter(
       (row) =>
         !row.inherited &&
-        work.some(
-          (engine) =>
-            engine.browser === (row.browser ?? DEFAULT_BROWSER) && engine.storyIds.has(row.storyId),
-        ),
+        work.some((engine) => engine.browser === row.browser && engine.storyIds.has(row.storyId)),
     );
     await this.hold?.check();
     await this.#removeAll(doomed);

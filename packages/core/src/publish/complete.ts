@@ -1,4 +1,3 @@
-/* oxlint-disable typescript/no-unnecessary-condition, typescript/no-unnecessary-boolean-literal-compare -- removed in the next commit (#1226) */
 /**
  * Publishing's end: apply {@link publishVerdict} to the build and run the `afterPublish` hooks.
  * Every publish route (inline zip, `publish` job, file-by-file manifest) ends here, so this is the
@@ -97,7 +96,7 @@ async function applyVerdict(
     published: outcome.ok,
     captureWillRun: options.captureWillRun,
     defaultBranch: build.gitBranch === project.gitDefaultBranch,
-    reviewEnabled: project.reviewEnabled !== false,
+    reviewEnabled: project.reviewEnabled,
     status: build.status,
   });
   if (!outcome.ok) {

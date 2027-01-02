@@ -8,8 +8,3 @@ it("takes testing from the instance and review from the project switch", () => {
     review: false,
   });
 });
-
-it("counts a row without the column as review on, the default", () => {
-  const row = {} as { reviewEnabled: boolean };
-  expect(buildStateFlags(false, row)).toEqual({ testing: false, review: true });
-});

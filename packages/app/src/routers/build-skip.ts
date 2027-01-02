@@ -1,4 +1,3 @@
-/* oxlint-disable typescript/no-unnecessary-condition, typescript/no-unnecessary-boolean-literal-compare -- removed in the next commit (#1226) */
 /**
  * The skip endpoints (ADR 0044, decisions 3 and 4): a hint for which build a commit that changed no
  * story may repeat, and the creation of that skipped build. Both are class `testing` (404 without
@@ -109,7 +108,7 @@ function assertSkippedBuildsEnabled(): void {
 
 /** A project that runs Storybook tests never skips: a failing test would be hidden (decision 3). */
 function assertSkippable(project: Project): void {
-  if (project.runTests === true) {
+  if (project.runTests) {
     throw new HTTPException(409, {
       message: "This project runs Storybook tests on every build, so no build is skipped",
     });
@@ -126,7 +125,7 @@ export function registerBuildSkip(app: ShelfRouter): void {
       ...DEVELOPER_ROLES,
     );
     const { branch, sha } = c.req.valid("query");
-    if (project.runTests === true) return c.json(null, 200);
+    if (project.runTests) return c.json(null, 200);
     const source = await new BuildModel(getStore().db).findSkipSource(project.id, branch, sha);
     return c.json(source ? { sourceBuildId: source.id, sha: source.gitSha } : null, 200);
   });

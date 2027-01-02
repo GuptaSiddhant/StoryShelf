@@ -1,4 +1,3 @@
-/* oxlint-disable typescript/no-unnecessary-condition, typescript/no-unnecessary-boolean-literal-compare -- removed in the next commit (#1226) */
 /** The fence of a capture-path baseline promotion: a `cancelled` or superseded build never moves one. */
 import type { Table } from "drizzle-orm";
 import type { DatabaseAdapter, TxStore } from "../adapters/database.ts";
@@ -16,7 +15,7 @@ function assertLive(build: Build | null, spec: CapturingBuild): void {
   if (build === null || build.status === "cancelled") {
     throw new BaselinePromotionRefused(`build ${spec.id} is cancelled or gone`);
   }
-  if (spec.generation !== undefined && (build.captureGeneration ?? 0) !== spec.generation) {
+  if (spec.generation !== undefined && build.captureGeneration !== spec.generation) {
     throw new BaselinePromotionRefused(`build ${spec.id} was retried; this run is stale`);
   }
 }

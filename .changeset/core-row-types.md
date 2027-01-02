@@ -27,6 +27,7 @@ A custom database adapter must return every column: StoryShelf no longer fills i
 row that lacks one. If you construct a row yourself, set these fields; if you only read rows, there
 is nothing to do. `SnapshotModel.listByBuildOmitting` now returns rows without the omitted columns
 in their type, and the `OptionalSnapshotKey` type is gone. `@storyshelf/core/test-helpers` adds the
-`*_ROW_DEFAULTS` objects.
+`*_ROW_DEFAULTS` objects, and its fake database now fills column defaults on insert, as a real
+database does.
 
 Schema: no step to take; only TypeScript types change, no table, column or index

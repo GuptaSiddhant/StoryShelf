@@ -1,4 +1,3 @@
-/* oxlint-disable typescript/no-unnecessary-condition, typescript/no-unnecessary-boolean-literal-compare -- removed in the next commit (#1226) */
 import type { Project } from "@storyshelf/core/schema";
 import { NOTIFICATION_EVENTS } from "@storyshelf/core/utils";
 import type { FC } from "hono/jsx";
@@ -143,11 +142,11 @@ const MyNotificationsCard: FC<{
         <p>
           <Meta as="span">Ticking every box, or none, means all topics, including new ones.</Meta>
         </p>
-        {project.reviewEnabled === false ? null : (
+        {project.reviewEnabled ? (
           <p>
             <Meta as="span">Reviews assigned to you as a component owner are always sent.</Meta>
           </p>
-        )}
+        ) : null}
         <FormActions>
           <Button variant="primary" type="submit">
             Save my preferences

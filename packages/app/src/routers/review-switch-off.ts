@@ -1,4 +1,3 @@
-/* oxlint-disable typescript/no-unnecessary-condition, typescript/no-unnecessary-boolean-literal-compare -- removed in the next commit (#1226) */
 /** The switch-off pass at the app level (ADR 0013, decision 1): accept the queue review leaves behind. */
 import { acceptPendingWithoutWork } from "@storyshelf/core/models";
 import type { Project } from "@storyshelf/core/schema";
@@ -11,7 +10,7 @@ import { getStore } from "../store.ts";
  * build's git channels are asked to show its new state. Returns the number of builds accepted.
  */
 export async function runSwitchOffPass(before: Project, after: Project): Promise<number> {
-  if (before.reviewEnabled === false || after.reviewEnabled !== false) {
+  if (!before.reviewEnabled || after.reviewEnabled) {
     return 0;
   }
   const accepted = await acceptPendingWithoutWork(getStore().db, after.id);

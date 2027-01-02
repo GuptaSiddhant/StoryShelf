@@ -1,4 +1,3 @@
-/* oxlint-disable typescript/no-unnecessary-condition, typescript/no-unnecessary-boolean-literal-compare -- removed in the next commit (#1226) */
 /** Build records, status transitions, and publication helpers. */
 import { and, desc, eq, inArray, isNull, lt, ne } from "drizzle-orm";
 import type { SQL, Table } from "drizzle-orm";
@@ -503,7 +502,7 @@ export class BuildModel {
     const { builds } = this.tables;
     const current = (await this.db.get(builds, id)) as unknown as Build | null;
     if (!current || !REVIEWED.has(current.status)) return null;
-    const cycle = current.reviewCycle ?? 0;
+    const cycle = current.reviewCycle;
     // A refused write returns the current row, so the outcome is read from it: `pending` means
     // this write or a concurrent reopening landed (counted once either way).
     const written = (await this.db.updateWhere(
@@ -546,7 +545,7 @@ export class BuildModel {
     const { builds } = this.tables;
     const before = (await this.db.get(builds, id)) as unknown as Build | null;
     if (before?.status !== "pending") return null;
-    const cycle = before.reviewCycle ?? 0;
+    const cycle = before.reviewCycle;
     const requested = before.reviewRequestedCycle ?? null;
     if ((requested ?? -1) >= cycle) return null;
     const stamp = uniqueStamp(before.updatedAt);
@@ -644,7 +643,7 @@ export class BuildModel {
       throw new Error("Build not found");
     }
     const stamp = nextStamp();
-    const generation = current.captureGeneration ?? 0;
+    const generation = current.captureGeneration;
     const { values, where } = this.resetWrite(current, status, stamp);
     const row = (await this.db.updateWhere(
       this.tables.builds,
@@ -673,7 +672,7 @@ export class BuildModel {
     stamp: string,
   ): { values: Record<string, unknown>; where: SQL } {
     const { builds } = this.tables;
-    const generation = current.captureGeneration ?? 0;
+    const generation = current.captureGeneration;
     const base = {
       status,
       captureJobId: null,
@@ -689,7 +688,7 @@ export class BuildModel {
         where: allOf(sameGeneration, eq(col(builds, "status"), current.status)),
       };
     }
-    const cycle = current.reviewCycle ?? 0;
+    const cycle = current.reviewCycle;
     return {
       values: { ...base, reviewCycle: cycle + 1 },
       where: allOf(
@@ -729,7 +728,7 @@ export class BuildModel {
     if (row.captureJobId === jobId && instantOf(row.updatedAt) === instantOf(stamp)) {
       return { result: "stamped", generation: generation + 1 };
     }
-    return { result: (row.captureGeneration ?? 0) === generation ? "ignored" : "stale" };
+    return { result: row.captureGeneration === generation ? "ignored" : "stale" };
   }
 
   /**
@@ -761,7 +760,7 @@ export class BuildModel {
     // millisecond: it only counts as ours if it also holds the status and generation we wrote.
     const applied =
       build?.status === status &&
-      (build.captureGeneration ?? 0) === generation &&
+      build.captureGeneration === generation &&
       instantOf(build.updatedAt) === instantOf(stamp);
     return { applied, build };
   }

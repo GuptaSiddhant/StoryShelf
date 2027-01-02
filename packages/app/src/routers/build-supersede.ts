@@ -1,4 +1,3 @@
-/* oxlint-disable typescript/no-unnecessary-condition, typescript/no-unnecessary-boolean-literal-compare -- removed in the next commit (#1226) */
 import { BuildModel, CaptureAttemptModel } from "@storyshelf/core/models";
 import type { Build, Project } from "@storyshelf/core/schema";
 import { getStore } from "../store.ts";
@@ -17,7 +16,7 @@ export async function supersedeOlderBuilds(
   announce: (buildId: string, status: "cancelled") => Promise<void>,
 ): Promise<void> {
   const { config, testing, logger } = getStore();
-  if (!ids?.length || !testing || !config.supersedeOnCreate || project.cancelSuperseded === false) {
+  if (!ids?.length || !testing || !config.supersedeOnCreate || !project.cancelSuperseded) {
     return;
   }
   try {

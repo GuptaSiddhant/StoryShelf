@@ -1,4 +1,3 @@
-/* oxlint-disable typescript/no-unnecessary-condition, typescript/no-unnecessary-boolean-literal-compare -- removed in the next commit (#1226) */
 import { parseTestResults } from "@storyshelf/core/models";
 import type { Build } from "@storyshelf/core/schema";
 import type { Comment } from "@storyshelf/core/schema";
@@ -110,7 +109,7 @@ function SnapshotComments(props: {
   selected: ListedSnapshot;
 }): HtmlEscapedString | Promise<HtmlEscapedString> | null {
   const { grid, selected } = props;
-  return grid.project.reviewEnabled === false ? null : (
+  return grid.project.reviewEnabled ? (
     <DiffComments
       project={grid.project}
       build={grid.build}
@@ -122,7 +121,7 @@ function SnapshotComments(props: {
       earlier={grid.earlier}
       names={grid.names}
     />
-  );
+  ) : null;
 }
 
 /** "Every change reviewed", once a build with changes has nothing left open. */

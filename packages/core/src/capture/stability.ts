@@ -1,4 +1,3 @@
-/* oxlint-disable typescript/no-unnecessary-condition, typescript/no-unnecessary-boolean-literal-compare -- removed in the next commit (#1226) */
 /**
  * Unstable-render detection: a snapshot that differs from its baseline is rendered once more, and
  * flagged when the two renders differ from each other (a likely flaky story). Advisory only: the
@@ -101,7 +100,7 @@ export async function detectUnstableRenders(
   scope?: ReadonlySet<string>,
 ): Promise<StabilityOutcome> {
   const outcome: StabilityOutcome = { compared: 0, unstable: 0, missed: 0 };
-  if (input.project.detectUnstable === false) return outcome;
+  if (!input.project.detectUnstable) return outcome;
   const snapshots = new SnapshotModel(input.db, input.tables, input.hold);
   const candidates = stabilityCandidates(await snapshots.listByBuild(input.build.id), scope);
   const rows = new Map(candidates.map((snapshot) => [snapshotKey(snapshot), snapshot] as const));

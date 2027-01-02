@@ -1,4 +1,3 @@
-/* oxlint-disable typescript/no-unnecessary-condition, typescript/no-unnecessary-boolean-literal-compare -- removed in the next commit (#1226) */
 import { ownerRulesText, type OwnerProblem, type OwnerRule } from "@storyshelf/core/models";
 import type { Project } from "@storyshelf/core/schema";
 import type { FC } from "hono/jsx";
@@ -114,7 +113,7 @@ export const ComponentOwnersCard: FC<{
   formState?: OwnersFormState;
 }> = (props) => {
   const { project, rules, isAdmin, formState } = props;
-  if (project.reviewEnabled === false) {
+  if (!project.reviewEnabled) {
     return null;
   }
   const text = formState?.ownerText ?? ownerRulesText(rules);

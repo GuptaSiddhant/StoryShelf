@@ -1,4 +1,3 @@
-/* oxlint-disable typescript/no-unnecessary-condition, typescript/no-unnecessary-boolean-literal-compare -- removed in the next commit (#1226) */
 import { BaselineModel } from "../models/baseline.ts";
 import { BuildModel } from "../models/build.ts";
 import { emitAttemptLog } from "../models/capture-attempt.ts";
@@ -101,7 +100,7 @@ async function writeFinalStatus(
   const { applied, build: written } = await builds.setStatusAtGeneration(
     ctx.build.id,
     status,
-    ctx.build.captureGeneration ?? 0,
+    ctx.build.captureGeneration,
   );
   if (!applied) {
     // Refused because another attempt runs the job: this run stops, and that one ends the build.

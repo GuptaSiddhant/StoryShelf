@@ -1,4 +1,3 @@
-/* oxlint-disable typescript/no-unnecessary-condition, typescript/no-unnecessary-boolean-literal-compare -- removed in the next commit (#1226) */
 import type { Project } from "@storyshelf/core/schema";
 import type { FC } from "hono/jsx";
 import { Alert, CheckField, Field } from "../ui/components.tsx";
@@ -60,7 +59,7 @@ export const EditReviewForm: FC<FormProps> = ({ project, standalone, error, erro
         label="Review builds before they are accepted"
         name="reviewEnabled"
         value="true"
-        checked={project.reviewEnabled !== false}
+        checked={project.reviewEnabled}
         hint="With review off, comments and verdicts are hidden, not deleted, and the project's builds waiting for a verdict are accepted when you save."
       />
       <Field

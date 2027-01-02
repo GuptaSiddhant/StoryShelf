@@ -1,4 +1,3 @@
-/* oxlint-disable typescript/no-unnecessary-condition, typescript/no-unnecessary-boolean-literal-compare -- removed in the next commit (#1226) */
 import { isMismatchRow } from "@storyshelf/core/models";
 import type { Build, Project } from "@storyshelf/core/schema";
 import type { HtmlEscapedString } from "hono/utils/html";
@@ -145,7 +144,7 @@ function EnvironmentMismatchNotice(props: {
   }
   const { count } = summary;
   const what = `${count} ${count === 1 ? "snapshot was" : "snapshots were"} compared against a baseline from a different capture environment: ${whatChanged(summary)}.`;
-  if (project.strictEnvironment !== true) {
+  if (!project.strictEnvironment) {
     return (
       <Alert tone="warning" title="Environment mismatch">
         {what} A difference may come from the environment rather than the code; once the default

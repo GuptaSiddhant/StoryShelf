@@ -1,4 +1,3 @@
-/* oxlint-disable typescript/no-unnecessary-condition, typescript/no-unnecessary-boolean-literal-compare -- removed in the next commit (#1226) */
 /** What a new run of a build does with what an earlier run left: a retry, or a redelivered job. */
 import { BuildModel } from "../models/build.ts";
 import { CaptureAttemptModel } from "../models/capture-attempt.ts";
@@ -54,8 +53,6 @@ export async function closeEarlierAttempts(
 async function isCurrentRun({ options, build }: RunTarget): Promise<boolean> {
   const now = await new BuildModel(options.db, options.tables).get(build.id);
   return (
-    now !== null &&
-    now.status !== "cancelled" &&
-    (now.captureGeneration ?? 0) === (build.captureGeneration ?? 0)
+    now !== null && now.status !== "cancelled" && now.captureGeneration === build.captureGeneration
   );
 }

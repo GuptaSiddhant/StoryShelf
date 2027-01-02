@@ -1,4 +1,3 @@
-/* oxlint-disable typescript/no-unnecessary-condition, typescript/no-unnecessary-boolean-literal-compare -- removed in the next commit (#1226) */
 /** The `capture` kind's handler: builds the existing core dispatch from the host's adapters. */
 import type { CaptureRunner } from "../adapters/capture-runner.ts";
 import type { DatabaseAdapter } from "../adapters/database.ts";
@@ -94,7 +93,7 @@ async function isSuperseded(options: CaptureHandlerOptions, job: ConsumerJob): P
   const build = await new BuildModel(options.db, options.db.tables, options.logger).get(
     job.buildId,
   );
-  return build === null || (build.captureGeneration ?? 0) !== queuedFor;
+  return build === null || build.captureGeneration !== queuedFor;
 }
 
 /** The `capture` handler: runs `createDispatchJob`'s runner, cancels through `runner.cancel`. */

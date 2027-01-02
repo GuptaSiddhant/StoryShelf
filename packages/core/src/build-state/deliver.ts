@@ -1,4 +1,3 @@
-/* oxlint-disable typescript/no-unnecessary-condition, typescript/no-unnecessary-boolean-literal-compare -- removed in the next commit (#1226) */
 import type { BuildStateSource } from "../adapters/notifier/build-state.ts";
 /**
  * Delivering a build's state to git channels: read the build now, compute what each channel shows
@@ -97,7 +96,7 @@ async function statesOf(
     urls,
     flags,
     publishing: await publishingOfBuild({ db: deps.db, storage: deps.storage }, build),
-    strictEnvironment: project.strictEnvironment === true,
+    strictEnvironment: project.strictEnvironment,
     source: (await skipSourceOf(deps, build, flags.testing)) ?? undefined,
     approvals: await approvalsOf(deps, build, project),
     changes: snapshots,
@@ -261,7 +260,7 @@ async function approvalsOf(
   const reviews = latestVerdicts(await new BuildReviewModel(deps.db).listByBuild(build.id));
   return {
     given: reviews.filter((review) => review.verdict === "approved").length,
-    required: Math.max(1, project.reviewApprovals ?? 1),
+    required: Math.max(1, project.reviewApprovals),
   };
 }
 

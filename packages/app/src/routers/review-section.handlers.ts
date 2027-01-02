@@ -1,4 +1,3 @@
-/* oxlint-disable typescript/no-unnecessary-condition, typescript/no-unnecessary-boolean-literal-compare -- removed in the next commit (#1226) */
 import type { Catalog } from "@storyshelf/core/catalog";
 import type { BuildSummary } from "@storyshelf/core/models";
 import {
@@ -66,7 +65,7 @@ async function supersederOf(build: Build): Promise<ReviewSectionData["superseded
 
 /** Whether review is on for the project (a row without the column counts as on). */
 export function reviewIsOn(project: Pick<Project, "reviewEnabled">): boolean {
-  return project.reviewEnabled !== false;
+  return project.reviewEnabled;
 }
 
 /** The viewer's review rights: everything with auth off, else by their role on the project. */

@@ -1,4 +1,3 @@
-/* oxlint-disable typescript/no-unnecessary-condition, typescript/no-unnecessary-boolean-literal-compare -- removed in the next commit (#1226) */
 import type { Logger } from "pino";
 import type {
   CaptureRunner,
@@ -459,7 +458,7 @@ function renderRequest(
     logger: progress.mirror.logger,
     executePlay: project.executePlay,
     playTimeoutMs: project.playTimeoutMs,
-    runA11y: (project.runA11y ?? true) && browser === primaryTargetOf(resolveBrowsers(project)),
+    runA11y: project.runA11y && browser === primaryTargetOf(resolveBrowsers(project)),
     target: browser,
   };
 }

@@ -1,4 +1,3 @@
-/* oxlint-disable typescript/no-unnecessary-condition, typescript/no-unnecessary-boolean-literal-compare -- removed in the next commit (#1226) */
 /** The environment mismatch policy of a project changed: show it on the checks already posted (ADR 0038). */
 import type { DatabaseAdapter } from "@storyshelf/core/adapter/database";
 import { BuildModel } from "@storyshelf/core/models";
@@ -17,14 +16,14 @@ const RECENT_BUILDS = 200;
  * lookup is logged, not thrown. Returns the number of builds asked.
  */
 export async function refreshEnvironmentPolicy(before: Project, after: Project): Promise<number> {
-  if ((before.strictEnvironment === true) === (after.strictEnvironment === true)) {
+  if (before.strictEnvironment === after.strictEnvironment) {
     return 0;
   }
   const { db, logger } = getStore();
   try {
     const asked = await requestNewestStates(db, after.id);
     logger.info(
-      { projectId: after.id, strict: after.strictEnvironment === true, asked },
+      { projectId: after.id, strict: after.strictEnvironment, asked },
       "environment mismatch policy changed",
     );
     return asked;

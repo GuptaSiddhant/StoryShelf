@@ -1,4 +1,3 @@
-/* oxlint-disable typescript/no-unnecessary-condition, typescript/no-unnecessary-boolean-literal-compare -- removed in the next commit (#1226) */
 import type { Context, Next } from "hono";
 import { resolveAuthorizedProject } from "../routers/helpers.ts";
 import { jsonRefusal } from "./api-errors.ts";
@@ -45,7 +44,7 @@ async function reviewIsOff(c: Context): Promise<boolean> {
   }
   try {
     const project = await resolveAuthorizedProject(c, slug, ...VIEWER_ROLES);
-    return project.reviewEnabled === false;
+    return !project.reviewEnabled;
   } catch {
     return false;
   }
