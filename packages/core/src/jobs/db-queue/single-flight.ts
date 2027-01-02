@@ -97,7 +97,7 @@ async function covered(rt: QueueRuntime, holder: CaptureJobRow): Promise<boolean
  *
  * `row` is the job row as read before the write; the key is gone from the row once it ends.
  * `attempt` is the attempt that ran the job: with transactions it ends in the same commit (a
- * rollback keeps its lease, so the job is redelivered); without them it ends first.
+ * rollback keeps its lease, so the job is redelivered); without them it ends after the job.
  */
 export async function finishJob(
   rt: QueueRuntime,
@@ -118,16 +118,36 @@ export async function finishJob(
     isoAt(rt),
   );
   if (ended === null) {
-    if (attempt !== undefined) {
-      await rt.model.finishAttempt(attempt.id, status, isoAt(rt), attempt.error ?? null);
-    }
-    if (!(await rt.model.finishJob(row.jobId, status, isoAt(rt), error, held))) return;
-    await startSuccessor(rt, row);
+    if (!(await finishInSteps(rt, row, { status, error, held, attempt }))) return;
   } else {
     if (!ended.applied) return;
     announceSuccessor(rt, ended.successor);
   }
   await notifyEnded(rt, row);
+}
+
+/**
+ * {@link finishJob} without transactions: the job ends first, then its attempt, so a crash between
+ * the two leaves an attempt whose lease runs out, never a running job with none. Whether the job
+ * ended here; if it did, its successor is started.
+ */
+async function finishInSteps(
+  rt: QueueRuntime,
+  row: CaptureJobRow,
+  end: {
+    status: Extract<CaptureJobStatus, "done" | "failed">;
+    error: string | null;
+    held: number | undefined;
+    attempt: { id: string; error?: string | null } | undefined;
+  },
+): Promise<boolean> {
+  const { status, error, held, attempt } = end;
+  const applied = await rt.model.finishJob(row.jobId, status, isoAt(rt), error, held);
+  if (attempt !== undefined) {
+    await rt.model.finishAttempt(attempt.id, status, isoAt(rt), attempt.error ?? null);
+  }
+  if (applied) await startSuccessor(rt, row);
+  return applied;
 }
 
 /** A successor queued inside the end's transaction: say so and wake the poll. */
