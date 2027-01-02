@@ -57,6 +57,8 @@ export interface RefusedMove {
   refused: string;
   /** The status the row has; null when the row is gone. */
   status: string | null;
+  /** Set when a later attempt holds the job: the writer's own attempt, and the one that runs now. */
+  superseded?: { attempt: number; by: number };
 }
 
 /** Inserts {@link CaptureJobModel.createKeyed} tries while the key keeps changing hands. */
@@ -70,8 +72,10 @@ const CANDIDATE_STATUSES = ["queued", "running"];
  * attempt row ({@link claim}), which fences concurrent claimers, and the unique `active_key` of a
  * single-flight job ({@link createKeyed}), which fences concurrent enqueues, on every supported
  * database. Every status write is a compare-and-set on the states the transition tables allow for
- * it (ADR 0046, `lifecycle/job-lifecycle.ts`). A refused write is a normal outcome: the row stands,
- * the method says so, and `onRefused` hears of it once. Writes that move no status go by id alone.
+ * it (ADR 0046, `lifecycle/job-lifecycle.ts`), and a holder's write on the job also carries its
+ * attempt number, so one whose lease went to a later attempt moves nothing (#1192). A refused write
+ * is a normal outcome: the row stands, the method says so, and `onRefused` hears of it once. Writes
+ * that move no status go by id alone.
  */
 export class CaptureJobModel {
   readonly #db: DatabaseAdapter;
@@ -181,10 +185,11 @@ export class CaptureJobModel {
    *
    * The first write holds the row until the commit, so the status read after it is the one the end
    * is checked against: a move the transition table refuses leaves the job as it is (`applied` is
-   * false). `onlyOpen` also leaves a job that already ended as it is (a late `done` or a cancel
-   * keeps its outcome), as {@link finishOpenJob} does. Resolves to `null` when the database has no
-   * transactions, or only sequential ones (`metadata.transactions`): the caller then ends the job
-   * and starts the successor in two steps (a crash between them loses the request).
+   * false). `onlyOpen` also leaves a job that already ended as it is (a `done` or a cancel keeps its
+   * outcome), as {@link finishOpenJob} does; `held` is the attempt the writer ends it for (see
+   * {@link finishJob}). Resolves to `null` when the database has no transactions, or only sequential
+   * ones (`metadata.transactions`): the caller then ends the job and starts the successor in two
+   * steps (a crash between them loses the request).
    */
   async endJob(
     jobId: string,
@@ -192,6 +197,7 @@ export class CaptureJobModel {
       status: JobEndStatus;
       error?: string | null;
       onlyOpen?: boolean;
+      held?: number | undefined;
       /**
        * The attempt that ran the job, ended in the same transaction: its lease goes with the end,
        * so a rollback leaves it running and the job is redelivered when the lease runs out.
@@ -216,29 +222,38 @@ export class CaptureJobModel {
       const before = (await tx.get(this.#table, jobId)) as unknown as CaptureJobRow | null;
       if (before === null) throw new Error("row not found");
       if (!mayEnd(before, end)) {
-        refusals.push({ jobId, refused: end.status, status: before.status });
+        refusals.push(refusal({ jobId }, end.status, before, end.held));
         return { applied: false, successor: null };
       }
       return await endIn(tx, this.#table, { before, end }, now);
     });
-    for (const refusal of refusals) this.#onRefused?.(refusal);
+    for (const refused of refusals) this.#onRefused?.(refused);
     return ended;
   }
 
   /**
    * The one status write: a conditional update that applies only from the states in `from`, plus
-   * the write's own `fence`. Resolves to whether it applied. The adapter returns the row either
-   * way; only our write leaves it at `to` (on `attempt`, when the write sets it). Where `from`
-   * leaves `to` itself out, a row someone else put there is told apart by our `updatedAt`.
+   * the write's own `fence`. A `held` write is for the holder of that attempt: it applies only while
+   * the job is still on it. Resolves to whether it applied. The adapter returns the row either way;
+   * only our write leaves it at `to`, on the attempt the write sets or holds. Where `from` leaves
+   * `to` itself out, a row someone else put there is told apart by our `updatedAt`.
    */
   async #move(
     id: string,
-    move: { to: string; from: readonly string[]; fence?: SQL; attempt?: number },
+    move: {
+      to: string;
+      from: readonly string[];
+      fence?: SQL;
+      attempt?: number;
+      held?: number | undefined;
+    },
     values: Record<string, unknown> & { updatedAt: string },
   ): Promise<boolean> {
-    const { to, from, fence, attempt } = move;
+    const { to, from, attempt, held } = move;
+    const fence = held === undefined ? move.fence : eq(this.#c.attempt, held);
     const patch = { ...values, status: to, ...(attempt === undefined ? {} : { attempt }) };
     const allowed = inArray(this.#c.status, [...from]);
+    const left = attempt ?? held;
     const row = (await this.#db.updateWhere(
       this.#table,
       id,
@@ -247,12 +262,12 @@ export class CaptureJobModel {
     )) as unknown as CaptureJobRow | null;
     if (
       row?.status === to &&
-      (attempt === undefined || row.attempt === attempt) &&
+      (left === undefined || row.attempt === left) &&
       (from.includes(to) || sameInstant(row.updatedAt, values.updatedAt))
     ) {
       return true;
     }
-    this.#onRefused?.({ ...rowRef(id), refused: to, status: row?.status ?? null });
+    this.#onRefused?.(refusal(rowRef(id), to, row, held ?? attempt));
     return false;
   }
 
@@ -297,13 +312,19 @@ export class CaptureJobModel {
 
   /**
    * The claim won: the job row records the running attempt and leaves the poll's index range. False
-   * when the job ended since it was read (cancelled, or finished by a late holder): do not run it.
+   * when the job ended since it was read (cancelled, or finished by its holder), or when this claimer
+   * stalled past its lease and a later attempt was recorded: do not run it.
    */
   async markRunning(jobId: string, attempt: number, now: string): Promise<boolean> {
     // The attempt about to run reads the current state, so it covers any rerun asked for before it.
     return await this.#move(
       jobId,
-      { to: "running", from: jobAllowedFrom("running"), attempt },
+      {
+        to: "running",
+        from: jobAllowedFrom("running"),
+        fence: lt(this.#c.attempt, attempt),
+        attempt,
+      },
       { visibleAt: null, rerunRequestedAt: null, startedAt: now, updatedAt: now },
     );
   }
@@ -361,8 +382,8 @@ export class CaptureJobModel {
    * The last attempt lost its lease: the job row records that the exhausted-job hook runs as
    * `attempt` (numbered after the allowed attempts, so it also counts the runs) and leaves the
    * poll's range; the hook run's own attempt row carries the lease. Conditional on the job being
-   * unfinished (a late `done` is never overwritten) and on no later run having been recorded: false
-   * when it did not apply.
+   * unfinished (a `done` that landed first is never overwritten) and on no later run having been
+   * recorded: false when it did not apply.
    */
   async markExhausting(
     jobId: string,
@@ -383,49 +404,59 @@ export class CaptureJobModel {
     );
   }
 
-  /** End a job row for good unless it already ended (a late `done` or a cancel keeps its outcome). */
+  /** End a job row for good unless it already ended (a `done` or a cancel keeps its outcome). */
   async finishOpenJob(
     jobId: string,
     status: JobEndStatus,
     now: string,
     error: string | null = null,
+    held?: number,
   ): Promise<boolean> {
     // Ending the job frees its `activeKey` in the same write; until then (while `exhausting`
     // included) the key stays held, so no second job for it can start.
-    return await this.#move(jobId, { to: status, from: OPEN_JOB_STATUSES }, endValues(error, now));
+    return await this.#move(
+      jobId,
+      { to: status, from: OPEN_JOB_STATUSES, held },
+      endValues(error, now),
+    );
   }
 
   /**
-   * End a job row for good; false when it already ended in a way this end may not replace (see
-   * `JOB_EXITS`). The same statement frees its `activeKey`, so a later request for the key creates a
-   * new job; there is no moment where the job is over but still holds the key.
+   * End a job row for good; false when it already ended another way, or when `held` is given and the
+   * job is no longer on that attempt: a holder's end applies only while it holds the job. A cancel
+   * is asked for by someone who holds nothing, so it gives none. The same statement frees its
+   * `activeKey`, so a later request for the key creates a new job; there is no moment where the job
+   * is over but still holds the key.
    */
   async finishJob(
     jobId: string,
     status: JobEndStatus,
     now: string,
     error: string | null = null,
+    held?: number,
   ): Promise<boolean> {
     return await this.#move(
       jobId,
-      { to: status, from: jobAllowedFrom(status) },
+      { to: status, from: jobAllowedFrom(status), held },
       endValues(error, now),
     );
   }
 
   /**
    * Put a job back on the queue, claimable from `visibleAt`, remembering why the attempt failed.
-   * False when it ended (or is being exhausted) meanwhile: it is not queued again.
+   * False when it ended, is being exhausted or went to a later attempt than `held` meanwhile: it is
+   * not queued again.
    */
   async requeue(
     jobId: string,
     visibleAt: string,
     error: string | null,
     now: string,
+    held?: number,
   ): Promise<boolean> {
     return await this.#move(
       jobId,
-      { to: "queued", from: jobAllowedFrom("queued") },
+      { to: "queued", from: jobAllowedFrom("queued"), held },
       { visibleAt, error, updatedAt: now },
     );
   }
@@ -437,7 +468,8 @@ export class CaptureJobModel {
    * (a lease already lost to another instance is left alone): the check and the job-row write are
    * one conditional write, so a peer that claims the next attempt in between keeps its running row
    * (#912). The job row is written first, so a crash between the two writes leaves an attempt whose
-   * lease runs out like any other.
+   * lease runs out like any other. The next claim reuses the number, which is what fences a holder's
+   * writes, so only a holder whose handler has stopped may hand back (`consumer/run-job.ts`).
    */
   async handBack(jobId: string, attempt: number, visibleAt: string, now: string): Promise<boolean> {
     const applied = await this.#move(
@@ -446,7 +478,7 @@ export class CaptureJobModel {
         to: "queued",
         // Only the running attempt: a job queued by someone else has nothing to hand back.
         from: jobAllowedFrom("queued").filter((from) => from !== "queued"),
-        fence: eq(this.#c.attempt, attempt),
+        held: attempt,
         attempt: attempt - 1,
       },
       { visibleAt, startedAt: null, updatedAt: now },
@@ -808,10 +840,27 @@ export interface JobEnd {
   successor: CaptureJobRow | null;
 }
 
-/** Whether the row a transaction holds may end that way. */
-function mayEnd(row: CaptureJobRow, end: { status: JobEndStatus; onlyOpen?: boolean }): boolean {
+/** Whether the row a transaction holds may end that way, by a holder of attempt `held` if given. */
+function mayEnd(
+  row: CaptureJobRow,
+  end: { status: JobEndStatus; onlyOpen?: boolean; held?: number | undefined },
+): boolean {
   const from = end.onlyOpen === true ? OPEN_JOB_STATUSES : jobAllowedFrom(end.status);
-  return (from as readonly string[]).includes(row.status);
+  const holds = end.held === undefined || row.attempt === end.held;
+  return holds && (from as readonly string[]).includes(row.status);
+}
+
+/** A refused write of `to`, naming both attempts when a later one than the writer's holds the job. */
+function refusal(
+  ref: Pick<RefusedMove, "jobId" | "attemptId">,
+  to: string,
+  row: CaptureJobRow | null,
+  attempt: number | undefined,
+): RefusedMove {
+  const move = { ...ref, refused: to, status: row?.status ?? null };
+  return row !== null && attempt !== undefined && row.attempt > attempt
+    ? { ...move, superseded: { attempt, by: row.attempt } }
+    : move;
 }
 
 /** End the job the transaction holds, and queue its successor when one is owed. */

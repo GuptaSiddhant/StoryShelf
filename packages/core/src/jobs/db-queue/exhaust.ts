@@ -24,8 +24,9 @@ export const LEASE_EXHAUSTED_ERROR = "lease expired on the final attempt";
 export const MAX_HOOK_RUNS = 5;
 
 /**
- * The final attempt lost its lease (`made` attempts exist, `stale` is the expired one). If the late
- * holder finished after all, its `done` wins.
+ * The final attempt lost its lease (`made` attempts exist, `stale` is the expired one). If its holder
+ * finished before anyone took over, its `done` stands. Once a hook run is recorded, the job is that
+ * run's: a late ack changes nothing (#1192).
  */
 export async function exhaust(
   rt: QueueRuntime,
@@ -72,7 +73,7 @@ async function claimHookRun(
   await expire(rt, stale);
   const fresh = await rt.model.get(job.jobId);
   if (fresh === null || isTerminalJob(fresh)) {
-    // Finished by a late holder, or cancelled, between the probe and the insert.
+    // Finished by its holder, or cancelled, between the probe and the insert.
     await rt.model.finishAttempt(attemptRowId(job.jobId, run), "expired", isoAt(rt));
     return;
   }
@@ -108,7 +109,7 @@ async function runHook(rt: QueueRuntime, job: CaptureJobRow, run: number): Promi
       await settle(rt, job.jobId, run, "failed");
     }
   } else {
-    // A late holder finished the job after the check: leave its outcome and skip the hook.
+    // The job ended, or a later run was recorded, after the check: leave it and skip the hook.
     await rt.model.finishAttempt(attemptRowId(job.jobId, run), "expired", isoAt(rt));
   }
 }
@@ -143,7 +144,9 @@ async function abandon(rt: QueueRuntime, job: CaptureJobRow, run: number): Promi
 
 /**
  * End the job and the hook run. Only the holder of a run that is still `running` writes: one whose
- * lease was taken over writes nothing, and a job a late holder already finished keeps its outcome.
+ * lease was taken over writes nothing, and a job that already ended keeps its outcome. The write
+ * carries the attempt the job was read on, which must not be a later run's: a takeover after these
+ * reads moves the number on and the write is refused.
  */
 async function settle(
   rt: QueueRuntime,
@@ -156,7 +159,7 @@ async function settle(
     return;
   }
   const current = await rt.model.get(jobId);
-  if (current !== null && !isTerminalJob(current)) {
+  if (current !== null && !isTerminalJob(current) && current.attempt <= run) {
     const outcome = current.cancelRequestedAt === null ? status : "cancelled";
     await endOpenJob(rt, current, outcome);
   }
@@ -165,9 +168,9 @@ async function settle(
 }
 
 /**
- * End the job unless it already ended (a `done` that lands after the read keeps its outcome); a
- * failed job hands its key over to the request that came in while it ran, in the same commit
- * where the database has transactions.
+ * End the job unless it already ended, or a later run was recorded, since it was read. A failed job
+ * hands its key over to the request that came in while it ran, in the same commit where the database
+ * has transactions.
  */
 async function endOpenJob(
   rt: QueueRuntime,
@@ -176,21 +179,22 @@ async function endOpenJob(
 ): Promise<void> {
   const ended = await rt.model.endJob(
     current.jobId,
-    { status: outcome, error: LEASE_EXHAUSTED_ERROR, onlyOpen: true },
+    { status: outcome, error: LEASE_EXHAUSTED_ERROR, onlyOpen: true, held: current.attempt },
     isoAt(rt),
   );
   if (ended !== null) {
     announceSuccessor(rt, ended.successor);
     return;
   }
-  await rt.model.finishOpenJob(current.jobId, outcome, isoAt(rt), LEASE_EXHAUSTED_ERROR);
+  const { jobId, attempt } = current;
+  await rt.model.finishOpenJob(jobId, outcome, isoAt(rt), LEASE_EXHAUSTED_ERROR, attempt);
   await successorAfter(rt, current, outcome);
 }
 
 /**
  * A job that failed here gives a request that came in while it ran its successor, as any failed job
- * does. Only when this write was the one that ended it (a late `done` finished it its own way), and
- * never after a cancel.
+ * does. Only when the job did end `failed` (a run that was taken over ended nothing), and never after
+ * a cancel.
  */
 async function successorAfter(
   rt: QueueRuntime,

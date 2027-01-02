@@ -93,9 +93,11 @@ function resolveRuntime(db: DatabaseAdapter, options: DatabaseCaptureQueueOption
     throw new Error("createDatabaseCaptureQueue: `retries` must be a non-negative integer");
   }
   const rt: QueueRuntime = {
-    // A refused status write is a normal outcome (the newer state stands), so it is only a debug line.
+    // A refused status write is a normal outcome (the newer state stands), so it is only a debug
+    // line; one of a holder that lost its lease tells an operator that a run overlapped its redelivery.
     model: new CaptureJobModel(db, undefined, (move) => {
-      rt.logger?.debug(move, "job status write refused");
+      if (move.superseded === undefined) rt.logger?.debug(move, "job status write refused");
+      else rt.logger?.info(move, "job status write refused: a later attempt holds the job");
     }),
     builds: new BuildModel(db),
     kinds,

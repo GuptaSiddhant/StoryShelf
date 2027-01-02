@@ -28,24 +28,17 @@ export type CaptureAttemptStatus = (typeof ATTEMPT_STATUSES)[number];
 /** The ordinary moves of a job, `from → to[]`. */
 const JOB_MOVES: Readonly<Record<CaptureJobStatus, readonly CaptureJobStatus[]>> = {
   // A claim runs it; a cancel ends it. The rest settles a job whose claimer died before marking it
-  // running (its last attempt expired: the hook runs, or the job ends), and the late ack of a holder
-  // whose job was requeued meanwhile.
+  // running (its last attempt expired: the hook runs, or the job ends).
   queued: ["running", "exhausting", "done", "failed", "cancelled"],
   // A retry or a hand-back queues it again; an expired last attempt exhausts it; ack, final nack
   // and cancel end it.
   running: ["queued", "exhausting", "done", "failed", "cancelled"],
-  // The hook run settles it; a late ack of the last attempt still wins.
+  // The hook run settles it: it holds a later attempt number, so the last attempt's ack is refused.
   exhausting: ["done", "failed", "cancelled"],
   done: [],
   failed: [],
   cancelled: [],
 };
-
-/** The named exits of a job: moves that leave a terminal state, each tied to one operation. */
-export const JOB_EXITS = {
-  /** `ack` of a holder whose job was failed meanwhile (its lease ran out): the work did finish. */
-  lateAck: [["failed", "done"]],
-} as const satisfies Record<string, readonly (readonly [CaptureJobStatus, CaptureJobStatus])[]>;
 
 /** The moves of an attempt, `from → to[]`. A row is created `running` and never moved back to it. */
 const ATTEMPT_MOVES: Readonly<Record<CaptureAttemptStatus, readonly CaptureAttemptStatus[]>> = {
@@ -58,7 +51,7 @@ const ATTEMPT_MOVES: Readonly<Record<CaptureAttemptStatus, readonly CaptureAttem
 
 /** The named exits of an attempt. */
 export const ATTEMPT_EXITS = {
-  /** `ack` of a holder whose attempt was taken over: the attempt records that it finished. */
+  /** `ack` of a holder whose attempt was taken over: the attempt records it; its job does not move. */
   lateAck: [["expired", "done"]],
 } as const satisfies Record<
   string,
@@ -80,7 +73,7 @@ function leavesBy(
  * keeps it `exhausting`, and two instances may end it the same way.
  */
 export function canMoveJob(from: CaptureJobStatus, to: CaptureJobStatus): boolean {
-  return from === to || JOB_MOVES[from].includes(to) || leavesBy(JOB_EXITS, from, to);
+  return from === to || JOB_MOVES[from].includes(to);
 }
 
 /** The states a job may be in for a write of `to` to apply (the compare-and-set's `IN` list). */
