@@ -63,50 +63,61 @@ function appOver(db: ReturnType<typeof makeDatabase>["db"], mode: "trusted" | "s
 
 const SESSION = { cookie: "__Host-storyshelf_session=s; __Secure-storyshelf_session=s" };
 
+/**
+ * For the test that renders every page, one after another. Alone it takes 0.3 to 1.3 s, no page
+ * standing out, but it took 2.5 to 6.1 s while a full `turbo verify` kept every core busy, past the
+ * 5 s default (#1735). Five times the worst of those.
+ */
+const EVERY_PAGE = { timeout: 30_000 };
+
 describe.each(["trusted", "subdomain"] as const)("portal page headers in %s mode", (mode) => {
-  it("sends nosniff on every page, and the frame policy on every HTML page", async () => {
-    const { app, slug } = await boot(mode);
-    const pages = portalPages();
-    expect(pages.length).toBeGreaterThan(60);
-    const missing: string[] = [];
-    let html = 0;
-    for (const key of pages) {
-      const path = (key.split(" ")[1] ?? "")
-        .replace(":slug", slug)
-        .replaceAll(/:[a-zA-Z]+/gu, "x")
-        .replaceAll("*", "x");
-      // oxlint-disable-next-line eslint/no-await-in-loop -- one page at a time keeps failures readable
-      const response = await app.request(`${PORTAL}${path}`, { headers: SESSION });
-      // oxlint-disable-next-line eslint/no-await-in-loop -- same
-      const body = await response.text();
-      const headers = response.headers;
-      if (headers.get("x-content-type-options") !== "nosniff") {
-        missing.push(`${key}: nosniff`);
+  it(
+    "sends nosniff on every page, and the frame policy on every HTML page",
+    EVERY_PAGE,
+    async () => {
+      const { app, slug } = await boot(mode);
+      const pages = portalPages();
+      expect(pages.length).toBeGreaterThan(60);
+      const missing: string[] = [];
+      let html = 0;
+      for (const key of pages) {
+        const path = (key.split(" ")[1] ?? "")
+          .replace(":slug", slug)
+          .replaceAll(/:[a-zA-Z]+/gu, "x")
+          .replaceAll("*", "x");
+        // oxlint-disable-next-line eslint/no-await-in-loop -- one page at a time keeps failures readable
+        const response = await app.request(`${PORTAL}${path}`, { headers: SESSION });
+        // oxlint-disable-next-line eslint/no-await-in-loop -- same
+        const body = await response.text();
+        const headers = response.headers;
+        if (headers.get("x-content-type-options") !== "nosniff") {
+          missing.push(`${key}: nosniff`);
+        }
+        if (!(headers.get("content-type") ?? "").startsWith("text/html")) {
+          continue;
+        }
+        html += 1;
+        const nonce = policyNonce(response);
+        if (nonce === undefined) {
+          missing.push(`${key}: script-src`);
+        }
+        missing.push(...refusedScripts(body, nonce).map((found) => `${key}: ${found}`));
+        if (
+          !(headers.get("content-security-policy") ?? "").includes(
+            FRAME_HEADERS["content-security-policy"],
+          )
+        ) {
+          missing.push(`${key}: frame-ancestors`);
+        }
+        if (headers.get("x-frame-options") !== FRAME_HEADERS["x-frame-options"]) {
+          missing.push(`${key}: x-frame-options`);
+        }
       }
-      if (!(headers.get("content-type") ?? "").startsWith("text/html")) {
-        continue;
-      }
-      html += 1;
-      const nonce = policyNonce(response);
-      if (nonce === undefined) {
-        missing.push(`${key}: script-src`);
-      }
-      missing.push(...refusedScripts(body, nonce).map((found) => `${key}: ${found}`));
-      if (
-        !(headers.get("content-security-policy") ?? "").includes(
-          FRAME_HEADERS["content-security-policy"],
-        )
-      ) {
-        missing.push(`${key}: frame-ancestors`);
-      }
-      if (headers.get("x-frame-options") !== FRAME_HEADERS["x-frame-options"]) {
-        missing.push(`${key}: x-frame-options`);
-      }
-    }
-    expect(missing).toEqual([]);
-    // Not a vacuous pass: most pages answer HTML to a signed-in site admin.
-    expect(html).toBeGreaterThan(30);
-  });
+      expect(missing).toEqual([]);
+      // Not a vacuous pass: most pages answer HTML to a signed-in site admin.
+      expect(html).toBeGreaterThan(30);
+    },
+  );
 
   it("keeps no-store on the pages that show a user's own sessions and the server's settings", async () => {
     const { app } = await boot(mode);
