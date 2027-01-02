@@ -7,10 +7,8 @@
  * committed. A row lock cannot do this job at READ COMMITTED: there is no row to lock before a
  * hash's first use exists.
  */
-import type { ContentUsage } from "@storyshelf/core/adapter/database";
 import {
   chunks,
-  inTransaction,
   instant,
   nowInstant,
   onConnection,
@@ -19,7 +17,7 @@ import {
   transaction,
   type LifecycleConnection,
   type LifecyclePool,
-  type LifecycleTx,
+  type MysqlTx,
 } from "./lifecycle-transaction.ts";
 
 /** How many named locks an operation can hold for hashes, however many hashes it touches. */
@@ -117,7 +115,7 @@ export async function recordContentUses(
 
 /** Insert the uses; a blob of unknown size takes the size another use of it recorded. */
 async function insertUses(
-  tx: LifecycleTx,
+  tx: MysqlTx,
   projectId: string,
   buildId: string,
   hashes: readonly string[],
@@ -146,10 +144,7 @@ async function insertUses(
 }
 
 /** The largest size recorded for each hash that has one. */
-async function knownSizes(
-  tx: LifecycleTx,
-  hashes: readonly string[],
-): Promise<Map<string, number>> {
+async function knownSizes(tx: MysqlTx, hashes: readonly string[]): Promise<Map<string, number>> {
   const known = new Map<string, number>();
   for (const slice of chunks(hashes)) {
     // oxlint-disable-next-line no-await-in-loop -- bounded statements, in order
@@ -165,7 +160,7 @@ async function knownSizes(
 
 /** The hashes a collector holds a live claim on: any claim, or only those taken since `staleBefore`. */
 async function claimedHashes(
-  tx: LifecycleTx,
+  tx: MysqlTx,
   hashes: readonly string[],
   staleBefore: string | undefined,
 ): Promise<Set<string>> {
@@ -186,7 +181,7 @@ async function claimedHashes(
 
 /** Drop the claims on `hashes` that were taken before `staleBefore`; their uses stay released. */
 async function clearAbandonedClaims(
-  tx: LifecycleTx,
+  tx: MysqlTx,
   hashes: readonly string[],
   staleBefore: string | undefined,
 ): Promise<void> {
@@ -241,7 +236,7 @@ export async function claimContent(
 
 /** Under the stripes: decide again, stamp the claimable ones, and answer what the token now holds. */
 async function stampClaims(
-  tx: LifecycleTx,
+  tx: MysqlTx,
   token: string,
   candidates: readonly string[],
   bounds: readonly string[],
@@ -270,69 +265,4 @@ async function stampClaims(
     for (const row of stamped) held.add(String(row["content_hash"]));
   }
   return [...held].toSorted();
-}
-
-/** Whether the token still holds the hash's claim and no use of it is unreleased. */
-export async function holdsContentClaim(
-  pool: LifecyclePool,
-  hash: string,
-  token: string,
-): Promise<boolean> {
-  return await inTransaction(pool, async ({ query }) => {
-    const rows = await query(
-      `SELECT COALESCE(SUM(claim_token <=> ?), 0) AS held, COALESCE(SUM(released_at IS NULL), 0) AS open_n
-        FROM content_uses WHERE content_hash = ?`,
-      [token, hash],
-    );
-    return Number(rows[0]?.["held"]) > 0 && Number(rows[0]?.["open_n"]) === 0;
-  });
-}
-
-/** Clear the claim of a hash if the token holds it; its uses stay released. */
-export async function abandonContentClaim(
-  pool: LifecyclePool,
-  hash: string,
-  token: string,
-): Promise<void> {
-  await inTransaction(pool, async ({ run }) => {
-    await run(
-      `UPDATE content_uses SET collecting_at = NULL, claim_token = NULL
-        WHERE content_hash = ? AND claim_token = ?`,
-      [hash, token],
-    );
-  });
-}
-
-/** Drop the rows of a collected hash, if the token still holds its claim. */
-export async function finishContentCollection(
-  pool: LifecyclePool,
-  hash: string,
-  token: string,
-): Promise<void> {
-  await inTransaction(pool, async ({ run }) => {
-    await run("DELETE FROM content_uses WHERE content_hash = ? AND claim_token = ?", [hash, token]);
-  });
-}
-
-/**
- * What the project's live content weighs (see the capability): one row per distinct hash with an
- * unreleased use, its size the largest recorded for it (a null never wins over a recorded one).
- */
-export async function contentUsage(pool: LifecyclePool, projectId: string): Promise<ContentUsage> {
-  return await inTransaction(pool, async ({ query }) => {
-    const rows = await query(
-      `SELECT COALESCE(SUM(size), 0) AS bytes, COUNT(size) AS blobs, COUNT(*) - COUNT(size) AS unsized
-        FROM (
-          SELECT content_hash, MAX(size_bytes) AS size FROM content_uses
-          WHERE project_id = ? AND released_at IS NULL GROUP BY content_hash
-        ) AS live`,
-      [projectId],
-    );
-    const [row] = rows;
-    return {
-      bytes: Number(row?.["bytes"] ?? 0),
-      blobs: Number(row?.["blobs"] ?? 0),
-      unsized: Number(row?.["unsized"] ?? 0),
-    };
-  });
 }

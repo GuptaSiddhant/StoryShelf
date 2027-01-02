@@ -21,6 +21,7 @@ import {
 } from "@storyshelf/core/test-helpers";
 import mysql from "mysql2/promise";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { takesEachStepOnce } from "../lifecycle/test-fixtures/races.ts";
 import { prepareBaselineReferences } from "./baseline-preparation.ts";
 import { createBuildReferenceLifecycle } from "./build-reference-lifecycle.ts";
 import { createMysqlDatabase } from "./index.ts";
@@ -136,6 +137,17 @@ describe.skipIf(!LIVE)("real MySQL, one pool per party", () => {
 
   previousBaselineContractSuite("MySQL (real server)", async (use) => {
     await use({ first: await booted(), second: await booted() });
+  });
+
+  it("gives each deletion step to one of two cleaners that ask at the same moment", async () => {
+    const adapter = await booted();
+    await takesEachStepOnce(
+      async () => await seed(adapter),
+      [
+        createBuildReferenceLifecycle(lifecyclePool(one)),
+        createBuildReferenceLifecycle(lifecyclePool(two)),
+      ],
+    );
   });
 
   it("records tens of thousands of hashes in one call", async () => {

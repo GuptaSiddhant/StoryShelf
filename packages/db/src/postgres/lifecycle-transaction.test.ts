@@ -1,15 +1,7 @@
-/** The pure helpers of the lifecycle transaction: result shapes, timestamps and bound lists. */
+/** The pure helpers of the lifecycle transaction: result shapes and bound values. */
 import { PgDialect } from "drizzle-orm/pg-core";
 import { describe, expect, it } from "vitest";
-import {
-  instant,
-  isoOf,
-  jsonText,
-  rowsOf,
-  textArray,
-  textRows,
-  valueList,
-} from "./lifecycle-transaction.ts";
+import { instant, jsonText, rowsOf, textArray, textRows } from "./lifecycle-transaction.ts";
 
 const dialect = new PgDialect();
 
@@ -29,33 +21,7 @@ describe("rowsOf", () => {
   });
 });
 
-describe("isoOf", () => {
-  it("keeps a missing value missing", () => {
-    const row: { at?: Date } = {};
-    expect(isoOf(null)).toBeNull();
-    expect(isoOf(row.at)).toBeNull();
-  });
-
-  it("writes a Date, a string and a number as the same ISO instant", () => {
-    const iso = "2026-01-01T00:00:00.000Z";
-    expect(isoOf(new Date(iso))).toBe(iso);
-    expect(isoOf("2026-01-01T00:00:00Z")).toBe(iso);
-    expect(isoOf(Date.parse(iso))).toBe(iso);
-  });
-
-  it("refuses a value that is no instant instead of inventing one", () => {
-    expect(() => isoOf("not a time")).toThrow(RangeError);
-  });
-});
-
 describe("bound lists", () => {
-  it("binds each value of a list as its own parameter", () => {
-    expect(dialect.sqlToQuery(valueList(["a", "b", "c"]))).toMatchObject({
-      sql: "$1, $2, $3",
-      params: ["a", "b", "c"],
-    });
-  });
-
   it("binds a set of any size as one JSON parameter", () => {
     const hashes = Array.from({ length: 70_000 }, (_, index) => `h${index}`);
     const query = dialect.sqlToQuery(textRows(hashes));

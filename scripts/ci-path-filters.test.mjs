@@ -89,6 +89,18 @@ describe("ci.yml path filters", () => {
     });
   }
 
+  it("runs every real-database job for a change to the lifecycle the dialects share", () => {
+    const shared = files.filter((file) => file.startsWith("packages/db/src/lifecycle/"));
+    assert.notEqual(shared.length, 0);
+    for (const name of ["postgres", "mysql"]) {
+      const regex = new RegExp(filterPattern(workflow, name), "u");
+      assert.deepEqual(
+        shared.filter((file) => !regex.test(file)),
+        [],
+      );
+    }
+  });
+
   it("reports the alternatives whose folder is gone, and only those", () => {
     const tree = ["src/jobs/queue/a.ts", "src/jobs/a.ts", "src/models/job.ts"];
     assert.deepEqual(deadAlternatives("^(src/capture/queue/|src/models/job)", tree), [
