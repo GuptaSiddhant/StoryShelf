@@ -58,6 +58,31 @@ baseline that applies _now_ (own branch, else default):
 - Re-diff skips approved/rejected snapshots (decisions), inherited snapshots (never rendered), and
   default-branch builds (authoritative); the build roll-up is refreshed afterwards.
 
+### Capturing a build again
+
+A retry, or a job redelivered after its worker died, captures a build that may already hold
+snapshots. The new run replaces them (`capture/earlier-run.ts`), whether it runs in one piece or in
+shards:
+
+- **When.** In one piece, after rendering and right before storing, so a retry that fails before it
+  has anything to store leaves the earlier result readable. In shards, when the plan is made, because
+  the shards store at different times; a redelivered shard replaces only its own rows. Attempts an
+  earlier run left open are closed. A run whose build was cancelled or retried meanwhile replaces
+  nothing and stops.
+- **Snapshot verdicts** go with the image they were given for. An approval still counts through the
+  branch baseline it wrote: the same image is `unchanged`. A rejected change is asked again. Build-level
+  verdicts (`build_reviews`) stay.
+- **Comments** on a replaced snapshot move to its story on the same build, with their replies and
+  change-request state. The viewport and browser they were made on are lost.
+- **Baselines** keep their image, source build, previous-image slot and version, so no other review turns
+  stale. A retried default-branch build therefore compares with the baselines it made itself: the same
+  image is `unchanged`, another one is approved and becomes the baseline. When the new capture is the
+  same image, `snapshot_id` is pointed at the new snapshot through the fenced lifecycle; otherwise it
+  names a row that is gone and the source snapshot reads as unknown.
+- **Cached insights** of the build are removed: they describe the replaced result.
+- **Images in storage** are not deleted. Screenshots are shared by content and left to the sweep; frozen
+  comparison images and diff overlays of the earlier run go when the build is purged.
+
 ### Capture environment fingerprint
 
 A baseline stores a `Fingerprint` (JSON, `packages/core/src/capture/fingerprint.ts`) next to its

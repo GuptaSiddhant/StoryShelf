@@ -4,6 +4,7 @@ import { BaselineWriteConflict } from "../models/baseline-conflict.ts";
 import { BaselinePromotionRefused } from "../models/baseline-promotion-refused.ts";
 import { BaselineModel } from "../models/baseline.ts";
 import type { Baseline } from "../schema/baseline.ts";
+import type { Snapshot } from "../schema/snapshot.ts";
 import type { CaptureFingerprint } from "./capture-fingerprint.ts";
 import { browserOf, modeJsonOf } from "./capture-targets.ts";
 import type { CaptureContext } from "./pipeline-context.ts";
@@ -74,18 +75,47 @@ export async function backfillBaselineFingerprint(
   baseline: Baseline,
   target: CaptureFingerprint,
 ): Promise<void> {
+  await unlessMoved(ctx, baseline, async (baselines) => {
+    await baselines.backfillFingerprint(baseline, target.infraHash, target.json);
+  });
+}
+
+/**
+ * A baseline made by an earlier run of this same build names a snapshot this run has replaced. When
+ * the new capture is the same image, the baseline names the new snapshot, so what is read through it
+ * (the accessibility findings an inherited snapshot shows) is still found. A different image within
+ * the threshold is not the baseline's source, and the link stays unresolved.
+ */
+export async function relinkOwnBaseline(
+  ctx: CaptureContext,
+  baseline: Baseline,
+  snapshot: Snapshot,
+): Promise<void> {
+  if (
+    baseline.sourceBuildId === ctx.build.id &&
+    baseline.snapshotId !== snapshot.id &&
+    baseline.screenshotPath === snapshot.screenshotPath
+  ) {
+    await unlessMoved(ctx, baseline, async (baselines) => {
+      await baselines.relinkSnapshot(baseline, snapshot.id);
+    });
+  }
+}
+
+/** Annotate a baseline; a concurrent write to it wins and the annotation is skipped. */
+async function unlessMoved(
+  ctx: CaptureContext,
+  baseline: Baseline,
+  annotate: (baselines: BaselineModel) => Promise<void>,
+): Promise<void> {
   try {
-    await new BaselineModel(ctx.db, ctx.tables, ctx.storage, ctx.secret).backfillFingerprint(
-      baseline,
-      target.infraHash,
-      target.json,
-    );
+    await annotate(new BaselineModel(ctx.db, ctx.tables, ctx.storage, ctx.secret));
   } catch (error) {
     if (!(error instanceof BaselineWriteConflict || error instanceof ReferenceGenerationConflict))
       throw error;
     ctx.logger?.debug(
       { err: error, baselineId: baseline.id },
-      "skipped baseline fingerprint backfill after concurrent write",
+      "skipped baseline annotation after concurrent write",
     );
   }
 }

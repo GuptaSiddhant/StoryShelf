@@ -15,6 +15,7 @@ import { timed } from "../utils/timing.ts";
 import { affectedPathsFor } from "./affected.ts";
 import { assertSupportedBrowsers, resolveBrowsers } from "./browsers.ts";
 import { logInvalidDesigns } from "./design.ts";
+import { closeEarlierAttempts, dropEarlierResult } from "./earlier-run.ts";
 import { assertModeCaps, enrichStories } from "./enrich.ts";
 import { classifyFailures, type FailureSets } from "./failure-sets.ts";
 import { prepareStorybook } from "./materialize.ts";
@@ -131,6 +132,7 @@ async function runPhases(env: PhaseEnv): Promise<CaptureSummary> {
     await env.cleanScratch();
     return fanned;
   }
+  await closeEarlierAttempts(env, env.input.attempt?.id, "superseded by a new capture run");
   return await renderAndPersist(env, prepared, testRun);
 }
 
@@ -365,6 +367,8 @@ async function persistResults(
   failures: FailureSets,
 ): Promise<void> {
   const { options, build, project } = env;
+  // Only now: a run that fails before it has anything to store leaves the earlier result readable.
+  await dropEarlierResult(env);
   await timed("capture.persist", async () => {
     await withSpan("capture.persist", async () => {
       await persistCapture(

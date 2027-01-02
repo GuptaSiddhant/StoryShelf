@@ -29,10 +29,22 @@ const INSERT_DEFAULTS: Record<string, Record<string, unknown>> = {
   baselines: { browser: "chromium" },
 };
 
-/** Single-column unique indexes the fake enforces (null values never collide, as in SQL). */
-const UNIQUE_COLUMNS: Record<string, readonly string[]> = {
-  capture_jobs: ["activeKey"],
+/** Unique indexes the fake enforces on insert (a null value never collides, as in SQL). */
+const UNIQUE_INDEXES: Record<string, readonly (readonly string[])[]> = {
+  capture_jobs: [["activeKey"]],
+  snapshots: [["buildId", "storyId", "viewportName", "browser"]],
 };
+
+/** Whether `a` and `b` hold the same non-null value in every one of `columns`. */
+function collides(
+  a: Record<string, unknown>,
+  b: Record<string, unknown>,
+  columns: readonly string[],
+): boolean {
+  return columns.every(
+    (column) => a[column] !== undefined && a[column] !== null && a[column] === b[column],
+  );
+}
 
 // The in-memory fake back-fills Drizzle's inferred row types from raw maps
 // Without a driver, so the casts and await-free `async` methods are unavoidable.
@@ -64,16 +76,12 @@ export function makeDatabase(): { db: DatabaseAdapter } {
     if (rowsOf(table).has(key)) {
       throw new Error(`UNIQUE constraint failed: duplicate key ${key}`);
     }
-    for (const column of UNIQUE_COLUMNS[getTableName(table)] ?? []) {
-      const value = (row as Record<string, unknown>)[column];
-      const taken =
-        value !== undefined &&
-        value !== null &&
-        [...rowsOf(table).values()].some(
-          (other) => (other as Record<string, unknown>)[column] === value,
-        );
+    for (const columns of UNIQUE_INDEXES[getTableName(table)] ?? []) {
+      const taken = [...rowsOf(table).values()].some((other) =>
+        collides(row, other as Record<string, unknown>, columns),
+      );
       if (taken) {
-        throw new Error(`UNIQUE constraint failed: duplicate ${column}`);
+        throw new Error(`UNIQUE constraint failed: duplicate ${columns.join(", ")}`);
       }
     }
     rowsOf(table).set(key, row);

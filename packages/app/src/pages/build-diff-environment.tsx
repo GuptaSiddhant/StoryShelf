@@ -160,7 +160,7 @@ function EnvironmentMismatchNotice(props: {
         </span>
         <span>
           Capture the default branch in the new environment first. Then re-diff this build; for
-          snapshots that are already approved or rejected, push a commit.
+          snapshots that are already approved or rejected, use Retry capture or push a commit.
         </span>
         {canReview ? <RediffForm project={project} build={build} /> : null}
       </VStack>
