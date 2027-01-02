@@ -124,7 +124,7 @@ async function recordPlan(
   slices: EngineWork[][],
   plan: { fresh: string[]; storyIds: Set<string>; failed: ReadonlySet<string> },
 ): Promise<CaptureShard[]> {
-  const shards = new CaptureShardModel(args.options.db);
+  const shards = new CaptureShardModel(args.options.db, undefined, args.options.hold);
   await shards.clearBuild(args.build.id);
   const settings: PlanPayload = {
     browsers: args.browsers,
@@ -152,7 +152,8 @@ function shardPayload(args: FanOutInput, browsers: EngineWork[], fresh: string[]
 
 /** Enqueue every shard in order; the caller marks the build failed if the queue refuses one. */
 async function handOut(args: FanOutInput, rows: CaptureShard[]): Promise<void> {
-  const { enqueue } = args.options;
+  const { enqueue, hold } = args.options;
+  await hold?.check();
   for (const row of rows) {
     // oxlint-disable-next-line no-await-in-loop -- shards are queued in plan order
     await enqueue?.({

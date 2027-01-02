@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { CaptureJobModel } from "../../models/capture-job.ts";
+import { JobHoldLostError } from "../../models/job-hold-lost.ts";
 import { DEADLINE_CLEANUP_MS, STOP_GRACE_MS } from "./run-job.ts";
 import { gate, rig, recordingHandler, untilAborted } from "./test-fixtures.ts";
 import type { ConsumerJob, KindHandler } from "./types.ts";
@@ -41,6 +42,24 @@ describe("createCaptureConsumer over the database queue", () => {
     await r.queue.enqueue({ buildId: "b9" });
     await r.clock.advance(3000);
     expect(seen).toEqual(["b9"]);
+    await consumer.stop();
+    await started;
+  });
+
+  it("counts a job whose handler found it with a later attempt as lost, and settles nothing (#1192)", async () => {
+    const finished = vi.fn();
+    const r = rig({
+      handlers: { capture: async () => await Promise.reject(new JobHoldLostError()) },
+    });
+    const consumer = r.consume({ metrics: { jobFinished: finished } as never });
+    const started = consumer.start();
+    await r.queue.enqueue({ buildId: "b1" });
+    await r.clock.advance(3000);
+
+    expect(finished).toHaveBeenCalledWith(expect.objectContaining({ outcome: "lost" }));
+    const [job] = await new CaptureJobModel(r.db).listForBuild("b1");
+    expect(job).toMatchObject({ status: "running", attempt: 1, error: null });
+    expect(r.log.calls.filter((call) => ["warn", "error"].includes(call.level))).toEqual([]);
     await consumer.stop();
     await started;
   });

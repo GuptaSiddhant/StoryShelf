@@ -14,6 +14,7 @@ import { isFlakyStory, type StoryEntry, type Viewport } from "../adapters/story-
 import type { BaselineMap } from "../models/baseline-map.ts";
 import { BaselineModel } from "../models/baseline.ts";
 import type { AttemptLogRecorder } from "../models/capture-attempt.ts";
+import type { JobHold } from "../models/job-hold.ts";
 import type { Build } from "../schema/build.ts";
 import type { CaptureLogLevel } from "../schema/capture-attempt.ts";
 import type { Project } from "../schema/project.ts";
@@ -42,6 +43,8 @@ import { renderInSlices, SignedUrlLifetimeError } from "./token-chunks.ts";
 /** Inputs shared by every engine's pass. */
 export interface MatrixInput {
   db: DatabaseAdapter;
+  /** The running job's hold: what the run writes applies only while it lasts (#1192). */
+  hold?: JobHold | undefined;
   storage: StorageAdapter;
   tables: PipelineTables;
   runner: CaptureRunner;

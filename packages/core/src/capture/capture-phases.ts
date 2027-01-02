@@ -4,12 +4,12 @@ import { DEFAULT_VIEWPORTS, isDisabledStory } from "../adapters/story-source.ts"
 import type { DiscoverOptions } from "../adapters/story-source.ts";
 import type { BuildModel } from "../models/build.ts";
 import { emitAttemptLog } from "../models/capture-attempt.ts";
+import { rethrowIfAbandoned } from "../models/job-hold.ts";
 import { removeJobScratch } from "../publish/scratch.ts";
 import { persistStorybookStatics } from "../publish/statics.ts";
 import type { Build } from "../schema/build.ts";
 import type { Project } from "../schema/project.ts";
 import { withSpan } from "../tracing.ts";
-import { JobAbortedError } from "../utils/job-aborted.ts";
 import { storybookDir as storybookDirKey } from "../utils/paths.ts";
 import { timed } from "../utils/timing.ts";
 import { affectedPathsFor } from "./affected.ts";
@@ -85,7 +85,7 @@ export async function runCapturePhases(
     logger?.info("build is cancelled; capture skipped");
     return { storyCount: 0, failedCount: 0 };
   }
-  await builds.setStatus(build.id, "capturing");
+  await enterCapturing(options, builds, build.id);
   const cleanScratch = scratchCleaner(options.scratchDir, project.id, build.id, logger);
   const env: PhaseEnv = {
     input,
@@ -102,6 +102,16 @@ export async function runCapturePhases(
   } catch (error) {
     return await failCapture(env, error);
   }
+}
+
+/** Show the build as `capturing`; a run whose job went to a later attempt stops before it renders. */
+async function enterCapturing(
+  options: CaptureJobOptions,
+  builds: BuildModel,
+  buildId: string,
+): Promise<void> {
+  const { status } = await builds.setStatus(buildId, "capturing");
+  if (status !== "capturing") await options.hold?.check();
 }
 
 /**
@@ -302,6 +312,7 @@ function matrixInputOf(env: PhaseEnv, prepared: Prepared): MatrixInput {
   const { options, input, build } = env;
   return {
     db: options.db,
+    hold: options.hold,
     storage: options.storage,
     tables: options.tables,
     runner: options.runner,
@@ -378,6 +389,7 @@ async function persistResults(
           tables: options.tables,
           storage: options.storage,
           images: options.runner.images,
+          hold: options.hold,
           project,
           build,
           viewports: prepared.viewports,
@@ -402,11 +414,12 @@ async function persistResults(
 
 /**
  * Record a failed capture and rethrow. A run the queue will retry logs its error and leaves the
- * build as it is: `failed` is an end state, which the retry could not leave. An abandoned run (deadline) writes nothing: a redelivery
- * may own the scratch and the build.
+ * build as it is: `failed` is an end state, which the retry could not leave. An abandoned run
+ * (deadline, or a job another attempt holds) writes nothing: a redelivery may own the scratch and
+ * the build.
  */
 async function failCapture(env: PhaseEnv, error: unknown): Promise<never> {
-  if (error instanceof JobAbortedError) throw error;
+  await rethrowIfAbandoned(error, env.options.hold);
   await env.cleanScratch();
   await logDuration(env, "error", "capture failed", performance.now() - env.startTime, error);
   if (isRetried(error, env.input.final)) throw error;

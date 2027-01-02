@@ -15,6 +15,7 @@ import type { DatabaseAdapter } from "@storyshelf/core/adapter/database";
 import {
   buildLifecycleContractSuite,
   databaseContractSuite,
+  jobHoldContractSuite,
   jobLifecycleContractSuite,
   pushSubscriptionContractSuite,
 } from "@storyshelf/core/test-helpers";
@@ -50,6 +51,7 @@ describe.skipIf(url === undefined || url === "")(
     };
     databaseContractSuite("mysql", make);
     buildLifecycleContractSuite("mysql", make);
+    jobHoldContractSuite("mysql", make);
     jobLifecycleContractSuite("mysql", make);
     pushSubscriptionContractSuite("mysql", make);
   },

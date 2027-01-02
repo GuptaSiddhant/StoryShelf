@@ -72,8 +72,9 @@ export async function nackJob(
     await failForGood(rt, current, ref.receipt, options);
     return;
   }
-  await rt.model.finishAttempt(ref.receipt, "failed", isoAt(rt), options.error ?? null);
-  if (current !== null) await settleFailure(rt, current, options);
+  await (current === null
+    ? rt.model.finishAttempt(ref.receipt, "failed", isoAt(rt), options.error ?? null)
+    : settleFailure(rt, current, ref.receipt, options));
 }
 
 /** Whether `row` is open and still on `attempt`. */
@@ -101,24 +102,40 @@ function endsForGood(row: CaptureJobRow, options: NackOptions): boolean {
   );
 }
 
-/** Cancelled, final, or retried after `delayMs` (clamped to `[0, MAX_NACK_DELAY_MS]`). */
+/**
+ * Cancelled, or retried after `delayMs` (clamped to `[0, MAX_NACK_DELAY_MS]`). The attempt ends with
+ * the job's move, in one commit where the database has transactions and after it otherwise, so an
+ * instance that dies in between leaves a job somebody picks up (#1192).
+ */
 async function settleFailure(
   rt: QueueRuntime,
   row: CaptureJobRow,
+  receipt: string,
   options: NackOptions,
 ): Promise<void> {
-  const now = isoAt(rt);
+  const { jobId, attempt: held } = row;
   const error = options.error ?? null;
   if (row.cancelRequestedAt !== null) {
-    await rt.model.finishJob(row.jobId, "cancelled", now, error, row.attempt);
-    return;
-  }
-  if (options.requeue === false || row.attempt >= row.maxAttempts) {
-    await finishJob(rt, row, "failed", error ?? "failed");
+    await endCancelled(rt, { jobId, held, receipt, error });
     return;
   }
   const delayMs = Math.min(Math.max(options.delayMs ?? 0, 0), MAX_NACK_DELAY_MS);
-  await rt.model.requeue(row.jobId, isoAt(rt, delayMs), error, now, row.attempt);
+  const visibleAt = isoAt(rt, delayMs);
+  await rt.model.retryAttempt(receipt, { jobId, held, visibleAt, error }, isoAt(rt));
+}
+
+/** A cancel was asked for: the job ends `cancelled`, with no successor and no `onEnded`. */
+async function endCancelled(
+  rt: QueueRuntime,
+  end: { jobId: string; held: number; receipt: string; error: string | null },
+): Promise<void> {
+  const { jobId, held, receipt, error } = end;
+  const attempt = { id: receipt, status: "failed", error } as const;
+  const now = isoAt(rt);
+  const ended = await rt.model.endJob(jobId, { status: "cancelled", error, held, attempt }, now);
+  if (ended !== null) return;
+  await rt.model.finishJob(jobId, "cancelled", now, error, held);
+  await rt.model.finishAttempt(receipt, "failed", now, error);
 }
 
 /** Longest a job handed back stays out of the queue unless the caller asks otherwise. */

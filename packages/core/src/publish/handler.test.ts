@@ -7,12 +7,15 @@ import { rig, stubLogger } from "../jobs/consumer/test-fixtures.ts";
 import type { ConsumerJob } from "../jobs/consumer/types.ts";
 import { BuildModel } from "../models/build.ts";
 import { CaptureJobModel } from "../models/capture-job.ts";
+import { JobHoldLostError } from "../models/job-hold-lost.ts";
+import { jobHoldOf } from "../models/job-hold.ts";
 import { createTestBuild, createTestProject } from "../test-helpers/create-project.ts";
 import { makeDatabase, makeStorage } from "../test-helpers/fake-adapters.ts";
 import { deferred } from "../test-helpers/index.ts";
 import { storybookDir, storybookZipPath } from "../utils/paths.ts";
 import { zipStream } from "../utils/zip-write.ts";
 import { createPublishCompleter } from "./complete.ts";
+import { dropUploadZip } from "./drop-zip.ts";
 import { createPublishHandler } from "./handler.ts";
 import { SCRATCH_DIRNAME } from "./scratch.ts";
 
@@ -322,5 +325,111 @@ describe("publish jobs through the consumer", () => {
     expect(await storage.exists(`${storybookDir(project.id, build.id)}/manifest.json`)).toBe(true);
     await consumer.stop();
     await started;
+  });
+});
+
+/** A publish job on attempt 2, as its older holder (attempt 1) and its newer one see it. */
+async function takenOver(options: { files?: Record<string, string> } = {}) {
+  const s = await setup(options);
+  const jobs = new CaptureJobModel(s.db);
+  const now = new Date().toISOString();
+  await jobs.create({ id: "P1", kind: "publish", buildId: s.build.id, maxAttempts: 3 }, now);
+  await jobs.markRunning("P1", 1, now);
+  const takeOver = async (): Promise<void> => {
+    await jobs.markRunning("P1", 2, now);
+  };
+  const older = { jobId: "P1", attempt: 1, receipt: "P1:1" };
+  const newer = { jobId: "P1", attempt: 2, receipt: "P1:2" };
+  return { ...s, takeOver, older, newer, zip: storybookZipPath(s.project.id, s.build.id) };
+}
+
+/** Fail the next read of `key`, after `first` ran. */
+function breakRead(
+  storage: Awaited<ReturnType<typeof setup>>["storage"],
+  first: () => Promise<void>,
+): void {
+  const readStream = storage.readStream.bind(storage);
+  let broken = false;
+  storage.readStream = async (...args) => {
+    if (broken) return await readStream(...args);
+    broken = true;
+    await first();
+    throw new Error("no such object");
+  };
+}
+
+describe("a publish whose job another instance took over (#1192)", () => {
+  it("fails nothing when the older run breaks late, even on its last attempt", async () => {
+    const { storage, run, statusOf, takeOver, older, newer } = await takenOver();
+    breakRead(storage, takeOver);
+
+    await expect(run({ ...older, maxAttempts: 1 })).rejects.toThrow(JobHoldLostError);
+
+    expect(await statusOf()).toBe("pending");
+    await run(newer);
+    expect(await statusOf()).toBe("approved");
+  });
+
+  it("leaves the zip to the newer run when the older one finishes late", async () => {
+    const s = await takenOver();
+    const completer = createPublishCompleter({
+      db: s.db,
+      storage: s.storage,
+      captureWillRun: false,
+      afterPublish: [],
+      logger: s.log.logger,
+    });
+    await s.run(s.older); // the manifest is committed; `setup`'s completer keeps the zip
+    await s.takeOver();
+    const hold = jobHoldOf(s.db, { receipt: s.older.receipt }, s.log.logger);
+
+    await expect(completer.complete(s.build.id, { ok: true }, hold)).rejects.toThrow(
+      JobHoldLostError,
+    );
+    expect(await s.storage.exists(s.zip)).toBe(true);
+
+    await completer.complete(s.build.id, { ok: true }, jobHoldOf(s.db, s.newer));
+    expect(await s.storage.exists(s.zip)).toBe(false);
+  });
+
+  it("checks the lease right before the zip is deleted", async () => {
+    const s = await takenOver();
+    await s.run(s.older);
+    const exists = s.storage.exists.bind(s.storage);
+    // The job is taken over after the completer's own check, while the blobs are being looked up.
+    s.storage.exists = async (key) => {
+      if (key.startsWith("content/")) await s.takeOver();
+      return await exists(key);
+    };
+    const hold = jobHoldOf(s.db, { receipt: s.older.receipt });
+    const target = { projectId: s.project.id, buildId: s.build.id };
+
+    await expect(dropUploadZip({ storage: s.storage, db: s.db, hold }, target)).rejects.toThrow(
+      JobHoldLostError,
+    );
+
+    expect(await exists(s.zip)).toBe(true);
+  });
+
+  it("completes the build when the older run published it and its zip is gone", async () => {
+    const s = await takenOver();
+    await s.run(s.older);
+    await new BuildModel(s.db).resetStatus(s.build.id, "pending"); // it died before completing
+    await s.takeOver();
+    await s.storage.delete(s.zip);
+
+    await s.run({ ...s.newer, maxAttempts: 2 });
+
+    expect(await s.statusOf()).toBe("approved");
+    expect(s.log.calls.map((call) => call.fields)).toContain(
+      "an earlier attempt already published the build",
+    );
+  });
+
+  it("still fails a publish whose zip is gone and whose manifest was never written", async () => {
+    const s = await takenOver();
+    await s.storage.delete(s.zip);
+    await expect(s.run({ ...s.older, maxAttempts: 1 })).rejects.toThrow();
+    expect(await s.statusOf()).toBe("failed");
   });
 });

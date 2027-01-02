@@ -45,7 +45,7 @@ async function createWithoutBaseline(
   viewport: Viewport,
   screenshot: string,
 ): Promise<void> {
-  const snapshots = new SnapshotModel(ctx.db, ctx.tables);
+  const snapshots = new SnapshotModel(ctx.db, ctx.tables, ctx.hold);
   const browser = browserOf(capture);
   const accepted = ctx.build.isDefault || (await bootstrapAccepts(ctx, capture));
   const status = accepted ? "approved" : "new";

@@ -2,6 +2,7 @@ import { PGlite } from "@electric-sql/pglite";
 import {
   buildLifecycleContractSuite,
   databaseContractSuite,
+  jobHoldContractSuite,
   jobLifecycleContractSuite,
   pushSubscriptionContractSuite,
 } from "@storyshelf/core/test-helpers";
@@ -33,6 +34,8 @@ function emptyPglite(): ReturnType<typeof createPgliteDatabase> {
 
 databaseContractSuite("pglite", emptyPglite);
 buildLifecycleContractSuite("pglite", emptyPglite);
+// This suite keeps one database for all its cases, so `afterEach` must not close it.
+jobHoldContractSuite("pglite", () => createPgliteDatabase());
 jobLifecycleContractSuite("pglite", emptyPglite);
 pushSubscriptionContractSuite("pglite", emptyPglite);
 
@@ -44,6 +47,9 @@ const LIVE =
   process.env["DATABASE_URL"] !== undefined;
 if (LIVE) {
   buildLifecycleContractSuite("postgres", () =>
+    createPostgresDatabase({ url: process.env["DATABASE_URL"] ?? "" }),
+  );
+  jobHoldContractSuite("postgres", () =>
     createPostgresDatabase({ url: process.env["DATABASE_URL"] ?? "" }),
   );
   jobLifecycleContractSuite("postgres", () =>

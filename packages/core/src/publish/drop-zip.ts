@@ -10,6 +10,7 @@ import type { DatabaseAdapter } from "../adapters/database.ts";
 import type { StorageAdapter } from "../adapters/storage.ts";
 import { parseManifest } from "../catalog/manifest-cache.ts";
 import type { Logger } from "../logger.ts";
+import type { JobHold } from "../models/job-hold.ts";
 import { mapLimit } from "../utils/map-limit.ts";
 import { contentKey, isContentHash, storybookDir, storybookZipPath } from "../utils/paths.ts";
 import { ContentCollectingError, recordContentUses } from "./content-uses.ts";
@@ -20,6 +21,8 @@ export interface DropZipDeps {
   /** With the lifecycle capability, the build's content uses are (re)recorded before the delete. */
   db?: DatabaseAdapter | undefined;
   logger?: Logger | undefined;
+  /** The publishing job's hold, checked right before the delete: a redelivery may be reading the zip. */
+  hold?: JobHold | undefined;
 }
 
 /** How a call ended: `dropped` only when a zip was there and is now deleted. */
@@ -38,6 +41,7 @@ export async function dropUploadZip(
   if (!(await deps.storage.exists(zip))) return "no-zip";
   const ready = await checkReady(deps, target);
   if (ready !== "ready") return ready;
+  await deps.hold?.check();
   await deps.storage.delete(zip);
   return "dropped";
 }

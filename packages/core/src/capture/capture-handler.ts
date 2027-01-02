@@ -17,6 +17,7 @@ import { BuildModel } from "../models/build.ts";
 import { CaptureAttemptModel } from "../models/capture-attempt.ts";
 import { CaptureLogModel } from "../models/capture-log.ts";
 import type { GitConnectionModel } from "../models/git-connection.ts";
+import { jobHoldOf } from "../models/job-hold.ts";
 import { createPublicOriginResolver } from "../models/public-origin.ts";
 import { extractionLimitsOf, resolvePublishLimits } from "../publish/limits.ts";
 import type { SecretInput } from "../utils/encrypt.ts";
@@ -138,6 +139,7 @@ export function createCaptureHandler(options: CaptureHandlerOptions): KindHandle
           },
           context.signal,
         ),
+        jobHoldOf(options.db, job, context.logger),
       );
     },
     deadlineExceeded: async (job, seconds) => {
@@ -155,6 +157,8 @@ async function recordDeadline(
   job: ConsumerJob,
   seconds: number,
 ): Promise<void> {
+  // The newer attempt's own log must not say it ran out of time.
+  if ((await jobHoldOf(options.db, job, options.logger)?.lost()) === true) return;
   const tables = options.db.tables;
   const attempts = await new CaptureAttemptModel(options.db, tables).listByBuild(job.buildId);
   const open = attempts.findLast((a) => a.status === "queued" || a.status === "running");

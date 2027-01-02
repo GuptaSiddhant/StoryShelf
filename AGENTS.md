@@ -191,7 +191,9 @@ no-store`; never log a token (`redactSecrets`). Do not add routes under `/_s/` o
   (`capture_jobs`); `packages/app/src/jobs-setup.ts` wires one consumer per queue: the main queue
   (capture + publish, retry limit `testing.retries`) and, on a long-running host, the `notify` queue
   (`NOTIFY_MAX_ATTEMPTS`). No in-memory queue. `testing.leaseSeconds` is the lease, renewed by
-  `keepJobLease`; lease expiry/redelivery recovers work. A new job kind follows ADR 0040: a handler,
+  `keepJobLease`; lease expiry/redelivery recovers work. A handler's final writes go through its
+  `JobHold` (`isMine()` in the statement, `check()` right before an insert, delete or outbound call),
+  so a worker that lost its lease changes nothing (#1192). A new job kind follows ADR 0040: a handler,
   an `exhausted` hook if it can lose a lease, its retry limit declared with its queue, and its own
   consumer (not a priority) if it must not wait behind capture. Cancel all kinds with
   `cancel(buildId)`. Forked capture's parent consumes; the child never reads the queue.
