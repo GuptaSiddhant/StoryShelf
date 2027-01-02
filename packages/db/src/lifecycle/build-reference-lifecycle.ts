@@ -26,7 +26,7 @@ import {
   holdsContentClaim,
 } from "./content-claims.ts";
 import type { Dialect, LifecycleTx } from "./dialect.ts";
-import { advance, inLockOrder, ownedBy, ownerKey, valueList } from "./references.ts";
+import { inLockOrder, ownedBy, ownerKey, valueList } from "./references.ts";
 
 type Change = FencedBuildReferenceChange & { ids: string[] };
 
@@ -90,7 +90,7 @@ async function replaceManyFencedReferences<T>(
     const result = await writeDomain(tx.store);
     for (const change of normalized) {
       // oxlint-disable-next-line no-await-in-loop -- each owner's rows are replaced in turn
-      await saveReferences(tx, change);
+      await saveReferences(dialect, tx, change);
     }
     return { result, generations: normalized.map((change) => change.expectedGeneration + 1) };
   });
@@ -135,14 +135,18 @@ async function lockAvailable(
   }
 }
 
-async function saveReferences(tx: LifecycleTx, { owner, ids }: Change): Promise<void> {
+async function saveReferences(
+  dialect: Dialect,
+  tx: LifecycleTx,
+  { owner, ids }: Change,
+): Promise<void> {
   await tx.run(sql`DELETE FROM build_references WHERE ${ownedBy(owner)}`);
   if (ids.length > 0) {
     const rows = ids.map((id) => sql`(${valueList([owner.projectId, owner.type, owner.id, id])})`);
     await tx.run(sql`INSERT INTO build_references (project_id, owner_type, owner_id, build_id)
       VALUES ${sql.join(rows, sql`, `)}`);
   }
-  await advance(tx, owner);
+  await dialect.advance(tx, owner);
 }
 
 /** Tombstone the build under its row lock, unless a reference protects it. */

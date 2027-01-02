@@ -48,11 +48,16 @@ export interface Dialect {
   /** Run `fn` in one transaction: it commits when `fn` resolves and rolls back when it throws. */
   transaction<R>(work: TransactionWork, fn: (tx: LifecycleTx) => Promise<R>): Promise<R>;
   /**
-   * The fence: create the owner's generation row at zero if it has none, hold it exclusively until
-   * the transaction ends, and answer the generation. Every reference writer takes it before it reads
-   * or writes anything of the owner.
+   * The fence: answer the owner's generation, zero when it has none, and let no one else move it
+   * until the transaction ends. Every reference writer takes it before it reads or writes anything of
+   * the owner. A dialect that locks rows creates the generation row here, to have one to lock.
    */
   lockFence(tx: LifecycleTx, owner: BuildReferenceOwner): Promise<number>;
+  /**
+   * Move the owner's generation on by one; every reference mutation does, with the fence held. SQLite
+   * creates the row here, where the others update the one their fence created.
+   */
+  advance(tx: LifecycleTx, owner: BuildReferenceOwner): Promise<void>;
   /** Ends a `SELECT` that locks its rows exclusively: a tombstone, or a step of a deletion. */
   readonly forUpdate: SQL;
   /** Ends a `SELECT` whose rows must not change but may be shared: an admission. Conflicts with {@link forUpdate}. */

@@ -13,7 +13,7 @@
 import type { BuildReferenceOwner } from "@storyshelf/core/adapter/database";
 import { sql } from "drizzle-orm";
 import type { Dialect, LifecycleTx } from "../lifecycle/dialect.ts";
-import { ownedBy } from "../lifecycle/references.ts";
+import { advance, ownedBy } from "../lifecycle/references.ts";
 import { claimContent, recordContentUses } from "./content-uses.ts";
 import {
   inTransaction,
@@ -46,6 +46,7 @@ export function postgresLifecycle(database: unknown): Dialect {
           }),
       ),
     lockFence,
+    advance,
     forUpdate: sql`FOR UPDATE`,
     forShare: sql`FOR SHARE`,
     ignoreDuplicate: () => sql`ON CONFLICT DO NOTHING`,

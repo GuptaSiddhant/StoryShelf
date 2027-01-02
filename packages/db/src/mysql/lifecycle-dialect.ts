@@ -18,7 +18,7 @@ import type { BuildReferenceOwner } from "@storyshelf/core/adapter/database";
 import { sql, type SQL } from "drizzle-orm";
 import { MySqlDialect } from "drizzle-orm/mysql-core";
 import type { Dialect, LifecycleTx } from "../lifecycle/dialect.ts";
-import { ownedBy } from "../lifecycle/references.ts";
+import { advance, ownedBy } from "../lifecycle/references.ts";
 import { claimContent, recordContentUses } from "./content-uses.ts";
 import {
   chunks,
@@ -36,6 +36,7 @@ export function mysqlLifecycle(pool: LifecyclePool): Dialect {
     transaction: async (work, fn) =>
       await inTransaction(pool, async (tx) => await fn(speakingSql(tx)), work === "repeatable"),
     lockFence,
+    advance,
     forUpdate: sql`FOR UPDATE`,
     forShare: sql`FOR SHARE`,
     ignoreDuplicate: (column) =>

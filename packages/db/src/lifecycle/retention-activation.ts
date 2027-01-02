@@ -13,7 +13,7 @@ import type {
 } from "@storyshelf/core/adapter/database";
 import { BaselineSourceIntegrityError } from "@storyshelf/core/adapter/database";
 import type { Logger } from "@storyshelf/core/logger";
-import { prepareBaselines } from "./baseline-preparation.ts";
+import { prepareBaselines, type PreparationResult } from "./baseline-preparation.ts";
 import { lifecycleOver } from "./build-reference-lifecycle.ts";
 import type { Dialect } from "./dialect.ts";
 
@@ -32,16 +32,18 @@ export function resetActivation(state: RetentionActivation): void {
 
 /**
  * Prepare the baselines and expose the capability. Any failure other than a
- * {@link BaselineSourceIntegrityError} propagates: the boot fails rather than guess.
+ * {@link BaselineSourceIntegrityError} propagates: the boot fails rather than guess. `prepare` is the
+ * run over the dialect's locks unless the dialect has its own (SQLite, which plans it in one statement).
  */
 export async function prepareAndExpose(
   dialect: Dialect,
   state: RetentionActivation,
   log?: Logger,
+  prepare = async (): Promise<PreparationResult> => await prepareBaselines(dialect),
 ): Promise<void> {
   const startedAt = performance.now();
   try {
-    const prepared = await prepareBaselines(dialect);
+    const prepared = await prepare();
     state.lifecycle = lifecycleOver(dialect);
     log?.info(
       { ...prepared, ms: Math.round(performance.now() - startedAt) },

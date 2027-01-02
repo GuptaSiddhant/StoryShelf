@@ -6,7 +6,7 @@ import { createDrizzleAdapter } from "./drizzle-factory.ts";
 import { drizzleOver } from "./proxy-executors.ts";
 import { schema } from "./schema/index.ts";
 
-export async function open(path: string, onContention?: () => void): Promise<DatabaseSync> {
+async function open(path: string, onContention?: () => void): Promise<DatabaseSync> {
   if (path === ":memory:") throw new Error("Reference lifecycle requires a shared SQLite file");
   const db = new DatabaseSync(path, { returnArrays: true });
   try {
@@ -58,11 +58,13 @@ export function transactionStore(db: DatabaseSync): TxStore {
   );
 }
 
+/** Run `work` in one write transaction; `onContention` is told each time the lock is found taken. */
 export async function inTransaction<T>(
   path: string,
   work: (db: DatabaseSync) => Promise<T>,
+  onContention?: () => void,
 ): Promise<T> {
-  const db = await open(path);
+  const db = await open(path, onContention);
   try {
     const result = await work(db);
     db.exec("COMMIT");

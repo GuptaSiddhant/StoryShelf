@@ -17,10 +17,10 @@ import { resolveBaselineOrigin } from "@storyshelf/core/models";
 import type { Baseline, Build, Snapshot } from "@storyshelf/core/schema";
 import { sql } from "drizzle-orm";
 import type { Dialect, LifecycleTx } from "./dialect.ts";
-import { advance, inLockOrder, ownedBy, releaseReferences } from "./references.ts";
+import { inLockOrder, ownedBy, releaseReferences } from "./references.ts";
 
 /** What preparation did with one baseline. */
-type Prepared = "protected" | "unknown" | "unavailable";
+export type Prepared = "protected" | "unknown" | "unavailable";
 
 /** Counts of {@link Prepared} outcomes: every baseline with a source or a snapshot is in exactly one. */
 export interface PreparationResult {
@@ -33,7 +33,7 @@ export interface PreparationResult {
 }
 
 /** The dialect and the one transaction a preparation runs in. */
-interface Run {
+export interface Run {
   dialect: Dialect;
   tx: LifecycleTx;
 }
@@ -74,7 +74,8 @@ function ownerOf({ projectId, id }: Pick<Baseline, "projectId" | "id">): BuildRe
   return { projectId, type: "baseline", id };
 }
 
-function tally(outcomes: readonly Prepared[]): PreparationResult {
+/** Count the outcomes of a run. */
+export function tally(outcomes: readonly Prepared[]): PreparationResult {
   const count = (kind: Prepared): number => outcomes.filter((outcome) => outcome === kind).length;
   return {
     protected: count("protected"),
@@ -94,21 +95,22 @@ async function prepareOwner(run: Run, owner: BuildReferenceOwner): Promise<Prepa
   }
   // The baseline is gone or records neither a source nor a snapshot: the unfenced path (retention
   // off or not yet existing) could clear it or delete it without releasing its pin.
-  await releasePins(tx, owner);
+  await releasePins(run, owner);
   return null;
 }
 
 /** Drop the owner's pins and advance its fence; an owner without one is left as it is. */
-async function releasePins(tx: LifecycleTx, owner: BuildReferenceOwner): Promise<void> {
-  if (await releaseReferences(tx, owner)) await advance(tx, owner);
+export async function releasePins({ dialect, tx }: Run, owner: BuildReferenceOwner): Promise<void> {
+  if (await releaseReferences(tx, owner)) await dialect.advance(tx, owner);
 }
 
-async function prepareBaseline(run: Run, baseline: Baseline): Promise<Prepared> {
+/** Pin the proven source of a baseline whose owner nobody else can write until the transaction ends. */
+export async function prepareBaseline(run: Run, baseline: Baseline): Promise<Prepared> {
   const { tx } = run;
   const recorded = baseline.sourceBuildId;
   if (recorded && !(await recordedSourcePresent(tx, baseline, recorded))) {
     // The record stays (it is verified history), but nothing may pin a build for it.
-    await releasePins(tx, ownerOf(baseline));
+    await releasePins(run, ownerOf(baseline));
     return "unavailable";
   }
   return await pinProvenSource(run, baseline);
@@ -117,11 +119,11 @@ async function prepareBaseline(run: Run, baseline: Baseline): Promise<Prepared> 
 async function pinProvenSource(run: Run, baseline: Baseline): Promise<Prepared> {
   const source = await provenSource(run, baseline);
   if (!source) {
-    await setPreparedSource(run.tx, baseline, null);
+    await setPreparedSource(run, baseline, null);
     return "unknown";
   }
   await pinAvailableSource(run, baseline, source.id);
-  await setPreparedSource(run.tx, baseline, source.id);
+  await setPreparedSource(run, baseline, source.id);
   return "protected";
 }
 
@@ -153,14 +155,14 @@ async function recordedSourcePresent(
 }
 
 async function setPreparedSource(
-  tx: LifecycleTx,
+  { dialect, tx }: Run,
   baseline: Baseline,
   source: string | null,
 ): Promise<void> {
   const removed = source === null && (await releaseReferences(tx, ownerOf(baseline)));
   if ((baseline.sourceBuildId ?? null) === source && !removed) return;
   await tx.run(sql`UPDATE baselines SET source_build_id = ${source} WHERE id = ${baseline.id}`);
-  await advance(tx, ownerOf(baseline));
+  await dialect.advance(tx, ownerOf(baseline));
 }
 
 /**
@@ -183,5 +185,5 @@ async function pinAvailableSource(
     sql`DELETE FROM build_references WHERE ${ownedBy(owner)} AND build_id <> ${buildId}`,
   );
   const added = await dialect.addReference(tx, owner, buildId);
-  if (added || removed > 0) await advance(tx, owner);
+  if (added || removed > 0) await dialect.advance(tx, owner);
 }

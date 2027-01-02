@@ -16,7 +16,7 @@ export function valueList(values: readonly string[]): SQL {
   );
 }
 
-/** Every reference mutation advances the owner's fence, which the transaction already holds. */
+/** `Dialect.advance` where the fence has already created the owner's generation row. */
 export async function advance(tx: LifecycleTx, owner: BuildReferenceOwner): Promise<void> {
   await tx.run(
     sql`UPDATE build_reference_generations SET generation = generation + 1 WHERE ${ownedBy(owner)}`,

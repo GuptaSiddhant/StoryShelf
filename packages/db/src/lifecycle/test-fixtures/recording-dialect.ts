@@ -3,6 +3,7 @@ import type { BuildReferenceOwner } from "@storyshelf/core/adapter/database";
 import { sql, type SQL } from "drizzle-orm";
 import { PgDialect, pgTable } from "drizzle-orm/pg-core";
 import type { Dialect, LifecycleTx, Row, TransactionWork } from "../dialect.ts";
+import { advance } from "../references.ts";
 
 export interface Recording {
   dialect: Dialect;
@@ -53,6 +54,7 @@ export function recordingDialect(
       steps.push(`fence ${projectId}/${id}`);
       return await Promise.resolve(generations[id] ?? 0);
     },
+    advance,
     forUpdate: sql`FOR UPDATE`,
     forShare: sql`FOR SHARE`,
     ignoreDuplicate: () => sql`ON CONFLICT DO NOTHING`,

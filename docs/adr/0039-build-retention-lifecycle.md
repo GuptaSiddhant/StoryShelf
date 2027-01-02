@@ -121,11 +121,13 @@ by preset, so it cannot by itself carry this guarantee.
   explanation (`POST /api/v1/admin/purge` answers 503). There is no sequential fallback for the
   reference-sensitive path. Presets are enabled one at a time: SQLite first (#536, done), then
   Postgres (#375, done) and MySQL (#376, done).
-- **Written once** (#1229, ADR 0041 decision 5). The operations Postgres and MySQL share are in
-  `db/src/lifecycle/`, over a small internal `Dialect`; each dialect's `lifecycle-dialect.ts` and
-  `content-uses.ts` keep its fence, row locks, transaction, retries and content locks. SQLite still has
-  its own copy. Every transaction sets READ COMMITTED itself: an operation takes a lock, then reads what
-  the previous holder committed, which a snapshot from before the wait would miss.
+- **Written once** (#1229, ADR 0041 decision 5). The operations are in `db/src/lifecycle/`, over a
+  small internal `Dialect`; each dialect's `lifecycle-dialect.ts` and `content-uses.ts` keep its
+  fence, locks, transaction, retries and content locks. Postgres and MySQL set READ COMMITTED
+  themselves: an operation takes a lock, then reads what the previous holder committed, which a
+  snapshot from before the wait would miss. SQLite has one writer, so its row locks are empty and its
+  preparation keeps its own plan (#1495). Every fence is checked before any build, so a change that is
+  both stale and names an unavailable build fails as stale (`ReferenceGenerationConflict`) everywhere.
 - **Postgres lifecycle** (`db/src/postgres/lifecycle-dialect.ts`, #375). Where SQLite
   serializes through its write lock, Postgres takes row locks in one fixed order: each owner's
   generation row `FOR UPDATE` (the fence), then the referenced builds `FOR SHARE`, which conflicts
@@ -208,7 +210,7 @@ All writers use the fenced capability when it is present:
 | `BaselineModel.upsert` (`core/src/models/baseline.ts`)    | Explicit promotion and replacement, swapping the source reference atomically                                                                                                                                 |
 | `core/src/models/baseline-transfer.ts` `import`           | Archive replacement or insertion with identity, version and source rechecked                                                                                                                                 |
 | `removeOrphans`, `removeForBranch`, `removeStaleBranches` | Fenced release of the owner's references with the row removal                                                                                                                                                |
-| `prepareBaselineReferences` (`@storyshelf/db/sqlite`)                 | Restartable, idempotent preparation of pins for existing known sources, under the same write lock as writers and deletion claims; invoked once at every SQLite boot, before the capability is exposed (#536) |
+| `prepareBaselineReferences` (`@storyshelf/db/sqlite`)     | Restartable, idempotent preparation of pins for existing known sources, under the same write lock as writers and deletion claims; invoked once at every SQLite boot, before the capability is exposed (#536) |
 
 The image an environment migration replaces (ADR 0038) is kept in the baseline's own row by the same
 fenced write, never by a second one. Its source build is recorded but not pinned (#327).

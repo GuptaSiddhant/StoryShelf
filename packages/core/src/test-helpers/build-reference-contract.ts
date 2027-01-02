@@ -125,6 +125,32 @@ export function buildReferenceContractSuite(
         expect(await first.claimDeletion(owner.projectId, buildIds[1])).toBe("protected");
       });
     });
+    it("reports a stale generation before an unavailable build, whichever owner is listed first", async () => {
+      await withFixture(async ({ first, second, owner, buildIds, marker }) => {
+        const other = { ...owner, id: `${owner.id}-other` };
+        await first.replaceFencedReferences(other, 0, [buildIds[0]], async () => null);
+        expect(await second.claimDeletion(owner.projectId, buildIds[1])).toBe("claimed");
+        const unavailable = { owner, expectedGeneration: 0, buildIds: [buildIds[1]] };
+        const stale = { owner: other, expectedGeneration: 0, buildIds: [] };
+        const sound = { owner: other, expectedGeneration: 1, buildIds: [] };
+        const refusal = async (...changes: (typeof stale | typeof unavailable)[]) =>
+          await first.replaceManyFencedReferences(changes, marker.write).then(
+            () => null,
+            (error: unknown) => error,
+          );
+
+        // The tombstone is listed first, so a check owner by owner would report it instead.
+        expect(await refusal(unavailable, stale)).toBeInstanceOf(ReferenceGenerationConflict);
+        expect(await refusal(stale, unavailable)).toBeInstanceOf(ReferenceGenerationConflict);
+        expect(await refusal(stale)).toBeInstanceOf(ReferenceGenerationConflict);
+        const alone = await refusal(unavailable, sound);
+        expect(alone).toMatchObject({ message: "Referenced build is unavailable" });
+        expect(alone).not.toBeInstanceOf(ReferenceGenerationConflict);
+        expect(await marker.count()).toBe(0);
+        expect(await second.referenceGeneration(owner)).toBe(0);
+        expect(await second.referenceGeneration(other)).toBe(1);
+      });
+    });
     it("keeps the generation across a release, so an old worker cannot release a newer pin", async () => {
       await withFixture(async ({ first, second, owner, buildIds }) => {
         await first.replaceFencedReferences(owner, 0, [buildIds[0]], async () => null);

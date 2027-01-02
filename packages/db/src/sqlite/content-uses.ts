@@ -1,4 +1,3 @@
-import type { ContentUsage } from "@storyshelf/core/adapter/database";
 /** Build uses of shared content and its claim for collection (ADR 0039), in SQLite's write lock. */
 import type { DatabaseSync } from "node:sqlite";
 import { inTransaction } from "./lifecycle-transaction.ts";
@@ -98,72 +97,5 @@ export async function claimContent(
     const hashes = [...stale, ...idle].map(([hash]) => hash);
     for (const hash of hashes) claim.run(now, token, hash);
     return await Promise.resolve(hashes);
-  });
-}
-
-/** Whether the token still holds the hash's claim and no use of it is unreleased. */
-export async function holdsContentClaim(
-  path: string,
-  hash: string,
-  token: string,
-): Promise<boolean> {
-  return await inTransaction(path, async (db) => {
-    const row = db
-      .prepare(
-        `SELECT SUM(claim_token = ?), SUM(released_at IS NULL)
-         FROM content_uses WHERE content_hash = ?`,
-      )
-      .get(token, hash) as unknown as [number | null, number | null];
-    const [held, open] = row;
-    return await Promise.resolve((held ?? 0) > 0 && (open ?? 0) === 0);
-  });
-}
-
-/** Clear the claim of a hash if the token holds it; its uses stay released. */
-export async function abandonContentClaim(
-  path: string,
-  hash: string,
-  token: string,
-): Promise<void> {
-  await inTransaction(path, async (db) => {
-    db.prepare(
-      "UPDATE content_uses SET collecting_at = NULL, claim_token = NULL WHERE content_hash = ? AND claim_token = ?",
-    ).run(hash, token);
-    await Promise.resolve();
-  });
-}
-
-/** Drop the rows of a collected hash, if the token still holds its claim. */
-export async function finishContentCollection(
-  path: string,
-  hash: string,
-  token: string,
-): Promise<void> {
-  await inTransaction(path, async (db) => {
-    db.prepare("DELETE FROM content_uses WHERE content_hash = ? AND claim_token = ?").run(
-      hash,
-      token,
-    );
-    await Promise.resolve();
-  });
-}
-
-/**
- * What the project's live content weighs (see the capability): one row per distinct hash with an
- * unreleased use, its size the largest recorded for it (the same blob has one size; a null never
- * wins over a recorded one).
- */
-export async function contentUsage(path: string, projectId: string): Promise<ContentUsage> {
-  return await inTransaction(path, async (db) => {
-    const row = db
-      .prepare(
-        `SELECT COALESCE(SUM(size), 0), COUNT(size), COUNT(*) - COUNT(size) FROM (
-           SELECT content_hash, MAX(size_bytes) AS size FROM content_uses
-           WHERE project_id = ? AND released_at IS NULL GROUP BY content_hash
-         )`,
-      )
-      .get(projectId) as unknown as [number, number, number];
-    const [bytes, blobs, unsized] = row;
-    return await Promise.resolve({ bytes, blobs, unsized });
   });
 }

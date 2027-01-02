@@ -209,10 +209,10 @@ Data lane, after #376:
 3. Move the remaining tables; derive the core row types; remove the model casts.
 4. DDL generation with a CI drift check; remove the hand-written `ddl.ts` files. Done (#1228); see
    "Generated DDL".
-5. The `Dialect` interface, and the retention lifecycle written once. Postgres and MySQL done (#1229,
-   `packages/db/src/lifecycle/`; ADR 0039 lists what stays per dialect). SQLite is next. The
-   interface is in `@storyshelf/db`, not core (#1242), and the statements are Drizzle `sql` templates,
-   because the query builder has no dialect-neutral row lock.
+5. The `Dialect` interface, and the retention lifecycle written once. Done (#1229,
+   `packages/db/src/lifecycle/`; ADR 0039 lists what stays per dialect). The interface is in
+   `@storyshelf/db`, not core (#1242), and the statements are Drizzle `sql` templates, because
+   the query builder has no dialect-neutral row lock.
 6. Generated migrations from a baseline.
 7. Correct `docs/repo-structure.md` and `docs/architecture/` to describe the model.
 
