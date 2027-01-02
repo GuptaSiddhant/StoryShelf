@@ -1,4 +1,5 @@
 import { packageVersion } from "../../package-version.ts";
+import { refuseHalfRestore } from "../../restore-marker.ts";
 import { createBackup, type BackupResult } from "../backup/create-backup.ts";
 import { locateData } from "../backup/data-location.ts";
 import { resolveDestination } from "../backup/destination.ts";
@@ -50,6 +51,7 @@ export async function backup(ctx: CommandContext): Promise<number> {
   const destination = await resolveDestination(out, createdAt, keep);
   const result = await withInstance(ctx, "tool", async ({ options }) => {
     const location = await locateData(options);
+    await refuseHalfRestore(options.database);
     return await interruptible(
       async (signal) =>
         await createBackup({ location, destination, createdAt, release: packageVersion(), signal }),
