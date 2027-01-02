@@ -3,7 +3,7 @@
 "@storyshelf/core": minor
 ---
 
-Added: `storyshelf-server backup` writes SQLite and local storage to one archive while the server runs (#1248).
+Added: `storyshelf-server backup` archives SQLite and local storage while the server runs (#1248).
 
 `storyshelf-server backup --out <file or directory>` takes a consistent snapshot of the database, then the
 stored objects, and writes a `.tar.gz` that only its owner can read. `--keep <n>` keeps the newest `n`
