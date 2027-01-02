@@ -1,6 +1,6 @@
 import { DatabaseSync } from "node:sqlite";
 import { describe, expect, it } from "vitest";
-import { DDL } from "./ddl.ts";
+import { DDL } from "./boot-ddl.ts";
 
 function planOf(sqlite: DatabaseSync, sql: string): string {
   const rows = sqlite.prepare(`EXPLAIN QUERY PLAN ${sql}`).all() as { detail: string }[];

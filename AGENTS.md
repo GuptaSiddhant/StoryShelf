@@ -256,8 +256,10 @@ no-store`; never log a token (`redactSecrets`). Do not add routes under `/_s/` o
   implemented: a known mismatch on a feature branch is a warning, and `projects.strict_environment`
   (default off) fails only the `testing` status, in `statusesForBuild`, whatever the review says.
   Unknown components are never a mismatch (`isMismatchRow`). ADRs 0003 and 0009 describe current behavior until that work lands. ADR 0041 (schema
-  source of truth) is accepted but not yet implemented; until its neutral tables land, change a
-  table in every dialect's DDL, Drizzle schema and migration, plus the core row type. ADR 0047
+  source of truth) is accepted and partly implemented: each dialect's boot DDL (`generated-ddl.ts`) is generated. To change a
+  table, edit the neutral table in `packages/core/src/db/tables/`, run `nub packages/db/scripts/generate-ddl.ts`,
+  then change every dialect's Drizzle schema and migration, plus the core row type. An index on a column a
+  migration adds is created after that migration and named in `packages/db/src/ddl-generator/left-out.ts`. ADR 0047
   (toolchain on Vite+ and pnpm) is accepted, gated by a spike; until its epic merges, nub and turbo
   as described here stay the toolchain. ADR 0048 (installable app, offline Storybooks, web push)
   is accepted: the one service worker caches only opted-in default-branch Storybooks and the

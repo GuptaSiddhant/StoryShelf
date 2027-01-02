@@ -1,7 +1,7 @@
 /**
  * `projects` and the tables that only hang off it (members, group mappings, links), as neutral
- * tables. Not wired into any adapter: the hand-written Drizzle schemas and `ddl.ts` stay
- * authoritative.
+ * tables. `@storyshelf/db` generates its boot DDL from them; its adapters still query through the
+ * hand-written Drizzle schemas.
  */
 import type { ProjectRole } from "../../types.ts";
 import { bool, double, id, int, key, text, timestamp } from "../columns.ts";

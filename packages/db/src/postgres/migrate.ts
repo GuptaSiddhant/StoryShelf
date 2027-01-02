@@ -13,7 +13,7 @@ import {
   parseUniqueIndex,
 } from "@storyshelf/core/adapter/database";
 import type { Logger } from "@storyshelf/core/logger";
-import { DDL } from "./ddl.ts";
+import { DDL } from "./boot-ddl.ts";
 import { assertReviewSchema } from "./review-schema-check.ts";
 
 /** Minimal row-query surface a migration runner needs. */

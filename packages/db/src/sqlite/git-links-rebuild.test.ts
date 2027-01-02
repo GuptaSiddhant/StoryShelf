@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DDL, tableColumns } from "./ddl.ts";
+import { DDL, tableColumns } from "./boot-ddl.ts";
 import { gitLinksRebuildStatements, hasGitConnectionKey } from "./git-links-rebuild.ts";
 
 describe("gitLinksRebuildStatements", () => {

@@ -9,9 +9,9 @@ import type { Logger } from "@storyshelf/core/logger";
  */
 import Database from "better-sqlite3";
 import { drizzle } from "drizzle-orm/better-sqlite3";
+import { DDL, IDENTITY_STATEMENTS, tableColumns } from "./boot-ddl.ts";
 import { CAPTURE_JOB_BACKFILL } from "./capture-job-backfill.ts";
 import { commentsRebuildStatements } from "./comments-rebuild.ts";
-import { DDL, IDENTITY_STATEMENTS, tableColumns } from "./ddl.ts";
 import { createDrizzleAdapter, withManualTransactions } from "./drizzle-factory.ts";
 import { ensureDbDir } from "./ensure-db-dir.ts";
 import { gatedSyncMigration } from "./gated-migration.ts";

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { DDL, tableColumns } from "./boot-ddl.ts";
 import { commentsRebuildStatements } from "./comments-rebuild.ts";
-import { DDL, tableColumns } from "./ddl.ts";
 
 describe("commentsRebuildStatements", () => {
   const statements = commentsRebuildStatements();

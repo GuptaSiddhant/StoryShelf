@@ -516,7 +516,7 @@ const withBody = (body, name = "@storyshelf/db") => ({
 
 describe("isSchemaFile and checkSchemaLine", () => {
   const REAL = [
-    "packages/db/src/postgres/ddl.ts",
+    "packages/db/src/postgres/generated-ddl.ts",
     "packages/db/src/sqlite/migrate.ts",
     "packages/db/src/mysql/schema/build.ts",
     "packages/db/src/postgres/migration-session.ts",
@@ -545,7 +545,7 @@ describe("isSchemaFile and checkSchemaLine", () => {
   it("fails a schema change without a changeset", () => {
     const verdict = verdictOf([REAL[0]], {});
     assert.equal(verdict.ok, false);
-    assert.match(verdict.reason, /packages\/db\/src\/postgres\/ddl\.ts/u);
+    assert.match(verdict.reason, /packages\/db\/src\/postgres\/generated-ddl\.ts/u);
   });
   it("fails a changeset without a Schema: line, and one that says Schema: none", () => {
     const plain = { ".changeset/a.md": changeset("Added: a column") };
@@ -562,7 +562,7 @@ describe("isSchemaFile and checkSchemaLine", () => {
 });
 
 describe("checkSchemaLine and a bare none", () => {
-  const SCHEMA = "packages/db/src/postgres/ddl.ts";
+  const SCHEMA = "packages/db/src/postgres/generated-ddl.ts";
   it("refuses a bare none in any case, spacing or wrapping", () => {
     const lines = [
       "Schema: NONE",

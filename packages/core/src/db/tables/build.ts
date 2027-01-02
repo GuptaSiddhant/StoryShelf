@@ -1,6 +1,7 @@
 /**
  * `builds` and the ADR 0039 lifecycle tables that hang off it, as neutral tables (spike #800).
- * Not wired into any adapter: the hand-written Drizzle schemas and `ddl.ts` stay authoritative.
+ * `@storyshelf/db` generates its boot DDL from them; its adapters still query through the
+ * hand-written Drizzle schemas, and the lifecycle tables with SQL of their own.
  */
 import type { BuildStatus } from "../../types.ts";
 import {

@@ -5,7 +5,7 @@
  * number of columns fails, which is what hid a rebuild that never ran. Internal: not part of the
  * published `@storyshelf/db-sqlite/ddl` surface.
  */
-import { DDL, tableColumns } from "./ddl.ts";
+import { DDL, tableColumns } from "./boot-ddl.ts";
 
 const COMMENTS_TABLE = /CREATE TABLE IF NOT EXISTS comments \((?<body>[\s\S]*?)\n\);/u;
 

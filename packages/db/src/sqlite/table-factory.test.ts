@@ -1,7 +1,7 @@
 import * as ns from "@storyshelf/core/db";
 /**
  * Spike #800 (ADR 0041 decisions 2 and 3): the neutral tables built by `sqliteTableOf` generate,
- * through drizzle-kit, the same DDL as `ddl.ts` apart from the differences listed and classified
+ * through drizzle-kit, the same DDL as `boot-ddl.ts` apart from the differences listed and classified
  * below, and infer exactly the hand-written Drizzle row types.
  */
 import type { BuildLabel, LabelType, User } from "@storyshelf/core/schema";
@@ -11,7 +11,7 @@ import { getTableColumns, getTableName, is, Table } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-sqlite";
 import { DatabaseSync } from "node:sqlite";
 import { describe, expect, expectTypeOf, it } from "vitest";
-import { DDL, IDENTITY_STATEMENTS } from "./ddl.ts";
+import { DDL, IDENTITY_STATEMENTS } from "./boot-ddl.ts";
 import * as schema from "./schema/index.ts";
 import { sqliteTableOf } from "./table-factory.ts";
 
@@ -25,7 +25,7 @@ const TABLES = ns.NEUTRAL_TABLES.map((table) => table.name);
 
 /**
  * Every remaining difference, `today → generated`, with its classification. None remain: drizzle-kit
- * 1.0 writes a column's UNIQUE inline, as ddl.ts does (0.31 wrote a named unique index).
+ * 1.0 writes a column's UNIQUE inline (0.31 wrote a named unique index).
  */
 const DIFFERENCES: readonly { difference: string; kind: "equivalent" | "factory" | "schema" }[] =
   [];
@@ -55,7 +55,7 @@ function uniqueDrift(): string[] {
 }
 
 describe("SQLite table factory (spike #800)", () => {
-  it("generates the DDL of ddl.ts apart from the classified differences", async () => {
+  it("generates the DDL of boot-ddl.ts apart from the classified differences", async () => {
     const today = ddlShape([DDL, ...IDENTITY_STATEMENTS].join(";\n"), "sqlite");
     const generated = ddlShape(await generatedDdl(), "sqlite");
     expect(compareDdlShapes(TABLES, today, generated)).toEqual(

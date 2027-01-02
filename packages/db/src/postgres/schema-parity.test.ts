@@ -11,7 +11,7 @@ import { getTableConfig } from "drizzle-orm/pg-core";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { DDL } from "./ddl.ts";
+import { DDL } from "./boot-ddl.ts";
 import * as schema from "./schema/index.ts";
 
 const CORE_SCHEMA_DIR = fileURLToPath(new URL("../../../core/src/schema", import.meta.url));
