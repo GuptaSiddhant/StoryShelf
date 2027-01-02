@@ -1,3 +1,4 @@
+/* oxlint-disable typescript/no-unnecessary-condition, typescript/no-unnecessary-boolean-literal-compare -- removed in the next commit (#1226) */
 import type { Context, Next } from "hono";
 import { resolveAuthorizedProject } from "../routers/helpers.ts";
 import { jsonRefusal } from "./api-errors.ts";

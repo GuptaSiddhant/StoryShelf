@@ -1,4 +1,5 @@
 import type { Build, Project } from "@storyshelf/core/schema";
+import { PROJECT_ROW_DEFAULTS } from "@storyshelf/core/test-helpers";
 import { makeDatabase, makeFakeStateNotifier, makeStorage } from "@storyshelf/core/test-helpers";
 import { pino } from "pino";
 import { describe, expect, it, vi } from "vitest";
@@ -16,6 +17,7 @@ interface StatusCall {
 }
 
 const project: Project = {
+  ...PROJECT_ROW_DEFAULTS,
   id: "p1",
   name: "Gate",
   slug: "gate",

@@ -1,4 +1,5 @@
-import type { Build, Project, Snapshot } from "@storyshelf/core/schema";
+import type { Build, Project } from "@storyshelf/core/schema";
+import type { ListedSnapshot } from "../listed-snapshot.ts";
 import type { DesignItem } from "./design-links.tsx";
 
 /** How far a build's review has progressed, counted per story/mode (not per browser). */
@@ -25,16 +26,16 @@ export interface SnapshotGroup {
   /** The mode key (`viewportName`). */
   modeKey: string;
   /** Member snapshots, chromium first, then by engine name. */
-  members: Snapshot[];
+  members: ListedSnapshot[];
   /** The primary engine's snapshot (chromium when present). */
-  primary: Snapshot;
+  primary: ListedSnapshot;
   /** Snapshot the filmstrip links to: first open member, else the first member. */
-  representative: Snapshot;
+  representative: ListedSnapshot;
 }
 
-const browserOf = (snap: Pick<Snapshot, "browser">): string => snap.browser ?? "chromium";
+const browserOf = (snap: Pick<ListedSnapshot, "browser">): string => snap.browser ?? "chromium";
 
-function memberOrder(a: Snapshot, b: Snapshot): number {
+function memberOrder(a: ListedSnapshot, b: ListedSnapshot): number {
   const left = browserOf(a);
   const right = browserOf(b);
   if (left === right) return 0;
@@ -49,10 +50,10 @@ function memberOrder(a: Snapshot, b: Snapshot): number {
  * milliseconds, so the result is kept for as long as the list lives. A list is never changed
  * after it is loaded, and the groups are only read.
  */
-const grouped = new WeakMap<readonly Snapshot[], SnapshotGroup[]>();
+const grouped = new WeakMap<readonly ListedSnapshot[], SnapshotGroup[]>();
 
 /** Group snapshots by story and mode; groups are ordered by component title, then first appearance. */
-export function groupSnapshots(snapshots: Snapshot[]): SnapshotGroup[] {
+export function groupSnapshots(snapshots: ListedSnapshot[]): SnapshotGroup[] {
   const known = grouped.get(snapshots);
   if (known) {
     return known;
@@ -62,8 +63,8 @@ export function groupSnapshots(snapshots: Snapshot[]): SnapshotGroup[] {
   return groups;
 }
 
-function computeGroups(snapshots: Snapshot[]): SnapshotGroup[] {
-  const groups = new Map<string, Snapshot[]>();
+function computeGroups(snapshots: ListedSnapshot[]): SnapshotGroup[] {
+  const groups = new Map<string, ListedSnapshot[]>();
   for (const snap of snapshots) {
     const key = `${snap.storyId}\u0000${snap.viewportName}`;
     groups.set(key, [...(groups.get(key) ?? []), snap]);
@@ -94,7 +95,7 @@ export function isOpenGroup(group: SnapshotGroup): boolean {
 }
 
 /** Count review progress per group; groups of unchanged snapshots need no decision. */
-export function reviewProgress(snapshots: Snapshot[]): ReviewProgress {
+export function reviewProgress(snapshots: ListedSnapshot[]): ReviewProgress {
   const groups = groupSnapshots(snapshots);
   const pending = groups.filter((group) => isOpenGroup(group)).length;
   const done = groups.filter(
@@ -109,12 +110,12 @@ export interface Neighbours {
   position: number;
   /** Number of groups. */
   total: number;
-  prev: Snapshot | null;
-  next: Snapshot | null;
+  prev: ListedSnapshot | null;
+  next: ListedSnapshot | null;
 }
 
 /** Previous/next group (as its representative snapshot) around the selected snapshot. */
-export function neighbours(snapshots: Snapshot[], selectedId?: string): Neighbours {
+export function neighbours(snapshots: ListedSnapshot[], selectedId?: string): Neighbours {
   const groups = groupSnapshots(snapshots);
   const index = groups.findIndex((group) => group.members.some((snap) => snap.id === selectedId));
   if (index === -1) {
@@ -129,14 +130,17 @@ export function neighbours(snapshots: Snapshot[], selectedId?: string): Neighbou
 }
 
 /** The group a snapshot belongs to. */
-export function groupOf(snapshots: Snapshot[], snapshotId: string): SnapshotGroup | undefined {
+export function groupOf(
+  snapshots: ListedSnapshot[],
+  snapshotId: string,
+): SnapshotGroup | undefined {
   return groupSnapshots(snapshots).find((group) =>
     group.members.some((snap) => snap.id === snapshotId),
   );
 }
 
 /** Diff size as a percentage string ("3.1%"), or null when not computed. */
-export function diffPercent(snapshot: Pick<Snapshot, "diffRatio">): string | null {
+export function diffPercent(snapshot: Pick<ListedSnapshot, "diffRatio">): string | null {
   return snapshot.diffRatio === null || snapshot.diffRatio === undefined
     ? null
     : `${(snapshot.diffRatio * 100).toFixed(1)}%`;
@@ -154,14 +158,14 @@ export const REVIEW_CANVAS_ID = "review-canvas";
 export function snapshotImageUrl(
   project: Project,
   build: Build,
-  snapshot: Snapshot,
+  snapshot: ListedSnapshot,
   kind: "image" | "diff" | "baseline",
 ): string {
   return `/api/v1/projects/${project.slug}/builds/${build.id}/snapshots/${snapshot.id}/${kind}`;
 }
 
 /** Mode and engine of a snapshot for labels: `dark`, `dark · firefox` (chromium is implicit). */
-export function snapshotVariant(snap: Pick<Snapshot, "viewportName" | "browser">): string {
+export function snapshotVariant(snap: Pick<ListedSnapshot, "viewportName" | "browser">): string {
   const browser = snap.browser ?? "chromium";
   return browser === "chromium" ? snap.viewportName : `${snap.viewportName} · ${browser}`;
 }

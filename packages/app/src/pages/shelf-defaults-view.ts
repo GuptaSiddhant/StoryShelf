@@ -1,3 +1,4 @@
+/* oxlint-disable typescript/no-unnecessary-condition, typescript/no-unnecessary-boolean-literal-compare -- removed in the next commit (#1226) */
 /**
  * What the Defaults tab and the project settings marker know about each shelf default (ADR 0055,
  * decision 5): its label, how it reads from and writes to a form, and how a project's own value is

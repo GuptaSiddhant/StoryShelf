@@ -1,6 +1,8 @@
+/* oxlint-disable typescript/no-unnecessary-condition, typescript/no-unnecessary-boolean-literal-compare -- removed in the next commit (#1226) */
 import { isMismatchRow } from "@storyshelf/core/models";
-import type { Build, Project, Snapshot } from "@storyshelf/core/schema";
+import type { Build, Project } from "@storyshelf/core/schema";
 import type { HtmlEscapedString } from "hono/utils/html";
+import type { ListedSnapshot } from "../listed-snapshot.ts";
 import { Alert, VStack } from "../ui/components.tsx";
 import { diffPercent, snapshotPageUrl, snapshotVariant } from "./build-diff-model.ts";
 import { RediffForm, StaleBaselineLine } from "./build-diff-stale.tsx";
@@ -23,7 +25,7 @@ import {
 export function EnvironmentChangeNotice(props: {
   project: Project;
   build: Build;
-  snapshots: readonly Snapshot[];
+  snapshots: readonly ListedSnapshot[];
   /** Offer the re-diff that clears a blocking mismatch once the baselines have migrated. */
   canReview?: boolean;
 }): HtmlEscapedString | Promise<HtmlEscapedString> | null {
@@ -73,7 +75,7 @@ const LINKED_DIFFERENCES = 5;
 function EnvironmentMigrationNotice(props: {
   project: Project;
   build: Build;
-  snapshots: readonly Snapshot[];
+  snapshots: readonly ListedSnapshot[];
 }): HtmlEscapedString | Promise<HtmlEscapedString> | null {
   const { project, build, snapshots } = props;
   const summary = summariseEnvironmentChanges(snapshots);
@@ -103,7 +105,7 @@ function EnvironmentMigrationNotice(props: {
 function LargestDifferences(props: {
   project: Project;
   build: Build;
-  different: readonly Snapshot[];
+  different: readonly ListedSnapshot[];
 }): HtmlEscapedString | Promise<HtmlEscapedString> | null {
   const { project, build, different } = props;
   if (different.length === 0) {
@@ -131,7 +133,7 @@ function LargestDifferences(props: {
 function EnvironmentMismatchNotice(props: {
   project: Project;
   build: Build;
-  snapshots: readonly Snapshot[];
+  snapshots: readonly ListedSnapshot[];
   canReview?: boolean;
 }): HtmlEscapedString | Promise<HtmlEscapedString> | null {
   const { project, build, canReview } = props;
@@ -170,7 +172,7 @@ function EnvironmentMismatchNotice(props: {
 
 /** Per-snapshot note shown above the viewer for a snapshot whose capture environment changed. */
 export function EnvironmentChangeSnapshotNotice(props: {
-  snapshot: Pick<Snapshot, "envChange">;
+  snapshot: Pick<ListedSnapshot, "envChange">;
   build: Pick<Build, "isDefault">;
 }): HtmlEscapedString | Promise<HtmlEscapedString> | null {
   const change = environmentChangeOf(props.snapshot);
@@ -207,7 +209,7 @@ export function EnvironmentChangeSnapshotNotice(props: {
 export function ReviewNotices(props: {
   project: Project;
   build: Build;
-  snapshots: readonly Snapshot[];
+  snapshots: readonly ListedSnapshot[];
   drifted: Record<string, unknown>;
   canReview: boolean;
 }): HtmlEscapedString | Promise<HtmlEscapedString> {

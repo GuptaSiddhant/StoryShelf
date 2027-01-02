@@ -1,9 +1,10 @@
+import type { Build, Project } from "@storyshelf/core/schema";
 /**
  * Read grants and the sandbox header (ADR 0051): every route family that serves uploaded files, in
  * `trusted` and `sandboxed` mode; `/_r/` and `/_s/` each refusing the other's token; renewal through
  * the canonical path checking permission again.
  */
-import type { Build, Project } from "@storyshelf/core/schema";
+import { BUILD_ROW_DEFAULTS, PROJECT_ROW_DEFAULTS } from "@storyshelf/core/test-helpers";
 import { makeDatabase, makeStorage } from "@storyshelf/core/test-helpers";
 import { signStorybookToken, storybookDir, storybookReadPath } from "@storyshelf/core/utils";
 import { pino } from "pino";
@@ -21,6 +22,7 @@ const PATH_BASE = "/projects/test-project/storybook/build";
 
 function project(): Project {
   return {
+    ...PROJECT_ROW_DEFAULTS,
     id: "p1",
     name: "Test",
     slug: "test-project",
@@ -39,6 +41,7 @@ function project(): Project {
 
 function build(id: string, overrides: Partial<Build> = {}): Build {
   return {
+    ...BUILD_ROW_DEFAULTS,
     id,
     projectId: "p1",
     gitSha: `sha-${id}`,

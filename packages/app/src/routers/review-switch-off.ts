@@ -1,3 +1,4 @@
+/* oxlint-disable typescript/no-unnecessary-condition, typescript/no-unnecessary-boolean-literal-compare -- removed in the next commit (#1226) */
 /** The switch-off pass at the app level (ADR 0013, decision 1): accept the queue review leaves behind. */
 import { acceptPendingWithoutWork } from "@storyshelf/core/models";
 import type { Project } from "@storyshelf/core/schema";

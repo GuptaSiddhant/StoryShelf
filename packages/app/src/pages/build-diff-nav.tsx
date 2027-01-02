@@ -1,5 +1,6 @@
-import type { Build, Project, Snapshot } from "@storyshelf/core/schema";
+import type { Build, Project } from "@storyshelf/core/schema";
 import type { HtmlEscapedString } from "hono/utils/html";
+import type { ListedSnapshot } from "../listed-snapshot.ts";
 import { Icon, Segmented } from "../ui/components.tsx";
 import { css } from "../ui/css.ts";
 import {
@@ -54,7 +55,7 @@ const filteredList = css`
 export interface DiffNavProps {
   project: Project;
   build: Build;
-  snapshots: Snapshot[];
+  snapshots: ListedSnapshot[];
   selectedId?: string;
 }
 
@@ -118,7 +119,7 @@ function ToggleLabel(props: { pending: number; total: number; oob?: boolean }): 
  * The chips are swapped by their text only, so their pressed state and the a11y chip (whose count
  * needs every snapshot's findings, and no decision changes) stay as the page has them.
  */
-export function FilmCounters(props: { snapshots: Snapshot[] }): Rendered {
+export function FilmCounters(props: { snapshots: ListedSnapshot[] }): Rendered {
   const progress = reviewProgress(props.snapshots);
   const total = groupSnapshots(props.snapshots).length;
   return (

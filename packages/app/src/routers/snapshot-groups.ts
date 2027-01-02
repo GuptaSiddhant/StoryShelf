@@ -1,18 +1,23 @@
-/** Shared (story, mode) review: one decision covers every browser's snapshot. */
 import { SnapshotModel } from "@storyshelf/core/models";
-import type { Build, Project, Snapshot } from "@storyshelf/core/schema";
+import type { Build, Project } from "@storyshelf/core/schema";
+/** Shared (story, mode) review: one decision covers every browser's snapshot. */
+import type { ListedSnapshot } from "../listed-snapshot.ts";
 import { getStore } from "../store.ts";
 import { baselineChanged, findDriftedSnapshots, isOpenSnapshot } from "./baseline-guard.ts";
 import { approveSnapshot, refreshBuild } from "./builds.handlers.ts";
 import { notFound } from "./helpers.ts";
 
 /** Identity of a review group: the same story and mode across engines. */
-export function groupKey(snapshot: Pick<Snapshot, "storyId" | "viewportName">): string {
+export function groupKey(snapshot: Pick<ListedSnapshot, "storyId" | "viewportName">): string {
   return `${snapshot.storyId}\u0000${snapshot.viewportName}`;
 }
 
 /** Open snapshots of one story/mode; 404 when the group has nothing left to decide. */
-async function openMembers(build: Build, storyId: string, modeKey: string): Promise<Snapshot[]> {
+async function openMembers(
+  build: Build,
+  storyId: string,
+  modeKey: string,
+): Promise<ListedSnapshot[]> {
   const all = await new SnapshotModel(getStore().db).listByBuildSummary(build.id);
   const members = all.filter(
     (snapshot) =>
@@ -77,9 +82,9 @@ export async function rejectGroup(
  * member drifted (the whole group is skipped, never half-approved).
  */
 export function splitByDrift(
-  open: Snapshot[],
+  open: ListedSnapshot[],
   drifted: ReadonlyMap<string, unknown>,
-): { approvable: Snapshot[]; skipped: Snapshot[] } {
+): { approvable: ListedSnapshot[]; skipped: ListedSnapshot[] } {
   const blocked = new Set(open.filter((s) => drifted.has(s.id)).map((s) => groupKey(s)));
   return {
     approvable: open.filter((s) => !blocked.has(groupKey(s))),

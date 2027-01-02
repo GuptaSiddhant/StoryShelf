@@ -1,10 +1,5 @@
-import type { ProjectRole } from "../types.ts";
+import type { InferRow } from "../db/define-table.ts";
+import type { projectGroupMappings } from "../db/tables/project.ts";
 
 /** An identity-provider group to project-role mapping row. */
-export interface ProjectGroupMapping {
-  id: string;
-  projectId: string;
-  groupName: string;
-  role: ProjectRole;
-  createdAt: string;
-}
+export interface ProjectGroupMapping extends InferRow<typeof projectGroupMappings> {}

@@ -1,6 +1,7 @@
 import { CaptureAttemptModel } from "@storyshelf/core/models";
 import { CaptureLogModel } from "@storyshelf/core/models";
 import type { Build, Project } from "@storyshelf/core/schema";
+import { BUILD_ROW_DEFAULTS, PROJECT_ROW_DEFAULTS } from "@storyshelf/core/test-helpers";
 import { makeDatabase, makeStorage } from "@storyshelf/core/test-helpers";
 import { pino } from "pino";
 import { describe, expect, it } from "vitest";
@@ -10,6 +11,7 @@ import { stubRunner } from "../test-runner.ts";
 const silentLogger = pino({ level: "silent" });
 
 const project: Project = {
+  ...PROJECT_ROW_DEFAULTS,
   id: "p1",
   name: "Test Project",
   slug: "test-project",
@@ -26,6 +28,7 @@ const project: Project = {
 };
 
 const build: Build = {
+  ...BUILD_ROW_DEFAULTS,
   id: "b1",
   projectId: "p1",
   gitSha: "sha-1",

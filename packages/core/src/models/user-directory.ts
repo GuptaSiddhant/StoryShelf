@@ -1,3 +1,4 @@
+/* oxlint-disable typescript/no-unnecessary-condition, typescript/no-unnecessary-boolean-literal-compare -- removed in the next commit (#1226) */
 /**
  * Read-only server-wide view of users for the shelf-admin People tab (#1524). Never selects a
  * password hash, session or token; the caller shows emails only to shelf admins and never logs them.

@@ -1,3 +1,4 @@
+/* oxlint-disable typescript/no-unnecessary-condition, typescript/no-unnecessary-boolean-literal-compare -- removed in the next commit (#1226) */
 /** Build records, status transitions, and publication helpers. */
 import { and, desc, eq, inArray, isNull, lt, ne } from "drizzle-orm";
 import type { SQL, Table } from "drizzle-orm";

@@ -1,4 +1,6 @@
+/* oxlint-disable typescript/no-unnecessary-condition, typescript/no-unnecessary-boolean-literal-compare -- removed in the next commit (#1226) */
 import type { Catalog } from "@storyshelf/core/catalog";
+import type { BuildSummary } from "@storyshelf/core/models";
 import {
   BuildModel,
   changesetOf,
@@ -185,7 +187,7 @@ export interface ComponentReview {
 /** Story comments of `build` for a component page; null when the project has review off. */
 export async function loadComponentReview(
   project: Project,
-  build: Build,
+  build: BuildSummary,
 ): Promise<ComponentReview | null> {
   if (!reviewIsOn(project)) {
     return null;

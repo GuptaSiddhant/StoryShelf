@@ -1,5 +1,5 @@
 import { worstStatus } from "@storyshelf/core/models";
-import type { Snapshot } from "@storyshelf/core/schema";
+import type { ListedSnapshot } from "../listed-snapshot.ts";
 import { statusLabel, statusTone } from "../ui/components.tsx";
 import { MIGRATED_LABEL, isMigrated } from "./environment-change.ts";
 
@@ -14,7 +14,7 @@ export interface SnapshotState {
  * evidence of unchanged pixels (ADR 0038), so it is named as what it is.
  */
 export function snapshotState(
-  snapshot: Pick<Snapshot, "status" | "envChange">,
+  snapshot: Pick<ListedSnapshot, "status" | "envChange">,
   build?: { isDefault: boolean },
 ): SnapshotState {
   return stateOf(snapshot.status, isMigrated(snapshot, build));
@@ -22,7 +22,7 @@ export function snapshotState(
 
 /** The most attention-worthy result of several snapshots of one build. */
 export function rollupState(
-  snapshots: readonly Pick<Snapshot, "status" | "envChange">[],
+  snapshots: readonly Pick<ListedSnapshot, "status" | "envChange">[],
   build?: { isDefault: boolean },
 ): SnapshotState {
   return stateOf(
@@ -32,7 +32,7 @@ export function rollupState(
 }
 
 /** Name a status; a migration only takes the place of `unchanged`, never of a verdict. */
-export function stateOf(status: Snapshot["status"], migrated: boolean): SnapshotState {
+export function stateOf(status: ListedSnapshot["status"], migrated: boolean): SnapshotState {
   return migrated && status === "unchanged"
     ? { label: MIGRATED_LABEL, tone: "info" }
     : { label: statusLabel(status), tone: statusTone(status) };

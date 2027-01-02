@@ -1,3 +1,4 @@
+/* oxlint-disable typescript/no-unnecessary-condition, typescript/no-unnecessary-boolean-literal-compare -- removed in the next commit (#1226) */
 /** Snapshot records for captured stories within a build. */
 import { and, eq, inArray, sql } from "drizzle-orm";
 import type { Table } from "drizzle-orm";
@@ -15,11 +16,6 @@ import type { JobHold } from "./job-hold.ts";
 export interface SnapshotTables {
   snapshots: Table;
 }
-
-/** Snapshot columns declared optional, the ones a list may leave out without breaking the row type. */
-export type OptionalSnapshotKey = {
-  [K in keyof Snapshot]-?: object extends Pick<Snapshot, K> ? K : never;
-}[keyof Snapshot];
 
 /** Creation fields about the build the snapshot came from and the engine that rendered it. */
 function snapshotSourceFields(
@@ -262,10 +258,10 @@ export class SnapshotModel {
   }
 
   /**
-   * A build's snapshots without the `omit` columns, for a list path that never reads them. Only
-   * optional columns can be left out, so the rows stay assignable to {@link Snapshot}.
+   * A build's snapshots without the `omit` columns, for a list path that never reads them. The
+   * row type lacks them too, so a reader of an omitted column does not compile.
    */
-  async listByBuildOmitting<K extends OptionalSnapshotKey>(
+  async listByBuildOmitting<K extends Exclude<keyof Snapshot, "id">>(
     buildId: string,
     ...omit: readonly K[]
   ): Promise<Omit<Snapshot, K>[]> {
@@ -313,7 +309,8 @@ export class SnapshotModel {
    * story is new on the branch.
    */
   async latestEarlierOnBranch(
-    selected: Pick<Snapshot, "projectId" | "storyId" | "viewportName" | "browser">,
+    selected: Pick<Snapshot, "projectId" | "storyId" | "viewportName"> &
+      Partial<Pick<Snapshot, "browser">>,
     branch: string,
     before: string,
   ): Promise<Snapshot | null> {

@@ -1,3 +1,4 @@
+import type { CommentKind } from "@storyshelf/core/types";
 import { boolean, index, pgTable, text, timestamp } from "drizzle-orm/pg-core";
 import { builds } from "./build.ts";
 import { projects } from "./project.ts";
@@ -24,7 +25,7 @@ export const comments = pgTable(
     updatedAt: timestamp("updated_at", { withTimezone: true, mode: "string" }).notNull(),
     storyId: text("story_id"),
     mentions: text("mentions"),
-    kind: text("kind").notNull().default("comment"),
+    kind: text("kind").$type<CommentKind>().notNull().default("comment"),
     resolvedAt: timestamp("resolved_at", { withTimezone: true, mode: "string" }),
     resolvedBy: text("resolved_by"),
   },
@@ -45,7 +46,7 @@ export interface Comment {
   updatedAt: string;
   storyId: string | null;
   mentions: string | null;
-  kind: string;
+  kind: CommentKind;
   resolvedAt: string | null;
   resolvedBy: string | null;
 }

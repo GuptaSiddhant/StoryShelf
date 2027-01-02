@@ -1,3 +1,4 @@
+/* oxlint-disable typescript/no-unnecessary-condition, typescript/no-unnecessary-boolean-literal-compare -- removed in the next commit (#1226) */
 /**
  * Baseline portability: export a project's baselines as a zip archive and
  * import (upsert) them from the same format. Format and limits live in

@@ -1,12 +1,14 @@
 import { describe, expect, it } from "vitest";
 import type { Baseline } from "../schema/baseline.ts";
 import { makeDatabase, makeStorage } from "../test-helpers/fake-adapters.ts";
+import { BASELINE_ROW_DEFAULTS } from "../test-helpers/row-defaults.ts";
 import { isContentPath } from "../utils/paths.ts";
 import { previousBaselineOf, previousSlotOf } from "./baseline-previous.ts";
 import { BaselineModel } from "./baseline.ts";
 
 const AT = "2026-01-02T00:00:00.000Z";
 const row: Baseline = {
+  ...BASELINE_ROW_DEFAULTS,
   id: "bl",
   projectId: "p",
   storyId: "s",

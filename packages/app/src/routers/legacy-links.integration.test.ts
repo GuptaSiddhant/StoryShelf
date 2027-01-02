@@ -7,6 +7,7 @@ import { LabelModel } from "@storyshelf/core/models";
  * path and query kept, and no path or query can steer the redirect to another host.
  */
 import type { Build, Project } from "@storyshelf/core/schema";
+import { BUILD_ROW_DEFAULTS, PROJECT_ROW_DEFAULTS } from "@storyshelf/core/test-helpers";
 import { makeDatabase, makeStorage } from "@storyshelf/core/test-helpers";
 import { storybookDir } from "@storyshelf/core/utils";
 import { pino } from "pino";
@@ -34,6 +35,7 @@ const SUBDOMAIN: StorybookHostingConfig = { mode: "subdomain", baseDomain: BASE 
 
 function project(id: string, slug: string): Project {
   return {
+    ...PROJECT_ROW_DEFAULTS,
     id,
     name: slug,
     slug,
@@ -52,6 +54,7 @@ function project(id: string, slug: string): Project {
 
 function build(id: string, projectId: string, overrides: Partial<Build> = {}): Build {
   return {
+    ...BUILD_ROW_DEFAULTS,
     id,
     projectId,
     gitSha: `sha-${id}`,

@@ -1,3 +1,4 @@
+/* oxlint-disable typescript/no-unnecessary-condition, typescript/no-unnecessary-boolean-literal-compare -- removed in the next commit (#1226) */
 /** Transactional baseline mutation for adapters with explicit reference lifecycle support. */
 import { and, eq } from "drizzle-orm";
 import type { Table } from "drizzle-orm";

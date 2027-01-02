@@ -57,6 +57,7 @@ export function reviewComment(
     storyId: null,
     userId: "u_ana",
     parentId: null,
+    mentions: null,
     resolved: false,
     kind: "change_request",
     resolvedAt: null,

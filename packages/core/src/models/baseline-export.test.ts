@@ -2,6 +2,7 @@ import AdmZip from "adm-zip";
 import { describe, expect, it } from "vitest";
 import type { Baseline } from "../schema/baseline.ts";
 import { makeStorage } from "../test-helpers/fake-adapters.ts";
+import { BASELINE_ROW_DEFAULTS } from "../test-helpers/row-defaults.ts";
 import {
   BASELINE_ARCHIVE_LIMITS,
   BaselineArchiveError,
@@ -14,6 +15,7 @@ const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 
 function row(storyId: string, branch: string, browser = "chromium"): Baseline {
   return {
+    ...BASELINE_ROW_DEFAULTS,
     id: `${storyId}-${branch}-${browser}`,
     projectId: "p1",
     storyId,

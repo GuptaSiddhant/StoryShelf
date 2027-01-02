@@ -1,7 +1,8 @@
-// oxlint-disable typescript/promise-function-async -- story factories return Hono JSX (a Promise<HtmlEscapedString>)
 import type { Meta } from "@storybook/html-vite";
-import type { Build, Snapshot } from "@storyshelf/core/schema";
+import type { Build } from "@storyshelf/core/schema";
 import { onAPhone, pageStory } from "../../.storybook/page.tsx";
+// oxlint-disable typescript/promise-function-async -- story factories return Hono JSX (a Promise<HtmlEscapedString>)
+import type { ListedSnapshot } from "../listed-snapshot.ts";
 import type { RenderedContent } from "../shell/document.tsx";
 import { SHARED_READ_ONLY_ACCOUNT } from "../stories-fixtures/accounts.ts";
 import {
@@ -238,7 +239,7 @@ export const Interactive = pageStory(() => renderBuildDiffPage(reviewData()), {
 });
 
 /** The review data with the selected snapshot patched (a new object, the fixture is shared). */
-function withSelected(patch: Partial<Snapshot>): ReturnType<typeof reviewData> {
+function withSelected(patch: Partial<ListedSnapshot>): ReturnType<typeof reviewData> {
   const data = reviewData();
   return {
     ...data,
@@ -273,7 +274,7 @@ export const ParametersNotApplied = pageStory(() =>
 );
 
 /** A snapshot as the reviewer left it: an open change approved, anything else as it was. */
-function decided(snapshot: Snapshot): Snapshot {
+function decided(snapshot: ListedSnapshot): ListedSnapshot {
   const open = snapshot.status === "new" || snapshot.status === "changed";
   return open ? Object.assign(structuredClone(snapshot), { status: "approved" }) : snapshot;
 }
@@ -285,7 +286,11 @@ export const ReviewComplete = pageStory(() => {
 });
 
 /** A snapshot of the default branch after a browser upgrade; the first two differ. */
-function migratedSnapshot(snapshot: Snapshot, index: number, compared: boolean): Snapshot {
+function migratedSnapshot(
+  snapshot: ListedSnapshot,
+  index: number,
+  compared: boolean,
+): ListedSnapshot {
   const ratio = compared && index < 2 ? 0.031 / (index + 1) : 0;
   return Object.assign(structuredClone(snapshot), {
     status: "unchanged",
@@ -303,7 +308,7 @@ function migratedSnapshot(snapshot: Snapshot, index: number, compared: boolean):
 }
 
 /** Nine migrated snapshots; the rest stay unchanged in the same environment. */
-const migratedSnapshots = (compared: boolean): Snapshot[] =>
+const migratedSnapshots = (compared: boolean): ListedSnapshot[] =>
   snapshots
     .filter((snapshot) => snapshot.buildId === BUILD_MAIN)
     .map((snapshot, index) => (index < 9 ? migratedSnapshot(snapshot, index, compared) : snapshot));
@@ -319,7 +324,7 @@ export const EnvironmentMigratedNotCompared = pageStory(() =>
 );
 
 /** The reviewed feature branch, captured with a newer browser than its baselines. */
-const mismatchedSnapshots = (): Snapshot[] =>
+const mismatchedSnapshots = (): ListedSnapshot[] =>
   snapshots
     .filter((snapshot) => snapshot.buildId === BUILD_REVIEW)
     .map((snapshot) =>

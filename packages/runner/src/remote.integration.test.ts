@@ -1,3 +1,4 @@
+/* oxlint-disable typescript/no-unnecessary-condition, typescript/no-unnecessary-boolean-literal-compare -- removed in the next commit (#1226) */
 /**
  * Remote capture against a real self-hosted Playwright server (`playwright run-server`), the setup
  * the farm guide describes. The server is the "remote": a separate process that launches the browsers,

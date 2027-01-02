@@ -1,7 +1,9 @@
-import type { Build, Project, Snapshot } from "@storyshelf/core/schema";
+/* oxlint-disable typescript/no-unnecessary-condition, typescript/no-unnecessary-boolean-literal-compare -- removed in the next commit (#1226) */
+import type { Build, Project } from "@storyshelf/core/schema";
 import { CANCELLABLE_BUILD_STATUSES } from "@storyshelf/core/types";
 import { createUrlBuilder } from "@storyshelf/core/urls";
 import type { HtmlEscapedString } from "hono/utils/html";
+import type { ListedSnapshot } from "../listed-snapshot.ts";
 import { getStore } from "../store.ts";
 import {
   Button,
@@ -24,7 +26,7 @@ type Rendered = HtmlEscapedString | Promise<HtmlEscapedString>;
 export interface DiffHeaderProps {
   project: Project;
   build: Build;
-  snapshots: Snapshot[];
+  snapshots: ListedSnapshot[];
   pendingCount: number;
   canReview: boolean;
   /** Whether the viewer may retry or cancel the build (developer role and above). */

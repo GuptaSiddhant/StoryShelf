@@ -9,8 +9,9 @@ import {
   ProjectModel,
   SnapshotModel,
 } from "@storyshelf/core/models";
-import type { Build, Project, Snapshot } from "@storyshelf/core/schema";
+import type { Build, Project } from "@storyshelf/core/schema";
 import type { Context } from "hono";
+import type { ListedSnapshot } from "../listed-snapshot.ts";
 import { groupSnapshots } from "../pages/build-diff-model.ts";
 import {
   componentTabs,
@@ -37,7 +38,7 @@ import { linkedUsageFor } from "./links.handlers.ts";
 import { previewBaseOf } from "./preview-base.ts";
 import { loadComponentReview } from "./review-section.handlers.ts";
 
-async function buildsOf(snapshots: readonly Snapshot[]): Promise<Build[]> {
+async function buildsOf(snapshots: readonly ListedSnapshot[]): Promise<Build[]> {
   const model = new BuildModel(getStore().db);
   const found = await Promise.all(
     [...new Set(snapshots.map((snap) => snap.buildId))].map(async (id) => await model.get(id)),
@@ -49,7 +50,7 @@ async function buildsOf(snapshots: readonly Snapshot[]): Promise<Build[]> {
 async function loadDesignTab(
   c: Context,
   project: ComponentPageData["project"],
-  states: Snapshot[],
+  states: ListedSnapshot[],
 ): Promise<DesignItem[]> {
   const [first] = states;
   if (!first) return [];
@@ -62,7 +63,7 @@ async function loadTabData(
   c: Context,
   data: { project: Project; shownBuild: Build },
   tab: ComponentTab,
-  states: Snapshot[],
+  states: ListedSnapshot[],
 ): Promise<Pick<ComponentPageData, "design" | "usage">> {
   const [first] = states;
   if (!first) return { design: [], usage: [] };
@@ -83,7 +84,7 @@ async function loadTabData(
 interface CapturedLoad {
   captured: CapturedComponent;
   /** The shown build's snapshots of the file (they drive the Design and Linked tabs). */
-  states: Snapshot[];
+  states: ListedSnapshot[];
   /** Title of the newest snapshot (retitles update in place). */
   title: string;
   /** The newest build that has the file: what the page shows when no build is requested. */

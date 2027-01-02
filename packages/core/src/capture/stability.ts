@@ -1,3 +1,4 @@
+/* oxlint-disable typescript/no-unnecessary-condition, typescript/no-unnecessary-boolean-literal-compare -- removed in the next commit (#1226) */
 /**
  * Unstable-render detection: a snapshot that differs from its baseline is rendered once more, and
  * flagged when the two renders differ from each other (a likely flaky story). Advisory only: the
@@ -30,7 +31,11 @@ export function stabilityKey(browser: string, storyId: string): string {
   return `${browser}\u0000${storyId}`;
 }
 
-const snapshotKey = (snapshot: Pick<Snapshot, "storyId" | "viewportName" | "browser">): string =>
+const snapshotKey = (snapshot: {
+  storyId: string;
+  viewportName: string;
+  browser?: string | undefined;
+}): string =>
   `${snapshot.browser ?? "chromium"}\u0000${snapshot.storyId}\u0000${snapshot.viewportName}`;
 
 /**
@@ -48,7 +53,7 @@ export function stabilityCandidates(
       snapshot.diffPassed === false &&
       !snapshot.inherited &&
       (snapshot.unstable ?? null) === null &&
-      (scope?.has(stabilityKey(snapshot.browser ?? "chromium", snapshot.storyId)) ?? true),
+      (scope?.has(stabilityKey(snapshot.browser, snapshot.storyId)) ?? true),
   );
 }
 
@@ -64,7 +69,7 @@ export function batchesOf(
   candidates: readonly Snapshot[],
   stories: readonly StoryEntry[],
 ): Batch[] {
-  const wanted = Map.groupBy(candidates, (snapshot) => snapshot.browser ?? "chromium");
+  const wanted = Map.groupBy(candidates, (snapshot) => snapshot.browser);
   const byId = new Map(stories.map((story) => [story.id, story] as const));
   return [...wanted].flatMap(([browser, rows]) => {
     if (!isCaptureTarget(browser)) return [];

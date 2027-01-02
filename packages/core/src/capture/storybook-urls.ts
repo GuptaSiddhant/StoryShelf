@@ -51,7 +51,7 @@ export function storybookUrlSource(
   options: StorybookUrlOptions,
   subject: {
     build: Pick<Build, "id" | "projectId">;
-    project: Pick<Project, "storybookUrlTtlSeconds">;
+    project: Partial<Pick<Project, "storybookUrlTtlSeconds">>;
   },
 ): StorybookUrlSource {
   const source: StorybookUrlSource = async (target, pass = {}) => {

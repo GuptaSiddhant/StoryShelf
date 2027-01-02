@@ -10,6 +10,7 @@ import type { Build } from "../schema/build.ts";
 import type { Project } from "../schema/project.ts";
 import { makeDatabase, makeStorage } from "../test-helpers/fake-adapters.ts";
 import { pngImageEngine } from "../test-helpers/png-image-engine.ts";
+import { BUILD_ROW_DEFAULTS, PROJECT_ROW_DEFAULTS } from "../test-helpers/row-defaults.ts";
 import { diffPath } from "../utils/paths.ts";
 import { parseComparisonReference } from "./comparison-reference.ts";
 import { finalizeBuild, persistCapture, persistRendered, type CaptureContext } from "./pipeline.ts";
@@ -17,6 +18,7 @@ import { finalizeBuild, persistCapture, persistRendered, type CaptureContext } f
 const DEFAULT_VIEWPORT: Viewport = { name: "mobile", width: 320, height: 480 };
 
 const mockProject: Project = {
+  ...PROJECT_ROW_DEFAULTS,
   id: "p1",
   name: "Fixture",
   slug: "fixture",
@@ -33,6 +35,7 @@ const mockProject: Project = {
 };
 
 const mockBuild: Build = {
+  ...BUILD_ROW_DEFAULTS,
   id: "b1",
   projectId: "p1",
   gitSha: "sha-1",

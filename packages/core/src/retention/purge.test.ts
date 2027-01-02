@@ -8,6 +8,7 @@ import { PackageUsageModel } from "../models/usage.ts";
 import type { Project } from "../schema/project.ts";
 import { createTestProject } from "../test-helpers/create-project.ts";
 import { makeDatabase, makeStorage } from "../test-helpers/fake-adapters.ts";
+import { PROJECT_ROW_DEFAULTS } from "../test-helpers/row-defaults.ts";
 import { Retention } from "./purge.ts";
 
 afterEach(() => {
@@ -73,6 +74,7 @@ describe("Retention", () => {
 
     // Insert a project row so purge can reference it
     const project = {
+      ...PROJECT_ROW_DEFAULTS,
       id: "p1",
       name: "Test",
       slug: "test",
@@ -220,6 +222,7 @@ describe("Retention", () => {
     const { storage } = makeStorage();
     const now = new Date();
     const project = {
+      ...PROJECT_ROW_DEFAULTS,
       id: "p1",
       name: "Test",
       slug: "test",
@@ -306,6 +309,7 @@ describe("Retention", () => {
     const { storage } = makeStorage();
     const now = new Date();
     const project = {
+      ...PROJECT_ROW_DEFAULTS,
       id: "p1",
       name: "Test",
       slug: "test",
@@ -352,6 +356,7 @@ describe("Retention", () => {
     const { storage, objects } = makeStorage();
     const now = new Date().toISOString();
     const project = {
+      ...PROJECT_ROW_DEFAULTS,
       id: "p1",
       name: "Test",
       slug: "test",

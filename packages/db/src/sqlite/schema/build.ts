@@ -1,3 +1,5 @@
+import type { RetentionState } from "@storyshelf/core/schema";
+import type { BranchVerification } from "@storyshelf/core/schema";
 import type { BuildStatus } from "@storyshelf/core/types";
 import { index, integer, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 import { projects } from "./project.ts";
@@ -13,13 +15,13 @@ export const builds = sqliteTable(
     gitSha: text("git_sha").notNull(),
     gitBranch: text("git_branch").notNull(),
     isDefault: integer("is_default", { mode: "boolean" }).notNull().default(false),
-    branchVerified: text("branch_verified"),
+    branchVerified: text("branch_verified").$type<BranchVerification>(),
     authorEmail: text("author_email"),
     authorName: text("author_name"),
     message: text("message"),
     public: integer("public", { mode: "boolean" }).notNull().default(false),
     status: text("status").$type<BuildStatus>().notNull().default("pending"),
-    retentionState: text("retention_state").notNull().default("available"),
+    retentionState: text("retention_state").$type<RetentionState>().notNull().default("available"),
     snapshotCount: integer("snapshot_count").notNull().default(0),
     changedCount: integer("changed_count").notNull().default(0),
     approvedCount: integer("approved_count").notNull().default(0),
@@ -58,13 +60,13 @@ export interface Build {
   gitSha: string;
   gitBranch: string;
   isDefault: boolean;
-  branchVerified: string | null;
+  branchVerified: BranchVerification | null;
   authorEmail: string | null;
   authorName: string | null;
   message: string | null;
   public: boolean;
   status: BuildStatus;
-  retentionState: string;
+  retentionState: RetentionState;
   snapshotCount: number;
   changedCount: number;
   approvedCount: number;

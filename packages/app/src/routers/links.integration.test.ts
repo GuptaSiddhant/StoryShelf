@@ -1,5 +1,10 @@
 import { PackageUsageModel } from "@storyshelf/core/models";
 import type { Build, Project, Snapshot } from "@storyshelf/core/schema";
+import {
+  BUILD_ROW_DEFAULTS,
+  PROJECT_ROW_DEFAULTS,
+  SNAPSHOT_ROW_DEFAULTS,
+} from "@storyshelf/core/test-helpers";
 import { makeDatabase, makeStorage } from "@storyshelf/core/test-helpers";
 import { pino } from "pino";
 import { describe, expect, it } from "vitest";
@@ -10,6 +15,7 @@ const silentLogger = pino({ level: "silent" });
 const NOW = "2026-01-01T00:00:00.000Z";
 
 const makeProject = (id: string, slug: string): Project => ({
+  ...PROJECT_ROW_DEFAULTS,
   id,
   name: slug,
   slug,
@@ -26,6 +32,7 @@ const makeProject = (id: string, slug: string): Project => ({
 });
 
 const makeBuild = (id: string, projectId: string): Build => ({
+  ...BUILD_ROW_DEFAULTS,
   id,
   projectId,
   gitSha: `sha-${id}`,
@@ -56,6 +63,7 @@ const makeSnapshot = (
   storyId: string,
   storyImportPath: string,
 ): Snapshot => ({
+  ...SNAPSHOT_ROW_DEFAULTS,
   id,
   projectId,
   buildId,

@@ -1,8 +1,9 @@
-/** The snapshot layer of the library: what `testing` adds on top of the catalog (ADR 0006, decision 9). */
 import { contentHostSuffix } from "@storyshelf/core/config";
-import type { Project, Snapshot } from "@storyshelf/core/schema";
+import type { Project } from "@storyshelf/core/schema";
 import { createUrlBuilder } from "@storyshelf/core/urls";
 import type { HtmlEscapedString } from "hono/utils/html";
+/** The snapshot layer of the library: what `testing` adds on top of the catalog (ADR 0006, decision 9). */
+import type { ListedSnapshot } from "../listed-snapshot.ts";
 import {
   loadDesignResolutions,
   designUrlsFor,
@@ -45,7 +46,7 @@ export interface LibraryDesign {
 /** Snapshots and design links of the build, by story; layered onto the catalog's stories. */
 export interface SnapshotLayer {
   /** One snapshot per story and mode (the primary engine's; other browsers are review detail). */
-  byStory: Map<string, Snapshot[]>;
+  byStory: Map<string, ListedSnapshot[]>;
   design: LibraryDesign;
   /** Whether the build has more than one viewport (so the cards name theirs). */
   multipleViewports: boolean;
@@ -56,7 +57,7 @@ const NO_DESIGN: LibraryDesign = { bySnapshot: new Map(), previews: new Map(), p
 /** The layer for a build's snapshots; design data that cannot be loaded leaves the library plain. */
 export async function loadSnapshotLayer(
   project: Project,
-  snapshots: Snapshot[],
+  snapshots: ListedSnapshot[],
 ): Promise<SnapshotLayer> {
   const primary = groupSnapshots(snapshots).map((group) => group.primary);
   const design = await loadLibraryDesign(project, primary).catch(() => NO_DESIGN);
@@ -67,7 +68,10 @@ export async function loadSnapshotLayer(
   };
 }
 
-async function loadLibraryDesign(project: Project, snapshots: Snapshot[]): Promise<LibraryDesign> {
+async function loadLibraryDesign(
+  project: Project,
+  snapshots: ListedSnapshot[],
+): Promise<LibraryDesign> {
   const [resolutions, projectLinks] = await Promise.all([
     loadDesignResolutions(project, snapshots),
     loadProjectDesignLinks(project),
@@ -81,7 +85,7 @@ async function loadLibraryDesign(project: Project, snapshots: Snapshot[]): Promi
 
 /** Snapshot cards of a component's captured stories, one grid per viewport. */
 export function SnapshotCards(props: {
-  snapshots: Snapshot[];
+  snapshots: ListedSnapshot[];
   project: Project;
   buildId: string;
   layer: SnapshotLayer;
@@ -107,7 +111,7 @@ export function SnapshotCards(props: {
 }
 
 function SnapshotCardItem(props: {
-  snap: Snapshot;
+  snap: ListedSnapshot;
   project: Project;
   buildId: string;
   layer: SnapshotLayer;
@@ -142,7 +146,7 @@ function SnapshotCardItem(props: {
 }
 
 function SnapshotActions(props: {
-  snap: Snapshot;
+  snap: ListedSnapshot;
   project: Project;
   buildId: string;
   layer: SnapshotLayer;

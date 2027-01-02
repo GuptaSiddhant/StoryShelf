@@ -1,3 +1,4 @@
+/* oxlint-disable typescript/no-unnecessary-condition, typescript/no-unnecessary-boolean-literal-compare -- removed in the next commit (#1226) */
 import { isCaptureTarget, type RunnerTarget } from "@storyshelf/core/adapter/capture-runner";
 import { MAX_BROWSERS, parseBrowsers, parseModesAllowlist } from "@storyshelf/core/capture";
 import type { ShelfDefaults } from "@storyshelf/core/models";

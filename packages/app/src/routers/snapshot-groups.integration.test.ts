@@ -1,5 +1,6 @@
 import { BaselineModel, BuildModel, SnapshotModel } from "@storyshelf/core/models";
 import type { Build, Project } from "@storyshelf/core/schema";
+import { PROJECT_ROW_DEFAULTS } from "@storyshelf/core/test-helpers";
 import { makeDatabase, makeStorage } from "@storyshelf/core/test-helpers";
 import { pino } from "pino";
 import { describe, expect, it } from "vitest";
@@ -12,6 +13,7 @@ const T2 = "2026-01-02T00:00:00.000Z";
 const BASE = "/api/v1/projects/test-project/builds/f1";
 
 const project: Project = {
+  ...PROJECT_ROW_DEFAULTS,
   id: "p1",
   name: "Test Project",
   slug: "test-project",

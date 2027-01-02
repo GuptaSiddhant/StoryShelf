@@ -1,3 +1,4 @@
+/* oxlint-disable typescript/no-unnecessary-condition, typescript/no-unnecessary-boolean-literal-compare -- removed in the next commit (#1226) */
 /**
  * The skip endpoints (ADR 0044, decisions 3 and 4): a hint for which build a commit that changed no
  * story may repeat, and the creation of that skipped build. Both are class `testing` (404 without

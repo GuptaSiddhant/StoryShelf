@@ -1,12 +1,13 @@
+import { SnapshotModel } from "@storyshelf/core/models";
+import type { Build, Project } from "@storyshelf/core/schema";
+import type { Context } from "hono";
 /**
  * The data of the review page's in-place swaps (#1492): a click on a snapshot, and the answer to
  * an approve or reject. A swap renders the selected snapshot's comparison and the filmstrip
  * sections it touched, so it reads the list as a summary (no axe findings) and only those
  * sections' rows in full: its cost follows the selected component, not the build.
  */
-import { SnapshotModel } from "@storyshelf/core/models";
-import type { Build, Project, Snapshot } from "@storyshelf/core/schema";
-import type { Context } from "hono";
+import type { ListedSnapshot } from "../listed-snapshot.ts";
 import { loadBuildDetails } from "../pages/build-detail.tsx";
 import {
   filmSections,
@@ -35,9 +36,9 @@ export interface ReviewSelectionView extends BuildDiffView {
 async function hydrate(
   model: SnapshotModel,
   buildId: string,
-  summary: Snapshot[],
+  summary: ListedSnapshot[],
   sections: readonly (FilmSectionData | undefined)[],
-): Promise<Snapshot[]> {
+): Promise<ListedSnapshot[]> {
   const full = new Map(
     (await model.listByIds(buildId, sectionSnapshotIds(sections))).map((row) => [row.id, row]),
   );
@@ -57,9 +58,9 @@ function touchedSections(
 async function selectionRows(
   build: Build,
   view: ReviewSelectionView,
-): Promise<{ snapshots: Snapshot[]; touched: FilmSectionData[]; selected?: Snapshot }> {
+): Promise<{ snapshots: ListedSnapshot[]; touched: FilmSectionData[]; selected?: ListedSnapshot }> {
   const model = new SnapshotModel(getStore().db);
-  const summary: Snapshot[] = await model.listByBuildSummary(build.id);
+  const summary: ListedSnapshot[] = await model.listByBuildSummary(build.id);
   const shown = selectedSnapshot(summary, view.snapshotId);
   const before = selectedSnapshot(summary, view.previousId);
   const touched = touchedSections(filmSections(summary), [before?.id, shown?.id]);
@@ -106,7 +107,7 @@ export async function loadFilmSection(
   title: string,
 ): Promise<{ ctx: FilmContext; section: FilmSectionData } | null> {
   const model = new SnapshotModel(getStore().db);
-  const summary: Snapshot[] = await model.listByBuildSummary(build.id);
+  const summary: ListedSnapshot[] = await model.listByBuildSummary(build.id);
   const found = filmSections(summary).find((section) => section.title === title);
   if (!found) {
     return null;

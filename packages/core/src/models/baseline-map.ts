@@ -1,3 +1,4 @@
+/* oxlint-disable typescript/no-unnecessary-condition, typescript/no-unnecessary-boolean-literal-compare -- removed in the next commit (#1226) */
 /** A capture pass's baselines, keyed for in-memory lookup. */
 import { DEFAULT_BROWSER } from "../adapters/capture-runner.ts";
 import type { Baseline } from "../schema/baseline.ts";

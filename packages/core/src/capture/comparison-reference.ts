@@ -1,3 +1,4 @@
+/* oxlint-disable typescript/no-unnecessary-condition, typescript/no-unnecessary-boolean-literal-compare -- removed in the next commit (#1226) */
 /** Freeze a baseline image under the consuming build so it survives baseline movement. */
 import { createHash } from "node:crypto";
 import { z } from "zod";

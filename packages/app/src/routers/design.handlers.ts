@@ -8,10 +8,11 @@ import {
   normalizeImportPath,
   type DesignResolution,
 } from "@storyshelf/core/models";
-import type { DesignNode, Project, Snapshot } from "@storyshelf/core/schema";
+import type { DesignNode, Project } from "@storyshelf/core/schema";
 import { connectionModel } from "../connections.ts";
 import { credentialKeys } from "../credential-keys.ts";
 import { announceDesignChangesWith } from "../design-events.ts";
+import type { ListedSnapshot } from "../listed-snapshot.ts";
 import type {
   DesignConnect,
   DesignItem,
@@ -33,7 +34,7 @@ export function returnPathOf(c: { req: { url: string } }): string {
 /** Component (story file) → design link(s) for a build's snapshots; files without a link are absent. */
 export async function loadDesignResolutions(
   project: Project,
-  snapshots: readonly Pick<Snapshot, "storyImportPath" | "designUrl">[],
+  snapshots: readonly Pick<ListedSnapshot, "storyImportPath" | "designUrl">[],
 ): Promise<Map<string, DesignResolution>> {
   const { db, design } = getStore();
   if (design.length === 0) return new Map();
@@ -44,7 +45,7 @@ export async function loadDesignResolutions(
 /** Design URLs of one snapshot's component. */
 export function designUrlsFor(
   resolutions: Map<string, DesignResolution>,
-  snapshot: Pick<Snapshot, "storyImportPath">,
+  snapshot: Pick<ListedSnapshot, "storyImportPath">,
 ): string[] {
   const key = snapshot.storyImportPath ? normalizeImportPath(snapshot.storyImportPath) : "";
   return resolutions.get(key)?.urls ?? [];
@@ -65,7 +66,7 @@ export async function loadProjectDesignLinks(project: Project): Promise<ProjectD
  */
 export async function loadReviewDesign(
   project: Project,
-  snapshot: Snapshot,
+  snapshot: ListedSnapshot,
   urls: readonly string[],
   returnTo = "/",
 ): Promise<DesignItem[]> {

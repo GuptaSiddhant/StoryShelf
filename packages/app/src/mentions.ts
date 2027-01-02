@@ -1,3 +1,4 @@
+/* oxlint-disable typescript/no-unnecessary-condition, typescript/no-unnecessary-boolean-literal-compare -- removed in the next commit (#1226) */
 /**
  * Comment mentions at the app layer (#463): who a comment can mention (the project's members),
  * how they are named, and what a `comment:mentioned` notification carries. The parsing itself is
@@ -10,7 +11,9 @@ import { resolveMentions, type MentionCandidate } from "@storyshelf/core/utils";
 import { getStore } from "./store.ts";
 
 /** How a member is shown: the name they set, else the one their sign-in gave. */
-export function displayNameOf(user: Pick<User, "name" | "displayNameOverride">): string {
+export function displayNameOf(
+  user: Pick<User, "name"> & Partial<Pick<User, "displayNameOverride">>,
+): string {
   return user.displayNameOverride ?? user.name;
 }
 

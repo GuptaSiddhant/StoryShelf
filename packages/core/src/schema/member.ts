@@ -1,12 +1,5 @@
-import type { ProjectRole } from "../types.ts";
+import type { InferRow } from "../db/define-table.ts";
+import type { projectMembers } from "../db/tables/project.ts";
 
 /** A project-membership row. */
-export interface ProjectMember {
-  id: string;
-  projectId: string;
-  userId: string;
-  role: ProjectRole;
-  /** Provenance: `manual` grants vs `oidc:<group>` synced grants. */
-  source: string;
-  createdAt: string;
-}
+export interface ProjectMember extends InferRow<typeof projectMembers> {}

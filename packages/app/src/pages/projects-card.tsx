@@ -1,6 +1,7 @@
-import type { Build, Project, Snapshot } from "@storyshelf/core/schema";
+import type { Build, Project } from "@storyshelf/core/schema";
 import type { HtmlEscapedString } from "hono/utils/html";
 import type { HealthBadge } from "../insights/health-panel.ts";
+import type { ListedSnapshot } from "../listed-snapshot.ts";
 import {
   Badge,
   Card,
@@ -68,7 +69,7 @@ export interface ProjectSummary {
   project: Project;
   latest: Build | null;
   /** Up to three screenshots of the latest build. */
-  previews: Pick<Snapshot, "id" | "storyTitle" | "storyName">[];
+  previews: Pick<ListedSnapshot, "id" | "storyTitle" | "storyName">[];
   /** Snapshots in the latest build still waiting for a decision. */
   pending: number;
   /** AI health digest (last 30 days) when one has finished. */
