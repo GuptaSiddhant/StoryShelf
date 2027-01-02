@@ -142,11 +142,11 @@ const MyNotificationsCard: FC<{
         <p>
           <Meta as="span">Ticking every box, or none, means all topics, including new ones.</Meta>
         </p>
-        {project.reviewEnabled === false ? null : (
+        {project.reviewEnabled ? (
           <p>
             <Meta as="span">Reviews assigned to you as a component owner are always sent.</Meta>
           </p>
-        )}
+        ) : null}
         <FormActions>
           <Button variant="primary" type="submit">
             Save my preferences

@@ -15,7 +15,7 @@ export class BaselineMap {
 
   /** Add a row unless that key already has one: the caller adds the branch's own rows first. */
   add(row: Baseline): void {
-    const key = BaselineMap.#key(row.storyId, row.viewportName, row.browser ?? DEFAULT_BROWSER);
+    const key = BaselineMap.#key(row.storyId, row.viewportName, row.browser);
     if (!this.#rows.has(key)) this.#rows.set(key, row);
   }
 

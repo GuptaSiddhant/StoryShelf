@@ -1,4 +1,5 @@
 import type { User } from "@storyshelf/core/schema";
+import { USER_ROW_DEFAULTS } from "@storyshelf/core/test-helpers";
 import { describe, expect, it } from "vitest";
 import {
   MAX_SUGGESTIONS,
@@ -11,6 +12,7 @@ import {
 } from "./mentions.ts";
 
 const user = (id: string, name: string, extra: Partial<User> = {}): User => ({
+  ...USER_ROW_DEFAULTS,
   id,
   email: `${id}@example.com`,
   name,
@@ -121,6 +123,7 @@ describe("mentionData", () => {
         userId: "u",
         body: "x".repeat(600),
         parentId: null,
+        mentions: null,
         resolved: false,
         kind: "comment",
         resolvedAt: null,

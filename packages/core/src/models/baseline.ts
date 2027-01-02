@@ -307,7 +307,7 @@ export class BaselineModel {
       snapshot.projectId !== projectId ||
       snapshot.storyId !== storyId ||
       snapshot.viewportName !== viewport ||
-      (snapshot.browser ?? DEFAULT_BROWSER) !== browser ||
+      snapshot.browser !== browser ||
       snapshot.screenshotPath !== sourcePath
     )
       return null;

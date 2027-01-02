@@ -1,6 +1,6 @@
-/** Reads the capture-environment migrations recorded on a build's snapshots. */
 import type { EnvironmentChange } from "@storyshelf/core/capture";
-import type { Snapshot } from "@storyshelf/core/schema";
+/** Reads the capture-environment migrations recorded on a build's snapshots. */
+import type { ListedSnapshot } from "../listed-snapshot.ts";
 
 /** What changed, in words a reviewer recognises. */
 const FIELD_LABELS: Record<string, string> = {
@@ -16,7 +16,7 @@ const FIELD_LABELS: Record<string, string> = {
 
 /** A snapshot's recorded change; null when it has none or the stored value is unreadable. */
 export function environmentChangeOf(
-  snapshot: Pick<Snapshot, "envChange">,
+  snapshot: Pick<ListedSnapshot, "envChange">,
 ): EnvironmentChange | null {
   if (!snapshot.envChange) {
     return null;
@@ -35,7 +35,7 @@ export function environmentChangeOf(
  * itself are recognised when `build` is given and counts as a default-branch build.
  */
 export function isMigrated(
-  snapshot: Pick<Snapshot, "envChange">,
+  snapshot: Pick<ListedSnapshot, "envChange">,
   build?: { isDefault: boolean },
 ): boolean {
   const change = environmentChangeOf(snapshot);
@@ -46,7 +46,7 @@ export function isMigrated(
 }
 
 /** Whether the migration's old and new images were compared; the diff fields mean nothing otherwise. */
-export function migrationCompared(snapshot: Pick<Snapshot, "envChange">): boolean {
+export function migrationCompared(snapshot: Pick<ListedSnapshot, "envChange">): boolean {
   return environmentChangeOf(snapshot)?.migration?.compared === true;
 }
 
@@ -81,7 +81,7 @@ export interface MigrationOutcome<Row> {
 
 /** Sort a build's migrated snapshots by what their comparison showed. */
 export function migrationOutcome<
-  Row extends Pick<Snapshot, "envChange" | "diffPassed" | "diffRatio">,
+  Row extends Pick<ListedSnapshot, "envChange" | "diffPassed" | "diffRatio">,
 >(snapshots: readonly Row[], build: { isDefault: boolean }): MigrationOutcome<Row> {
   const migrated = snapshots.filter((snapshot) => isMigrated(snapshot, build));
   const compared = migrated.filter((snapshot) => migrationCompared(snapshot));
@@ -106,7 +106,7 @@ export interface EnvironmentChangeSummary {
 
 /** Summarise the build's environment migrations, or null when there were none. */
 export function summariseEnvironmentChanges(
-  snapshots: readonly Pick<Snapshot, "envChange">[],
+  snapshots: readonly Pick<ListedSnapshot, "envChange">[],
 ): EnvironmentChangeSummary | null {
   const changes = snapshots
     .map((snapshot) => environmentChangeOf(snapshot))
@@ -131,7 +131,7 @@ export interface PartlyUnknownSummary {
  * components were compared as unknown (never as a change); null when there were none.
  */
 export function summarisePartlyUnknown(
-  snapshots: readonly Pick<Snapshot, "envChange">[],
+  snapshots: readonly Pick<ListedSnapshot, "envChange">[],
 ): PartlyUnknownSummary | null {
   const unknown = snapshots
     .map((snapshot) => environmentChangeOf(snapshot)?.unknown ?? [])

@@ -8,6 +8,7 @@ import type { Build } from "../schema/build.ts";
 import type { Project } from "../schema/project.ts";
 import { makeDatabase, makeStorage } from "../test-helpers/fake-adapters.ts";
 import { pngImageEngine } from "../test-helpers/png-image-engine.ts";
+import { PROJECT_ROW_DEFAULTS } from "../test-helpers/row-defaults.ts";
 import { JobAbortedError } from "../utils/job-aborted.ts";
 import { contentPath } from "../utils/paths.ts";
 import {
@@ -80,7 +81,12 @@ function setup(overrides: Partial<MatrixInput> = {}) {
     } as MatrixInput["tables"],
     runner,
     build: { id: "build-1", gitBranch: "feature" } as Build,
-    project: { id: "p1", gitDefaultBranch: "main", browsers: '["chromium","firefox"]' } as Project,
+    project: {
+      ...PROJECT_ROW_DEFAULTS,
+      id: "p1",
+      gitDefaultBranch: "main",
+      browsers: '["chromium","firefox"]',
+    } as Project,
     stories: [story("a"), story("b")],
     viewports: [VIEWPORT],
     storybookDir: "/tmp/storybook",

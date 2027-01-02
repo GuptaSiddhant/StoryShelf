@@ -1,13 +1,14 @@
+import { contentHostSuffix } from "@storyshelf/core/config";
+import { CommentModel, SnapshotModel } from "@storyshelf/core/models";
+import type { Build, Project } from "@storyshelf/core/schema";
+import type { Context } from "hono";
+import { loadInsightPanel } from "../insights/panel.ts";
 /**
  * The data of a build's review page (`/projects/:slug/builds/:buildId/diff`). The full page
  * (`ui.ts`) loads it all here; the in-place swaps (a click, an approve or reject) load only what
  * they render (`review-selection.ts`), sharing the selected snapshot's part with the page.
  */
-import { contentHostSuffix } from "@storyshelf/core/config";
-import { CommentModel, SnapshotModel } from "@storyshelf/core/models";
-import type { Build, Project, Snapshot } from "@storyshelf/core/schema";
-import type { Context } from "hono";
-import { loadInsightPanel } from "../insights/panel.ts";
+import type { ListedSnapshot } from "../listed-snapshot.ts";
 import { loadBuildDetails } from "../pages/build-detail.tsx";
 import { selectedSnapshot, type BuildDiffData } from "../pages/build-diff.tsx";
 import { getStore } from "../store.ts";
@@ -87,8 +88,8 @@ export interface SelectedOf {
   project: Project;
   build: Build;
   /** The build's snapshots; a summary list (no axe findings) is enough. */
-  snapshots: readonly Pick<Snapshot, "storyImportPath" | "designUrl">[];
-  selected: Snapshot;
+  snapshots: readonly Pick<ListedSnapshot, "storyImportPath" | "designUrl">[];
+  selected: ListedSnapshot;
 }
 
 /**

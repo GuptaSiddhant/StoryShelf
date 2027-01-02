@@ -17,6 +17,7 @@ export const buildReviews = defineTable(
   {
     id: id("id").primaryKey(),
     buildId: buildId(),
+    /** The reviewer; null when auth is off or an admin token wrote it. */
     userId: id("user_id").references("users", "id", "cascade"),
     verdict: text("verdict").$type<ReviewVerdict>().notNull(),
     body: text("body"),
@@ -32,9 +33,12 @@ export const buildComponents = defineTable(
     id: id("id").primaryKey(),
     projectId: projectId(),
     buildId: buildId(),
+    /** Story file the component's entries come from, without a leading `./`; empty when the index has none. */
     importPath: key("import_path", 512).notNull(),
     title: text("title").notNull(),
+    /** Story entries (docs entries are not counted). */
     storyCount: int("story_count").notNull().default(0),
+    /** SHA-256 of the component's entries (id, name, type), so two builds compare with one string. */
     hash: text("hash").notNull(),
     createdAt: timestamp("created_at").notNull(),
   },
@@ -53,9 +57,12 @@ export const buildPackageUsage = defineTable(
     id: id("id").primaryKey(),
     projectId: projectId(),
     buildId: buildId(),
+    /** Story import path, joined to `snapshots.storyImportPath` at read time. */
     storyImportPath: text("story_import_path").notNull(),
     packageName: text("package_name").notNull(),
+    /** First module inside the package the story reaches. */
     modulePath: text("module_path").notNull(),
+    /** Installed package version at upload time; null when it could not be resolved. */
     version: text("version"),
     createdAt: timestamp("created_at").notNull(),
   },
@@ -73,9 +80,13 @@ export const contentUses = defineTable(
     contentHash: key("content_hash", 128).notNull(),
     projectId: id("project_id").notNull(),
     createdAt: timestamp("created_at").notNull(),
+    /** Bytes of the blob, set when the use is recorded; null for a use recorded before sizes were kept. */
     sizeBytes: bigint("size_bytes"),
+    /** Set once, when the build's cleanup released the use; the row is kept for the grace period. */
     releasedAt: timestamp("released_at"),
+    /** Set when a collector claimed the hash for deletion; no new use of the hash is admitted. */
     collectingAt: timestamp("collecting_at"),
+    /** The collector pass that holds the claim; only it can check, give back or finish the claim. */
     claimToken: id("claim_token"),
   },
   {

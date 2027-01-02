@@ -10,7 +10,9 @@ import { resolveMentions, type MentionCandidate } from "@storyshelf/core/utils";
 import { getStore } from "./store.ts";
 
 /** How a member is shown: the name they set, else the one their sign-in gave. */
-export function displayNameOf(user: Pick<User, "name" | "displayNameOverride">): string {
+export function displayNameOf(
+  user: Pick<User, "name"> & Partial<Pick<User, "displayNameOverride">>,
+): string {
   return user.displayNameOverride ?? user.name;
 }
 
@@ -29,7 +31,7 @@ export async function mentionCandidates(
   const users = new UserModel(db);
   const found = await Promise.all(members.map(async (member) => await users.get(member.userId)));
   return found.flatMap((user) =>
-    user === null || user.disabled === true
+    user === null || user.disabled
       ? []
       : [{ candidate: { userId: user.id, handles: handlesOf(user) }, user }],
   );

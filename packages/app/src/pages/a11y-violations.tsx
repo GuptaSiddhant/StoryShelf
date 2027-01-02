@@ -4,13 +4,13 @@ import {
   isA11yNote,
   parametersReason,
 } from "@storyshelf/core/models";
-import type { Snapshot } from "@storyshelf/core/schema";
 import type { HtmlEscapedString } from "hono/utils/html";
+import type { ListedSnapshot } from "../listed-snapshot.ts";
 import { Alert, Badge, Disclosure, Meta } from "../ui/components.tsx";
 type Rendered = HtmlEscapedString | Promise<HtmlEscapedString>;
 
 /** The axe violation texts stored on a snapshot (`rule (impact): help [selector] n node(s)`); empty when none. */
-export function a11yViolationsOf(snapshot: Pick<Snapshot, "a11yViolations">): string[] {
+export function a11yViolationsOf(snapshot: Pick<ListedSnapshot, "a11yViolations">): string[] {
   if (!snapshot.a11yViolations) {
     return [];
   }
@@ -36,13 +36,13 @@ export function isAxeUnavailable(text: string): boolean {
  * The entries of a snapshot that are findings: every note (`axe unavailable`, `a11y parameters not
  * serializable` and `from baseline <sha>`) is left out. The one place that decides what a finding is.
  */
-export function a11yFindingsOf(snapshot: Pick<Snapshot, "a11yViolations">): string[] {
+export function a11yFindingsOf(snapshot: Pick<ListedSnapshot, "a11yViolations">): string[] {
   return a11yViolationsOf(snapshot).filter((text) => !isA11yNote(text));
 }
 
 /** The reason axe did not run on a snapshot, or `undefined` when it ran (or nothing is recorded). */
 export function a11yUnavailableReasonOf(
-  snapshot: Pick<Snapshot, "a11yViolations">,
+  snapshot: Pick<ListedSnapshot, "a11yViolations">,
 ): string | undefined {
   return a11yViolationsOf(snapshot)
     .map((text) => axeUnavailableReason(text))
@@ -51,7 +51,7 @@ export function a11yUnavailableReasonOf(
 
 /** Why the story's `parameters.a11y` was not applied (axe ran with its defaults), if a runner said so. */
 export function a11yParametersNoteOf(
-  snapshot: Pick<Snapshot, "a11yViolations">,
+  snapshot: Pick<ListedSnapshot, "a11yViolations">,
 ): string | undefined {
   return a11yViolationsOf(snapshot)
     .map((text) => parametersReason(text))
@@ -62,7 +62,9 @@ export function a11yParametersNoteOf(
  * The short sha of the baseline build whose findings an inherited snapshot shows, or `undefined`
  * when the findings were measured on this build. Such findings are never counted as fresh.
  */
-export function a11yBaselineShaOf(snapshot: Pick<Snapshot, "a11yViolations">): string | undefined {
+export function a11yBaselineShaOf(
+  snapshot: Pick<ListedSnapshot, "a11yViolations">,
+): string | undefined {
   return a11yViolationsOf(snapshot)
     .map((text) => baselineSha(text))
     .find((sha) => sha !== undefined);
@@ -73,7 +75,7 @@ export function a11yBaselineShaOf(snapshot: Pick<Snapshot, "a11yViolations">): s
  * primary target only, so the findings sit on one sibling. The given snapshot first, else the first
  * sibling with findings, else whichever carries an `axe unavailable` note, else the given one.
  */
-export function a11yCarrierOf<T extends Pick<Snapshot, "a11yViolations">>(
+export function a11yCarrierOf<T extends Pick<ListedSnapshot, "a11yViolations">>(
   snapshot: T,
   siblings: readonly T[],
 ): T {
@@ -109,7 +111,7 @@ export interface A11ySummary {
 const OVERFLOW_LINE = /^…and (?<value>\d+) more$/u;
 
 /** Violations behind a stored list: its overflow line `…and N more` stands for N omitted violations. */
-export function a11yCountOf(snapshot: Pick<Snapshot, "a11yViolations">): number {
+export function a11yCountOf(snapshot: Pick<ListedSnapshot, "a11yViolations">): number {
   let count = 0;
   for (const text of a11yFindingsOf(snapshot)) {
     const omitted = OVERFLOW_LINE.exec(text)?.[1];
@@ -119,7 +121,9 @@ export function a11yCountOf(snapshot: Pick<Snapshot, "a11yViolations">): number 
 }
 
 /** The build-level totals of the findings stored on `snapshots`. */
-export function a11ySummaryOf(snapshots: readonly Pick<Snapshot, "a11yViolations">[]): A11ySummary {
+export function a11ySummaryOf(
+  snapshots: readonly Pick<ListedSnapshot, "a11yViolations">[],
+): A11ySummary {
   const fresh = snapshots.filter((snapshot) => a11yBaselineShaOf(snapshot) === undefined);
   const inherited = snapshots.filter((snapshot) => a11yBaselineShaOf(snapshot) !== undefined);
   const counts = fresh.map((snapshot) => a11yCountOf(snapshot));
@@ -161,7 +165,7 @@ export function a11yBaselineNote(count: number): string {
 }
 
 /** " on <target>" for the findings of a snapshot: axe runs on the primary target only, so say which. */
-function onTarget(snapshot: Pick<Snapshot, "browser">): string {
+function onTarget(snapshot: Pick<ListedSnapshot, "browser">): string {
   return snapshot.browser ? ` on ${snapshot.browser}` : "";
 }
 
@@ -171,7 +175,7 @@ function parametersLine(reason: string): string {
 }
 
 /** Heading count for findings: "2 found on chromium", or "2 from baseline abc1234" for inherited ones. */
-function foundText(snapshot: Pick<Snapshot, "a11yViolations" | "browser">): string {
+function foundText(snapshot: Pick<ListedSnapshot, "a11yViolations" | "browser">): string {
   const sha = a11yBaselineShaOf(snapshot);
   const count = a11yCountOf(snapshot);
   return sha === undefined
@@ -181,7 +185,7 @@ function foundText(snapshot: Pick<Snapshot, "a11yViolations" | "browser">): stri
 
 /** Review-page note above the viewer: what axe found on this snapshot. It never blocks the build. */
 export function A11yViolationsNotice(props: {
-  snapshot: Pick<Snapshot, "a11yViolations" | "browser">;
+  snapshot: Pick<ListedSnapshot, "a11yViolations" | "browser">;
 }): Rendered | null {
   const violations = a11yFindingsOf(props.snapshot);
   const unavailable = a11yUnavailableReasonOf(props.snapshot);
@@ -220,7 +224,7 @@ export function A11yViolationsNotice(props: {
 
 /** Compact card version: a badge with the count and the findings behind a disclosure. */
 export function A11yViolationsDetails(props: {
-  snapshot: Pick<Snapshot, "a11yViolations" | "browser">;
+  snapshot: Pick<ListedSnapshot, "a11yViolations" | "browser">;
 }): Rendered | null {
   const violations = a11yFindingsOf(props.snapshot);
   const unavailable = a11yUnavailableReasonOf(props.snapshot);

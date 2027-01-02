@@ -1,5 +1,7 @@
 import { parseDesignUrl } from "@storyshelf/core/adapter/design";
 import type { CatalogEntry } from "@storyshelf/core/catalog";
+import type { BuildSummary } from "@storyshelf/core/models";
+import type { SnapshotSummary } from "@storyshelf/core/models";
 import {
   BaselineModel,
   DesignCredentialModel,
@@ -9,7 +11,7 @@ import {
   resolveDesigns,
   type DesignDrift,
 } from "@storyshelf/core/models";
-import type { Baseline, Build, DesignNode, Project, Snapshot } from "@storyshelf/core/schema";
+import type { Baseline, DesignNode, Project } from "@storyshelf/core/schema";
 import { credentialKeys } from "../credential-keys.ts";
 import type {
   CoverageComponent,
@@ -30,9 +32,9 @@ const SEVERITY: readonly DesignDrift[] = ["deleted", "stale", "unknown", "curren
 /** Coverage of a build's components: what lacks a design link, what drifted, and what is in sync. */
 export async function coverageOf(
   project: Project,
-  build: Build,
+  build: BuildSummary,
   entries: readonly CatalogEntry[],
-  snapshots: readonly Snapshot[],
+  snapshots: readonly SnapshotSummary[],
 ): Promise<DesignCoverageData> {
   const { db, design } = getStore();
   const manual = await new DesignModel(db, design).componentLinks(project.id);
@@ -161,7 +163,7 @@ function worst(links: readonly CoverageLink[]): DesignDrift {
 
 function summarize(
   project: Project,
-  build: Build,
+  build: BuildSummary,
   rows: readonly CoverageComponent[],
   urls: readonly string[],
   withToken: ReadonlySet<string>,
@@ -191,7 +193,7 @@ function summarize(
  */
 export async function driftByFile(
   project: Project,
-  snapshots: readonly Snapshot[],
+  snapshots: readonly SnapshotSummary[],
 ): Promise<Map<string, DesignDrift>> {
   const { db, design } = getStore();
   const manual = await new DesignModel(db, design).componentLinks(project.id);

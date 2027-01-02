@@ -1,8 +1,8 @@
-// oxlint-disable typescript/promise-function-async -- story factories return Hono JSX (a Promise<HtmlEscapedString>)
 import type { Meta } from "@storybook/html-vite";
-import type { Snapshot } from "@storyshelf/core/schema";
 import { pageStory } from "../../.storybook/page.tsx";
 import { jsxStory } from "../../.storybook/render.tsx";
+// oxlint-disable typescript/promise-function-async -- story factories return Hono JSX (a Promise<HtmlEscapedString>)
+import type { ListedSnapshot } from "../listed-snapshot.ts";
 import { reviewData } from "../stories-fixtures/review.ts";
 import { filmSections, isMultiBrowser } from "./build-diff-film.tsx";
 import {
@@ -45,7 +45,7 @@ export const VerdictSwap = jsxStory(() => {
 });
 
 /** The build under review copied `times` over, each copy its own component (fixed ids). */
-function largeBuild(times: number): Snapshot[] {
+function largeBuild(times: number): ListedSnapshot[] {
   const base = reviewData().snapshots;
   return Array.from({ length: times }, (_unused, copy) =>
     base.map((snap) =>

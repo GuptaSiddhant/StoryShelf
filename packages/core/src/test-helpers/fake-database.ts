@@ -3,6 +3,8 @@ import { getTableName } from "drizzle-orm";
 import type { SQL, Table } from "drizzle-orm";
 import type { DatabaseAdapter, ListOptions, TxStore } from "../adapters/database.ts";
 import { clampListLimit, listSelection } from "../adapters/database.ts";
+import type { NeutralTable } from "../db/define-table.ts";
+import { NEUTRAL_TABLES } from "../db/tables/index.ts";
 import { fakeSchema } from "./fake-tables.ts";
 import { orderRows, whereMatches } from "./sql-chunks.ts";
 
@@ -21,13 +23,19 @@ function compareIds(left: unknown, right: unknown): number {
   return a < b ? -1 : 1;
 }
 
-/** Column defaults real drivers apply on insert (the fake has no DDL). */
-const INSERT_DEFAULTS: Record<string, Record<string, unknown>> = {
-  builds: { reviewCycle: 0 },
-  comments: { kind: "comment" },
-  snapshots: { browser: "chromium" },
-  baselines: { browser: "chromium" },
-};
+/** What a database writes into a column an insert leaves out: its default, else null. */
+function columnDefaults(table: NeutralTable): Record<string, unknown> {
+  return Object.fromEntries(
+    Object.entries(table.columns)
+      .filter(([, column]) => column.spec.defaultValue !== undefined || !column.spec.notNull)
+      .map(([key, column]) => [key, column.spec.defaultValue ?? null]),
+  );
+}
+
+/** Column defaults real databases apply on insert, by SQL table name (the fake has no DDL). */
+const INSERT_DEFAULTS: Record<string, Record<string, unknown>> = Object.fromEntries(
+  NEUTRAL_TABLES.map((table) => [table.name, columnDefaults(table)]),
+);
 
 /** Unique indexes the fake enforces on insert (a null value never collides, as in SQL). */
 const UNIQUE_INDEXES: Record<string, readonly (readonly string[])[]> = {

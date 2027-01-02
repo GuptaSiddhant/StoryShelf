@@ -1,5 +1,6 @@
-import type { Build, Project, Snapshot } from "@storyshelf/core/schema";
+import type { Build, Project } from "@storyshelf/core/schema";
 import type { HtmlEscapedString } from "hono/utils/html";
+import type { ListedSnapshot } from "../listed-snapshot.ts";
 import { Badge, Button, Kbd } from "../ui/components.tsx";
 import {
   actionBar,
@@ -21,8 +22,8 @@ import { snapshotState } from "./snapshot-state.ts";
 export interface DiffActionBarProps {
   project: Project;
   build: Build;
-  snapshots: Snapshot[];
-  selected: Snapshot;
+  snapshots: ListedSnapshot[];
+  selected: ListedSnapshot;
   canReview: boolean;
   /** Open snapshots whose baseline changed after their diff was computed. */
   drifted: Record<string, "stale" | "removed">;
@@ -49,13 +50,13 @@ function apiBase(project: Project, build: Build): string {
   return `/api/v1/projects/${project.slug}/builds/${build.id}`;
 }
 
-const isOpenStatus = (snap: Snapshot): boolean =>
+const isOpenStatus = (snap: ListedSnapshot): boolean =>
   snap.status === "new" || snap.status === "changed";
 
 function sharedTarget(
   base: string,
   group: SnapshotGroup,
-  open: Snapshot[],
+  open: ListedSnapshot[],
   name: string,
 ): Pick<DecisionTarget, "base" | "shared" | "label"> {
   const story = encodeURIComponent(group.storyId);
@@ -136,7 +137,7 @@ function ApproveForm(props: {
 function ApproveOnlyThisForm(props: {
   project: Project;
   build: Build;
-  selected: Snapshot;
+  selected: ListedSnapshot;
 }): HtmlEscapedString | Promise<HtmlEscapedString> {
   const { project, build, selected } = props;
   const url = `${apiBase(project, build)}/snapshots/${selected.id}/approve`;
@@ -190,7 +191,7 @@ function RejectForm(props: {
 function DecisionButtons(props: {
   project: Project;
   build: Build;
-  selected: Snapshot;
+  selected: ListedSnapshot;
   target: DecisionTarget;
 }): HtmlEscapedString | Promise<HtmlEscapedString> {
   const { project, build, selected, target } = props;
@@ -207,7 +208,7 @@ function DecisionButtons(props: {
 }
 
 function StepButton(props: {
-  target: Snapshot | null;
+  target: ListedSnapshot | null;
   project: Project;
   build: Build;
   direction: "prev" | "next";

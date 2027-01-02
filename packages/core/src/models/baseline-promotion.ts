@@ -15,7 +15,7 @@ function assertLive(build: Build | null, spec: CapturingBuild): void {
   if (build === null || build.status === "cancelled") {
     throw new BaselinePromotionRefused(`build ${spec.id} is cancelled or gone`);
   }
-  if (spec.generation !== undefined && (build.captureGeneration ?? 0) !== spec.generation) {
+  if (spec.generation !== undefined && build.captureGeneration !== spec.generation) {
     throw new BaselinePromotionRefused(`build ${spec.id} was retried; this run is stale`);
   }
 }

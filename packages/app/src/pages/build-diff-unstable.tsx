@@ -1,7 +1,7 @@
-import type { Snapshot } from "@storyshelf/core/schema";
 import type { HtmlEscapedString } from "hono/utils/html";
+import type { ListedSnapshot } from "../listed-snapshot.ts";
 import { Alert, Badge } from "../ui/components.tsx";
-type Unstable = Pick<Snapshot, "unstable">;
+type Unstable = Partial<Pick<ListedSnapshot, "unstable">>;
 
 /** Whether a second render of this changed snapshot differed from the first (advisory only). */
 export function isUnstable(snapshot: Unstable): boolean {

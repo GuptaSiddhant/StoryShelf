@@ -7,7 +7,11 @@ import { signStorybookToken } from "@storyshelf/core/utils";
 import { getStore } from "../store.ts";
 
 /** A read grant for `build`, or null when the server has no secret to sign it with. */
-export function mintReadGrant(project: Project, build: Build, ttlSeconds?: number): string | null {
+export function mintReadGrant(
+  project: Project,
+  build: Pick<Build, "id">,
+  ttlSeconds?: number,
+): string | null {
   const { secret } = getStore().config;
   return secret
     ? signStorybookToken({

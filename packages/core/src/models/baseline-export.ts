@@ -1,6 +1,5 @@
 /** Stream a project's baselines as a portable zip archive (format v1). */
 import { createHash } from "node:crypto";
-import { DEFAULT_BROWSER } from "../adapters/capture-runner.ts";
 import type { StorageAdapter } from "../adapters/storage.ts";
 import type { Baseline } from "../schema/baseline.ts";
 import { zipStream, type ZipSource } from "../utils/zip-write.ts";
@@ -72,7 +71,7 @@ export function exportBaselineArchive(
 }
 
 function sortKey(row: Baseline): string[] {
-  return [row.branch, row.storyId, row.viewportName, row.browser ?? DEFAULT_BROWSER];
+  return [row.branch, row.storyId, row.viewportName, row.browser];
 }
 
 function compareKeys(a: string[], b: string[]): number {
@@ -156,7 +155,7 @@ function identityOf(row: Baseline): BaselineSkipped {
   return {
     storyId: row.storyId,
     viewport: row.viewportName,
-    browser: row.browser ?? DEFAULT_BROWSER,
+    browser: row.browser,
     branch: row.branch,
   };
 }

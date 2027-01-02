@@ -1,20 +1,7 @@
+import type { InferRow } from "../db/define-table.ts";
+import type { labelTypes, buildLabels } from "../db/tables/label.ts";
 /** A label-type row. */
-export interface LabelType {
-  id: string;
-  projectId: string;
-  key: string;
-  name: string;
-  linkTemplate: string | null;
-  color: string | null;
-  createdAt: string;
-}
+export interface LabelType extends InferRow<typeof labelTypes> {}
 
 /** A build-label row. */
-export interface BuildLabel {
-  id: string;
-  projectId: string;
-  buildId: string;
-  typeKey: string;
-  value: string;
-  createdAt: string;
-}
+export interface BuildLabel extends InferRow<typeof buildLabels> {}

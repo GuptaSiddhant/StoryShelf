@@ -1,5 +1,6 @@
 /** Build and story comments (ADR 0013, decision 2): the build page card and the story thread. */
-import type { Build, Comment, Project } from "@storyshelf/core/schema";
+import type { BuildSummary } from "@storyshelf/core/models";
+import type { Comment, Project } from "@storyshelf/core/schema";
 import type { HtmlEscapedString } from "hono/utils/html";
 import type { ReviewSectionData } from "../routers/review-section.handlers.ts";
 import { csrfField } from "../shell/csrf-field.tsx";
@@ -48,7 +49,7 @@ export function CommentsCard(props: { data: ReviewSectionData }): Rendered {
 /** The comments of one story in the build a component page shows, with a form to add one. */
 export function StoryComments(props: {
   project: Project;
-  build: Build;
+  build: BuildSummary;
   storyId: string;
   comments: readonly Comment[];
   canComment: boolean;
@@ -85,7 +86,7 @@ export function StoryComments(props: {
 
 function CommentForm(props: {
   project: Project;
-  build: Build;
+  build: BuildSummary;
   storyId: string | undefined;
 }): Rendered {
   const { project, build, storyId } = props;

@@ -14,6 +14,13 @@ export {
 } from "./deferred.ts";
 export { designContractSuite, type DesignContractSamples } from "./design-contract.ts";
 export { createTestBuild, createTestProject } from "./create-project.ts";
+export {
+  BASELINE_ROW_DEFAULTS,
+  BUILD_ROW_DEFAULTS,
+  PROJECT_ROW_DEFAULTS,
+  SNAPSHOT_ROW_DEFAULTS,
+  USER_ROW_DEFAULTS,
+} from "./row-defaults.ts";
 export { databaseContractSuite, REQUIRED_TABLES } from "./database-contract.ts";
 export { FAKE_PNG, fakeUrl, makeFakeDesign, type FakeDesign } from "./fake-design.ts";
 export { makeDatabase, makeStorage, stubTables, type FakeStorage } from "./fake-adapters.ts";

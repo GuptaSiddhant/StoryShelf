@@ -2,9 +2,11 @@ import { describe, expect, it } from "vitest";
 import { BaselineModel } from "../models/baseline.ts";
 import type { Project } from "../schema/project.ts";
 import { makeDatabase, makeStorage } from "../test-helpers/fake-adapters.ts";
+import { PROJECT_ROW_DEFAULTS } from "../test-helpers/row-defaults.ts";
 
 describe("Branch baseline fallback", () => {
   const mockProject: Project = {
+    ...PROJECT_ROW_DEFAULTS,
     id: "p1",
     name: "Test Project",
     slug: "test-project",

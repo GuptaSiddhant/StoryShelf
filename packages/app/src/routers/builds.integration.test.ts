@@ -1,6 +1,8 @@
 import { BuildModel, LabelModel, PackageUsageModel } from "@storyshelf/core/models";
 import type { Build } from "@storyshelf/core/schema";
 import type { Project } from "@storyshelf/core/schema";
+import { BUILD_ROW_DEFAULTS } from "@storyshelf/core/test-helpers";
+import { PROJECT_ROW_DEFAULTS } from "@storyshelf/core/test-helpers";
 import { makeDatabase, makeStorage } from "@storyshelf/core/test-helpers";
 import { contentKey, storybookZipPath } from "@storyshelf/core/utils";
 import AdmZip from "adm-zip";
@@ -13,6 +15,7 @@ import { stubRunner } from "../test-runner.ts";
 const silentLogger = pino({ level: "silent" });
 
 const makeBuild = (id: string, gitBranch = "main"): Build => ({
+  ...BUILD_ROW_DEFAULTS,
   id,
   projectId: "p1",
   gitSha: `sha-${id}`,
@@ -38,6 +41,7 @@ const makeBuild = (id: string, gitBranch = "main"): Build => ({
 
 describe("build list label filter", () => {
   const project: Project = {
+    ...PROJECT_ROW_DEFAULTS,
     id: "p1",
     name: "Test Project",
     slug: "test-project",
@@ -131,6 +135,7 @@ describe("build list label filter", () => {
 
 describe("streaming build upload (JSON + PUT)", () => {
   const project: Project = {
+    ...PROJECT_ROW_DEFAULTS,
     id: "p1",
     name: "Stream Project",
     slug: "stream-project",
@@ -338,6 +343,7 @@ async function createAffectedBuild(
 
 describe("affected capture", () => {
   const project: Project = {
+    ...PROJECT_ROW_DEFAULTS,
     id: "p1",
     name: "Affected Project",
     slug: "affected-project",

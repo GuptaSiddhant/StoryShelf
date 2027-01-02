@@ -1,5 +1,6 @@
 import { getTableConfig, integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, describe, expect, it } from "vitest";
@@ -130,6 +131,16 @@ describe("core rows", () => {
     expect(compareCoreRowsWithDrizzle(input)).toEqual([
       "core Widget.colour has no column in widgets",
     ]);
+  });
+
+  it("reads the fields of a row derived from a neutral table", () => {
+    const derived = mkdtempSync(join(tmpdir(), "parity-derived-"));
+    writeFileSync(
+      join(derived, "label.ts"),
+      "export interface Label extends InferRow<typeof labelTypes> {}\n",
+    );
+    expect(readCoreRowFields(derived).get("Label")).toContain("linkTemplate");
+    rmSync(derived, { recursive: true, force: true });
   });
 
   it("accepts an allowlisted field", () => {

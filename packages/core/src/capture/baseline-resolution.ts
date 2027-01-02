@@ -1,4 +1,4 @@
-import { DEFAULT_BROWSER, type RenderedSnapshot } from "../adapters/capture-runner.ts";
+import type { RenderedSnapshot } from "../adapters/capture-runner.ts";
 import { BaselineModel } from "../models/baseline.ts";
 import { SnapshotModel } from "../models/snapshot.ts";
 import type { Baseline } from "../schema/baseline.ts";
@@ -73,7 +73,7 @@ export async function bootstrapAccepts(
     (snapshot) =>
       snapshot.storyId === capture.story.id &&
       snapshot.viewportName === capture.viewportName &&
-      (snapshot.browser ?? DEFAULT_BROWSER) === primary &&
+      snapshot.browser === primary &&
       (snapshot.status === "approved" || snapshot.status === "unchanged"),
   );
 }

@@ -1,5 +1,7 @@
 import { SnapshotModel } from "@storyshelf/core/models";
 import type { Build, Project } from "@storyshelf/core/schema";
+import { BUILD_ROW_DEFAULTS } from "@storyshelf/core/test-helpers";
+import { PROJECT_ROW_DEFAULTS } from "@storyshelf/core/test-helpers";
 import { makeDatabase, makeStorage } from "@storyshelf/core/test-helpers";
 import { catalogPath } from "@storyshelf/core/utils";
 import { pino } from "pino";
@@ -8,6 +10,7 @@ import { createShelfApp } from "../index.tsx";
 import { stubRunner } from "../test-runner.ts";
 
 const project: Project = {
+  ...PROJECT_ROW_DEFAULTS,
   id: "p1",
   name: "Test Project",
   slug: "test-project",
@@ -24,6 +27,7 @@ const project: Project = {
 };
 
 const build = (status: Build["status"]): Build => ({
+  ...BUILD_ROW_DEFAULTS,
   id: "b1",
   projectId: "p1",
   gitSha: "sha",

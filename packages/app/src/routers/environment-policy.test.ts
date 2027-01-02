@@ -1,5 +1,4 @@
 import { BuildModel, ProjectModel } from "@storyshelf/core/models";
-import type { Project } from "@storyshelf/core/schema";
 import { createTestProject, makeDatabase } from "@storyshelf/core/test-helpers";
 import { pino } from "pino";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -56,8 +55,9 @@ describe("a change of the environment mismatch policy", () => {
   it("asks for nothing when the save did not change it", async () => {
     const { project, strict } = await setup();
     expect(await refreshEnvironmentPolicy(strict, strict)).toBe(0);
-    const unset = { ...project, strictEnvironment: undefined } as unknown as Project;
-    expect(await refreshEnvironmentPolicy(unset, { ...project, strictEnvironment: false })).toBe(0);
+    expect(await refreshEnvironmentPolicy(project, { ...project, strictEnvironment: false })).toBe(
+      0,
+    );
     expect(requested).toEqual([]);
   });
 

@@ -16,7 +16,7 @@ export async function supersedeOlderBuilds(
   announce: (buildId: string, status: "cancelled") => Promise<void>,
 ): Promise<void> {
   const { config, testing, logger } = getStore();
-  if (!ids?.length || !testing || !config.supersedeOnCreate || project.cancelSuperseded === false) {
+  if (!ids?.length || !testing || !config.supersedeOnCreate || !project.cancelSuperseded) {
     return;
   }
   try {

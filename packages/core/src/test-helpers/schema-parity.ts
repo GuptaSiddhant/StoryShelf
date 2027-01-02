@@ -10,6 +10,8 @@ import type { Column } from "drizzle-orm";
  */
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import type { NeutralTable } from "../db/define-table.ts";
+import * as neutralTables from "../db/tables/index.ts";
 
 /** Coarse column type shared by the three dialects. */
 export type TypeFamily = "text" | "int" | "bool" | "real" | "time" | "json" | "blob" | "other";
@@ -369,7 +371,19 @@ export function compareDdlWithDrizzle(input: ParityInput): string[] {
 /** Row interface name → table name, for every core row type stored in a table. */
 export type CoreRowTables = Readonly<Record<string, string>>;
 
-/** Read the field names of every exported `interface` in a directory of `.ts` files. */
+/** The columns of a neutral table, by the name its `defineTable` constant is exported under. */
+function neutralFields(table: string): string[] {
+  const found = (neutralTables as Record<string, unknown>)[table] as NeutralTable | undefined;
+  if (!found) {
+    throw new Error(`Unknown neutral table ${table}`);
+  }
+  return Object.keys(found.columns);
+}
+
+/**
+ * Read the field names of every exported `interface` in a directory of `.ts` files: those written
+ * out, and for one derived from a neutral table (`extends InferRow<typeof t> {}`) its columns.
+ */
 export function readCoreRowFields(schemaDir: string): Map<string, string[]> {
   const rows = new Map<string, string[]>();
   for (const file of readdirSync(schemaDir).filter(
@@ -377,12 +391,17 @@ export function readCoreRowFields(schemaDir: string): Map<string, string[]> {
   )) {
     const source = readFileSync(join(schemaDir, file), "utf8");
     for (const match of source.matchAll(
-      /export interface (?<name>\w+)[^{]*\{(?<body>[\s\S]*?)\n\}/gu,
+      /export interface (?<name>\w+)[^{]*\{(?!\})(?<body>[\s\S]*?)\n\}/gu,
     )) {
       const fields = [...(match.groups?.["body"] ?? "").matchAll(/^ {2}(?<field>\w+)\??:/gmu)].map(
         (m) => m.groups?.["field"] ?? "",
       );
       rows.set(match.groups?.["name"] ?? "", fields);
+    }
+    for (const match of source.matchAll(
+      /export interface (?<name>\w+) extends InferRow<typeof (?<table>\w+)> \{\}/gu,
+    )) {
+      rows.set(match.groups?.["name"] ?? "", neutralFields(match.groups?.["table"] ?? ""));
     }
   }
   return rows;

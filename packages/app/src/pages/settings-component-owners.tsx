@@ -113,7 +113,7 @@ export const ComponentOwnersCard: FC<{
   formState?: OwnersFormState;
 }> = (props) => {
   const { project, rules, isAdmin, formState } = props;
-  if (project.reviewEnabled === false) {
+  if (!project.reviewEnabled) {
     return null;
   }
   const text = formState?.ownerText ?? ownerRulesText(rules);

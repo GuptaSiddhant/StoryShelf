@@ -62,8 +62,8 @@ describe("ProjectModel", () => {
     const set = await model.create({ name: "Review", reviewEnabled: false, reviewApprovals: 2 });
     expect(set).toMatchObject({ reviewEnabled: false, reviewApprovals: 2 });
     const plain = await model.create({ name: "Plain review" });
-    expect(plain.reviewEnabled).toBeUndefined();
-    expect(plain.reviewApprovals).toBeUndefined();
+    expect(plain.reviewEnabled).toBe(true);
+    expect(plain.reviewApprovals).toBe(1);
   });
 
   it("gets a project by id", async () => {
@@ -164,6 +164,6 @@ describe("ProjectModel: cancelSuperseded (ADR 0045)", () => {
     expect(await model.create({ name: "Off", cancelSuperseded: false })).toMatchObject({
       cancelSuperseded: false,
     });
-    expect((await model.create({ name: "Default" })).cancelSuperseded).toBeUndefined();
+    expect((await model.create({ name: "Default" })).cancelSuperseded).toBe(true);
   });
 });

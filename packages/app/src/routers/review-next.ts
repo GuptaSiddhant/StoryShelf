@@ -1,6 +1,7 @@
 import { SnapshotModel } from "@storyshelf/core/models";
-import type { Build, Project, Snapshot } from "@storyshelf/core/schema";
+import type { Build, Project } from "@storyshelf/core/schema";
 import type { Context } from "hono";
+import type { ListedSnapshot } from "../listed-snapshot.ts";
 import { snapshotPageUrl } from "../pages/build-diff-model.ts";
 import { renderReviewSwap } from "../pages/build-diff-swap.tsx";
 import { getStore } from "../store.ts";
@@ -12,7 +13,7 @@ import { loadReviewSelection } from "./review-selection.ts";
  * The next snapshot still waiting for a decision after `currentId`, in list
  * order, wrapping to the start. Null when nothing else is open.
  */
-export function nextOpenSnapshotId(snapshots: Snapshot[], currentId: string): string | null {
+export function nextOpenSnapshotId(snapshots: ListedSnapshot[], currentId: string): string | null {
   const index = snapshots.findIndex((snap) => snap.id === currentId);
   const ordered = [...snapshots.slice(index + 1), ...snapshots.slice(0, Math.max(index, 0))];
   return ordered.find((snap) => snap.id !== currentId && isOpenSnapshot(snap))?.id ?? null;

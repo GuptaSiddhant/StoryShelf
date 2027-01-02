@@ -268,7 +268,7 @@ describe.skipIf(process.env["RUN_INTEGRATION"] !== "1")("remote capture through 
     const targets = (key: string): string[] =>
       snapshots
         .filter((snapshot) => `${snapshot.storyId}/${snapshot.viewportName}` === key)
-        .map((snapshot) => snapshot.browser ?? "")
+        .map((snapshot) => snapshot.browser)
         .toSorted();
     expect(targets("components-button--primary/desktop")).toEqual(["chromium", "chromium@grid"]);
 

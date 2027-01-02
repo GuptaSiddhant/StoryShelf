@@ -149,7 +149,7 @@ function SupersededCard(props: {
           label="Cancel superseded builds"
           name="cancelSuperseded"
           value="true"
-          checked={project.cancelSuperseded !== false}
+          checked={project.cancelSuperseded}
           disabled={!isAdmin}
           hint={`When a newer commit is pushed to a branch, an older build of it that is still capturing is cancelled. Builds that have finished capturing are never touched.${differsNote(project, "cancelSuperseded", defaults)}`}
         />
@@ -182,7 +182,7 @@ function EnvironmentCard(props: { project: Project; isAdmin: boolean }): Rendere
           label="Block the check on a mismatch"
           name="strictEnvironment"
           value="true"
-          checked={project.strictEnvironment === true}
+          checked={project.strictEnvironment}
           disabled={!isAdmin}
           hint="The testing check of a feature branch fails while a snapshot is known to come from a different environment than its baseline, even when its changes are approved. Default-branch builds are never blocked. After a browser upgrade this blocks open pull requests until the default branch is captured again."
         />

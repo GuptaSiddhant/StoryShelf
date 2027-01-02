@@ -80,7 +80,7 @@ export class UserDirectoryModel {
         name: row.displayNameOverride ?? row.name,
         email: row.email,
         role: row.role,
-        disabled: row.disabled === true,
+        disabled: row.disabled,
         lastLoginAt: row.lastLoginAt,
         projectCount: counts.get(row.id) ?? 0,
       })),

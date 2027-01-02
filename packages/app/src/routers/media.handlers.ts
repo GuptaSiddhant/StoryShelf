@@ -1,4 +1,3 @@
-/** Handlers of the snapshot and design image endpoints (composed by `media.ts`). */
 import {
   BaselineModel,
   DesignCredentialModel,
@@ -7,10 +6,12 @@ import {
   BuildModel,
   SnapshotModel,
 } from "@storyshelf/core/models";
-import type { Build, Project, Snapshot } from "@storyshelf/core/schema";
+import type { Build, Project } from "@storyshelf/core/schema";
 import type { ProjectRole } from "@storyshelf/core/types";
 import type { Context } from "hono";
 import { credentialKeys } from "../credential-keys.ts";
+/** Handlers of the snapshot and design image endpoints (composed by `media.ts`). */
+import type { ListedSnapshot } from "../listed-snapshot.ts";
 import { getStore } from "../store.ts";
 import { readComparisonImage, validFrozenReference } from "./comparison-image.ts";
 import { notFound, resolveAuthorizedProject } from "./helpers.ts";
@@ -46,7 +47,7 @@ async function findSnapshot(
   buildId: string,
   snapshotId: string,
   projectId: string,
-): Promise<Snapshot> {
+): Promise<ListedSnapshot> {
   const snapshot = await new SnapshotModel(getStore().db).get(snapshotId);
   if (!snapshot || snapshot.buildId !== buildId || snapshot.projectId !== projectId) {
     notFound("Snapshot not found");
@@ -55,7 +56,9 @@ async function findSnapshot(
 }
 
 /** Authorize the caller on the project of the route and load the snapshot it names. */
-async function authorizedSnapshot(c: Context): Promise<{ project: Project; snapshot: Snapshot }> {
+async function authorizedSnapshot(
+  c: Context,
+): Promise<{ project: Project; snapshot: ListedSnapshot }> {
   const project = await resolveAuthorizedProject(c, c.req.param("slug") ?? "", ...VIEW_ROLES);
   const snapshot = await findSnapshot(
     c.req.param("buildId") ?? "",
@@ -122,7 +125,7 @@ export async function serveBaseline(c: Context): Promise<Response> {
 }
 
 async function frozenReference(
-  snapshot: Snapshot,
+  snapshot: ListedSnapshot,
   project: Project,
   build: Build,
 ): Promise<Response> {
@@ -144,7 +147,7 @@ async function defaultBaseline(
   c: Context,
   baselines: BaselineModel,
   project: Project,
-  snapshot: Snapshot,
+  snapshot: ListedSnapshot,
 ): Promise<Baseline> {
   const baseline = await baselines.getFor(
     project.id,
@@ -166,7 +169,7 @@ async function defaultBaseline(
 async function currentBaseline(
   baselines: BaselineModel,
   project: Project,
-  snapshot: Snapshot,
+  snapshot: ListedSnapshot,
   build: Build,
 ): Promise<Baseline> {
   const baseline = await baselines.resolve(

@@ -173,7 +173,7 @@ async function diffPatch(
     {
       defaultBranch: project.gitDefaultBranch,
       mode: row.mode ?? null,
-      target: row.browser ?? "chromium",
+      target: row.browser,
       width: row.viewportWidth,
       height: row.viewportHeight,
       captureFingerprint: captured && JSON.stringify(captured),

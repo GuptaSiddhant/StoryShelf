@@ -138,7 +138,7 @@ describe("ProjectModel.create with shelf defaults", () => {
     expect(project.reviewApprovals).toBe(3);
     expect(project.pixelThreshold).toBe(0.4);
     expect(project.runA11y).toBe(false);
-    expect(project.maxDiffRatio).toBeUndefined(); // the database default applies
+    expect(project.maxDiffRatio).toBe(0.01); // the database default applies
   });
 
   it("keeps an explicit false over a default true", async () => {
@@ -175,10 +175,13 @@ describe("ProjectModel.create with shelf defaults", () => {
   });
 
   it("writes nothing for settings neither input nor defaults give", async () => {
-    const { projects } = setup();
-    const project = await projects.create({ name: "P" });
-    expect(project.reviewApprovals).toBeUndefined();
-    expect(project.browser).toBeUndefined();
+    const { db, projects } = setup();
+    const insert = vi.spyOn(db, "insert");
+    await projects.create({ name: "P" });
+    const written = insert.mock.calls[0]?.[1];
+    expect(written).toHaveProperty("name", "P");
+    expect(written).not.toHaveProperty("reviewApprovals");
+    expect(written).not.toHaveProperty("browser");
   });
 
   it("fails naming the default when the runner cannot capture a default target", async () => {

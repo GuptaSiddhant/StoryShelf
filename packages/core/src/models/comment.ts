@@ -80,7 +80,7 @@ export class CommentModel {
    * The mentions stored on a comment. Tolerant of anything else in the column (a hand-edited row,
    * an older shape): such entries are dropped, never thrown on.
    */
-  static mentionsOf(comment: Pick<Comment, "mentions">): CommentMention[] {
+  static mentionsOf(comment: Partial<Pick<Comment, "mentions">>): CommentMention[] {
     if (!comment.mentions) {
       return [];
     }

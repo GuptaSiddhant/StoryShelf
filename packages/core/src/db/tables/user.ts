@@ -11,11 +11,15 @@ export const users = defineTable("users", {
   role: key("role", 32).$type<SiteRole>().notNull().default("member"),
   lastLoginAt: timestamp("last_login_at"),
   createdAt: timestamp("created_at").notNull(),
+  /** Scrypt password hash for local accounts, null for SSO/shared users. */
   passwordHash: text("password_hash"),
+  /** User-edited display name that survives OIDC refresh, null if never edited. */
   displayNameOverride: text("display_name_override"),
+  /** Which provider minted this identity. */
   authProvider: key("auth_provider", 32)
     .$type<"local" | "oidc" | "shared">()
     .notNull()
     .default("oidc"),
+  /** Whether the account is disabled (login rejected). */
   disabled: bool("disabled").notNull().default(false),
 });

@@ -407,6 +407,6 @@ async function unverifiedDefaultProjects(
 ): Promise<{ name: string; slug: string }[]> {
   const projects = await new ProjectModel(db).list();
   return projects
-    .filter((project) => project.requireVerifiedDefault === false)
+    .filter((project) => !project.requireVerifiedDefault)
     .map((project) => ({ name: project.name, slug: project.slug }));
 }

@@ -458,7 +458,7 @@ function renderRequest(
     logger: progress.mirror.logger,
     executePlay: project.executePlay,
     playTimeoutMs: project.playTimeoutMs,
-    runA11y: (project.runA11y ?? true) && browser === primaryTargetOf(resolveBrowsers(project)),
+    runA11y: project.runA11y && browser === primaryTargetOf(resolveBrowsers(project)),
     target: browser,
   };
 }

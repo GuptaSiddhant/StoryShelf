@@ -1,3 +1,5 @@
+import type { RetentionState } from "@storyshelf/core/schema";
+import type { BranchVerification } from "@storyshelf/core/schema";
 import type { BuildStatus } from "@storyshelf/core/types";
 import {
   boolean,
@@ -22,14 +24,17 @@ export const builds = mysqlTable(
     gitSha: text("git_sha").notNull(),
     gitBranch: text("git_branch").notNull(),
     isDefault: boolean("is_default").notNull().default(false),
-    branchVerified: varchar("branch_verified", { length: 16 }),
+    branchVerified: varchar("branch_verified", { length: 16 }).$type<BranchVerification>(),
     authorEmail: text("author_email"),
     authorName: text("author_name"),
     message: text("message"),
     public: boolean("public").notNull().default(false),
     status: text("status").$type<BuildStatus>().notNull().default("pending"),
     /** `available`, or `deleting` once a deletion is claimed (ADR 0039); never back. */
-    retentionState: varchar("retention_state", { length: 16 }).notNull().default("available"),
+    retentionState: varchar("retention_state", { length: 16 })
+      .$type<RetentionState>()
+      .notNull()
+      .default("available"),
     snapshotCount: int("snapshot_count").notNull().default(0),
     changedCount: int("changed_count").notNull().default(0),
     approvedCount: int("approved_count").notNull().default(0),
@@ -68,12 +73,13 @@ export interface Build {
   gitSha: string;
   gitBranch: string;
   isDefault: boolean;
-  branchVerified: string | null;
+  branchVerified: BranchVerification | null;
   authorEmail: string | null;
   authorName: string | null;
   message: string | null;
   public: boolean;
   status: BuildStatus;
+  retentionState: RetentionState;
   snapshotCount: number;
   changedCount: number;
   approvedCount: number;

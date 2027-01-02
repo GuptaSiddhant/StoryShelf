@@ -59,7 +59,7 @@ export const EditReviewForm: FC<FormProps> = ({ project, standalone, error, erro
         label="Review builds before they are accepted"
         name="reviewEnabled"
         value="true"
-        checked={project.reviewEnabled !== false}
+        checked={project.reviewEnabled}
         hint="With review off, comments and verdicts are hidden, not deleted, and the project's builds waiting for a verdict are accepted when you save."
       />
       <Field

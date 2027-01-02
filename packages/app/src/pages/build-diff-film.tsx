@@ -1,10 +1,11 @@
+import type { Build, Project } from "@storyshelf/core/schema";
+import type { HtmlEscapedString } from "hono/utils/html";
 /**
  * The filmstrip's component sections. A section is the unit the review page swaps: an approve,
  * a reject or a click re-renders only the sections it touched (`hx-swap-oob`), and on a large
  * build every section but the selected one renders collapsed, its snapshots loaded when opened.
  */
-import type { Build, Project, Snapshot } from "@storyshelf/core/schema";
-import type { HtmlEscapedString } from "hono/utils/html";
+import type { ListedSnapshot } from "../listed-snapshot.ts";
 import { Icon, Thumbnail } from "../ui/components.tsx";
 import {
   filmGroup,
@@ -61,12 +62,12 @@ export function filmGroupId(title: string): string {
 }
 
 /** Whether the build was captured on more than one browser. */
-export function isMultiBrowser(snapshots: readonly Pick<Snapshot, "browser">[]): boolean {
+export function isMultiBrowser(snapshots: readonly Pick<ListedSnapshot, "browser">[]): boolean {
   return new Set(snapshots.map((snap) => snap.browser ?? "chromium")).size > 1;
 }
 
 /** Sections per component title, in list order (the model sorts by title). */
-export function filmSections(snapshots: Snapshot[]): FilmSectionData[] {
+export function filmSections(snapshots: ListedSnapshot[]): FilmSectionData[] {
   const byTitle = new Map<string, SnapshotGroup[]>();
   for (const group of groupSnapshots(snapshots)) {
     const title = group.representative.storyTitle;
@@ -106,7 +107,7 @@ const a11yCountOf = (group: SnapshotGroup): number =>
 
 /** Where an item's findings were measured: "(chromium)" with several browsers, or "(baseline abc1234)". */
 function a11yOrigin(
-  carrier: Pick<Snapshot, "a11yViolations" | "browser">,
+  carrier: Pick<ListedSnapshot, "a11yViolations" | "browser">,
   multiBrowser: boolean,
 ): string {
   const sha = a11yBaselineShaOf(carrier);
@@ -125,7 +126,7 @@ function itemLabel(group: SnapshotGroup, multiBrowser: boolean): string {
 }
 
 /** The share of pixels that differ; nothing for a migration whose images were never compared. */
-function percentText(snapshot: Snapshot, build: Build): string {
+function percentText(snapshot: ListedSnapshot, build: Build): string {
   const uncompared = isMigrated(snapshot, build) && !migrationCompared(snapshot);
   return uncompared ? "" : (diffPercent(snapshot) ?? "");
 }

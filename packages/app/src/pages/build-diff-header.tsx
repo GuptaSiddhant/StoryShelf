@@ -1,7 +1,8 @@
-import type { Build, Project, Snapshot } from "@storyshelf/core/schema";
+import type { Build, Project } from "@storyshelf/core/schema";
 import { CANCELLABLE_BUILD_STATUSES } from "@storyshelf/core/types";
 import { createUrlBuilder } from "@storyshelf/core/urls";
 import type { HtmlEscapedString } from "hono/utils/html";
+import type { ListedSnapshot } from "../listed-snapshot.ts";
 import { getStore } from "../store.ts";
 import {
   Button,
@@ -24,7 +25,7 @@ type Rendered = HtmlEscapedString | Promise<HtmlEscapedString>;
 export interface DiffHeaderProps {
   project: Project;
   build: Build;
-  snapshots: Snapshot[];
+  snapshots: ListedSnapshot[];
   pendingCount: number;
   canReview: boolean;
   /** Whether the viewer may retry or cancel the build (developer role and above). */
@@ -172,7 +173,7 @@ function MoreMenu(props: DiffHeaderProps & { showReject: boolean }): Rendered {
 function HeaderActions(props: DiffHeaderProps): Rendered {
   const { project, build, pendingCount, canReview, canManage = false, details } = props;
   const testing = details?.testing ?? true;
-  const showApprove = testing && canReview && project.reviewEnabled !== false && pendingCount > 0;
+  const showApprove = testing && canReview && project.reviewEnabled && pendingCount > 0;
   return (
     <>
       {build.status === "failed" ? (

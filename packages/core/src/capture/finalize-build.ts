@@ -100,7 +100,7 @@ async function writeFinalStatus(
   const { applied, build: written } = await builds.setStatusAtGeneration(
     ctx.build.id,
     status,
-    ctx.build.captureGeneration ?? 0,
+    ctx.build.captureGeneration,
   );
   if (!applied) {
     // Refused because another attempt runs the job: this run stops, and that one ends the build.

@@ -1,6 +1,6 @@
 import type { CatalogEntry } from "@storyshelf/core/catalog";
 import { normalizeImportPath } from "@storyshelf/core/models";
-import type { Snapshot } from "@storyshelf/core/schema";
+import type { ListedSnapshot } from "../listed-snapshot.ts";
 
 /** Tags Storybook adds on its own; they say nothing about the component. */
 const STORYBOOK_TAGS: ReadonlySet<string> = new Set([
@@ -47,7 +47,7 @@ export function groupLibrary(entries: readonly CatalogEntry[]): LibraryGroup[] {
  * Entries rebuilt from a build's snapshots, for a captured build whose Storybook index is gone
  * (statics purged): the pages still list what was captured.
  */
-export function entriesFromSnapshots(snapshots: readonly Snapshot[]): CatalogEntry[] {
+export function entriesFromSnapshots(snapshots: readonly ListedSnapshot[]): CatalogEntry[] {
   const seen = new Map<string, CatalogEntry>();
   for (const snap of snapshots) {
     if (!seen.has(snap.storyId)) {

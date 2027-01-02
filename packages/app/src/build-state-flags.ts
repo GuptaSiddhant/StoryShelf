@@ -9,5 +9,5 @@ export function buildStateFlags(
   testing: boolean,
   project: Pick<Project, "reviewEnabled">,
 ): BuildStateFlags {
-  return { testing, review: project.reviewEnabled !== false };
+  return { testing, review: project.reviewEnabled };
 }

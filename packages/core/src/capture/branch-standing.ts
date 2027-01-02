@@ -51,7 +51,8 @@ export async function defaultBranchStanding(
   deps: StandingDeps,
   loaded: {
     build: Pick<Build, "id" | "gitSha" | "gitBranch">;
-    project: Pick<Project, "id" | "gitDefaultBranch" | "requireVerifiedDefault">;
+    project: Pick<Project, "id" | "gitDefaultBranch"> &
+      Partial<Pick<Project, "requireVerifiedDefault">>;
   },
 ): Promise<DefaultBranchStanding> {
   const { build, project } = loaded;

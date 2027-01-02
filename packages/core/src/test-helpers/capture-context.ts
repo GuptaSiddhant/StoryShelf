@@ -6,10 +6,12 @@ import type { Build } from "../schema/build.ts";
 import type { Project } from "../schema/project.ts";
 import { makeDatabase, makeStorage } from "./fake-adapters.ts";
 import { pngImageEngine } from "./png-image-engine.ts";
+import { BUILD_ROW_DEFAULTS, PROJECT_ROW_DEFAULTS } from "./row-defaults.ts";
 
 export const CONTEXT_VIEWPORT: Viewport = { name: "mobile", width: 320, height: 480 };
 
 const PROJECT: Project = {
+  ...PROJECT_ROW_DEFAULTS,
   id: "p1",
   name: "Fixture",
   slug: "fixture",
@@ -26,6 +28,7 @@ const PROJECT: Project = {
 };
 
 const BUILD: Build = {
+  ...BUILD_ROW_DEFAULTS,
   id: "b1",
   projectId: "p1",
   gitSha: "sha-1",

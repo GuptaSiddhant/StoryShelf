@@ -1,5 +1,6 @@
-import type { Build, Project, Snapshot } from "@storyshelf/core/schema";
+import type { Build, Project } from "@storyshelf/core/schema";
 import type { HtmlEscapedString } from "hono/utils/html";
+import type { ListedSnapshot } from "../listed-snapshot.ts";
 import type { DefaultComparison } from "../routers/baseline-reference.ts";
 import { Disclosure, HStack } from "../ui/components.tsx";
 import { css } from "../ui/css.ts";
@@ -12,7 +13,7 @@ const comparisonImage = css`
 export function DefaultComparisonView(props: {
   project: Project;
   build: Build;
-  snapshot: Snapshot;
+  snapshot: ListedSnapshot;
   comparison: DefaultComparison;
 }): HtmlEscapedString | Promise<HtmlEscapedString> {
   const { project, build, snapshot, comparison } = props;

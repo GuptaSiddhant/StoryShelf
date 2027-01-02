@@ -25,7 +25,7 @@ export interface CatalogHistoryRow extends ComponentBuildRow {
 /** What the catalog knows of a component (ADR 0006, decision 9); the same with `testing` on or off. */
 export interface ComponentCatalogView {
   /** The build the Stories tab shows: newest on the default branch holding the file, else newest. */
-  build: Build;
+  build: BuildSummary;
   /** The build the page shows when none is requested; differs from `build` for `?build=`. */
   defaultBuildId: string;
   title: string;
@@ -51,7 +51,7 @@ export async function latestProjectBuild(project: Project): Promise<BuildSummary
 export async function loadCatalogView(
   project: Project,
   importPath: string,
-  requested?: Build,
+  requested?: BuildSummary,
 ): Promise<ComponentCatalogView | null> {
   const latest = await latestProjectBuild(project);
   const latestRows = latest ? await catalogueLatest(project, latest) : [];
@@ -81,7 +81,7 @@ export async function loadCatalogView(
 function pickShown(
   history: readonly ComponentBuildRow[],
   project: Project,
-  requested: Build | undefined,
+  requested: BuildSummary | undefined,
 ): { byDefault: ComponentBuildRow | undefined; shown: ComponentBuildRow | undefined } {
   const byDefault =
     history.find((entry) => entry.build.gitBranch === project.gitDefaultBranch) ?? history[0];
@@ -90,7 +90,7 @@ function pickShown(
 }
 
 /** Catalogue the latest build when it has no catalog yet; its component rows. */
-async function catalogueLatest(project: Project, latest: Build): Promise<BuildComponent[]> {
+async function catalogueLatest(project: Project, latest: BuildSummary): Promise<BuildComponent[]> {
   await catalogOf()
     .load(project.id, latest.id)
     .catch(() => null);

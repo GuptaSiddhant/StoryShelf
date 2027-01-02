@@ -5,7 +5,8 @@ import type { DatabaseAdapter } from "@storyshelf/core/adapter/database";
  * the existing models; a cancelled or failed earlier build has no verdict and is skipped.
  */
 import { BuildModel, CommentModel, SnapshotModel } from "@storyshelf/core/models";
-import type { Build, Comment, Project, Snapshot } from "@storyshelf/core/schema";
+import type { Build, Comment, Project } from "@storyshelf/core/schema";
+import type { ListedSnapshot } from "../listed-snapshot.ts";
 
 /** What an earlier build decided for one snapshot. */
 export interface EarlierVerdict {
@@ -18,7 +19,7 @@ export interface EarlierVerdict {
   openChangeRequests: Comment[];
 }
 
-function openChangeRequests(comments: Comment[], earlier: Snapshot): Comment[] {
+function openChangeRequests(comments: Comment[], earlier: ListedSnapshot): Comment[] {
   return comments.filter(
     (comment) =>
       comment.kind === "change_request" &&
@@ -33,7 +34,7 @@ function openChangeRequests(comments: Comment[], earlier: Snapshot): Comment[] {
 async function verdictOf(
   db: DatabaseAdapter,
   earlier: Build,
-  match: Snapshot,
+  match: ListedSnapshot,
 ): Promise<EarlierVerdict | null> {
   const open = openChangeRequests(await new CommentModel(db).listByBuild(earlier.id), match);
   const verdict = match.status === "approved" || match.status === "rejected" ? match.status : null;
@@ -54,7 +55,7 @@ export async function loadEarlierVerdict(
   db: DatabaseAdapter,
   _project: Project,
   build: Build,
-  selected: Snapshot,
+  selected: ListedSnapshot,
 ): Promise<EarlierVerdict | null> {
   const match = await new SnapshotModel(db).latestEarlierOnBranch(
     selected,

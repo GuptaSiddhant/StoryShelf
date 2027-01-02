@@ -16,11 +16,6 @@ export interface SnapshotTables {
   snapshots: Table;
 }
 
-/** Snapshot columns declared optional, the ones a list may leave out without breaking the row type. */
-export type OptionalSnapshotKey = {
-  [K in keyof Snapshot]-?: object extends Pick<Snapshot, K> ? K : never;
-}[keyof Snapshot];
-
 /** Creation fields about the build the snapshot came from and the engine that rendered it. */
 function snapshotSourceFields(
   input: SnapshotCreateInput,
@@ -183,10 +178,7 @@ export class SnapshotModel {
     const doomed = (await this.listByBuild(buildId)).filter(
       (row) =>
         !row.inherited &&
-        work.some(
-          (engine) =>
-            engine.browser === (row.browser ?? DEFAULT_BROWSER) && engine.storyIds.has(row.storyId),
-        ),
+        work.some((engine) => engine.browser === row.browser && engine.storyIds.has(row.storyId)),
     );
     await this.hold?.check();
     await this.#removeAll(doomed);
@@ -262,10 +254,10 @@ export class SnapshotModel {
   }
 
   /**
-   * A build's snapshots without the `omit` columns, for a list path that never reads them. Only
-   * optional columns can be left out, so the rows stay assignable to {@link Snapshot}.
+   * A build's snapshots without the `omit` columns, for a list path that never reads them. The
+   * row type lacks them too, so a reader of an omitted column does not compile.
    */
-  async listByBuildOmitting<K extends OptionalSnapshotKey>(
+  async listByBuildOmitting<K extends Exclude<keyof Snapshot, "id">>(
     buildId: string,
     ...omit: readonly K[]
   ): Promise<Omit<Snapshot, K>[]> {
@@ -313,7 +305,8 @@ export class SnapshotModel {
    * story is new on the branch.
    */
   async latestEarlierOnBranch(
-    selected: Pick<Snapshot, "projectId" | "storyId" | "viewportName" | "browser">,
+    selected: Pick<Snapshot, "projectId" | "storyId" | "viewportName"> &
+      Partial<Pick<Snapshot, "browser">>,
     branch: string,
     before: string,
   ): Promise<Snapshot | null> {
