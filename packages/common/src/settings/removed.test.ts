@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { refuseRenamedSettings } from "./read.ts";
+import { REMOVED_SETTINGS } from "./names.ts";
 import { refuseRemovedSettings, RemovedSettingError, removedSettingsIn } from "./removed.ts";
-import { REMOVED_SETTINGS, RENAMED_SETTINGS } from "./renames.ts";
 
 const VALUE = "a-value-that-must-never-be-echoed";
 
@@ -28,11 +27,10 @@ describe("refuseRemovedSettings (ADR 0056, decision 7)", () => {
   });
 
   it.each(Object.keys(REMOVED_SETTINGS))(
-    "still refuses %s with SHELF_ALLOW_OLD_NAMES=1",
+    "still refuses %s with a leftover SHELF_ALLOW_OLD_NAMES=1",
     (name) => {
       const error = refusal({ [name]: VALUE, SHELF_ALLOW_OLD_NAMES: "1" });
       expect(error).toBeInstanceOf(RemovedSettingError);
-      expect(error?.message).toContain("SHELF_ALLOW_OLD_NAMES does not apply");
     },
   );
 
@@ -51,12 +49,7 @@ describe("refuseRemovedSettings (ADR 0056, decision 7)", () => {
     ]);
   });
 
-  it("keeps the escape hatch for the older renames only", () => {
-    const [oldName] = RENAMED_SETTINGS.SHELF_SECRET;
-    expect(refuseRenamedSettings({ [oldName]: VALUE, SHELF_ALLOW_OLD_NAMES: "1" })).toHaveLength(1);
-  });
-
-  it("never lists a renamed setting's new name as removed when it is a secret", () => {
+  it("never lists a secret as removed", () => {
     for (const secret of ["SHELF_SECRET", "SHELF_ADMIN_PASSWORD", "SHELF_SMTP_PASS"]) {
       expect(Object.keys(REMOVED_SETTINGS)).not.toContain(secret);
     }

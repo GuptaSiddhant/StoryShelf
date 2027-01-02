@@ -780,7 +780,6 @@ them.
 - `SHELF_ALLOW_SERVERLESS`: Allows a runner on a serverless host.
 - `SHELF_SERVER_CONFIG`: Path of the config file.
 - `SHELF_SERVER_CONFIG_JSON`: The config file's content, for platforms without file mounts.
-- `SHELF_ALLOW_OLD_NAMES`: Boots with a warning while renamed names are set (#1308); removed in the first release of 2027.
 
 ## Kinds of pluggable parts
 

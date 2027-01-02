@@ -15,7 +15,7 @@ describe("serverConfigView", () => {
   });
 });
 
-describe("renamed settings", () => {
+describe("names outside the registry", () => {
   it("shows nothing for an old variable name, and nothing for a name that is not in the registry", () => {
     const view = serverConfigView(
       { origin: "none", file: {} },

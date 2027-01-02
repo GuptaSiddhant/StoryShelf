@@ -187,14 +187,12 @@ It uploads the fixture with the built CLI three times (first, unchanged, one ass
 
 ### The `schema-break` label
 
-Until 2027-01-01 a contract step (drop, rename, `NOT NULL`, unique index, narrowing), a new job kind
-or a new status value may ship in the release that needs it (ADR 0053 amendment, 2026-11-21). The
-job above would fail on such a change by design, so a pull request labelled `schema-break` skips it.
-The label is read when `ci.yml` runs (opened, new push), so add it before the push that needs it.
-`scripts/changeset-check.mjs` then requires a changeset that starts with `Breaking:` and whose body
-has a `Schema: <the contract step>` line (`Schema: none` does not count), so the release notes say
-the upgrade is stop-the-world. Without the label the job runs as before and still catches accidental
-breaks. The rule is tested in `scripts/changeset-lib.test.mjs` (`checkSchemaBreak`).
+Do not use it. It belonged to the window before 2027-01-01 in which a contract step could ship in the
+release that needed it (ADR 0053 amendment, 2026-11-21). Contract steps, new job kinds and new status
+values now follow ADR 0053's decisions, and the job above runs on them. `ci.yml` and
+`scripts/changeset-check.mjs` still read the label: it skips the job and requires a changeset that
+starts with `Breaking:` and has a `Schema: <the contract step>` line (`checkSchemaBreak`, tested in
+`scripts/changeset-lib.test.mjs`).
 
 - **Database:** queries between the build turning `capturing` and the `capture timings` log, by method, with the slowest. `transact` counts as one call; the statements inside it are not counted.
 - **Published serving:** storage calls (`exists`, `read`, `readStream`) and wall time to load `/_/<buildId>/` and one story's `iframe.html` in Chromium until the network is idle.

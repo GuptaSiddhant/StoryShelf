@@ -42,7 +42,7 @@ jobs:
     name: upload to storyshelf-ui
     runs-on: ubuntu-latest
     env:
-      # SHELF_TOKEN: every published CLI reads it (STORYSHELF_TOKEN is its old name, #1308).
+      # SHELF_TOKEN: every published CLI reads it (#1308).
       SHELF_TOKEN: ${{ secrets.STORYSHELF_UI_TOKEN }}
     steps:
       # Fork PRs get no secrets and a missing token is a setup gap, not a failure: skip with a notice.

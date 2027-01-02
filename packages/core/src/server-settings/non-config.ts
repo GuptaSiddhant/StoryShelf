@@ -36,11 +36,6 @@ export const NON_CONFIG_NAMES = [
     reason: "config-location",
     note: "The config file's content, for platforms without file mounts.",
   },
-  {
-    name: "SHELF_ALLOW_OLD_NAMES",
-    reason: "break-glass",
-    note: "Boots with a warning while renamed names are set (#1308); removed in the first release of 2027.",
-  },
   // The server sets these for its own forked capture child.
   {
     name: "SHELF_CAPTURE_RETRIES",

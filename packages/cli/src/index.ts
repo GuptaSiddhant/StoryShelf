@@ -11,8 +11,6 @@ import type { UploadOptions } from "./commands/upload.ts";
 import { WAIT_EXIT_HELP } from "./commands/wait-help.ts";
 import { cliVersion } from "./config.ts";
 import { isMainModule } from "./is-main.ts";
-import { printError } from "./output.ts";
-import { refuseRenamedCliSettings } from "./settings.ts";
 
 /**
  * Build the StoryShelf CLI program with all subcommands registered.
@@ -263,19 +261,5 @@ async function main(): Promise<void> {
 }
 
 if (isMainModule(import.meta.url, process.argv[1])) {
-  // The variables were renamed with no aliases (#1308): refuse while an old name is set, naming it.
-  try {
-    const ignored = refuseRenamedCliSettings(process.env);
-    if (ignored.length > 0) {
-      printError(
-        `storyshelf: old StoryShelf variable names are set and ignored (SHELF_ALLOW_OLD_NAMES=1): ${ignored.join(", ")}`,
-      );
-    }
-  } catch (error) {
-    printError(`storyshelf: ${(error as Error).message}`);
-    process.exitCode = 1;
-  }
-  if (process.exitCode !== 1) {
-    await main();
-  }
+  await main();
 }

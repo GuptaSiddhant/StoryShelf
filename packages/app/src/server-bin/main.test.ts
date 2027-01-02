@@ -57,13 +57,10 @@ describe("runServerBin", () => {
     expect(io.stderr[0]).toContain("No instance module");
   });
 
-  it("refuses a renamed variable before loading the instance, also one set in .env", async () => {
-    const { dir, dataDir } = instanceDir();
+  it("ignores an unprefixed name set in .env", async () => {
+    const { dir } = instanceDir();
     writeFileSync(join(dir, ".env"), "ADMIN_TOKEN=x\n");
-    const io = recordingIo();
-    expect(await runServerBin(["migrate", "--dir", dir], io, {})).toBe(1);
-    expect(io.stderr[0]).toContain("SHELF_ADMIN_TOKEN");
-    expect(tablesOf(dataDir)).toEqual([]);
+    expect(await runServerBin(["migrate", "--dir", dir], recordingIo(), {})).toBe(0);
   });
 
   it("loads .env for the factory, the shell's variables winning", async () => {

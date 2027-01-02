@@ -42,7 +42,7 @@ describe("the image's removed variables (ADR 0056, decision 7)", () => {
     expect(existsSync(dir)).toBe(false);
   });
 
-  it("still refuse with SHELF_ALLOW_OLD_NAMES=1", async () => {
+  it("still refuse with a leftover SHELF_ALLOW_OLD_NAMES=1", async () => {
     const env = { ...SIGN_IN, SHELF_CAPTURE: "off", SHELF_ALLOW_OLD_NAMES: "1" };
     await expect(optionsOf({ dataDir: dataDir() }, env)).rejects.toThrow(RemovedSettingError);
   });

@@ -7,8 +7,8 @@
 /** Where code reads settings: sources, the server image, and the Terraform modules. */
 const CODE_PATH = /^(?:packages\/[^/]+\/src\/|apps\/[^/]+\/|deploy\/|\.github\/emulated-cloud\/)/u;
 const CODE_EXTENSION = /\.(?:ts|tsx|mjs|js|tf|tftpl|sh)$/u;
-/** Renamed settings are never read; they live in this file only so boot can refuse them. */
-const RENAMES_FILE = "packages/common/src/settings/renames.ts";
+/** Removed settings are never read; this file lists them so boot can refuse them. */
+const NAMES_FILE = "packages/common/src/settings/names.ts";
 const NAME_PATTERN = "SHELF_[A-Z0-9]+(?:_[A-Z0-9]+)*";
 /** A string that is exactly a name (the closing quote follows it), or `env.NAME`. */
 const CODE_READ = new RegExp(
@@ -25,14 +25,14 @@ function withoutComments(path, text) {
 
 /** Whether `path` (repository-relative) is code the scan reads. */
 export function isSettingsCode(path) {
-  if (!CODE_PATH.test(path) || !CODE_EXTENSION.test(path) || path === RENAMES_FILE) {
+  if (!CODE_PATH.test(path) || !CODE_EXTENSION.test(path) || path === NAMES_FILE) {
     return false;
   }
   return !path.includes("node_modules/") && !/\.test\.|\/fixtures?\//u.test(path);
 }
 
 /**
- * Every `SHELF_*` name that code, the image or Terraform mentions, minus the renamed ones, mapped to
+ * Every `SHELF_*` name that code, the image or Terraform mentions, minus the removed list, mapped to
  * the files that mention it. `files` are repository-relative; `readText` reads one.
  */
 export function settingNameReads(files, readText) {

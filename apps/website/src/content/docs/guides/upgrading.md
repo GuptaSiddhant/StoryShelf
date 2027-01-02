@@ -21,6 +21,14 @@ From 2027-01-01 the compatibility rules apply again: one release of rollback, ex
 
 ## 0.24.0 (in progress)
 
+### Old variable names are ignored
+
+**Who is affected:** anyone who still sets a name that [0.15.0 renamed](#storyshelfs-environment-variables-use-the-shelf_-prefix), such as `SECRET`, `DATA_DIR`, `LOG_LEVEL` or `STORYSHELF_TOKEN`. The server, the CLI and the MCP server no longer refuse to start while one is set: they ignore it, and the setting falls back to its default.
+
+**What to do** before you upgrade: check your environment against the [table of old names](#storyshelfs-environment-variables-use-the-shelf_-prefix). For a server setting that has since [moved to the config file](#settings-move-to-storyshelfserverjsonc), set its key there. Then unset the old name. `SHELF_ALLOW_OLD_NAMES` does nothing now; remove it.
+
+The removed `SHELF_*` names that moved to `storyshelf.server.jsonc` still refuse boot.
+
 ### Roll back no further than 0.23.0
 
 **Who is affected:** anyone who might roll this release back. Stored credentials (webhook secrets, notification-channel and git secrets, design credentials and user connection tokens) are now written with a key derived by HKDF. 0.23.0 reads them; older releases cannot.
@@ -47,7 +55,7 @@ This is a `Breaking:` release for every deployment of the image, the Helm chart 
 ### What stops working
 
 - **Removed names refuse boot.** The 83 server variables that `config migrate` knows (every non-secret setting, from `SHELF_DATA_DIR` to `SHELF_SMTP_HOST`) are no longer read. The image, `storyshelf-server serve` and the other instance commands refuse to start while one is set, naming the variable and the key it moved to, never its value.
-- **`SHELF_ALLOW_OLD_NAMES=1` does not apply to them.** It still turns the older renames (the `STORYSHELF_*` and unprefixed names from 0.15) into a warning, but a removed name always refuses boot. An ignored setting would fall back to its default unnoticed, and for a security setting such as `SHELF_STORYBOOK_HOSTING=sandboxed` that default is `trusted`.
+- **Nothing turns this refusal off.** An ignored setting would fall back to its default unnoticed, and for a security setting such as `SHELF_STORYBOOK_HOSTING=sandboxed` that default is `trusted`.
 - **A key in the file and its variable both set** refuses boot too: each setting has one home.
 - The image no longer bakes `SHELF_DATA_DIR=/data` or `SHELF_CAPTURE=off`. `/data` is the default; the `-hosting` image ships its own file with `capture.enabled: false`, and capture stays off even when your file replaces it.
 
@@ -197,9 +205,7 @@ Playwright is the one capture runner. Do this on 0.14.x, before you upgrade to 0
 StoryShelf's own settings are now `SHELF_*`. A name stays unprefixed only when a platform, SDK or specification defines it and StoryShelf reads it with that meaning: `PORT`, `HOST`, `NODE_ENV`, `DATABASE_URL`, `AWS_*`, `AZURE_CLIENT_ID`, `GOOGLE_CLOUD_PROJECT`, `OTEL_*`, `PLAYWRIGHT_SERVICE_*`, `ANTHROPIC_API_KEY`, `TURSO_*`, and platform facts such as `CI_*`, `GITHUB_*`, `VERCEL_*` and `FLY_APP_NAME`.
 
 - The old names are not read any more; there are no aliases.
-- So that an upgrade cannot silently drop a setting, the server (the image, the Fly app and the dev server), the CLI and the MCP server refuse to start while any old name in the table below is set. The refusal lists each old name with its new one and never prints a value. This holds even when the new name is set too: unset the old one.
-- If another service in the same environment sets one of these generic names for itself (`LOG_LEVEL`, `DATA_DIR`, `S3_BUCKET`, `SECRET`, `SMTP_*` in a shared compose `.env`, …), set `SHELF_ALLOW_OLD_NAMES=1`. StoryShelf then starts, logs one warning naming the old variables it found (never their values), and still does not read them.
-- The guard is temporary: it is removed in the first release of 2027. From then on the old names are simply ignored.
+- From 0.24.0 the old names are ignored: nothing checks for them any more. Releases 0.15 to 0.23 refused to start while one was set.
 - `BUCKET_NAME` is not renamed: Fly's Tigris attachment (`fly storage create`) injects it beside `AWS_ENDPOINT_URL_S3` and the AWS keys, so StoryShelf still reads it as the S3 bucket when `SHELF_S3_BUCKET` is unset. Leave the secret your storage attachment manages in place.
 - `storyshelf server init` and the Terraform modules write only the new names. A server you generated earlier keeps its own `process.env` reads; change them when you rename the variables.
 

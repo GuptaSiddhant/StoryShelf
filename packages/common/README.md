@@ -18,7 +18,7 @@ npm install @storyshelf/common
 
 | Subpath | What it holds |
 | --- | --- |
-| `@storyshelf/common/settings` | `readSetting`, `RENAMED_SETTINGS`, `refuseRenamedSettings`, `RenamedSettingError`: StoryShelf's own `SHELF_*` environment variables |
+| `@storyshelf/common/settings` | `readSetting`, `REMOVED_SETTINGS`, `refuseRemovedSettings`: StoryShelf's own `SHELF_*` environment variables |
 | `@storyshelf/common/http` | `httpJson`, `httpText`, `HttpError`, `guardedFetch`, `assertOutboundUrl`: outbound HTTP that refuses private addresses and unsafe redirects |
 | `@storyshelf/common/redact` | `redactSecrets`, `redactUrlForLog`, `sanitizeErrorText`, and the Storybook token prefixes it scrubs |
 | `@storyshelf/common/tracing` | `withSpan`, `spanException`, W3C propagation and the memoized instruments |
