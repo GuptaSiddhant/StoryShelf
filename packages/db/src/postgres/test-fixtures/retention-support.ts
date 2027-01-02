@@ -1,4 +1,8 @@
-import type { BuildReferenceLifecycle, DatabaseAdapter } from "@storyshelf/core/adapter/database";
+import {
+  ReferenceGenerationConflict,
+  type BuildReferenceLifecycle,
+  type DatabaseAdapter,
+} from "@storyshelf/core/adapter/database";
 /** Seeding and helpers shared by the Postgres retention suites (every preset runs the same contract). */
 import type {
   BuildReferenceContractFixture,
@@ -56,6 +60,28 @@ export function marker(
     },
     count: async () => await count(name),
   };
+}
+
+/** A fenced change with no domain write of its own. */
+const noWrite = async (): Promise<null> => await Promise.resolve(null);
+
+/** Above INTEGER's 2^31 - 1: the fence reads, compares and advances it as a number. */
+export async function advancesPastInt32(
+  adapter: DatabaseAdapter,
+  lifecycle: BuildReferenceLifecycle,
+): Promise<void> {
+  const { owner, buildIds } = await seed(adapter);
+  const start = 3_000_000_000;
+  await adapter.all(sql`INSERT INTO build_reference_generations
+    (project_id, owner_type, owner_id, generation)
+    VALUES (${owner.projectId}, ${owner.type}, ${owner.id}, ${start})`);
+  expect(await lifecycle.referenceGeneration(owner)).toBe(start);
+  const replaced = await lifecycle.replaceFencedReferences(owner, start, [buildIds[0]], noWrite);
+  expect(replaced.generation).toBe(start + 1);
+  expect(await lifecycle.referenceGeneration(owner)).toBe(start + 1);
+  await expect(lifecycle.replaceFencedReferences(owner, start, [], noWrite)).rejects.toBeInstanceOf(
+    ReferenceGenerationConflict,
+  );
 }
 
 /**

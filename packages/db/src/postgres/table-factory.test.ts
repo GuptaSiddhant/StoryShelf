@@ -49,12 +49,6 @@ const DIFFERENCES: readonly { difference: string; kind: "equivalent" | "factory"
     difference: `${column}: notNull true → false`,
     kind: "equivalent" as const,
   })),
-  {
-    // ddl.ts disagrees across dialects (MySQL BIGINT, Postgres INTEGER). The neutral `bigint`
-    // makes them agree; on Postgres that is a widening, an ADR 0053 expand step.
-    difference: 'build_reference_generations.generation: type "integer" → "bigint"',
-    kind: "schema",
-  },
   ...PRIMARY_KEY_COLUMNS.slice(7).map((column) => ({
     difference: `${column}: notNull true → false`,
     kind: "equivalent" as const,
