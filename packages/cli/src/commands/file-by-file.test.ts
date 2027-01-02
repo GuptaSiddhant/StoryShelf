@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { gunzipSync } from "node:zlib";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createClient, RequestError } from "../client.ts";
 import { isOverInlineLimit, uploadFileByFile } from "./file-by-file.ts";
@@ -40,7 +41,7 @@ interface Seen {
 
 /** A server that refuses the zip with the pointer, and answers the file-by-file routes. */
 function stubServer(
-  options: { has?: string[]; zipStatus?: number; zipBody?: string } = {},
+  options: { has?: string[]; encodings?: string[]; zipStatus?: number; zipBody?: string } = {},
 ): Seen[] {
   const seen: Seen[] = [];
   vi.stubGlobal(
@@ -63,7 +64,11 @@ function stubServer(
       }
       if (path.endsWith("/dedup")) {
         const { hashes } = JSON.parse(init?.body as string) as { hashes: string[] };
-        return json({ needed: hashes.filter((hash) => !(options.has ?? []).includes(hash)) });
+        // `encodings` is left out unless set: the answer of a server that predates the field.
+        return json({
+          needed: hashes.filter((hash) => !(options.has ?? []).includes(hash)),
+          ...(options.encodings && { encodings: options.encodings }),
+        });
       }
       return json({ ok: true, id: "b1" });
     }),
@@ -174,5 +179,51 @@ describe("uploadFileByFile", () => {
       50, 50, 22,
     ]);
     expect(seen.at(-1)?.path).toBe("/builds/b1/manifest");
+  });
+});
+
+/** Upload the files to a stub answering with `encodings`; the content parts it was sent. */
+async function sentParts(
+  encodings: string[] | undefined,
+  files: Record<string, string>,
+): Promise<[string, Buffer][]> {
+  writeBuild(files);
+  const seen = stubServer({ encodings });
+  await uploadFileByFile(
+    createClient("https://shelf.example.com", "ci"),
+    { slug: "demo", buildId: "b1", cwd: dir, buildDir: "storybook-static" },
+    () => {},
+  );
+  const parts: [string, Buffer][] = [];
+  for (const call of seen.filter((entry) => entry.path.endsWith("/content"))) {
+    for (const [name, value] of (call.body as FormData).entries()) {
+      // oxlint-disable-next-line no-await-in-loop -- a handful of small test files
+      parts.push([name, Buffer.from(await (value as File).arrayBuffer())]);
+    }
+  }
+  return parts;
+}
+
+describe("compressed content (#1735)", () => {
+  const big = "export const story = 1;\n".repeat(200);
+
+  it("sends plain files to a server whose dedup answer lists no encodings", async () => {
+    const parts = await sentParts(undefined, { "app.js": big });
+    expect(parts.map(([name]) => name)).toContain(sha(big));
+    expect(parts.some(([name]) => name.startsWith("gzip:"))).toBe(false);
+  });
+
+  it("sends a text file that shrinks as gzip, named by the original's hash", async () => {
+    const parts = new Map(await sentParts(["gzip"], { "app.js": big, "logo.png": `${big}!` }));
+    const sent = parts.get(`gzip:${sha(big)}`);
+    expect(sent && gunzipSync(sent).toString()).toBe(big);
+    expect(parts.get(sha(`${big}!`))?.toString()).toBe(`${big}!`);
+    expect(parts.has(sha("<html></html>"))).toBe(true);
+  });
+
+  it("sends a file over the batch size plain", async () => {
+    const huge = "a".repeat(16 * 1024 * 1024 + 1);
+    const parts = await sentParts(["gzip"], { "huge.js": huge });
+    expect(parts.map(([name]) => name)).toContain(sha(huge));
   });
 });

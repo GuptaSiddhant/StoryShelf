@@ -9,6 +9,7 @@ import { HTTPException } from "hono/http-exception";
 import { createHash } from "node:crypto";
 import { getStore } from "../store.ts";
 import { storeUploadStream } from "./builds.handlers.ts";
+import { expandGzip, GZIP_PREFIX, GzipPartError, MAX_EXPANDED_BYTES } from "./content-encoding.ts";
 import { discardZip, planUpload, publishUpload } from "./publish-upload.ts";
 import { withUploadStorage } from "./upload-storage-errors.ts";
 
@@ -181,17 +182,58 @@ function refuseMismatch(hash: string, buffer: Buffer): void {
     refuseUpload("content does not match its hash", "Content does not match its hash");
 }
 
-/** The files of a multipart content upload; each key is a valid hash and names its own bytes. */
-export async function verifiedUploads(form: FormData): Promise<{ hash: string; buffer: Buffer }[]> {
-  return await Promise.all(
-    [...form.entries()].map(async ([hash, value]) => {
-      if (!(value instanceof File)) refuseUpload("not a file", "Only files can be uploaded");
-      refuseInvalidHash(hash);
-      const buffer = Buffer.from(await value.arrayBuffer());
-      refuseMismatch(hash, buffer);
-      return { hash, buffer };
-    }),
-  );
+/** What is left of a request's expansion budget; each compressed file takes its size from it. */
+interface ExpansionBudget {
+  left: number;
+}
+
+/** The original bytes of a compressed part, or the refusal a plain upload of them would get. */
+async function expandedPart(data: Buffer, budget: ExpansionBudget): Promise<Buffer> {
+  try {
+    const expanded = await expandGzip(data, budget.left);
+    budget.left -= expanded.length;
+    return expanded;
+  } catch (error) {
+    if (!(error instanceof GzipPartError)) throw error;
+    if (error.reason === "too-large") {
+      getStore().logger.warn({ reason: "expanded size over limit" }, "content upload refused");
+      throw new HTTPException(413, { message: "Upload exceeds size limit" });
+    }
+    return refuseUpload("content is not a whole gzip stream", "Content does not match its hash");
+  }
+}
+
+/** One part of a multipart upload, expanded if it is marked compressed, checked against its hash. */
+async function verifiedPart(
+  name: string,
+  value: FormDataEntryValue,
+  budget: ExpansionBudget,
+): Promise<{ hash: string; buffer: Buffer }> {
+  if (!(value instanceof File)) refuseUpload("not a file", "Only files can be uploaded");
+  const compressed = name.startsWith(GZIP_PREFIX);
+  const hash = compressed ? name.slice(GZIP_PREFIX.length) : name;
+  refuseInvalidHash(hash);
+  const sent = Buffer.from(await value.arrayBuffer());
+  const buffer = compressed ? await expandedPart(sent, budget) : sent;
+  refuseMismatch(hash, buffer);
+  return { hash, buffer };
+}
+
+/**
+ * The files of a multipart content upload; each key is a valid hash and names its own bytes. One
+ * part at a time, so one request expands one file at a time and never past `maxExpandedBytes`.
+ */
+export async function verifiedUploads(
+  form: FormData,
+  maxExpandedBytes: number = MAX_EXPANDED_BYTES,
+): Promise<{ hash: string; buffer: Buffer }[]> {
+  const budget = { left: maxExpandedBytes };
+  const files: { hash: string; buffer: Buffer }[] = [];
+  for (const [name, value] of form.entries()) {
+    // oxlint-disable-next-line no-await-in-loop -- sequential expansion bounds memory and CPU
+    files.push(await verifiedPart(name, value, budget));
+  }
+  return files;
 }
 
 /** Write one content blob under its hash. */

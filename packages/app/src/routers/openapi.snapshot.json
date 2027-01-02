@@ -3033,6 +3033,13 @@
                       "items": {
                         "type": "string"
                       }
+                    },
+                    "encodings": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "description": "Encodings a file may be sent in to /content (currently `gzip`). Absent on servers that predate the field: send files as they are."
                     }
                   },
                   "required": ["needed"]
@@ -3058,7 +3065,7 @@
       "post": {
         "tags": ["Builds"],
         "summary": "Upload build content",
-        "description": "File-by-file upload, step 2: store the missing files content-addressed (multipart, or one file with an X-Content-Hash header).",
+        "description": "File-by-file upload, step 2: store the missing files content-addressed (multipart, or one file with an X-Content-Hash header). In a multipart body each field is named by the SHA-256 of its file. When /dedup lists `gzip`, a file may instead be sent gzip-compressed in a field named `gzip:<hash>`, the hash still that of the original bytes; the compressed files of one request may expand to 64 MiB in all.",
         "parameters": [
           {
             "schema": {
@@ -3103,8 +3110,28 @@
               }
             }
           },
+          "400": {
+            "description": "A field is not named by a content hash, or its bytes (expanded, for a compressed field) do not match it; nothing is stored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "404": {
             "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The compressed fields expand past the limit; nothing is stored",
             "content": {
               "application/json": {
                 "schema": {

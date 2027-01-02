@@ -6,7 +6,7 @@ import { table } from "./stats.mjs";
 const kb = (bytes) => `${(bytes / 1024).toFixed(1)} KiB`;
 
 export function render(summary) {
-  const { storage, capture, serving, pages } = summary;
+  const { storage, upload, capture, serving, pages } = summary;
   const parts = [];
   parts.push(
     "Storage (after capture)",
@@ -19,6 +19,30 @@ export function render(summary) {
         `${kb(s.storybookFiles.bytes)} / ${s.storybookFiles.objects}`,
         `${kb(s.buildZips.bytes)} / ${s.buildZips.objects}`,
         `${kb(s.screenshots.bytes)} / ${s.screenshots.objects}`,
+      ]),
+    ),
+    "",
+    "Upload (CLI run; /content requests; server CPU is while answering them)",
+    table(
+      [
+        "upload",
+        "CLI wall ms",
+        "CLI CPU ms",
+        "file bytes",
+        "on the wire",
+        "gzip files",
+        "gzip ms",
+        "server CPU ms",
+      ],
+      Object.entries(upload).map(([name, u]) => [
+        name,
+        u.wallMs,
+        u.cliCpuMs,
+        kb(u.fileBytes),
+        kb(u.wireBytes),
+        u.gzipFiles,
+        u.gzipMs,
+        u.serverCpuMs,
       ]),
     ),
     "",

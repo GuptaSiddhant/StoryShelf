@@ -5,6 +5,7 @@
  *
  * Starts the real app (SQLite, local storage, Playwright at 2 pages, jobs at concurrency 1), uploads
  * the fixture with the built CLI three times (first, unchanged, one file changed; every upload is `--full`, so "unchanged" is a full capture of an unchanged build, the row ADR 0052's gate measures) and reports
+ * what each upload cost (bytes sent, CLI and server CPU; `BENCH_CLI=<path>` times another CLI),
  * storage, capture, published serving, database work and app pages. One warm-up run is dropped,
  * then the median of `--runs` (default 3) runs is printed as a table and as one JSON line.
  * Needs the built `dist/` of the app, cli, core, @storyshelf/db/sqlite and runner

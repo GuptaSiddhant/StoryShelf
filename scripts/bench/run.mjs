@@ -31,10 +31,10 @@ function firstStory(FIXTURE) {
 async function step(system, buildDir, sha) {
   system.dbCalls.length = 0;
   const startedAt = performance.now();
-  const buildId = await upload(system, buildDir, sha);
+  const { id: buildId, cost } = await upload(system, buildDir, sha);
   const waited = await waitForBuild(system, buildId);
   const capture = await captureReport(system, buildId, waited, startedAt);
-  return { buildId, capture, storage: storageReport(system.dir) };
+  return { buildId, cost, capture, storage: storageReport(system.dir) };
 }
 
 /** `options.fixture` is the built Storybook to upload (default: `FIXTURE`); `--large` passes the generated one. */
@@ -68,6 +68,7 @@ export async function runOnce(dir, scratch, options = {}) {
         oneFileChange: oneFile.storage,
       },
       changedFile: changed.file,
+      upload: { first: first.cost, unchanged: unchanged.cost, oneFileChange: oneFile.cost },
       capture: {
         first: first.capture,
         unchanged: unchanged.capture,
