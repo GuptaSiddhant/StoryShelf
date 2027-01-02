@@ -44,7 +44,7 @@ function sharedDatabase(make: JobHoldDatabaseFactory): Shared {
     await db.lifecycle?.setup({ config: {}, logger: createShelfLogger({ level: "silent" }) });
   }, ENGINE_START_MS);
   afterAll(async () => {
-    await db?.lifecycle?.teardown?.();
+    await db?.lifecycle?.teardown();
   });
   return () => db!;
 }
