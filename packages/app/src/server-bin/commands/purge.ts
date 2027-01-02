@@ -1,3 +1,4 @@
+import { refuseHalfRestore } from "../../restore-marker.ts";
 import { adminCall, adminTokenOf } from "../admin-call.ts";
 import { activateToolRetention, withInstance, type CommandContext } from "./context.ts";
 
@@ -15,6 +16,7 @@ interface PurgeResult {
  */
 export async function purge(ctx: CommandContext): Promise<number> {
   return await withInstance(ctx, "tool", async ({ app, options }) => {
+    await refuseHalfRestore(options.database);
     await activateToolRetention(options);
     const { ttlDays } = ctx.flags;
     const result = await adminCall<PurgeResult>(

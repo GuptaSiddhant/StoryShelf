@@ -1,6 +1,7 @@
 /** Back up a live instance: snapshot, archive, then move the finished file into place. */
-import { mkdtemp, open, rename, rm } from "node:fs/promises";
+import { mkdtemp, rename, rm } from "node:fs/promises";
 import { join } from "node:path";
+import { syncDirectory } from "../../sync-directory.ts";
 import { writeArchive, type ArchiveTotals } from "./archive-writer.ts";
 import type { DataLocation } from "./data-location.ts";
 import {
@@ -44,16 +45,6 @@ function isKnown(name: string, own: readonly string[]): boolean {
     name.startsWith(".storyshelf-") ||
     name.startsWith("storyshelf-backup-")
   );
-}
-
-/** Flush a directory, so a rename in it survives a power cut. Not every platform can. */
-async function syncDirectory(dir: string): Promise<void> {
-  try {
-    await using handle = await open(dir, "r");
-    await handle.sync();
-  } catch {
-    // Windows cannot open a directory; the rename itself is still atomic.
-  }
 }
 
 /** Give the finished archive its name; an archive that took the name meanwhile is left alone. */
