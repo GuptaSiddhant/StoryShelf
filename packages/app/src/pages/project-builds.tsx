@@ -1,5 +1,5 @@
 import { contentHostSuffix } from "@storyshelf/core/config";
-import { BuildModel } from "@storyshelf/core/models";
+import { BuildModel, migratedCounts } from "@storyshelf/core/models";
 import type { Build, Project } from "@storyshelf/core/schema";
 import { createUrlBuilder } from "@storyshelf/core/urls";
 import { visibleProjects } from "../project-visibility.ts";
@@ -254,12 +254,13 @@ function BuildsList(props: {
   all: Build[];
   builds: Build[];
   sources: Awaited<ReturnType<typeof loadSkipSources>>;
+  migrated: ReadonlyMap<string, number>;
   query: BuildFilters;
   origin: string | undefined;
 }): ReturnType<typeof EmptyState> | ReturnType<typeof BuildsTable> {
-  const { project, all, builds, sources, query } = props;
+  const { project, all, builds, sources, migrated, query } = props;
   if (builds.length > 0) {
-    return <BuildsTable project={project} builds={builds} sources={sources} />;
+    return <BuildsTable project={project} builds={builds} sources={sources} migrated={migrated} />;
   }
   if (all.length === 0) {
     return <GetStarted project={project} origin={props.origin} />;
@@ -286,6 +287,11 @@ async function cancelActionOf(
   if (count === 0) return undefined;
   const urls = createUrlBuilder("/", contentHostSuffix(getStore().config));
   return <CancelOlderBuilds action={urls.buildsCancel(project.slug)} count={count} />;
+}
+
+/** Environment migrations per build; none without capture. */
+async function migrationsOf(builds: Build[]): Promise<ReadonlyMap<string, number>> {
+  return testingEnabled() ? await migratedCounts(getStore().db, builds) : new Map<string, number>();
 }
 
 /** Project builds page: filterable build history for one project. */
@@ -326,6 +332,7 @@ export async function renderProjectBuildsPage(
           all={all}
           builds={builds}
           sources={sources}
+          migrated={await migrationsOf(builds)}
           query={query}
           origin={await getStore().publicOrigin?.url()}
         />

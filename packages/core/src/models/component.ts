@@ -2,6 +2,7 @@
 import type { Build } from "../schema/build.ts";
 import type { Snapshot } from "../schema/snapshot.ts";
 import type { SnapshotStatus } from "../types.ts";
+import { isMigratedRow } from "./migrated-row.ts";
 
 /** Worst-first order used for status roll-ups. */
 const STATUS_PRIORITY: readonly SnapshotStatus[] = [
@@ -29,6 +30,8 @@ export interface ComponentHistoryRow {
   /** Distinct stories that are new or changed in the build. */
   changedStates: number;
   status: SnapshotStatus;
+  /** Whether a snapshot of the file migrated its baseline to a new capture environment. */
+  migrated: boolean;
   /** Snapshot the row links to: the first needing attention, else the first. */
   snapshotId: string;
 }
@@ -53,6 +56,7 @@ export function componentHistory(
           states: new Set(own.map((snap) => snap.storyId)).size,
           changedStates: new Set(changed.map((snap) => snap.storyId)).size,
           status: worstStatus(own.map((snap) => snap.status)),
+          migrated: own.some((snap) => isMigratedRow(snap, build)),
           snapshotId: representative.id,
         },
       ];

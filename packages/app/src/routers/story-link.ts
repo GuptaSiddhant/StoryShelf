@@ -22,6 +22,23 @@ const STORY_ID =
   /^(?:[\p{L}\p{M}\p{N}._/-]|\u200C|\u200D|(?![\p{ASCII}\p{Pi}\p{Pf}])[\p{S}\p{P}])+$/u;
 const MANAGER_PATH = /^\/(?<view>story|docs)\/(?<id>[^/]+)$/u;
 
+/** The two parameters, besides the story, that the landing page hands to the preview. */
+const STORY_PARAMS = ["globals", "args"] as const;
+/** Longest value of one of them that is passed on; a longer one is dropped whole. */
+const MAX_STORY_PARAM_LENGTH = 2048;
+
+/**
+ * A link's `globals` and `args`, and nothing else from its query. Storybook validates both itself,
+ * so they are not parsed here: they are only ever re-encoded by `URLSearchParams`.
+ */
+export function storyParams(url: string): [string, string][] {
+  const params = new URL(url).searchParams;
+  return STORY_PARAMS.flatMap((name): [string, string][] => {
+    const value = params.get(name) ?? "";
+    return value && value.length <= MAX_STORY_PARAM_LENGTH ? [[name, value]] : [];
+  });
+}
+
 /** The story a landing link names, or null: `storyId` first, then `path`, then `id`. */
 export function linkedStory(url: string): LinkedStory | null {
   const params = new URL(url).searchParams;

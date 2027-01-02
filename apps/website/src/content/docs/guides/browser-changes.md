@@ -6,14 +6,14 @@ description: Why a new browser version moves pixels, how to see that the capture
 A new StoryShelf image, or a new `playwright-core`, usually brings a new Chromium. The same story can then render a few pixels differently with no code change: anti-aliasing, font hinting, scrollbars and gradients all move between browser builds. This page says what StoryShelf does about it today, how to tell it happened, and what to do for one project.
 
 :::note
-Automatic environment migration with a kept copy of the previous image and a comparison ([ADR 0038](https://github.com/GuptaSiddhant/StoryShelf/blob/main/docs/adr/0038-environment-migration-and-review.md)) is accepted but not built yet. This page describes only what happens now.
+Keeping a copy of the previous image after a migration ([ADR 0038](https://github.com/GuptaSiddhant/StoryShelf/blob/main/docs/adr/0038-environment-migration-and-review.md)) is accepted but not built yet. Until it is, nothing keeps the previous image once the cleanup that follows from build retention removes it. This page describes only what happens now.
 :::
 
 ## What StoryShelf does today
 
 Every capture records a **fingerprint** of the environment that rendered it: the engine, the browser build, the platform, the device scale factor and a digest of the installed fonts (for a remote browser the browser reports these itself). The baseline keeps the fingerprint of the capture it came from. When a new capture's fingerprint differs from its baseline's in any of those components, that is an **environment change**:
 
-- **On the default branch** the snapshot is not diffed. It is accepted as `unchanged`, and the baseline is rewritten with the new screenshot and fingerprint. Nobody has to approve anything.
+- **On the default branch** the snapshot is an **environment migration**. The baseline is rewritten with the new screenshot and fingerprint, and nobody has to approve anything. StoryShelf still compares the old and new images and records the difference, but the result never holds the build back. If the images cannot be compared (the old file is missing, for example), the snapshot says so and shows no figures. In the API its status is `unchanged` and its `envChange` says what changed, so read both.
 - **On any other branch** the snapshot is still diffed against its baseline. A difference is `changed` and needs review as usual, with a note that it may come from the environment.
 
 A component a capture did not report is unknown, not changed. A viewport size change always diffs, because it comes from story parameters.
@@ -22,17 +22,19 @@ The default branch only migrates the stories a build actually **captured**. With
 
 Two things this means in practice:
 
-- A real regression that lands on the default branch in the same build as the browser change is masked. Upgrade the browser in its own commit.
+- A real regression that lands on the default branch in the same build as the browser change is accepted with it. The comparison shows it, but nothing asks for a review. Upgrade the browser in its own commit, and look at the largest differences of the build that migrated.
 - The upgrade can look loud on feature branches, not on the default branch. That is where people re-approve many snapshots.
 
 ## See that it happened
 
-Open a build. When any snapshot compared against a baseline from a different environment, the review page shows a **Capture environment changed** notice above the grid:
+Open a build. When any snapshot has a baseline from a different environment, the review page shows a notice above the grid:
 
-- On a default-branch build it says how many snapshots were accepted without a pixel diff, which components changed (for example "the browser version changed (130.0 → 131.0)"), and that the baselines were updated.
-- On a feature-branch build it says how many snapshots were compared against a baseline from a different environment and names the same components.
+- On a default-branch build the notice is **Environment migrated**. It says how many of the build's snapshots moved their baselines, which components changed (for example "the browser version changed (130.0 → 131.0)"), and how many differ from the previous image, are within tolerance or were not compared. It links the snapshots that differ most.
+- On a feature-branch build the notice is **Capture environment changed**. It says how many snapshots were compared against a baseline from a different environment and names the same components.
 
-Each affected snapshot repeats this above its viewer ("No diff: capture environment changed" on the default branch). If a component could not be compared, the notice says the environment is partly unknown and that nothing migrated because of it.
+Each affected snapshot repeats this above its viewer, with the old and new values. A migrated snapshot is labelled **Environment migrated**, never "Unchanged". If a component could not be compared, the notice says the environment is partly unknown and that nothing migrated because of it.
+
+The builds list counts the environment migrations of each build. Site admins also see a notice under **System** that lists the projects that migrated in the last 14 days. Both count captured snapshots only, so a count never means that a whole project moved.
 
 A feature-branch build is the usual place to notice it: dozens of unrelated stories show tiny diffs at once, and the notice names the browser version.
 
@@ -40,14 +42,14 @@ A feature-branch build is the usual place to notice it: dozens of unrelated stor
 
 Do this once per project after an upgrade that changed the browser.
 
-1. **Confirm the cause.** Open a recent build and read the **Capture environment changed** notice. If it does not appear, the diffs are not an environment change: see [Troubleshooting](/guides/troubleshooting/#diffs-and-baselines).
+1. **Confirm the cause.** Open a recent build and read the **Environment migrated** or **Capture environment changed** notice. If it does not appear, the diffs are not an environment change: see [Troubleshooting](/guides/troubleshooting/#diffs-and-baselines).
 2. **Capture every story on the default branch.** Run one full upload from the default branch so every baseline migrates in one build, instead of one story at a time as changes touch them:
 
    ```sh
    npx storyshelf upload --full
    ```
 
-   `--full` renders every story (see [Affected capture](/concepts/affected-capture/)); `SHELF_FULL=1` does the same for a pipeline. The build is accepted without diffs, and its notice says how many snapshots migrated.
+   `--full` renders every story (see [Affected capture](/concepts/affected-capture/)); `SHELF_FULL=1` does the same for a pipeline. The build is accepted without review, and its notice says how many snapshots migrated and which differ most.
 
 3. **Refresh open feature branches.** Builds captured before the migration compare against the old baselines. When a build shows the stale-baseline banner, use **Re-diff against current baselines**: it compares the stored screenshots with the baseline that applies now, without rendering again. Otherwise push a new commit, or use **Retry capture** in the build's menu. Stories that only differed because of the browser come out `unchanged`. A branch that already **accepted** baselines in the old environment keeps comparing against them, because a branch baseline wins over the default branch; accept those snapshots once more on the branch, or merge the branch.
 4. **Review what is left.** A diff that remains after steps 2 and 3 is not explained by the browser. Treat it as a real change.

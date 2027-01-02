@@ -136,6 +136,18 @@ describe("rediffBuild", () => {
     expect(objects.has("p1/builds/f1/diffs/a/desktop.png")).toBe(true);
   });
 
+  it("keeps the recorded comparison of an environment migration", async () => {
+    const envChange = JSON.stringify({ changed: ["browserVersion"], from: null, to: {} });
+    const row = { status: "unchanged", envChange, diffPixels: 16, diffRatio: 1, diffPassed: false };
+    const { db, storage } = await setup(row);
+
+    const main = { ...build, gitBranch: "main", isDefault: true };
+    const result = await rediffBuild({ db, storage, images }, project, main);
+
+    expect(result.rediffed).toBe(0);
+    expect(await db.get(db.tables.snapshots, "s1")).toMatchObject(row);
+  });
+
   it.each([{ status: "approved" }, { status: "rejected" }, { inherited: true }])(
     "leaves decided or inherited snapshots untouched (%o)",
     async (patch) => {

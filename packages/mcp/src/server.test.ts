@@ -75,6 +75,28 @@ describe("StoryShelf MCP server", () => {
     expect(out.snapshots[0]).not.toHaveProperty("screenshotPath");
   });
 
+  it("marks environment migrations, so an unchanged status is not read as equal pixels", async () => {
+    const migration = { changed: ["browserVersion"], migration: { compared: true } };
+    const get = vi.fn().mockResolvedValue([
+      { id: "1", status: "unchanged", envChange: JSON.stringify(migration) },
+      { id: "2", status: "unchanged", envChange: null },
+      { id: "3", status: "changed", envChange: JSON.stringify({ changed: ["platform"] }) },
+      { id: "4", status: "changed", envChange: "not json" },
+    ]);
+    const client = await connect(fakeClient({ get }));
+    const args = { buildId: "b1", includeUnchanged: true };
+    const out = JSON.parse(
+      text(await client.callTool({ name: "list_snapshots", arguments: args })),
+    ) as { environmentMigrated: number; snapshots: Record<string, unknown>[] };
+    expect(out.environmentMigrated).toBe(1);
+    expect(out.snapshots.map((s) => s["environmentMigrated"])).toEqual([
+      true,
+      undefined,
+      undefined,
+      undefined,
+    ]);
+  });
+
   it("returns whether accessibility checks run, and says so in the tool description", async () => {
     const get = vi
       .fn()

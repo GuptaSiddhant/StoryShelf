@@ -200,4 +200,11 @@ export interface EnvironmentChange {
   unknown?: string[] | undefined;
   from: Fingerprint | null;
   to: Fingerprint;
+  /**
+   * Set when the change migrated the default-branch baseline (ADR 0038): the snapshot is an
+   * environment migration, whatever its status says. `compared` tells whether the old and new
+   * images were compared; the snapshot's diff fields hold the result. Absent on a feature-branch
+   * change and on rows written before the comparison existed.
+   */
+  migration?: { compared: boolean } | undefined;
 }

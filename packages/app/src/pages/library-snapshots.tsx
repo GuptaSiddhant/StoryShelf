@@ -11,7 +11,7 @@ import {
   providerNameFor,
 } from "../routers/design.handlers.ts";
 import { getStore } from "../store.ts";
-import { Badge, Button, HStack, SectionTitle, statusLabel, statusTone } from "../ui/components.tsx";
+import { Badge, Button, HStack, SectionTitle } from "../ui/components.tsx";
 import { css } from "../ui/css.ts";
 import {
   diffPaneImg,
@@ -24,6 +24,7 @@ import {
 import { A11yViolationsDetails } from "./a11y-violations.tsx";
 import { groupSnapshots } from "./build-diff-model.ts";
 import { DesignButtons, type DesignPreviewInfo, type ProjectDesignLink } from "./design-links.tsx";
+import { snapshotState } from "./snapshot-state.ts";
 type Rendered = HtmlEscapedString | Promise<HtmlEscapedString>;
 
 /** Snapshot image with library height cap, extending the shared diff pane image. */
@@ -113,6 +114,7 @@ function SnapshotCardItem(props: {
   componentHref: string | undefined;
 }): Rendered {
   const { snap, project, buildId } = props;
+  const state = snapshotState(snap);
   return (
     <div
       class={snapshotCard}
@@ -122,8 +124,7 @@ function SnapshotCardItem(props: {
       <div class={snapshotCardHead}>
         <strong>{snap.storyName}</strong>
         <span class={snapshotCardMeta}>
-          <Badge tone={statusTone(snap.status)}>{statusLabel(snap.status)}</Badge>{" "}
-          {snap.viewportWidth}×{snap.viewportHeight}
+          <Badge tone={state.tone}>{state.label}</Badge> {snap.viewportWidth}×{snap.viewportHeight}
         </span>
       </div>
       <div class={snapshotCardBody}>

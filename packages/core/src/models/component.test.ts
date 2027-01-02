@@ -27,6 +27,14 @@ describe("componentHistory", () => {
     snap("s4", "b2", "a--y", "unchanged"),
   ];
 
+  it("marks a default-branch build that migrated the file's baseline", () => {
+    const envChange = JSON.stringify({ changed: ["fontsHash"], from: null, to: {} });
+    const migrated = [{ ...snap("s1", "b1", "a--x", "unchanged"), envChange }];
+    const main = { ...build("b1", "2026-01-01"), isDefault: true };
+    expect(componentHistory(migrated, [main])[0]?.migrated).toBe(true);
+    expect(componentHistory(migrated, builds)[0]?.migrated).toBe(false);
+  });
+
   it("lists builds that touch the file, newest first, with roll-ups", () => {
     const rows = componentHistory(snaps, builds);
     expect(rows.map((row) => row.build.id)).toEqual(["b2", "b1"]);

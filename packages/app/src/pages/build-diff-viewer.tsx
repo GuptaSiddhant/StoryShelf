@@ -11,8 +11,6 @@ import {
   VStack,
   formatSize,
   sizesDiffer,
-  statusLabel,
-  statusTone,
   type ImageSize,
 } from "../ui/components.tsx";
 import { viewerHead, viewerMeta, viewerTitle } from "../ui/styles/review-layout.ts";
@@ -31,6 +29,8 @@ import { StaleSnapshotNotice } from "./build-diff-stale.tsx";
 import { UnstableBadge, UnstableNotice } from "./build-diff-unstable.tsx";
 import { LinkedUsage, type LinkedUsageItem } from "./build-diff-usage.tsx";
 import { DesignReferences, DesignStrip, type DesignItem } from "./design-links.tsx";
+import { isMigrated, migrationCompared } from "./environment-change.ts";
+import { snapshotState } from "./snapshot-state.ts";
 /** Viewer props for the selected snapshot. */
 export interface DiffViewerProps {
   project: Project;
@@ -58,9 +58,12 @@ function baselineSizeOf(props: DiffViewerProps): ImageSize | null {
 }
 
 /** Why a snapshot has no diff image, phrased for the diff mode. */
-function diffEmptyText(status: string, sizes: SizeChange | null): string {
+function diffEmptyText(status: string, sizes: SizeChange | null, uncompared: boolean): string {
   if (sizes) {
     return `No pixel diff: the images are different sizes (${formatSize(sizes.from)} → ${formatSize(sizes.to)}), so they cannot be compared pixel for pixel. Use side by side, swipe or onion skin.`;
+  }
+  if (uncompared) {
+    return "No pixel comparison is available for this environment migration. Use side by side, swipe or onion skin.";
   }
   return status === "unchanged" || status === "approved"
     ? "No diff — within threshold"
@@ -94,13 +97,21 @@ function SizeChangeNote(props: {
   );
 }
 
-/** Pixel count and share of the diff; omitted when the sizes differ (every pixel would count). */
+/** A migration whose images were never compared: its stored zeros are not a result. */
+function isUncompared(props: DiffViewerProps): boolean {
+  return isMigrated(props.selected, props.build) && !migrationCompared(props.selected);
+}
+
+/** Whether the diff figures mean something: not when the sizes differ (every pixel would count). */
+function hasFigures(props: DiffViewerProps): boolean {
+  return sizeChangeOf(props) === null && !isUncompared(props);
+}
+
+/** Pixel count and share of the diff. */
 function DiffFigures(props: {
   selected: Snapshot;
-  sizeChanged: boolean;
-}): HtmlEscapedString | Promise<HtmlEscapedString> | null {
-  const { selected, sizeChanged } = props;
-  if (sizeChanged) return null;
+}): HtmlEscapedString | Promise<HtmlEscapedString> {
+  const { selected } = props;
   const percent = diffPercent(selected);
   return (
     <>
@@ -144,7 +155,7 @@ function BrowserTabs(props: {
       label="Browser"
       data-browser-tabs
       items={siblings.map((snap) => ({
-        label: `${snap.browser ?? "chromium"} · ${statusLabel(snap.status)}`,
+        label: `${snap.browser ?? "chromium"} · ${snapshotState(snap, build).label}`,
         value: snap.id,
         href: snapshotPageUrl(project, build, snap.id),
         active: snap.id === selected.id,
@@ -177,7 +188,8 @@ function ViewComponentButton(props: {
 export function DiffViewer(props: DiffViewerProps): HtmlEscapedString | Promise<HtmlEscapedString> {
   const { project, build, selected, drifted, usage, design, publishedBaseDomain } = props;
   const siblings = props.siblings ?? [selected];
-  const sizeChanged = sizeChangeOf(props) !== null;
+  const state = snapshotState(selected, build);
+  const figures = hasFigures(props);
   return (
     <VStack>
       <div class={viewerHead}>
@@ -185,21 +197,21 @@ export function DiffViewer(props: DiffViewerProps): HtmlEscapedString | Promise<
           {selected.storyTitle} / {selected.storyName}
         </h2>
         <p class={viewerMeta}>
-          <Badge tone={statusTone(selected.status)} icon>
-            {statusLabel(selected.status)}
+          <Badge tone={state.tone} icon>
+            {state.label}
           </Badge>
           <UnstableBadge snapshot={selected} />
           <span>
             {snapshotVariant(selected)} · {selected.viewportWidth}×{selected.viewportHeight}
           </span>
-          <DiffFigures selected={selected} sizeChanged={sizeChanged} />
+          {figures ? <DiffFigures selected={selected} /> : null}
           <ViewComponentButton project={project} selected={selected} base={publishedBaseDomain} />
         </p>
       </div>
       <ComparisonLine {...props} />
       <BrowserTabs project={project} build={build} selected={selected} siblings={siblings} />
       {drifted ? <StaleSnapshotNotice status={drifted} /> : null}
-      <EnvironmentChangeSnapshotNotice snapshot={selected} migrated={build.isDefault} />
+      <EnvironmentChangeSnapshotNotice snapshot={selected} build={build} />
       <UnstableNotice snapshot={selected} />
       <A11yViolationsNotice snapshot={a11yCarrierOf(selected, siblings)} />
       {usage && usage.length > 0 ? (
@@ -251,8 +263,8 @@ function PrimaryComparison(props: DiffViewerProps): HtmlEscapedString | Promise<
       currentSrc={snapshotImageUrl(project, build, selected, "image")}
       diffSrc={selected.diffPath ? snapshotImageUrl(project, build, selected, "diff") : null}
       subject={`${selected.storyTitle} / ${selected.storyName}`}
-      diffEmpty={diffEmptyText(selected.status, change)}
-      diffMeta={change ? undefined : (diffPercent(selected) ?? undefined)}
+      diffEmpty={diffEmptyText(selected.status, change, isUncompared(props))}
+      diffMeta={hasFigures(props) ? (diffPercent(selected) ?? undefined) : undefined}
       baselineSize={baselineSizeOf(props)}
       currentSize={props.currentSize}
     />

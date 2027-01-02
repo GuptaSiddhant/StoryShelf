@@ -16,11 +16,28 @@ const SNAPSHOT_FIELDS = [
   "reviewedBy",
 ] as const;
 
+/** Whether the snapshot moved its baseline to a new capture environment; its status is not a pixel verdict. */
+function isMigrated(snapshot: Record<string, unknown>): boolean {
+  const raw = snapshot["envChange"];
+  if (typeof raw !== "string") return false;
+  try {
+    return Boolean((JSON.parse(raw) as { migration?: unknown } | null)?.migration);
+  } catch {
+    return false;
+  }
+}
+
+/** The fields an agent needs, marked when the snapshot is an environment migration. */
+function trimmed(snapshot: Record<string, unknown>): Record<string, unknown> {
+  const fields = Object.fromEntries(SNAPSHOT_FIELDS.map((key) => [key, snapshot[key]]));
+  return isMigrated(snapshot) ? { ...fields, environmentMigrated: true } : fields;
+}
+
 export const listSnapshots: ToolDef = {
   name: "list_snapshots",
   title: "List snapshots",
   description:
-    "List the story snapshots of a build with diff metrics (pixels, ratio, pass/fail) and review status. By default only changed/new/pending/rejected snapshots are returned; set includeUnchanged for all. Approving is intentionally not available: a human approves in the StoryShelf UI.",
+    "List the story snapshots of a build with diff metrics (pixels, ratio, pass/fail) and review status. By default only changed/new/pending/rejected snapshots are returned; set includeUnchanged for all. environmentMigrated marks a snapshot (and counts them in the build) whose baseline moved because the browser, fonts or host changed: its status is then not proof of unchanged pixels. Approving is intentionally not available: a human approves in the StoryShelf UI.",
   readOnly: true,
   routeClass: "testing",
   input: {
@@ -38,9 +55,8 @@ export const listSnapshots: ToolDef = {
     return {
       total: all.length,
       returned: Math.min(wanted.length, limit),
-      snapshots: wanted
-        .slice(0, limit)
-        .map((s) => Object.fromEntries(SNAPSHOT_FIELDS.map((key) => [key, s[key]]))),
+      environmentMigrated: all.filter((s) => isMigrated(s)).length,
+      snapshots: wanted.slice(0, limit).map((s) => trimmed(s)),
     };
   },
 };

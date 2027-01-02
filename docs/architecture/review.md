@@ -74,6 +74,15 @@ capture's or the compared baseline's in `comparisonMetadata`, or `envChange.to`)
 nothing to compare against records no fingerprint, so its approved baseline has the hash only. The
 next default-branch capture backfills it; a feature-branch capture does not.
 
+**Reporting a migration (ADR 0038).** A migrated snapshot keeps the stored status `unchanged`, because
+it needs no decision, but it is not evidence of equal pixels. `envChange.migration.compared` says
+whether the old and new images were compared. When they were, the diff columns hold the real result
+(it never changes the status); when they were not, those columns are null. The UI names it through
+`snapshotState` ("Environment migrated"), never through the raw status. Hosting code recognises the
+rows with `isMigratedRow`, which also covers rows written before the marker existed. Counts
+(`migratedCounts` per build, `recentMigrations` for the site admins' notice) cover captured snapshots
+only.
+
 **Measurement version.** `measurementVersion` says how the browser-measured components were read. It is
 **not part of `infraHash`**, so changing it never changes a baseline's identity or causes a mass
 migration; a fingerprint stored without it is version 1.

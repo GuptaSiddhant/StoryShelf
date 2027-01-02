@@ -195,21 +195,29 @@ const COPY_LINK_SCRIPT = `document.addEventListener("click", function (e) {
   }, function () {});
 });`;
 
+/** What a landing link asks the framed preview to open. */
+export interface FramedStory {
+  storyId?: string;
+  viewMode?: "docs";
+  /** `globals` and `args`, as `storyParams` (`routers/story-link.ts`) allowed them. */
+  params?: readonly (readonly [string, string])[];
+}
+
 /**
  * Landing page for a published Storybook build. Presents the live Storybook
  * (via an iframe against the same build's statics) with the project chrome, so
- * the URL is shareable with designers/managers (ADR 0011). `options` is a story `linkedStory`
- * (`routers/story-link.ts`) accepted; the ids are only encoded here, not checked again.
+ * the URL is shareable with designers/managers (ADR 0011). `story` is what `linkedStory` and
+ * `storyParams` (`routers/story-link.ts`) accepted; the values are only encoded here, not checked again.
  */
 export function renderStorybookPage(
   project: Project,
   build: Build,
   slug: string,
-  options?: { storyId?: string; viewMode?: "docs" },
+  story: FramedStory = {},
 ): RenderedContent {
   const name = getStore().ui.name ?? "StoryShelf";
-  const iframeSrc = storybookIframeSrc(options?.storyId, options?.viewMode);
-  const copyUrl = storybookCopyUrl(slug, build.id, options?.storyId, options?.viewMode);
+  const iframeSrc = `./iframe.html${storyQuery("id", story)}`;
+  const copyUrl = `/projects/${slug}/storybook/build/${build.id}/${storyQuery("storyId", story)}`;
   return (
     <PreviewDocument title={`${project.name} Storybook`}>
       <header class={bar}>
@@ -241,18 +249,15 @@ export function renderStorybookPage(
   );
 }
 
-function storybookIframeSrc(storyId?: string, viewMode?: "docs"): string {
-  const mode = viewMode === "docs" ? "&viewMode=docs" : "";
-  return storyId ? `./iframe.html?id=${encodeURIComponent(storyId)}${mode}` : "./iframe.html";
-}
-
-function storybookCopyUrl(
-  slug: string,
-  buildId: string,
-  storyId?: string,
-  viewMode?: "docs",
-): string {
-  const page = `/projects/${slug}/storybook/build/${buildId}/`;
-  const mode = viewMode === "docs" ? "&viewMode=docs" : "";
-  return storyId ? `${page}?storyId=${encodeURIComponent(storyId)}${mode}` : page;
+/** `?<idName>=…&viewMode=docs&globals=…&args=…`, or nothing when the link names none of them. */
+function storyQuery(idName: "id" | "storyId", story: FramedStory): string {
+  const { storyId, viewMode, params = [] } = story;
+  const query = new URLSearchParams(storyId ? { [idName]: storyId } : {});
+  if (storyId && viewMode === "docs") {
+    query.set("viewMode", viewMode);
+  }
+  for (const [name, value] of params) {
+    query.set(name, value);
+  }
+  return query.size > 0 ? `?${query.toString()}` : "";
 }

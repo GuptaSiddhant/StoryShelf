@@ -52,6 +52,12 @@ describe("snapshotEnvironment", () => {
     expect(snapshotEnvironment(row({ envChange }))).toEqual(known);
   });
 
+  it("reads `to` from a migrated row's envChange too", () => {
+    const change = { changed: ["browserVersion"], from: OTHER, to: OWN };
+    const envChange = JSON.stringify({ ...change, migration: { compared: true } });
+    expect(snapshotEnvironment(row({ envChange }))).toEqual(known);
+  });
+
   it("takes the compared baseline's fingerprint only when it hashes to the snapshot's", () => {
     expect(snapshotEnvironment(row({ comparisonMetadata: metadata(null, OWN) }))).toEqual(known);
     expect(snapshotEnvironment(row({ comparisonMetadata: metadata(null, OTHER) }))).toEqual(
