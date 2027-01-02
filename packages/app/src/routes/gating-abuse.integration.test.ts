@@ -13,7 +13,7 @@ import { createShelfApp } from "../index.tsx";
 import { getCsrfToken } from "../middleware/csrf.ts";
 import { REVIEW_DISABLED_MESSAGE } from "../middleware/require-review.ts";
 import { TESTING_DISABLED_MESSAGE } from "../middleware/require-testing.ts";
-import { stubAuth } from "../stub-auth.ts";
+import { stubAuth } from "../test-helpers/stub-auth.ts";
 import { classOfRoute } from "./classification.ts";
 import { listRegisteredRoutes } from "./enumerate.ts";
 

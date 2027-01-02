@@ -6,7 +6,7 @@ import { pino } from "pino";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createShelfApp } from "../index.tsx";
 import { getCsrfToken } from "../middleware/csrf.ts";
-import { stubAuth } from "../stub-auth.ts";
+import { stubAuth } from "../test-helpers/stub-auth.ts";
 import { stubRunner } from "../test-runner.ts";
 
 const SECRET = "design-test-secret-of-at-least-32-characters";

@@ -9,7 +9,7 @@ import { Writable } from "node:stream";
 import { pino } from "pino";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createShelfApp } from "../index.tsx";
-import { stubAuth } from "../stub-auth.ts";
+import { stubAuth } from "../test-helpers/stub-auth.ts";
 
 const SECRET = "git-channels-test-secret-0123456789abcdef";
 const CHANNEL_TOKEN = "glpat-channeltokenvalue";

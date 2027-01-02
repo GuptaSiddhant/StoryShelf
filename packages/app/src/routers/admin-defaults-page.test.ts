@@ -9,7 +9,7 @@ import {
 import { describe, expect, it } from "vitest";
 import { createShelfApp } from "../index.tsx";
 import { PAGE_ROUTE_CLASSES } from "../routes/page-routes.ts";
-import { stubAuth } from "../stub-auth.ts";
+import { stubAuth } from "../test-helpers/stub-auth.ts";
 
 const silent = createShelfLogger({ level: "silent" });
 const COOKIE = "storyshelf_session=s1";

@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { assetManifest } from "../asset-manifest.ts";
 import { createShelfApp } from "../index.tsx";
 import { classOfRoute } from "../routes/classification.ts";
-import { stubAuth } from "../stub-auth.ts";
+import { stubAuth } from "../test-helpers/stub-auth.ts";
 import { DARK_THEME, LIGHT_THEME } from "../ui/theme.ts";
 
 function makeApp(

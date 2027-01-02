@@ -5,7 +5,7 @@ import { pino } from "pino";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createShelfApp } from "../index.tsx";
 import { TAIL_LIMIT } from "../pages/build-attempt-model.ts";
-import { stubAuth } from "../stub-auth.ts";
+import { stubAuth } from "../test-helpers/stub-auth.ts";
 import { stubRunner } from "../test-runner.ts";
 
 const T0 = "2026-01-01T00:00:00.000Z";

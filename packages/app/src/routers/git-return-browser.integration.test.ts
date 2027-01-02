@@ -17,7 +17,7 @@ import { pino } from "pino";
 import { chromium, type Browser } from "playwright-core";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createShelfApp } from "../index.tsx";
-import { stubAuth } from "../stub-auth.ts";
+import { stubAuth } from "../test-helpers/stub-auth.ts";
 
 const DOMAIN = "shelf.test";
 const GIT_HOST = "git.example.test";

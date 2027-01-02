@@ -5,7 +5,7 @@ import { pino } from "pino";
 import { describe, expect, it } from "vitest";
 import { createShelfApp } from "./index.tsx";
 import { visibleProjects } from "./project-visibility.ts";
-import { stubAuth } from "./stub-auth.ts";
+import { stubAuth } from "./test-helpers/stub-auth.ts";
 
 const NOW = "2026-11-21T00:00:00.000Z";
 

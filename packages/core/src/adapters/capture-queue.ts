@@ -65,16 +65,10 @@ export type LeaseRenewal = "ok" | "lost" | "cancelled";
  * A capture job queue, decoupled from the runtime.
  *
  * `enqueue` submits a build for capture and returns quickly; the build is
- * tracked as "queued". The capture itself runs in a worker:
+ * tracked as "queued". A consumer polls the job and runs it later. StoryShelf's
+ * implementation is the database queue (the `capture_jobs` table).
  *
- * - the in-memory implementation (`InMemoryCaptureQueue`, in
- *   `capture/capture-queue.ts`) runs the job in-process on a long-lived
- *   Node server;
- * - a remote implementation pushes the job to an external queue and leaves
- *   execution to a separately-assembled worker that polls it and runs
- *   `executeCaptureJob`.
- *
- * `status`/`active`/`recent` back the live queue view regardless of transport.
+ * `status`/`active`/`recent` back the live queue view.
  */
 export interface CaptureQueue extends Adapter<{ readonly category: "capture-queue" }> {
   /** Submit a build for capture. Resolves once the build is queued. */
@@ -116,7 +110,7 @@ export interface PollableCaptureQueue extends CaptureQueue {
   handBack?(job: PollableJob, options?: { delayMs?: number; reason?: string }): Promise<void>;
   /**
    * Extend the lease on an in-flight job by another `job.leaseMs`. Optional:
-   * queues without a renewable lease (e.g. Redis) omit it. May update
+   * queues without a renewable lease omit it. May update
    * `job.receipt` in place when the transport rotates it. Resolves `"lost"`
    * only when the transport conclusively reports the message is no longer
    * owned by this consumer; transient failures must reject.

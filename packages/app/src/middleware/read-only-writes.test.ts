@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { createShelfApp } from "../index.tsx";
 import { listRegisteredRoutes, type RegisteredRoute } from "../routes/enumerate.ts";
 import { WRITE_METHODS } from "../routes/write-protection.ts";
-import { stubAuth } from "../stub-auth.ts";
+import { stubAuth } from "../test-helpers/stub-auth.ts";
 import { stubRunner } from "../test-runner.ts";
 import { getCsrfToken } from "./csrf.ts";
 

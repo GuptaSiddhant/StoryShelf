@@ -4,7 +4,7 @@ import { instanceDir, recordingIo } from "../__fixtures__/instance-dir.ts";
 import { runServerBin } from "../main.ts";
 
 const TOKEN = "inv_cli-secret";
-const STUB = fileURLToPath(new URL("../../stub-auth.ts", import.meta.url));
+const STUB = fileURLToPath(new URL("../../test-helpers/stub-auth.ts", import.meta.url));
 
 /** An instance with an auth whose invites are staged in memory, so the link is known. */
 function instanceWithAuth() {

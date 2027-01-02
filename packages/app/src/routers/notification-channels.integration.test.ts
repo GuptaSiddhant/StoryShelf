@@ -5,7 +5,7 @@ import { pino } from "pino";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import { createShelfApp } from "../index.tsx";
-import { stubAuth } from "../stub-auth.ts";
+import { stubAuth } from "../test-helpers/stub-auth.ts";
 
 const admin: AuthUser = { id: "admin_1", email: "a@example.com", name: "A", role: "admin" };
 const viewer: AuthUser = { id: "viewer_1", email: "v@example.com", name: "V", role: "member" };

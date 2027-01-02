@@ -19,7 +19,7 @@ import { z } from "zod";
 import { createShelfApp } from "../index.tsx";
 import { getCsrfToken } from "../middleware/csrf.ts";
 import { REVIEW_DISABLED_MESSAGE } from "../middleware/require-review.ts";
-import { stubAuth } from "../stub-auth.ts";
+import { stubAuth } from "../test-helpers/stub-auth.ts";
 import { stubRunner } from "../test-runner.ts";
 
 /**

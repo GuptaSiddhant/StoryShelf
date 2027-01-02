@@ -15,7 +15,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 import { createShelfApp } from "../index.tsx";
 import { seedStoryDatabase } from "../stories-fixtures/database.ts";
 import { BUILD_MAIN, BUILD_REVIEW, project } from "../stories-fixtures/dataset.ts";
-import { stubAuth } from "../stub-auth.ts";
+import { stubAuth } from "../test-helpers/stub-auth.ts";
 import { stubRunner } from "../test-runner.ts";
 
 const ADMIN = { id: "u1", email: "a@example.com", name: "Ada", role: "admin" as const };

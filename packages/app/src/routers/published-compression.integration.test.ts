@@ -5,7 +5,7 @@ import { gunzipSync } from "node:zlib";
 import { pino } from "pino";
 import { describe, expect, it, vi } from "vitest";
 import { createShelfApp } from "../index.tsx";
-import { stubAuth } from "../stub-auth.ts";
+import { stubAuth } from "../test-helpers/stub-auth.ts";
 import { stubRunner } from "../test-runner.ts";
 
 const SECRET = "signed-url-secret-signed-url-secret";

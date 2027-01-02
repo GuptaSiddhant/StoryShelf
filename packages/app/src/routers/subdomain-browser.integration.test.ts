@@ -22,7 +22,7 @@ import { pino } from "pino";
 import { chromium, type Browser, type BrowserContext, type Page } from "playwright-core";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createShelfApp } from "../index.tsx";
-import { stubAuth } from "../stub-auth.ts";
+import { stubAuth } from "../test-helpers/stub-auth.ts";
 
 const A = "01ARZ3NDEKTSV4RRFFQ69G5FAV"; // private: the attacker's own build
 const B = "01ARZ3NDEKTSV4RRFFQ69G5FAW"; // private: the victim's build

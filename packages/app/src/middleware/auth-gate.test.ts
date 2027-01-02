@@ -4,7 +4,7 @@ import { createUrlBuilder } from "@storyshelf/core/urls";
 import { pino } from "pino";
 import { afterEach, describe, expect, it } from "vitest";
 import { createShelfApp } from "../index.tsx";
-import { stubAuth } from "../stub-auth.ts";
+import { stubAuth } from "../test-helpers/stub-auth.ts";
 
 /** The sign-in gate skips only the published-Storybook routes: a `/storybook` elsewhere does not open it. */
 const T0 = "2026-01-01T00:00:00.000Z";

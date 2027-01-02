@@ -3,7 +3,7 @@ import { Hono } from "hono";
 import { pino } from "pino";
 import { afterEach, describe, expect, it } from "vitest";
 import { createShelfApp } from "../index.tsx";
-import { stubAuth } from "../stub-auth.ts";
+import { stubAuth } from "../test-helpers/stub-auth.ts";
 import { FRAME_HEADERS, scriptNonceOf, securityHeaders } from "./security-headers.ts";
 
 /** The script policy, with the nonce of one request: 16 bytes in base64. */

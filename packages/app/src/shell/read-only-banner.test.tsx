@@ -3,7 +3,7 @@ import { makeDatabase, makeStorage } from "@storyshelf/core/test-helpers";
 import type { AuthUser } from "@storyshelf/core/types";
 import { describe, expect, it } from "vitest";
 import { createShelfApp } from "../index.tsx";
-import { stubAuth } from "../stub-auth.ts";
+import { stubAuth } from "../test-helpers/stub-auth.ts";
 import { READ_ONLY_BANNER_TITLE } from "./read-only-banner.tsx";
 
 const DEMO: AuthUser = {

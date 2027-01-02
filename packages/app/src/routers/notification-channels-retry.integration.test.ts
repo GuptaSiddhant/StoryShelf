@@ -6,7 +6,7 @@ import { describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { createShelfApp } from "../index.tsx";
 import { getCsrfToken } from "../middleware/csrf.ts";
-import { stubAuth } from "../stub-auth.ts";
+import { stubAuth } from "../test-helpers/stub-auth.ts";
 
 const SECRET = "test-secret-of-at-least-32-characters";
 const admin: AuthUser = { id: "admin_1", email: "a@example.com", name: "A", role: "admin" };

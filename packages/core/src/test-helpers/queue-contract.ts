@@ -5,12 +5,11 @@
  *
  * ```ts
  * import { queueContractSuite } from "@storyshelf/core/test-helpers";
- * queueContractSuite("my-queue", () => createMyCaptureQueue({ client: fake }));
+ * queueContractSuite("my-queue", () => createMyCaptureQueue(database));
  * ```
  *
- * Behavioral cases (enqueue/status/active/recent) need a fake transport that
- * answers realistically; structural cases (poll extension rule) run against
- * any factory.
+ * Behavioral cases (enqueue/status/active/recent) need a database that answers
+ * realistically; structural cases (poll extension rule) run against any factory.
  *
  * Pollable queues opt in to the delivery cases (poll, ack, nack, extend, redelivery, at-most-one
  * claim, cancel) with `options.pollable`. Time-dependent cases (delayed nack, lease expiry) run only

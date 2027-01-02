@@ -15,7 +15,7 @@ import { describe, expect, it, vi } from "vitest";
 import { createShelfApp } from "../index.tsx";
 import { settleInsightJobs } from "../insights/job.ts";
 import { fakeAi } from "../insights/test-support.ts";
-import { stubAuth } from "../stub-auth.ts";
+import { stubAuth } from "../test-helpers/stub-auth.ts";
 import { stubRunner } from "../test-runner.ts";
 
 const admin: AuthUser = { id: "admin_1", email: "a@x.io", name: "A", role: "admin" };
