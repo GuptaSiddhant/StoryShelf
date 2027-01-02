@@ -338,7 +338,7 @@ function zipBuildDirStream(
   buildDir: string,
   onProgress?: (processedBytes: number) => void,
 ): ZipArchive {
-  const archive = new ZipArchive({ zlib: { level: 9 } });
+  const archive = new ZipArchive({ zlib: { level: 6 } });
   archive.on("progress", (data: { fs: { processedBytes: number } }) => {
     onProgress?.(data.fs.processedBytes);
   });
