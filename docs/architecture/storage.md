@@ -56,7 +56,7 @@ data/
 
 1. `manifest.json`: format and version, `complete`, the time, the release, the schema level (ADR 0053), and the sizes of both halves. It is a gzip member of fixed length, written as a placeholder and overwritten once the rest is in the file, so a reader learns everything from the first few kilobytes.
 2. `database.sqlite`: a `VACUUM INTO` snapshot, taken before any object is read. `CONTENT_GRACE_MS` keeps the shared objects it names in storage meanwhile.
-3. `storage/<key>`: every file below the top-level directories of the storage directory. **Every storage key therefore needs a top-level directory that does not start with a dot**: a loose file there is not part of a backup.
+3. `storage/<key>`: every file below the top-level directories of the storage directory. **Every storage key therefore needs a top-level directory that does not start with a dot**: a loose file there is not part of a backup. The top-level entries that hold the database or the archives (`own-entries.ts`, by real path) are not storage either: `backup` leaves them out and `restore` never moves or replaces them.
 
 `storyshelf-server restore` puts an archive back, and is built so that a failure leaves the old data in place:
 

@@ -1,15 +1,15 @@
 /** Back up a live instance: snapshot, archive, then move the finished file into place. */
 import { mkdtemp, open, rename, rm } from "node:fs/promises";
-import { basename, join } from "node:path";
+import { join } from "node:path";
 import { writeArchive, type ArchiveTotals } from "./archive-writer.ts";
 import type { DataLocation } from "./data-location.ts";
 import {
-  archivesInside,
   refuseExisting,
   refuseStorageDirectory,
   SHARED_DIRECTORIES,
   type Destination,
 } from "./destination.ts";
+import { findOwnEntries, ownNames } from "./own-entries.ts";
 import { snapshotDatabase } from "./snapshot.ts";
 import { readStorageTop } from "./storage-tree.ts";
 
@@ -37,14 +37,12 @@ export interface BackupResult extends ArchiveTotals {
 }
 
 /** Entries StoryShelf itself puts at the top of a data directory, beside the stored objects. */
-function isKnown(name: string, location: DataLocation, archives: string | undefined): boolean {
-  const database = basename(location.database);
+function isKnown(name: string, own: readonly string[]): boolean {
   return (
-    name === archives ||
+    own.includes(name) ||
     name === "lost+found" ||
     name.startsWith(".storyshelf-") ||
-    name.startsWith("storyshelf-backup-") ||
-    ["", "-wal", "-shm", "-journal"].some((suffix) => name === `${database}${suffix}`)
+    name.startsWith("storyshelf-backup-")
   );
 }
 
@@ -81,10 +79,11 @@ async function buildArchive(
   const { location, destination, createdAt, release, signal } = request;
   const snapshot = join(work, "database.sqlite");
   const { schemaRelease, projectIds } = await snapshotDatabase(location.database, snapshot);
-  const archives = await archivesInside(location.storage, destination.dir);
-  refuseStorageDirectory(archives, projectIds);
+  const entries = await findOwnEntries(location, destination.dir);
+  refuseStorageDirectory(entries, projectIds);
+  const own = ownNames(entries);
   // Listed after the snapshot, so a project created meanwhile can only add files.
-  const top = await readStorageTop(location.storage, archives === undefined ? [] : [archives]);
+  const top = await readStorageTop(location.storage, own);
   const file = join(work, "archive.tar.gz");
   const totals = await writeArchive(file, {
     snapshot,
@@ -97,7 +96,7 @@ async function buildArchive(
     ...totals,
     file,
     unknown: unknownDirectories(top.directories, projectIds),
-    leftOut: top.others.filter((name) => !isKnown(name, location, archives)),
+    leftOut: top.others.filter((name) => !isKnown(name, own)),
   };
 }
 

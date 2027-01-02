@@ -181,6 +181,24 @@ describe("backup", () => {
     expect(readdirSync(join(dataDir, "p1/content"))).toEqual(["a.png"]);
   });
 
+  it("refuses a database among stored objects, which it would have to leave out", async () => {
+    const { dir, dataDir } = instanceDir({
+      source: `import { defineShelfInstance } from "\${APP}";
+import { fixtureOptions } from "\${FIXTURE}";
+export default defineShelfInstance(async () => fixtureOptions("\${DATA}", "content/shelf.db"));
+`,
+    });
+    mkdirSync(join(dataDir, "content"));
+    expect(await runServerBin(["migrate", "--dir", dir], recordingIo(), {})).toBe(0);
+    const out = mkdtempSync(join(tmpdir(), "storyshelf-out-"));
+    const { code, stderr } = await backup(dir, "--out", out);
+    expect([code, stderr[0]]).toEqual([
+      1,
+      expect.stringMatching(/database is inside "content", a directory of stored objects/u),
+    ]);
+    expect(readdirSync(out)).toEqual([]);
+  });
+
   it("refuses an empty database, which a wrong data directory opens as", async () => {
     const { dir } = instanceDir();
     const out = mkdtempSync(join(tmpdir(), "storyshelf-out-"));

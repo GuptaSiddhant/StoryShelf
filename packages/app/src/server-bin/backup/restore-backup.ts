@@ -1,13 +1,13 @@
 /** Restore an archive: check, unpack beside the old data, check again, then swap. */
 import { decideMigration } from "@storyshelf/core/adapter/database";
 import { mkdir, mkdtemp, realpath, rm } from "node:fs/promises";
-import { basename, dirname, join } from "node:path";
+import { dirname, join } from "node:path";
 import { extractArchive, type Staging } from "./archive-extract.ts";
 import type { DataLocation } from "./data-location.ts";
 import { lockDatabase, type DatabaseLock } from "./database-lock.ts";
-import { archivesInside } from "./destination.ts";
 import { refuseFullDisk } from "./free-space.ts";
 import { readArchiveManifest, type BackupManifest } from "./manifest.ts";
+import { findOwnEntries, ownNames } from "./own-entries.ts";
 import { checkSnapshot } from "./snapshot.ts";
 import { printable } from "./storage-key.ts";
 import { readStorageTop } from "./storage-tree.ts";
@@ -52,24 +52,19 @@ async function acceptableManifest({ from, release }: RestoreRequest): Promise<Ba
   return manifest;
 }
 
-/** Names at the top of the storage directory that a restored directory must not take. */
-function reservedNames(location: DataLocation, archives: string | undefined): string[] {
-  const database = basename(location.database);
-  const files = ["", "-wal", "-shm", "-journal"].map((end) => database + end);
-  return archives === undefined ? files : [...files, archives];
-}
-
-/** The storage directories of the target and of the staged data, checked against each other. */
+/**
+ * The storage directories of the target and of the staged data, checked against each other. `own` is
+ * what the target has at the top that is not storage: it stays, and nothing may take its place.
+ */
 async function planDirectories(
   request: RestoreRequest,
   staged: string,
-  archives: string | undefined,
+  own: readonly string[],
 ): Promise<{ oldDirectories: string[]; newDirectories: string[] }> {
   const { location } = request;
-  const old = await readStorageTop(location.storage, archives === undefined ? [] : [archives]);
+  const old = await readStorageTop(location.storage, own);
   const { directories } = await readStorageTop(staged);
-  const reserved = reservedNames(location, archives);
-  const clash = directories.find((name) => reserved.includes(name));
+  const clash = directories.find((name) => own.includes(name));
   if (clash !== undefined) {
     throw new Error(
       `The archive's stored directory ${printable(clash)} would replace something else there`,
@@ -82,10 +77,10 @@ async function planDirectories(
 async function refuseData(
   { location, force }: RestoreRequest,
   lock: DatabaseLock,
-  archives: string | undefined,
+  own: readonly string[],
 ): Promise<void> {
   if (force) return;
-  const top = await readStorageTop(location.storage, archives === undefined ? [] : [archives]);
+  const top = await readStorageTop(location.storage, own);
   const found = [
     ...(lock.hasTables ? [location.database] : []),
     ...top.directories.map((name) => join(location.storage, name)),
@@ -123,12 +118,12 @@ async function unpackAndSwap(
   lock: DatabaseLock,
 ): Promise<RestoreResult> {
   const { from, location, release, signal } = request;
-  const archives = await archivesInside(location.storage, dirname(await realpath(from)));
-  await refuseData(request, lock, archives);
+  const own = ownNames(await findOwnEntries(location, dirname(await realpath(from))));
+  await refuseData(request, lock, own);
   const manifest = await extractArchive(from, staged, signal);
   const schemaRelease = await checkSnapshot(staged.database);
   refuseNewerSchema(release, schemaRelease);
-  const directories = await planDirectories(request, staged.storage, archives);
+  const directories = await planDirectories(request, staged.storage, own);
   signal?.throwIfAborted();
   const replaced = await swapIn(request, staged, lock, directories);
   return { manifest, schemaRelease, replaced };

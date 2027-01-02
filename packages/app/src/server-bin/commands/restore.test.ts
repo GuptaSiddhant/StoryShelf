@@ -66,12 +66,25 @@ function sql(dataDir: string, statement: string, ...values: string[]): unknown[]
   }
 }
 
+/** An instance that keeps its database in a directory of its own, `db/`, inside the storage directory. */
+const NESTED = `import { defineShelfInstance } from "\${APP}";
+import { fixtureOptions } from "\${FIXTURE}";
+export default defineShelfInstance(async () => fixtureOptions("\${DATA}", "db/shelf.db"));
+`;
+
+/** An instance without tables; `nested` keeps its database in `db/`. */
+function emptyInstance(nested = false): { dir: string; dataDir: string } {
+  const found = instanceDir(nested ? { source: NESTED } : {});
+  if (nested) mkdirSync(join(found.dataDir, "db"));
+  return found;
+}
+
 /** A migrated instance with one project, named and stored after `id`. */
-async function instance(id: string): Promise<{ dir: string; dataDir: string }> {
-  const found = instanceDir();
+async function instance(id: string, nested = false): Promise<{ dir: string; dataDir: string }> {
+  const found = emptyInstance(nested);
   expect((await run("migrate", found.dir)).code).toBe(0);
   sql(
-    found.dataDir,
+    nested ? join(found.dataDir, "db") : found.dataDir,
     "INSERT INTO projects (id, name, slug, created_at, updated_at) VALUES (?, ?, ?, ?, ?)",
     id,
     id,
@@ -333,6 +346,55 @@ describe("restore", () => {
     expect((await run("restore", dir, "--from", archive, "--force")).code).toBe(0);
     expect(existsSync(archive)).toBe(true);
     expect(readdirSync(join(dataDir, "p1/content"))).toEqual(["a.png"]);
+  });
+
+  it("keeps a database in a directory of the storage directory out of storage", async () => {
+    const source = await instance("p1", true);
+    // Says nothing about `db`, and does not pack it.
+    const archive = await backup(source.dir);
+    const names = gunzipSync(readFileSync(archive)).toString("latin1");
+    expect(names).toContain("storage/content/shared");
+    expect(names).not.toContain("storage/db");
+
+    const empty = emptyInstance(true);
+    write(join(empty.dataDir, "db/notes.txt"), "mine");
+    const filled = await run("restore", empty.dir, "--from", archive);
+    expect([filled.code, filled.stderr]).toEqual([0, []]);
+    expect(sql(join(empty.dataDir, "db"), "SELECT id FROM projects")).toEqual([{ id: "p1" }]);
+    expect(readFileSync(join(empty.dataDir, "p1/content/a.png"), "utf8")).toBe("p1 image");
+
+    const target = await instance("p2", true);
+    write(join(target.dataDir, "db/notes.txt"), "mine");
+    const refused = await run("restore", target.dir, "--from", archive);
+    expect([refused.code, refused.stderr[0]]).toEqual([1, expect.stringMatching(/data already/u)]);
+    const forced = await run("restore", target.dir, "--from", archive, "--force");
+    expect([forced.code, forced.stderr]).toEqual([0, []]);
+    expect(sql(join(target.dataDir, "db"), "SELECT id FROM projects")).toEqual([{ id: "p1" }]);
+    expect(readFileSync(join(target.dataDir, "db/notes.txt"), "utf8")).toBe("mine");
+    expect(readFileSync(join(target.dataDir, "content/shared"), "utf8")).toBe("p1 shared");
+    expect(existsSync(join(target.dataDir, "p2"))).toBe(false);
+    // The old halves are each beside where they were, and both are named.
+    const [aside = ""] = replacedIn(target.dataDir);
+    expect(replacedIn(join(target.dataDir, "db"))).toEqual([aside]);
+    const said = forced.stdout.join("\n");
+    expect(said).toContain(join(target.dataDir, aside));
+    expect(said).toContain(join(target.dataDir, "db", aside));
+    expect(oldDataIn(target.dataDir)).toEqual(["p2", "p2 image", "p2 shared"]);
+  });
+
+  it("refuses an archive whose stored directory has the name of the database's", async () => {
+    const source = await instance("p1");
+    write(join(source.dataDir, "db/x"), "someone's");
+    const archive = join(mkdtempSync(join(tmpdir(), "storyshelf-out-")), "a.tar.gz");
+    expect((await run("backup", source.dir, "--out", archive)).code).toBe(0);
+    const target = await instance("p2", true);
+    const before = oldDataIn(target.dataDir);
+    const { code, stderr } = await run("restore", target.dir, "--from", archive, "--force");
+    expect([code, stderr[0]]).toEqual([1, expect.stringMatching(/"?db"? would replace/u)]);
+    expect(replacedIn(target.dataDir)).toEqual([]);
+    expect(replacedIn(join(target.dataDir, "db"))).toEqual([]);
+    expect(oldDataIn(target.dataDir)).toEqual(before);
+    expect(sql(join(target.dataDir, "db"), "SELECT id FROM projects")).toEqual([{ id: "p2" }]);
   });
 
   it("leaves the old data in place when it fails half-way", async () => {
