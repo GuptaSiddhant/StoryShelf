@@ -306,6 +306,18 @@ own bytes before release. Nightly and on demand the job also runs the latest rel
 (`aws (floci, release image)`), which is what users run. The workflow also runs on pushes to `main`
 that touch those inputs.
 
+**Images the AWS job pulls (#1710).** The job pulls the floci and `registry:2` images (Docker Hub), the
+release image (`ghcr.io`, release leg) or the candidate from `localhost:5000`, the emulator's own RDS
+image (`postgres:16-alpine`, Docker Hub) and the module's `database_init_image`. That last one defaults
+to `public.ecr.aws`, which limits anonymous pulls per address, and runners share addresses. So before
+floci starts, `aws.sh` pulls the same digest from Docker Hub, which serves the same official image, and
+tags it with the module's name. floci runs with `FLOCI_SERVICES_ECS_IMAGE_PULL_BEHAVIOR=prefer-cached`,
+because by default it pulls even an image the daemon already has. The module is unchanged, and no
+Actions cache is involved. The job fails if anything was pulled from `public.ecr.aws`, or if no
+container started from the preloaded image. The preload needs Docker's containerd image store (the
+classic store cannot name an image by a digest it did not pull from that registry). While it waits for
+health, the job stops as soon as floci gives up on a task for an image it cannot pull.
+
 **Config check.** `.github/emulated-cloud/config-check.sh <azure|gcp>` applies the whole module under
 `terraform test` with mocked providers (no cloud, no credentials), hands the rendered
 `SHELF_SERVER_CONFIG_JSON` to the candidate image's `storyshelf-server config print` (the validator
@@ -347,7 +359,7 @@ What each job changes for the emulator, and why:
 
 Locally, with Docker and nothing listening on the emulator ports (each script starts its own
 emulator and removes nothing): from the repository root, run `bash .github/emulated-cloud/gcp.sh`;
-`azure.sh` also needs Terraform and `sudo`; `aws.sh` also needs Terraform, a built
+`azure.sh` also needs Terraform and `sudo`; `aws.sh` also needs Terraform, the containerd image store, a built
 `fixtures/storybook-10` and `TF_VAR_image_version` (a published release version, without the `v`). Scratch files
 go to `.tmp/emulated-cloud/`. The modules run that published image, not the working tree.
 

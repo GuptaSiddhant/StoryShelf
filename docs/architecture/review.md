@@ -67,6 +67,13 @@ version, platform, device scale factor, fonts digest, viewport and sizing. The h
 components; a difference on the default branch is an environment migration (ADR 0009), on a feature
 branch it rides along as `envChange`.
 
+A baseline's environment always belongs to its own image: a write stores what the caller states and
+leaves the rest null, never the replaced image's. Approval reads it from the snapshot
+(`snapshotEnvironment`): the row's `infraHash`, plus whichever recorded fingerprint hashes to it (the
+capture's or the compared baseline's in `comparisonMetadata`, or `envChange.to`). A first capture with
+nothing to compare against records no fingerprint, so its approved baseline has the hash only. The
+next default-branch capture backfills it; a feature-branch capture does not.
+
 **Reporting a migration (ADR 0038).** A migrated snapshot keeps the stored status `unchanged`, because
 it needs no decision, but it is not evidence of equal pixels. `envChange.migration.compared` says
 whether the old and new images were compared. When they were, the diff columns hold the real result

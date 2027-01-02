@@ -74,7 +74,7 @@ async function legacyWorld(lifecycle: boolean) {
       "h",
       { fingerprint: "new", keepPreviousWhen: () => true },
     );
-  return { migrate, objects, legacy };
+  return { db, migrate, objects, legacy };
 }
 
 describe("BaselineModel.upsert with keepPreviousWhen", () => {
@@ -93,5 +93,35 @@ describe("BaselineModel.upsert with keepPreviousWhen", () => {
     const moved = await migrate();
     expect(moved.screenshotPath).toBe("p/content/new.png");
     expect(previousBaselineOf(moved)).toBeNull();
+  });
+});
+
+describe("BaselineModel.upsert and the replaced image's environment (#1711)", () => {
+  it.each([
+    ["without", false],
+    ["with", true],
+  ])("never keeps it, %s the reference lifecycle", async (_kind, lifecycle) => {
+    const { migrate } = await legacyWorld(lifecycle);
+    const moved = await migrate();
+    expect(moved).toMatchObject({ infraHash: "h", fingerprint: "new" });
+  });
+
+  it.each([
+    ["without", false],
+    ["with", true],
+  ])("stores what is not given as unknown, %s the reference lifecycle", async (_kind, fenced) => {
+    const { db, migrate, objects } = await legacyWorld(fenced);
+    await migrate();
+    objects.set("p/content/next.png", Buffer.from("next"));
+    const storage = makeStorage().storage;
+    const after = await new BaselineModel(db, db.tables, storage).upsert(
+      "p",
+      "s",
+      "desktop",
+      "main",
+      "snap2",
+      "p/content/next.png",
+    );
+    expect(after).toMatchObject({ snapshotId: "snap2", infraHash: null, fingerprint: null });
   });
 });

@@ -152,6 +152,25 @@ export function previousBaselineContractSuite(label: string, run: PreviousBaseli
 }
 
 function swapCases(run: PreviousBaselineRunner): void {
+  it("records an unknown environment as unknown, never the replaced image's", async () => {
+    await withSeed(run, async (fixture, seeded) => {
+      const next = await seeded.capture("new pixels", "new");
+      await new BaselineModel(fixture.first, fixture.first.tables, seeded.storage).upsert(
+        seeded.projectId,
+        STORY,
+        "desktop",
+        "main",
+        next.snapshotId,
+        next.path,
+      );
+      expect(await seeded.current()).toMatchObject({
+        screenshotPath: next.path,
+        infraHash: null,
+        fingerprint: null,
+      });
+    });
+  });
+
   it("keeps the replaced image, its environment and its source, without pinning that build", async () => {
     await withSeed(run, async (fixture, seeded) => {
       const next = await seeded.capture("new pixels", "new");

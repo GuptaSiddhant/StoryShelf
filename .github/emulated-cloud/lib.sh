@@ -36,13 +36,48 @@ summary() {
   } >>"${GITHUB_STEP_SUMMARY:-/dev/stdout}"
 }
 
-# wait_health <base url> <seconds>: poll until /api/v1/health answers 200.
+# variable_default <variables.tf> <name>: a Terraform variable's string default.
+variable_default() {
+  sed -n "/^variable \"$2\"/,/^}/s/^ *default *= *\"\(.*\)\"\$/\1/p" "$1"
+}
+
+# image_pull_failed <floci container>: succeeds, naming the image, once floci gave up on an ECS task
+# because it could not pull one (after its own attempts).
+image_pull_failed() {
+  local log="$RUNNER_TEMP/floci-pulls.log"
+  docker logs "$1" >"$log" 2>&1
+  awk '
+    /ImageCacheService\] Pulling image: / { sub(/.*Pulling image: /, ""); pending = $0; next }
+    /ImageCacheService\] Image pulled successfully: / { pending = ""; next }
+    pending != "" && /Failed to start ECS task / {
+      sub(/.*Failed to start ECS task [^ ]*: /, "")
+      print "::error::floci could not pull " pending ": " $0
+      found = 1
+      exit
+    }
+    END { exit !found }
+  ' "$log"
+}
+
+# start_event_record <file>: record the daemon's image pulls and container starts.
+start_event_record() {
+  : >"$1"
+  docker events --filter type=image --filter type=container --filter event=pull --filter event=start \
+    --format '{{if eq .Type "image"}}image pull {{.Actor.ID}}{{else}}container start {{.Actor.Attributes.image}}{{end}}' \
+    >"$1" 2>&1 &
+}
+
+# wait_health <base url> <seconds> [give-up command...]: poll until /api/v1/health answers 200, or
+# until the command succeeds.
 wait_health() {
   local base=$1 deadline=$(($(date +%s) + $2)) body
   while [ "$(date +%s)" -lt "$deadline" ]; do
     if body=$(curl -fsS --max-time 5 "${base}/api/v1/health" 2>/dev/null); then
       echo "health from ${base}: ${body}"
       return 0
+    fi
+    if [ "$#" -gt 2 ] && "${@:3}"; then
+      return 1
     fi
     sleep 10
   done

@@ -16,15 +16,44 @@ export AWS_ACCESS_KEY_ID=test AWS_SECRET_ACCESS_KEY=test AWS_REGION=us-east-1 AW
 export AWS_ENDPOINT_URL=http://localhost:4566
 export TF_VAR_name=shelf-emulated TF_IN_AUTOMATION=1
 
-# floci serves ALB listeners on its own address, so its port 80 is published too.
+# floci serves ALB listeners on its own address, so its port 80 is published too. By default floci
+# pulls a task's image even when the daemon has it; prefer-cached makes it use the preloaded one.
 start_floci() {
   docker run -d --name floci -p 4566:4566 -p 80:80 -v /var/run/docker.sock:/var/run/docker.sock \
-    -u root "$FLOCI_IMAGE" || return 1
+    -e FLOCI_SERVICES_ECS_IMAGE_PULL_BEHAVIOR=prefer-cached -u root "$FLOCI_IMAGE" || return 1
   for _ in $(seq 1 60); do
     aws sts get-caller-identity >/dev/null 2>&1 && return 0
     sleep 2
   done
   return 1
+}
+
+# The db-init image is the module's default, on public.ecr.aws, which limits anonymous pulls per
+# address, and runners share addresses (#1710). Docker Hub serves the same official image under the
+# same digest: pull it there and give it the module's name, so floci finds it locally. The module is
+# not changed. A pull by digest is checked by the daemon, and nothing is kept between runs.
+preload_database_init_image() {
+  local name digest hub
+  DB_INIT_IMAGE=$(variable_default "$MOD/variables.tf" database_init_image)
+  case "$DB_INIT_IMAGE" in
+    public.ecr.aws/docker/library/*:*@sha256:*) ;;
+    *)
+      echo "::error::database_init_image is '${DB_INIT_IMAGE}', not a digest-pinned official image on public.ecr.aws: update preload_database_init_image"
+      return 1
+      ;;
+  esac
+  name=${DB_INIT_IMAGE%@*}
+  digest=${DB_INIT_IMAGE#*@}
+  hub=${name#public.ecr.aws/docker/library/}
+  hub=${hub%:*}
+  docker info --format 'image store: {{.Driver}} {{.DriverStatus}}'
+  docker pull -q "${hub}@${digest}" || return 1
+  docker tag "${hub}@${digest}" "$name" || return 1
+  # Only the containerd image store resolves a digest reference after a tag.
+  docker image inspect "$DB_INIT_IMAGE" --format 'preloaded {{.Id}}' || {
+    echo "::error::the Docker daemon does not resolve ${DB_INIT_IMAGE} after the preload"
+    return 1
+  }
 }
 
 # The daemon pulls task images, and it treats localhost:5000 as a plain-HTTP registry.
@@ -65,7 +94,27 @@ apply_database_ca() {
 }
 
 health() {
-  wait_health "$(cd "$EX" && terraform output -raw url)" 600
+  wait_health "$(cd "$EX" && terraform output -raw url)" 600 image_pull_failed floci
+}
+
+# The preload only helps while floci uses it: the db-init container started from that image, and
+# nothing was pulled, or asked for, from public.ecr.aws.
+preloaded_image_was_used() {
+  local events="$RUNNER_TEMP/docker-events.log"
+  echo "images pulled during this run:"
+  sed -n 's/^image pull /  /p' "$events"
+  grep -q '^image pull ' "$events" || { echo "no pull was recorded, so the list proves nothing"; return 1; }
+  if grep -q '^image pull public\.ecr\.aws/' "$events" ||
+    docker logs floci 2>&1 | grep 'Pulling image: public\.ecr\.aws/'; then
+    echo "::error::an image was pulled from public.ecr.aws"
+    return 1
+  fi
+  # floci creates the container by image ID, which in the containerd store is the pinned digest.
+  grep -qxF "container start ${DB_INIT_IMAGE#*@}" "$events" || {
+    echo "::error::no container started from the preloaded ${DB_INIT_IMAGE}"
+    return 1
+  }
+  echo "a container started from the preloaded ${DB_INIT_IMAGE}"
 }
 
 upload() {
@@ -85,7 +134,9 @@ destroy() {
 
 rc=0
 start_log_tap
-step "start floci" start_floci || rc=1
+start_event_record "$RUNNER_TEMP/docker-events.log"
+step "preload the db-init image" preload_database_init_image || rc=1
+[ "$rc" -eq 0 ] && { step "start floci" start_floci || rc=1; }
 [ "$rc" -eq 0 ] && { step "serve the candidate image" serve_candidate || rc=1; }
 if [ "$rc" -eq 0 ]; then
   step "apply" apply || rc=1
@@ -93,6 +144,7 @@ if [ "$rc" -eq 0 ]; then
   [ "$rc" -eq 0 ] && { step "boot + GET /api/v1/health through the ALB" health || rc=1; }
   [ "$rc" -eq 0 ] && { step "upload storybook-10 to a passing build" upload || rc=1; }
   step "S3 suite" s3_suite || rc=1
+  [ "$rc" -eq 0 ] && { step "the preloaded db-init image was used" preloaded_image_was_used || rc=1; }
   [ "$rc" -eq 0 ] || dump_logs
   step "destroy" destroy || rc=1
 fi
