@@ -24,6 +24,7 @@ import {
 } from "../jobs/db-queue/index.ts";
 import { attemptRowId, CaptureJobModel } from "../models/capture-job.ts";
 import type { CaptureJobKind } from "../schema/capture-job.ts";
+import { staleHolderCases } from "./queue-stale-holder.ts";
 
 /** A set-up database the instances of one case share. */
 export type SharedDatabaseFactory = () => DatabaseAdapter | Promise<DatabaseAdapter>;
@@ -111,6 +112,7 @@ export function databaseQueueMultiInstanceSuite(
     retryCases(makeDb, size, options.timeoutMs);
     cancelAndKindCases(makeDb, size, options.timeoutMs);
     exhaustingCases(makeDb, size, options.timeoutMs);
+    staleHolderCases(makeDb, options.timeoutMs);
   });
 }
 
@@ -179,7 +181,7 @@ function leaseCases(makeDb: SharedDatabaseFactory, size: number, timeoutMs?: num
       expect((await model.get(attemptRowId(fresh.jobId, 1)))?.status).toBe("expired");
       expect(await second.extend(fresh)).toBe("ok");
       await second.ack(fresh);
-      // A late finish by the stale holder costs a duplicate run, never a wrong result.
+      // A late finish by the stale holder changes nothing (see `staleHolderCases`).
       await first.ack(stale!);
       expect((await second.status(buildId))?.status).toBe("completed");
     },
@@ -372,7 +374,7 @@ function exhaustingCases(makeDb: SharedDatabaseFactory, size: number, timeoutMs?
   );
 
   it(
-    "lets a late finish win while the hook is retried, and cancels an exhausting job",
+    "keeps an exhausting job with its hook when the last holder acks late, and cancels one on request",
     async () => {
       const env = await fleet(makeDb, size, ["capture"], { onExhausted: failingHook });
       const [late, cancelled] = [`${env.runId}-late`, `${env.runId}-cancel-exhausting`];
@@ -389,7 +391,8 @@ function exhaustingCases(makeDb: SharedDatabaseFactory, size: number, timeoutMs?
       env.advance(LEASE_MS + 1);
       await claimOn(env.queues[3 % size]!, late);
       await claimOn(env.queues[3 % size]!, cancelled);
-      expect((await env.queues[1]!.status(late))?.status).toBe("completed");
+      // The ack came from attempt 3 while a hook run held the job (#1192): it ended nothing.
+      expect((await env.queues[1]!.status(late))?.status).toBe("recovering");
       expect((await env.queues[1]!.status(cancelled))?.status).toBe("cancelled");
     },
     timeoutMs,

@@ -80,7 +80,7 @@ async function claimAttempt(
   }
   const fresh = await rt.model.get(job.jobId);
   if (fresh === null || isTerminalJob(fresh)) {
-    // Cancelled (or finished by a late holder) between the probe and the insert.
+    // Cancelled (or finished by its holder) between the probe and the insert.
     await rt.model.finishAttempt(attemptRowId(job.jobId, attempt), "expired", isoAt(rt));
     return null;
   }
@@ -128,7 +128,7 @@ async function takeOver(
 ): Promise<DatabaseJob | null> {
   await retire(rt, stale);
   if (!(await rt.model.markRunning(job.jobId, attempt, isoAt(rt)))) {
-    // The job ended after the read above: give the claim back, as when that read had seen it.
+    // The job ended, or a later attempt was recorded, after the read above: give the claim back.
     await rt.model.finishAttempt(attemptRowId(job.jobId, attempt), "expired", isoAt(rt));
     return null;
   }

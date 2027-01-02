@@ -257,29 +257,34 @@ describe("exhausted-job recovery limits", () => {
 });
 
 describe("exhausted-job recovery races", () => {
-  it("lets a late finisher win while the hook is being retried", async () => {
+  it("keeps the job with the hook when the last holder acks while it is being retried (#1192)", async () => {
     const { rt, clock } = runtime();
     const hook = vi.fn<Hook>(failing);
     rt.onExhausted = hook;
     await spendAttempts(rt, clock);
     await claimNext(rt);
-    // The holder of the final attempt turns out to be alive: it acks.
+    // The holder of the final attempt turns out to be alive: it acks, but hook run 3 holds the job.
     await ackJob(rt, { buildId: "b1", receipt: "j1:2" });
-    expect((await rt.model.get("j1"))?.status).toBe("done");
+    expect(await rt.model.get("j1")).toMatchObject({ status: "exhausting", attempt: 3 });
+    // Its own row records that it finished.
+    expect((await rt.model.get("j1:2"))?.status).toBe("done");
+    hook.mockImplementation(async () => {});
     await nextRun(rt, clock);
-    expect(hook).toHaveBeenCalledTimes(1);
-    expect((await rt.model.get("j1"))?.status).toBe("done");
+    expect(hook).toHaveBeenCalledTimes(2);
+    expect((await rt.model.get("j1"))?.status).toBe("failed");
     expect((await rt.model.get("j1:3"))?.status).toBe("expired");
   });
 
-  it("keeps a late finisher's outcome when it lands while the hook runs", async () => {
+  it("ends the job as the hook left its build when the last holder acks while it runs (#1192)", async () => {
     const { rt, clock } = runtime();
     rt.onExhausted = async (job: DatabaseJob) => {
       await ackJob(rt, { buildId: job.buildId, receipt: "j1:2" });
     };
     await spendAttempts(rt, clock);
     await claimNext(rt);
-    expect((await rt.model.get("j1"))?.status).toBe("done");
+    expect((await rt.model.get("j1"))?.status).toBe("failed");
+    await ackJob(rt, { buildId: "b1", receipt: "j1:2" });
+    expect((await rt.model.get("j1"))?.status).toBe("failed");
   });
 
   it("does not overwrite a late finish that lands between the check and the exhausting write", async () => {
@@ -302,19 +307,31 @@ describe("exhausted-job recovery races", () => {
     expect(await rt.model.get("j1:3")).toMatchObject({ status: "expired" });
   });
 
-  it("does not overwrite a late finish that lands between the settle read and its write", async () => {
-    const { rt, clock } = runtime();
-    rt.onExhausted = async () => {
-      // The next read of the job row is settle's: the finish lands right after it.
-      afterNextRead(rt, "j1", async () => {
-        await ackJob(rt, { buildId: "b1", receipt: "j1:2" });
-      });
-    };
-    await spendAttempts(rt, clock);
-    await claimNext(rt);
-    expect(await rt.model.get("j1")).toMatchObject({ status: "done" });
-    expect(await rt.model.get("j1:3")).toMatchObject({ status: "done" });
-  });
+  it.each([true, false])(
+    "does not end the job when a later run took over between the settle read and its write (transactions: %s)",
+    async (transactions) => {
+      const { rt, clock } = runtime({ transactions });
+      const other: QueueRuntime = { ...rt, owner: "other", onExhausted: failing };
+      const ended = vi.fn(async () => {});
+      rt.onEnded = ended;
+      rt.onExhausted = async () => {
+        // The next read of the job row is settle's: the takeover lands right after it.
+        afterNextRead(rt, "j1", async () => {
+          clock.now += 1001;
+          await claimNext(other);
+        });
+      };
+      await spendAttempts(rt, clock);
+      await claimNext(rt);
+      expect(await rt.model.get("j1")).toMatchObject({ status: "exhausting", attempt: 4 });
+      expect(await rt.model.get("j1:4")).toMatchObject({ status: "running", owner: "other" });
+      expect(ended).not.toHaveBeenCalled();
+      // The later run's holder is the one that ends it.
+      other.onExhausted = async () => {};
+      await nextRun(other, clock);
+      expect((await rt.model.get("j1"))?.status).toBe("failed");
+    },
+  );
 
   it("lets a superseded run neither record itself nor call the hook", async () => {
     const { rt, clock } = runtime();

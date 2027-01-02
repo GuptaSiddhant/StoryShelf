@@ -23,17 +23,17 @@ describe("job lifecycle table", () => {
       queued: ["queued", "running"],
       running: ["queued", "running"],
       exhausting: ["queued", "running", "exhausting"],
-      done: ["queued", "running", "exhausting", "done", "failed"],
+      done: ["queued", "running", "exhausting", "done"],
       failed: ["queued", "running", "exhausting", "failed"],
       cancelled: ["queued", "running", "exhausting", "cancelled"],
     });
   });
 
-  it("leaves a terminal job only through a late ack, and a cancelled one never", () => {
+  it("never leaves a terminal job: a late ack does not turn a failed one done (#1192)", () => {
     const left = TERMINAL_JOB_STATUSES.flatMap((from) =>
       JOB_STATUSES.filter((to) => to !== from && canMoveJob(from, to)).map((to) => [from, to]),
     );
-    expect(left).toEqual([["failed", "done"]]);
+    expect(left).toEqual([]);
   });
 });
 

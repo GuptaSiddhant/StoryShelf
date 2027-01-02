@@ -33,11 +33,16 @@ visible_at LIMIT 1`, a range scan of `capture_jobs_poll_idx`. Only candidates ha
    timer (`min(30 s, lease / 3)`) and on progress while the handler is alive, so a silent stage
    keeps its lease and a dead holder's lease expires; the lease is `testing.leaseSeconds`
    (default 300).
-4. **Finish.** `ack` marks the attempt and the job `done`. `nack` is ignored from a superseded
-   holder; otherwise it requeues with a delay (`visible_at`), or fails the job past `max_attempts`
-   or with `requeue: false`, or ends it `cancelled` when flagged. A final attempt that loses its
-   lease moves the job to `exhausting` instead (one limit covers failures and lost leases): the
-   host's `onExhausted` hook runs under a lease, five runs at most, and then the job fails.
+4. **Finish.** `ack` marks the attempt and the job `done`. `nack` requeues with a delay
+   (`visible_at`), or fails the job past `max_attempts` or with `requeue: false`, or
+   ends it `cancelled` when flagged. A final attempt that loses its lease moves the job to
+   `exhausting` instead (one limit covers failures and lost leases): the host's `onExhausted` hook
+   runs under a lease, five runs at most, and then the job fails.
+   **The attempt number is the fence (#1192).** Every write a holder makes on the job row (ack, nack,
+   hand-back, marking it `running` or `exhausting`, the hook's settle) carries its attempt number in
+   the same statement, or is checked on the row a transaction holds. A holder whose job went to a
+   later attempt or hook run changes nothing: no status, no successor, no `onEnded`, one log line
+   with both numbers. Its own attempt row may still record that it finished.
 5. **Cancel.** `cancel(jobId | buildId)` ends a queued job at once and flags a running one on its
    job and attempt rows; a build id covers every job kind of the build (capture, publish, notify).
 
