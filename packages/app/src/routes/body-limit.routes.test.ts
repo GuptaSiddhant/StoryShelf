@@ -6,7 +6,7 @@ import { pino } from "pino";
 import { afterAll, describe, expect, it } from "vitest";
 import { createShelfApp } from "../index.tsx";
 import { ROUTE_LIMITS } from "../middleware/body-limit.ts";
-import { stubAuth } from "../stub-auth.ts";
+import { stubAuth } from "../test-helpers/stub-auth.ts";
 import { stubRunner } from "../test-runner.ts";
 import { listRegisteredRoutes } from "./enumerate.ts";
 import { WRITE_METHODS } from "./write-protection.ts";

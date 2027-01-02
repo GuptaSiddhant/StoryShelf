@@ -8,7 +8,7 @@ import { pino } from "pino";
 import { describe, expect, it } from "vitest";
 import { createShelfApp } from "../index.tsx";
 import { CROSS_SITE_WRITE_MESSAGE } from "../middleware/same-site-writes.ts";
-import { stubAuth } from "../stub-auth.ts";
+import { stubAuth } from "../test-helpers/stub-auth.ts";
 
 const SECRET = "write-origin-secret-write-origin-secret";
 const PORTAL = "https://shelf.example.com";

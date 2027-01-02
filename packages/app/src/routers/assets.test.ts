@@ -5,7 +5,7 @@ import { pino } from "pino";
 import { describe, expect, it } from "vitest";
 import { assetManifest } from "../asset-manifest.ts";
 import { createShelfApp } from "../index.tsx";
-import { stubAuth } from "../stub-auth.ts";
+import { stubAuth } from "../test-helpers/stub-auth.ts";
 import { ICON_PATHS } from "../ui/icons/paths.ts";
 
 const silentLogger = pino({ level: "silent" });

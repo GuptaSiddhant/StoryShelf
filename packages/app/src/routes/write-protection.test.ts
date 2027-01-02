@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { createShelfApp } from "../index.tsx";
 import { getCsrfToken } from "../middleware/csrf.ts";
 import { CROSS_SITE_WRITE_MESSAGE } from "../middleware/same-site-writes.ts";
-import { stubAuth } from "../stub-auth.ts";
+import { stubAuth } from "../test-helpers/stub-auth.ts";
 import { stubRunner } from "../test-runner.ts";
 import { listRegisteredRoutes, type RegisteredRoute } from "./enumerate.ts";
 import { CSRF_PATHS, ORIGIN_ONLY_WRITES, WRITE_METHODS } from "./write-protection.ts";

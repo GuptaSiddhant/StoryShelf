@@ -10,8 +10,8 @@ import { pino } from "pino";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createShelfApp } from "../index.tsx";
 import { ROUTE_LIMITS } from "../middleware/body-limit.ts";
-import { stubAuth } from "../stub-auth.ts";
-import { chunked } from "../test-chunked-body.ts";
+import { stubAuth } from "../test-helpers/stub-auth.ts";
+import { chunked } from "../test-helpers/test-chunked-body.ts";
 import { stubRunner } from "../test-runner.ts";
 
 const NOW = "2025-01-01T00:00:00.000Z";

@@ -1,12 +1,9 @@
 import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { isRecord } from "../is-record.ts";
 
 /** Index files in the order the server reads them: `index.json` (v4/v5), then `stories.json`. */
 const INDEX_FILES = ["index.json", "stories.json"] as const;
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 
 function str(value: unknown): string | undefined {
   return typeof value === "string" && value !== "" ? value : undefined;

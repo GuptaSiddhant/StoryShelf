@@ -9,7 +9,7 @@ import { createShelfApp } from "../index.tsx";
 import { getCsrfToken } from "../middleware/csrf.ts";
 import { API_ROUTE_CLASSES } from "../routes/api-routes.ts";
 import { PAGE_ROUTE_CLASSES } from "../routes/page-routes.ts";
-import { stubAuth } from "../stub-auth.ts";
+import { stubAuth } from "../test-helpers/stub-auth.ts";
 import { stubRunner } from "../test-runner.ts";
 
 /**

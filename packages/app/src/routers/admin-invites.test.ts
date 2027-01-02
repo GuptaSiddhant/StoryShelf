@@ -5,7 +5,7 @@ import type { AuthUser } from "@storyshelf/core/types";
 import { pino } from "pino";
 import { describe, expect, it, vi } from "vitest";
 import { createShelfApp } from "../index.tsx";
-import { stubAuth } from "../stub-auth.ts";
+import { stubAuth } from "../test-helpers/stub-auth.ts";
 
 const TOKEN = "inv_secret-token-value";
 const issueInvite = vi.fn(async (input: { email: string; name: string; role: string }) => {

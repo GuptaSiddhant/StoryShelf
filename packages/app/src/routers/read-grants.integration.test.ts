@@ -9,7 +9,7 @@ import { signStorybookToken, storybookDir, storybookReadPath } from "@storyshelf
 import { pino } from "pino";
 import { describe, expect, it } from "vitest";
 import { createShelfApp } from "../index.tsx";
-import { stubAuth } from "../stub-auth.ts";
+import { stubAuth } from "../test-helpers/stub-auth.ts";
 import { stubRunner } from "../test-runner.ts";
 import { SANDBOX_CSP } from "./published-access.ts";
 

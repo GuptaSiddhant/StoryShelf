@@ -16,7 +16,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type * as GitStatusModule from "../git-status.ts";
 import { requestOpenBuildStatesNow } from "../git-status.ts";
 import { createShelfApp } from "../index.tsx";
-import { stubAuth } from "../stub-auth.ts";
+import { stubAuth } from "../test-helpers/stub-auth.ts";
 
 // The replay entrypoint is spied on (it still runs), so a test can ask whether it was called
 // without waiting for what it would do.

@@ -1,4 +1,4 @@
-/** Progress lease for in-process capture jobs: the same expiry idea as a remote queue's visibility timeout. */
+/** Progress lease for in-process capture jobs: a claim that expires unless renewed. */
 
 import { throwIfJobAborted } from "../utils/job-aborted.ts";
 

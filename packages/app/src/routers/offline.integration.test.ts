@@ -5,7 +5,7 @@ import { contentKey, storybookDir } from "@storyshelf/core/utils";
 import { pino } from "pino";
 import { describe, expect, it } from "vitest";
 import { createShelfApp } from "../index.tsx";
-import { stubAuth } from "../stub-auth.ts";
+import { stubAuth } from "../test-helpers/stub-auth.ts";
 
 /** `GET /api/v1/offline` (ADR 0048, decision 3): access, omission rules, body and caching. */
 

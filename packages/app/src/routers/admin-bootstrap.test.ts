@@ -3,7 +3,7 @@ import { makeDatabase, makeStorage } from "@storyshelf/core/test-helpers";
 import { pino } from "pino";
 import { describe, expect, it } from "vitest";
 import { createShelfApp } from "../index.tsx";
-import { stubAuth } from "../stub-auth.ts";
+import { stubAuth } from "../test-helpers/stub-auth.ts";
 
 const silentLogger = pino({ level: "silent" });
 const ADMIN_TOKEN = "adm-bootstrap-123-of-at-least-32-characters";

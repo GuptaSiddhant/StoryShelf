@@ -10,6 +10,7 @@
  * could cite, so a Jenkins pull request takes its branch from local git.
  */
 import { readFileSync } from "node:fs";
+import { isRecord } from "./is-record.ts";
 
 /** The environment a provider is read from. */
 export type CiEnv = Readonly<Record<string, string | undefined>>;
@@ -86,10 +87,6 @@ function mapSourced(
   return sourced === undefined || value === undefined || value === ""
     ? undefined
     : { value, source: sourced.source };
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 /** The value at a path of keys in parsed JSON, or undefined when any step is missing. */

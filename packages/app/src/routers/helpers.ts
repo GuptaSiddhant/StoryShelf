@@ -144,19 +144,6 @@ export async function tokenProjectRole(
   return await new MemberModel(db).effectiveRole(user.role, projectId, user.id);
 }
 
-/** Resolve a project by slug, honoring CLI bearer-token access. */
-export async function resolveProject(c: Context, slug: string): Promise<Project> {
-  const viaToken = await resolveProjectByToken(c, slug);
-  if (viaToken) {
-    return viaToken.project;
-  }
-  const found = await findProjectBySlug(slug);
-  if (!found) {
-    notFound("Project not found");
-  }
-  return found;
-}
-
 /**
  * True when the request bears the configured bootstrap admin token.
  * Covers site-admin routes AND project routes (as admin) so a fresh
@@ -335,12 +322,4 @@ export function requireSiteAdmin(c: Context): void {
   if (!isSiteAdmin(c)) {
     forbidden();
   }
-}
-
-/** Require the current session user to hold one of the given project roles. */
-export async function requireProjectRole(
-  projectId: string,
-  ...minRoles: ProjectRole[]
-): Promise<void> {
-  await assertRole(projectId, ...minRoles);
 }

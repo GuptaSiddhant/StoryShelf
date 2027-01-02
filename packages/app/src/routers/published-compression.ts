@@ -42,16 +42,6 @@ interface State {
   reads: number;
 }
 
-/** The verified gzip variant of a file, or the original (`undefined`) while a background job runs. */
-export async function publishedGzip(
-  storage: StorageAdapter,
-  hash: string | undefined,
-  original: Buffer,
-  mime: string,
-): Promise<Buffer | undefined> {
-  return await publishedVariant(storage, hash, original, mime, "gzip");
-}
-
 /** Return a verified existing variant, or the original while a bounded background job runs. */
 export async function publishedVariant(
   storage: StorageAdapter,

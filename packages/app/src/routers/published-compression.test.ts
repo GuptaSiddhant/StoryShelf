@@ -3,9 +3,15 @@ import { publishedBrotliPath, publishedGzipPath } from "@storyshelf/core/utils";
 import { createHash, randomBytes } from "node:crypto";
 import { brotliCompressSync, brotliDecompressSync, gunzipSync, gzipSync } from "node:zlib";
 import { describe, expect, it, vi } from "vitest";
-import { publishedGzip, publishedVariant } from "./published-compression.ts";
+import { publishedVariant } from "./published-compression.ts";
 
 const hashOf = (data: Buffer): string => createHash("sha256").update(data).digest("hex");
+const publishedGzip = async (
+  storage: Parameters<typeof publishedVariant>[0],
+  hash: string | undefined,
+  original: Buffer,
+  mime: string,
+): Promise<Buffer | undefined> => await publishedVariant(storage, hash, original, mime, "gzip");
 
 describe("published gzip variants", () => {
   it("serves the original first and reuses a verified gzip variant", async () => {

@@ -3,7 +3,7 @@ import { makeDatabase, makeStorage } from "@storyshelf/core/test-helpers";
 import { describe, expect, it } from "vitest";
 import type { ShelfApp } from "../app-types.ts";
 import { createShelfApp } from "../index.tsx";
-import { stubAuth } from "../stub-auth.ts";
+import { stubAuth } from "../test-helpers/stub-auth.ts";
 
 const user = { id: "user_1", email: "ada@example.com", name: "Ada", role: "admin" as const };
 

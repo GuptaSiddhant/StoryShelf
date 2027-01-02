@@ -4,7 +4,7 @@ import type { SnapshotStatus } from "@storyshelf/core/types";
 import { pino } from "pino";
 import { describe, expect, it } from "vitest";
 import { createShelfApp } from "../index.tsx";
-import { stubAuth } from "../stub-auth.ts";
+import { stubAuth } from "../test-helpers/stub-auth.ts";
 import { stubRunner } from "../test-runner.ts";
 
 /** The addon's one endpoint (ADR 0042, decision 3): access, caching and body shape. */

@@ -1,13 +1,6 @@
 import { Readable as NodeReadable } from "node:stream";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import {
-  apiErrorText,
-  createClient,
-  normalizeBaseUrl,
-  postForm,
-  postJson,
-  RequestError,
-} from "./client.ts";
+import { apiErrorText, createClient, normalizeBaseUrl, postForm, RequestError } from "./client.ts";
 
 describe("normalizeBaseUrl", () => {
   it("strips trailing slashes", () => {
@@ -223,7 +216,6 @@ const plain = () => new Response("Project not found", { status: 404 });
 
 describe("failed posts show the server's message", () => {
   const posts: [string, () => Promise<unknown>][] = [
-    ["postJson", async () => await postJson("https://shelf.test/x", { a: 1 })],
     ["postForm", async () => await postForm("https://shelf.test/x", new FormData())],
   ];
 

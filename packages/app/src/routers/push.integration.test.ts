@@ -5,7 +5,7 @@ import { createECDH } from "node:crypto";
 import { pino } from "pino";
 import { describe, expect, it } from "vitest";
 import { createShelfApp } from "../index.tsx";
-import { stubAuth } from "../stub-auth.ts";
+import { stubAuth } from "../test-helpers/stub-auth.ts";
 
 const users: Record<string, AuthUser> = {
   admin: { id: "u_admin", email: "a@example.com", name: "A", role: "admin" },

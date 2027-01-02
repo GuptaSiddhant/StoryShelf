@@ -21,7 +21,7 @@ import {
   project as storyProject,
   snapshots,
 } from "../stories-fixtures/dataset.ts";
-import { stubAuth } from "../stub-auth.ts";
+import { stubAuth } from "../test-helpers/stub-auth.ts";
 import { policyNonce, refusedScripts } from "../test-page-scripts.ts";
 import { stubRunner } from "../test-runner.ts";
 import { FRAME_HEADERS } from "./security-headers.ts";

@@ -13,7 +13,7 @@ import { pino } from "pino";
 import { afterEach, describe, expect, it } from "vitest";
 import { createShelfApp } from "./index.tsx";
 import { SANDBOX_CSP, sandboxHeaders } from "./routers/published-access.ts";
-import { stubAuth } from "./stub-auth.ts";
+import { stubAuth } from "./test-helpers/stub-auth.ts";
 
 const SECRET = "hosting-private-secret-hosting-private-secret";
 const BUILD = "01ARZ3NDEKTSV4RRFFQ69G5FAV";

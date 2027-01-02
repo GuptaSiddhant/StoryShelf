@@ -4,7 +4,7 @@ import { makeDatabase, makeStorage } from "@storyshelf/core/test-helpers";
 import { describe, expect, it, vi } from "vitest";
 import { checkCredentialsAtBoot } from "../credentials.ts";
 import { createShelfApp } from "../index.tsx";
-import { stubAuth } from "../stub-auth.ts";
+import { stubAuth } from "../test-helpers/stub-auth.ts";
 
 const OLD = "old-secret-value-of-at-least-32-characters";
 const NEW = "new-secret-value-of-at-least-32-characters";

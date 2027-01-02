@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 import { describe, expect, it } from "vitest";
-import { chunked } from "../test-chunked-body.ts";
+import { chunked } from "../test-helpers/test-chunked-body.ts";
 import {
   BODY_TOO_LARGE_MESSAGE,
   DEFAULT_BODY_BYTES,

@@ -2,7 +2,7 @@ import { stubTables } from "@storyshelf/core/test-helpers";
 import { pino } from "pino";
 import { describe, expect, it } from "vitest";
 import { createShelfApp } from "../index.tsx";
-import { stubAuth } from "../stub-auth.ts";
+import { stubAuth } from "../test-helpers/stub-auth.ts";
 
 const fail = async (): Promise<never> => await Promise.reject(new Error("not used"));
 

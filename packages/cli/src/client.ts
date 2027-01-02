@@ -577,31 +577,6 @@ export function normalizeBaseUrl(value: string): string {
 }
 
 /**
- * POST JSON and parse the JSON response.
- *
- * @param url - Absolute request URL
- * @param body - Payload serialized as JSON
- * @param headers - Extra headers merged with `content-type: application/json`
- * @returns Parsed response body
- * @throws If the response is not `ok` (includes status and body text)
- */
-export async function postJson<TData>(
-  url: string,
-  body: unknown,
-  headers: Record<string, string> = {},
-): Promise<TData> {
-  const response = await fetch(url, {
-    method: "POST",
-    headers: { "content-type": "application/json", ...headers },
-    body: JSON.stringify(body),
-  });
-  if (!response.ok) {
-    throw new Error(`Request failed (${response.status}): ${apiErrorText(await response.text())}`);
-  }
-  return (await response.json()) as TData;
-}
-
-/**
  * POST a `FormData` body and parse the JSON response.
  *
  * @param url - Absolute request URL
