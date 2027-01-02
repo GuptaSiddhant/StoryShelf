@@ -42,7 +42,7 @@ export interface BaselineUpsertOptions {
   browser?: string;
   /** Resolved mode definition as JSON (display only). */
   mode?: string | null;
-  /** JSON `Fingerprint` behind the `infraHash` being written. */
+  /** JSON `Fingerprint` behind the `infraHash` being written; omitted means unknown. */
   fingerprint?: string | null;
 }
 
@@ -224,6 +224,10 @@ export class BaselineModel {
     return await this.#files().read(baseline.screenshotPath);
   }
 
+  /**
+   * Make `sourcePath` the baseline. `infraHash` and `options.fingerprint` describe that image:
+   * what is omitted is stored as unknown, never kept from the image being replaced.
+   */
   async upsert(
     projectId: string,
     storyId: string,
@@ -395,8 +399,8 @@ export class BaselineModel {
         snapshotId: input.snapshotId,
         sourceBuildId: input.sourceBuildId,
         screenshotPath: input.screenshotPath,
-        infraHash: input.infraHash ?? existing.infraHash ?? null,
-        fingerprint: options.fingerprint ?? existing.fingerprint ?? null,
+        infraHash: input.infraHash ?? null,
+        fingerprint: options.fingerprint ?? null,
         mode: options.mode ?? existing.mode ?? null,
         updatedAt: new Date().toISOString(),
       })) as unknown as Baseline;

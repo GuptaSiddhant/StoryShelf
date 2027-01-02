@@ -5,6 +5,7 @@ import {
 } from "@storyshelf/core/adapter/database";
 import type { StorageAdapter } from "@storyshelf/core/adapter/storage";
 import { emitWebhookEvent } from "@storyshelf/core/adapter/webhook-events";
+import { snapshotEnvironment } from "@storyshelf/core/capture";
 import {
   BaselineApprovalConflict,
   BaselineModel,
@@ -272,6 +273,7 @@ async function upsertBaseline(
   force: boolean,
 ): Promise<void> {
   const { db } = getStore();
+  const { infraHash, fingerprint } = snapshotEnvironment(snapshot);
   try {
     await baselines.upsert(
       snapshot.projectId,
@@ -280,8 +282,9 @@ async function upsertBaseline(
       build.gitBranch,
       snapshot.id,
       snapshot.screenshotPath,
-      undefined,
+      infraHash,
       {
+        fingerprint,
         browser: snapshot.browser,
         mode: snapshot.mode,
         approval: db.buildReferenceLifecycle

@@ -115,6 +115,7 @@ export {
   type ForkHost,
 } from "./forked/decision.ts";
 
+export { snapshotEnvironment, type SnapshotEnvironment } from "./snapshot-environment.ts";
 export {
   isComparisonImagePath,
   parseComparisonReference,

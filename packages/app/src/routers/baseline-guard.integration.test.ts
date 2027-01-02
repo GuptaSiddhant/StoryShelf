@@ -174,6 +174,35 @@ describe("approval guard for changed baselines", () => {
     expect(await new BaselineModel(db).getFor("p1", "a", "desktop", "feature/x")).not.toBeNull();
   });
 
+  it.each([
+    ["one snapshot", "f1/snapshots/sf1/approve", false],
+    ["one snapshot, fenced", "f1/snapshots/sf1/approve", true],
+    ["approve all", "f1/approve-all", false],
+  ])("never keeps the replaced image's environment: %s", async (_kind, path, fenced) => {
+    const { app, db } = await setup({ baselineId: "bl-branch", baselineVersion: T1 });
+    if (fenced) Object.assign(db, { buildReferenceLifecycle: testLifecycle(db) });
+    await db.insert(db.tables.baselines, {
+      id: "bl-branch",
+      projectId: "p1",
+      storyId: "a",
+      viewportName: "desktop",
+      branch: "feature/x",
+      browser: "chromium",
+      snapshotId: "s0",
+      screenshotPath: "baselines/main/a.png",
+      infraHash: "old-hash",
+      fingerprint: '{"engine":"chromium"}',
+      createdAt: T1,
+      updatedAt: T1,
+    });
+    await db.update(db.tables.snapshots, "sf1", { infraHash: "new-hash", browser: "chromium" });
+
+    expect((await post(app, path)).status).toBe(200);
+
+    const baseline = await new BaselineModel(db).getFor("p1", "a", "desktop", "feature/x");
+    expect(baseline).toMatchObject({ snapshotId: "sf1", infraHash: "new-hash", fingerprint: null });
+  });
+
   it("maps lifecycle drift to baseline_changed after the pre-check", async () => {
     const { app, db } = await setup();
     Object.assign(db, {

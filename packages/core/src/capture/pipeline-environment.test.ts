@@ -3,6 +3,8 @@ import { describe, expect, it, vi } from "vitest";
 import type { CaptureEnvironment, RenderedSnapshot } from "../adapters/capture-runner.ts";
 import { ReferenceGenerationConflict, type BuildReferenceLifecycle } from "../adapters/database.ts";
 import { BaselineWriteConflict } from "../models/baseline-conflict.ts";
+import { BaselineModel } from "../models/baseline.ts";
+import { SnapshotModel } from "../models/snapshot.ts";
 import type { Baseline } from "../schema/baseline.ts";
 import type { Build } from "../schema/build.ts";
 import type { Project } from "../schema/project.ts";
@@ -10,6 +12,7 @@ import { makeDatabase, makeStorage } from "../test-helpers/fake-adapters.ts";
 import { pngImageEngine } from "../test-helpers/png-image-engine.ts";
 import { REMEASURED_IN, type EnvironmentChange } from "./fingerprint.ts";
 import { persistCapture, type CaptureContext } from "./pipeline.ts";
+import { snapshotEnvironment } from "./snapshot-environment.ts";
 
 const VIEWPORT = { name: "desktop", width: 1280, height: 720 };
 const STAMP = "2026-01-01T00:00:00.000Z";
@@ -401,6 +404,57 @@ describe("capture environment migration", () => {
     await run({ shot: GREEN, isDefault: false });
     expect((await snapshotOf("b2"))?.["status"]).toBe("changed");
     expect((await snapshotOf("b2"))?.["envChange"]).toBeNull();
+  });
+});
+
+/** Approve a build's snapshot as the approve route does: its own image and environment. */
+async function approve(db: CaptureContext["db"], storage: CaptureContext["storage"], id: string) {
+  const [snapshot] = await new SnapshotModel(db).listByBuild(id);
+  if (!snapshot) throw new Error("no snapshot");
+  const { infraHash, fingerprint } = snapshotEnvironment(snapshot);
+  return await new BaselineModel(db, db.tables, storage).upsert(
+    "p1",
+    snapshot.storyId,
+    snapshot.viewportName,
+    "feature/x",
+    snapshot.id,
+    snapshot.screenshotPath,
+    infraHash,
+    { fingerprint },
+  );
+}
+
+describe("approving a capture from a new environment (#1711)", () => {
+  it.each([
+    ["changed pixels", GREEN],
+    ["the same pixels", RED],
+  ])("moves the baseline's environment with the image: %s", async (_kind, shot) => {
+    const { db, storage, run, snapshotOf } = world();
+    await run({ shot: RED, environment: ENV_A, isDefault: true });
+    const branch = await run({ shot, environment: ENV_B, isDefault: false });
+    const baseline = await approve(db, storage, branch.build.id);
+    expect(JSON.parse(baseline.fingerprint ?? "{}")).toMatchObject(ENV_B);
+    expect(baseline.infraHash).toBe((await snapshotOf("b2"))?.["infraHash"]);
+
+    const next = await run({ shot, environment: ENV_B, isDefault: false });
+    expect(await snapshotOf(next.build.id)).toMatchObject({
+      status: "unchanged",
+      envChange: null,
+    });
+  });
+
+  it("keeps a first capture's hash with unknown components, and reports no change after", async () => {
+    const { db, storage, run, snapshotOf } = world();
+    await run({ shot: RED, environment: ENV_A, isDefault: false });
+    const baseline = await approve(db, storage, "b1");
+    expect(baseline.infraHash).toBe((await snapshotOf("b1"))?.["infraHash"]);
+    expect(baseline.fingerprint).toBeNull();
+
+    const next = await run({ shot: RED, environment: ENV_A, isDefault: false });
+    expect(await snapshotOf(next.build.id)).toMatchObject({
+      status: "unchanged",
+      envChange: null,
+    });
   });
 });
 

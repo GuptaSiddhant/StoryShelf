@@ -22,6 +22,7 @@ export interface AtomicBaselineInput {
   sourceBuildId: string | null;
   originalPath: string;
   screenshotPath: string;
+  /** The new image's environment; absent is unknown, never the replaced image's. */
   infraHash: string | null | undefined;
   fingerprint: string | null | undefined;
   mode: string | null | undefined;
@@ -77,8 +78,8 @@ async function writeBaseline(
     snapshotId: input.snapshotId,
     sourceBuildId: input.sourceBuildId,
     screenshotPath: input.screenshotPath,
-    infraHash: input.infraHash ?? existing?.infraHash ?? null,
-    fingerprint: input.fingerprint ?? existing?.fingerprint ?? null,
+    infraHash: input.infraHash ?? null,
+    fingerprint: input.fingerprint ?? null,
     mode: input.mode ?? existing?.mode ?? null,
     updatedAt: now,
     ...keptSlot(existing, input.keepPrevious, now),
