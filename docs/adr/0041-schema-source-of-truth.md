@@ -180,8 +180,8 @@ still hand-written, in `auth-ddl.ts`. The additive `ALTER`s did not change.
   before `snapshots.browser`.
 - **Same schema.** The live catalogs before and after were identical on SQLite, Postgres 16 and MySQL 8:
   a new database, one from the published 0.23.0, and both upgrade fixtures.
-- **Open.** The neutral table declares `user_invite_tokens_user_id_idx`, which Postgres and MySQL never
-  had. The generator leaves it out there; adding it is an expand step of its own.
+- **Later (#1226).** `user_invite_tokens_user_id_idx`, which only SQLite had, is now created on
+  Postgres and MySQL too, as an expand step of its own.
 
 ## Adapter packages
 

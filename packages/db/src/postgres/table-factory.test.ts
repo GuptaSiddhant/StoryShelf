@@ -53,13 +53,6 @@ const DIFFERENCES: readonly { difference: string; kind: "equivalent" | "factory"
     difference: `${column}: notNull true → false`,
     kind: "equivalent" as const,
   })),
-  {
-    // SQLite's DDL indexes the foreign key; Postgres and MySQL never did, and the generator keeps it so
-    // (`NOT_CREATED` in `ddl-generator/left-out.ts`). The neutral table
-    // indexes it everywhere: a new non-unique index, an ADR 0053 expand step.
-    difference: "index user_invite_tokens_user_id_idx: only generated",
-    kind: "schema",
-  },
 ];
 
 /** A json<T> column is TEXT, its default the JSON text. */
