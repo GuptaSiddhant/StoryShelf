@@ -30,7 +30,9 @@ Two things this means in practice:
 Open a build. When any snapshot has a baseline from a different environment, the review page shows a notice above the grid:
 
 - On a default-branch build the notice is **Environment migrated**. It says how many of the build's snapshots moved their baselines, which components changed (for example "the browser version changed (130.0 → 131.0)"), and how many differ from the previous image, are within tolerance or were not compared. It links the snapshots that differ most.
-- On a feature-branch build the notice is **Capture environment changed**. It says how many snapshots were compared against a baseline from a different environment and names the same components.
+- On a feature-branch build the notice is **Environment mismatch**. It says how many snapshots were compared against a baseline from a different environment and names the same components.
+
+The git status and the pull request comment of a feature-branch build name the mismatch too, for example "Review closed: no visual changes; environment mismatch in 12 snapshots".
 
 Each affected snapshot repeats this above its viewer, with the old and new values. A migrated snapshot is labelled **Environment migrated**, never "Unchanged". If a component could not be compared, the notice says the environment is partly unknown and that nothing migrated because of it.
 
@@ -42,7 +44,7 @@ A feature-branch build is the usual place to notice it: dozens of unrelated stor
 
 Do this once per project after an upgrade that changed the browser.
 
-1. **Confirm the cause.** Open a recent build and read the **Environment migrated** or **Capture environment changed** notice. If it does not appear, the diffs are not an environment change: see [Troubleshooting](/guides/troubleshooting/#diffs-and-baselines).
+1. **Confirm the cause.** Open a recent build and read the **Environment migrated** or **Environment mismatch** notice. If it does not appear, the diffs are not an environment change: see [Troubleshooting](/guides/troubleshooting/#diffs-and-baselines).
 2. **Capture every story on the default branch.** Run one full upload from the default branch so every baseline migrates in one build, instead of one story at a time as changes touch them:
 
    ```sh
@@ -57,6 +59,26 @@ Do this once per project after an upgrade that changed the browser.
 To keep the surprise small, pin the browser: set the `playwright-core` version in the runner and use the matching image tag, so a change is something you choose and not something a rebuild brings. For a remote browser, pin the provider's browser version where the preset has one (see [Remote browsers](/guides/remote-browsers/)).
 
 If the pixel differences are small noise rather than a clean one-time move, `pixel_threshold` and `max_diff_ratio` in project settings tolerate them. That also hides small real changes, so prefer steps 1 to 4.
+
+## Block the check on a mismatch
+
+By default a mismatch is a warning: the pixels are compared and the result counts as usual. A project that wants every merge compared in one environment can turn on **Settings → Capture & tests → Environment mismatch → Block the check on a mismatch** (project admins; `strictEnvironment` on `PATCH /api/v1/projects/:slug`).
+
+- The `testing` check of a feature-branch build then fails while any of its snapshots is known to come from a different environment than its baseline. It fails when no pixel changed and when the changes are approved, and its text says "Blocked: environment mismatch", so it does not read as a pixel change.
+- Default-branch builds always migrate and are never blocked. A component that was not measured is unknown and never blocks.
+- A failed capture, play function or test, and a rejected change, fail the check in either mode.
+- Only the git status is affected. The build itself stays approved, and [`storyshelf upload --wait`](/guides/cli/client/#gating-ci-with---wait) exits `0` for it.
+- Saving the setting updates the check of the newest build of each feature branch, so turning it off unblocks open pull requests.
+
+**An upgrade that changes the browser blocks every open pull request of such a project.** To clear it:
+
+1. Upload the default branch with `--full` (step 2 above), so all its baselines move.
+2. On each blocked build, use **Re-diff** in the notice. It compares the stored screenshots and the environments again, without rendering.
+3. Snapshots somebody already approved or rejected keep their comparison. Use **Retry capture** in the build's menu, or push a commit.
+
+Approving does not clear the block on that build. It does save the approved image as the branch's baseline, so the next capture of the branch compares with an image from the same environment.
+
+If that is too much for one upgrade, turn the setting off, migrate, and turn it on again.
 
 ## How loud is it
 

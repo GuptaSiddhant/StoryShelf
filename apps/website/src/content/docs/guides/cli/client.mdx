@@ -63,9 +63,9 @@ SHELF_TOKEN=shelf_xxx storyshelf upload --sha "$BUILD_COMMIT" --branch main
 
 | Flag                              | Description                                                                                                                                                                           |
 | --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `--url`                           | Server URL (or file / `SHELF_URL`)                                                                                                                                               |
-| `--slug`                          | Project slug (or file / `SHELF_SLUG`)                                                                                                                                            |
-| `--token`                         | Project API token. Prefer `SHELF_TOKEN`: a flag shows in the process list (the CLI warns)                                                                     |
+| `--url`                           | Server URL (or file / `SHELF_URL`)                                                                                                                                                    |
+| `--slug`                          | Project slug (or file / `SHELF_SLUG`)                                                                                                                                                 |
+| `--token`                         | Project API token. Prefer `SHELF_TOKEN`: a flag shows in the process list (the CLI warns)                                                                                             |
 | `--sha`                           | Revision SHA (flag, CI provider, local git HEAD, or synthesized `local-*`)                                                                                                            |
 | `--branch`                        | Baseline namespace (flag, CI provider, local git branch, or `local`)                                                                                                                  |
 | `--verbose`                       | List each resolved commit, branch, message and author with where it came from (never the token)                                                                                       |
@@ -82,8 +82,8 @@ SHELF_TOKEN=shelf_xxx storyshelf upload --sha "$BUILD_COMMIT" --branch main
 | `--skip-unchanged`                | Record a commit that changed no story as a skipped build instead of uploading (default off; see [Skipping unchanged commits](/concepts/affected-capture/#skipping-unchanged-commits)) |
 | `--untraced <glob>`               | Exclude matching files from affected tracing (repeatable, e.g. `"**/*.generated.ts"`; unions with `untraced` in config)                                                               |
 | `--stats-file <path>`             | Bundler stats file (default `<buildDir>/preview-stats.json`)                                                                                                                          |
-| `--zip`                           | Upload one zip instead of hashing files; for servers without the hash routes (or `SHELF_ZIP=1`)                                                                                  |
-| `--json`                          | Print one JSON object on stdout when the command finishes (see [Machine-readable output](#machine-readable-output)); all human output goes to stderr |
+| `--zip`                           | Upload one zip instead of hashing files; for servers without the hash routes (or `SHELF_ZIP=1`)                                                                                       |
+| `--json`                          | Print one JSON object on stdout when the command finishes (see [Machine-readable output](#machine-readable-output)); all human output goes to stderr                                  |
 | `--wait`                          | After the upload, follow the build until it stops needing the server, and exit by how it ended (see [Gating CI with `--wait`](#gating-ci-with---wait))                                |
 | `--timeout <duration>`            | With `--wait`, stop waiting after this long: `90`, `90s`, `30m`, `2h` (default `30m`). Never cancels the build                                                                        |
 | `--dry-run`                       | Validate/build but send no requests                                                                                                                                                   |
@@ -92,21 +92,21 @@ SHELF_TOKEN=shelf_xxx storyshelf upload --sha "$BUILD_COMMIT" --branch main
 
 Each of `--sha`, `--branch`, `--message`, `--author-name` and `--author-email` resolves on its own: the **flag**, then the **CI provider**, then **local git**, then (commit and branch only) a **synthesized** local identity. Message and author come from `git log -1` on that commit, else the provider. `doctor` and `upload --verbose` print every value with its source, for example `branch: feature/x (GitHub pull_request: GITHUB_HEAD_REF)`.
 
-| Provider                        | Commit                                         | Branch                                       |
-| ------------------------------- | ---------------------------------------------- | -------------------------------------------- |
-| GitHub, pull request            | `pull_request.head.sha` (`GITHUB_EVENT_PATH`)  | `GITHUB_HEAD_REF`                            |
-| GitHub, merge queue             | `merge_group.head_sha`                         | `merge_group.base_ref`                       |
-| GitHub, other                   | `GITHUB_SHA`                                   | `GITHUB_REF_NAME`                            |
-| GitLab, merge request           | `CI_MERGE_REQUEST_SOURCE_BRANCH_SHA` or `CI_COMMIT_SHA` | `CI_MERGE_REQUEST_SOURCE_BRANCH_NAME` |
-| GitLab, other                   | `CI_COMMIT_SHA`                                | `CI_COMMIT_REF_NAME`                         |
-| Vercel                          | `VERCEL_GIT_COMMIT_SHA`                        | `VERCEL_GIT_COMMIT_REF`                      |
-| Netlify                         | `COMMIT_REF`                                   | `HEAD`                                       |
-| CircleCI                        | `CIRCLE_SHA1`                                  | `CIRCLE_BRANCH` or `CIRCLE_TAG`              |
-| Buildkite                       | `BUILDKITE_COMMIT`                             | `BUILDKITE_BRANCH` or `BUILDKITE_TAG`        |
-| Bitbucket                       | `BITBUCKET_COMMIT`                             | `BITBUCKET_BRANCH` or `BITBUCKET_TAG`        |
-| Azure, pull request             | `SYSTEM_PULLREQUEST_SOURCECOMMITID`            | `SYSTEM_PULLREQUEST_SOURCEBRANCH`            |
-| Azure, other                    | `BUILD_SOURCEVERSION`                          | `BUILD_SOURCEBRANCH`                         |
-| Jenkins                         | `GIT_COMMIT`                                   | `GIT_LOCAL_BRANCH` or `BRANCH_NAME`          |
+| Provider              | Commit                                                  | Branch                                |
+| --------------------- | ------------------------------------------------------- | ------------------------------------- |
+| GitHub, pull request  | `pull_request.head.sha` (`GITHUB_EVENT_PATH`)           | `GITHUB_HEAD_REF`                     |
+| GitHub, merge queue   | `merge_group.head_sha`                                  | `merge_group.base_ref`                |
+| GitHub, other         | `GITHUB_SHA`                                            | `GITHUB_REF_NAME`                     |
+| GitLab, merge request | `CI_MERGE_REQUEST_SOURCE_BRANCH_SHA` or `CI_COMMIT_SHA` | `CI_MERGE_REQUEST_SOURCE_BRANCH_NAME` |
+| GitLab, other         | `CI_COMMIT_SHA`                                         | `CI_COMMIT_REF_NAME`                  |
+| Vercel                | `VERCEL_GIT_COMMIT_SHA`                                 | `VERCEL_GIT_COMMIT_REF`               |
+| Netlify               | `COMMIT_REF`                                            | `HEAD`                                |
+| CircleCI              | `CIRCLE_SHA1`                                           | `CIRCLE_BRANCH` or `CIRCLE_TAG`       |
+| Buildkite             | `BUILDKITE_COMMIT`                                      | `BUILDKITE_BRANCH` or `BUILDKITE_TAG` |
+| Bitbucket             | `BITBUCKET_COMMIT`                                      | `BITBUCKET_BRANCH` or `BITBUCKET_TAG` |
+| Azure, pull request   | `SYSTEM_PULLREQUEST_SOURCECOMMITID`                     | `SYSTEM_PULLREQUEST_SOURCEBRANCH`     |
+| Azure, other          | `BUILD_SOURCEVERSION`                                   | `BUILD_SOURCEBRANCH`                  |
+| Jenkins               | `GIT_COMMIT`                                            | `GIT_LOCAL_BRANCH` or `BRANCH_NAME`   |
 
 Each provider is detected by its own marker variable, and only variables its documentation lists are read. A field the provider lacks falls to local git. The pull or merge request number and target branch are shown by `doctor` and `--verbose`, not sent: the build API has no field for them. `url` and `slug` resolve as flag, then `SHELF_URL` / `SHELF_SLUG` (empty counts as unset), then `.storybook/storyshelf.json`. The token comes from `--token` or `SHELF_TOKEN` only; a `token` key in the file is refused. On a shallow clone, `upload` warns that affected capture and `--skip-unchanged` fall back (set `fetch-depth: 0` or `GIT_DEPTH: 0`) and never fails.
 
@@ -123,17 +123,22 @@ The CLI does **not** run Playwright. It hashes the static build, sends only the 
 Scripts should not parse the text output, which can change between releases. `storyshelf upload --json` prints exactly one JSON object on stdout when the command finishes; phases, progress and every other message go to stderr, and the exit codes are unchanged.
 
 ```json
-{ "buildId": "01J…", "url": "https://shelf.example.com/projects/demo/builds/01J…", "status": "created", "skipped": false }
+{
+  "buildId": "01J…",
+  "url": "https://shelf.example.com/projects/demo/builds/01J…",
+  "status": "created",
+  "skipped": false
+}
 ```
 
-| Field      | Meaning                                                                                                                                  |
-| ---------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| `buildId`  | The build's id; `null` when no build was made (`--dry-run`, or a branch skipped by the config's `skip`)                                    |
-| `url`      | The build page, as the server returned it; `null` for a server that returns none                                                           |
-| `status`   | `created`, `skipped` (a skipped build, or the config skips the branch) or `dry-run`                                                         |
-| `skipped`  | `true` when no Storybook was uploaded because nothing needed it                                                                            |
-| `verdict`  | With `--wait`: `approved`, `needs-review`, `rejected`, `failed`, `cancelled`, `timeout` or `interrupted`                                   |
-| `exitCode` | With `--wait`: the exit code the command ends with                                                                                         |
+| Field      | Meaning                                                                                                  |
+| ---------- | -------------------------------------------------------------------------------------------------------- |
+| `buildId`  | The build's id; `null` when no build was made (`--dry-run`, or a branch skipped by the config's `skip`)  |
+| `url`      | The build page, as the server returned it; `null` for a server that returns none                         |
+| `status`   | `created`, `skipped` (a skipped build, or the config skips the branch) or `dry-run`                      |
+| `skipped`  | `true` when no Storybook was uploaded because nothing needed it                                          |
+| `verdict`  | With `--wait`: `approved`, `needs-review`, `rejected`, `failed`, `cancelled`, `timeout` or `interrupted` |
+| `exitCode` | With `--wait`: the exit code the command ends with                                                       |
 
 The output never contains a token. With `jq`, on any CI system:
 
@@ -156,6 +161,8 @@ On GitHub Actions, when `GITHUB_OUTPUT` is set, `upload` also appends `build-id`
 | `5`  | Cancelled, including superseded by a newer build (the newer build is named)                                                                                                      |
 | `6`  | `--timeout` reached with the build still running: `Timed out waiting: still capturing; nothing was cancelled`                                                                    |
 | `1`  | The CLI itself failed: config, network, auth, or the upload (unchanged)                                                                                                          |
+
+A project that [blocks on an environment mismatch](/guides/browser-changes/#block-the-check-on-a-mismatch) fails only the git status: `--wait` still exits `0` for an approved build.
 
 The timeout and Ctrl+C stop the _wait_ only; the build keeps running and nothing is cancelled. Ctrl+C exits `130`. `--wait` polls `GET /api/v1/projects/:slug/builds/:id` every 2 s, backing off to 10 s, and honours `Retry-After` on a `429` or `503`; it never approves anything and prints no token or signed URL. On a server without `testing` the wait ends after publishing.
 

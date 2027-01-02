@@ -13,6 +13,7 @@ import type { Project } from "../schema/project.ts";
 import type { Snapshot } from "../schema/snapshot.ts";
 import { mapLimit } from "../utils/map-limit.ts";
 import { diffPath } from "../utils/paths.ts";
+import { captureFingerprintOf, environmentChange } from "./capture-fingerprint.ts";
 import {
   freezeComparisonWithImage,
   isComparisonImagePath,
@@ -20,6 +21,7 @@ import {
   sourceSnapshotId,
 } from "./comparison-reference.ts";
 import { diffStoredScreenshots, writeDiffOverlay } from "./diff-record.ts";
+import { parseFingerprint, type EnvironmentChange, type Fingerprint } from "./fingerprint.ts";
 import { diffStatus, PERSIST_CONCURRENCY } from "./pipeline.ts";
 
 /** Dependencies for {@link rediffBuild}. */
@@ -127,7 +129,36 @@ function noBaselinePatch(): Partial<Snapshot> {
     baselineVersion: NO_BASELINE,
     comparisonImagePath: null,
     comparisonMetadata: null,
+    envChange: null,
   };
+}
+
+/**
+ * The environment the row was captured in, as recorded at capture; null when it was not. A row from
+ * before the comparison was frozen has it only in its environment change.
+ */
+function capturedIn(row: Snapshot): Fingerprint | null {
+  const recorded = parseComparisonReference(row.comparisonMetadata)?.captureFingerprint;
+  return parseFingerprint(recorded) ?? changedTo(row.envChange);
+}
+
+function changedTo(envChange: string | null): Fingerprint | null {
+  try {
+    const { to } = JSON.parse(envChange ?? "{}") as Partial<EnvironmentChange>;
+    return to ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The environment change against the baseline compared now: the one recorded at capture belongs to
+ * the earlier baseline, and would keep naming (and, with the strict policy, blocking on) a mismatch
+ * that ended when the default branch migrated.
+ */
+function envChangeOf(captured: Fingerprint | null, baseline: Baseline): string | null {
+  const change = captured && environmentChange(baseline, captureFingerprintOf(captured));
+  return change ? JSON.stringify(change) : null;
 }
 
 async function diffPatch(
@@ -137,6 +168,7 @@ async function diffPatch(
   row: Snapshot,
   baseline: Baseline,
 ): Promise<Partial<Snapshot>> {
+  const captured = capturedIn(row);
   const { image, ...comparison } = await freezeComparisonWithImage(
     deps.storage,
     project.id,
@@ -148,8 +180,7 @@ async function diffPatch(
       target: row.browser ?? "chromium",
       width: row.viewportWidth,
       height: row.viewportHeight,
-      captureFingerprint:
-        parseComparisonReference(row.comparisonMetadata)?.captureFingerprint ?? null,
+      captureFingerprint: captured && JSON.stringify(captured),
       sourceSnapshotId: await sourceSnapshotId(deps.db, baseline),
     },
   );
@@ -173,6 +204,7 @@ async function diffPatch(
     diffPassed: result.passed,
     baselineId: baseline.id,
     baselineVersion: baseline.updatedAt,
+    envChange: envChangeOf(captured, baseline),
     ...comparison,
   };
 }

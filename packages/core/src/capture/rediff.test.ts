@@ -5,6 +5,7 @@ import type { Project } from "../schema/project.ts";
 import { createLatch, deferred } from "../test-helpers/index.ts";
 import { makeDatabase, makeStorage } from "../test-helpers/index.ts";
 import { pngImageEngine } from "../test-helpers/png-image-engine.ts";
+import { buildFingerprint, type Fingerprint } from "./fingerprint.ts";
 import { PERSIST_CONCURRENCY } from "./pipeline.ts";
 import { rediffBuild } from "./rediff.ts";
 
@@ -259,5 +260,62 @@ describe("rediffBuild", () => {
 
     expect(await result).toMatchObject({ rediffed: count + 1 });
     expect(peak).toBe(PERSIST_CONCURRENCY);
+  });
+});
+
+const inBrowser = (browserVersion: string): Fingerprint =>
+  buildFingerprint("chromium", { name: "desktop", width: 1280, height: 720 }, { browserVersion });
+
+/** The change a snapshot holds after re-diffs against a baseline in each environment in turn. */
+async function rediffedAgainst(
+  envChange: string | null,
+  ...baselines: (Fingerprint | null)[]
+): Promise<{ changed: string[] } | null> {
+  const { db, storage } = await setup({ status: "unchanged", envChange });
+  for (const fingerprint of baselines) {
+    // oxlint-disable no-await-in-loop -- each re-diff starts from what the one before stored
+    await db.update(db.tables.baselines, "bl-main", {
+      fingerprint: fingerprint && JSON.stringify(fingerprint),
+    });
+    await rediffBuild({ db, storage, images }, project, build);
+    // oxlint-enable no-await-in-loop
+  }
+  const raw = (await db.get(db.tables.snapshots, "s1"))?.["envChange"];
+  return typeof raw === "string" ? (JSON.parse(raw) as { changed: string[] }) : null;
+}
+
+describe("rediffBuild: the environment change follows the baseline compared now", () => {
+  const mismatch = JSON.stringify({
+    changed: ["browserVersion"],
+    from: inBrowser("151"),
+    to: inBrowser("157"),
+  });
+
+  it("ends the mismatch once the default branch migrated to the same environment", async () => {
+    expect(await rediffedAgainst(mismatch, inBrowser("157"))).toBeNull();
+  });
+
+  it("keeps the mismatch while the baseline is still in the other environment", async () => {
+    expect(await rediffedAgainst(mismatch, inBrowser("151"))).toMatchObject({
+      changed: ["browserVersion"],
+      from: { browserVersion: "151" },
+      to: { browserVersion: "157" },
+    });
+  });
+
+  it("finds the next mismatch: ending one does not forget the capture's environment", async () => {
+    expect(await rediffedAgainst(mismatch, inBrowser("157"), inBrowser("160"))).toMatchObject({
+      from: { browserVersion: "160" },
+      to: { browserVersion: "157" },
+    });
+  });
+
+  it("treats a baseline without a recorded environment as unknown", async () => {
+    expect(await rediffedAgainst(mismatch, null)).toBeNull();
+  });
+
+  it("finds no mismatch when the capture's environment was never recorded", async () => {
+    expect(await rediffedAgainst(null, inBrowser("151"))).toBeNull();
+    expect(await rediffedAgainst("not json", inBrowser("151"))).toBeNull();
   });
 });

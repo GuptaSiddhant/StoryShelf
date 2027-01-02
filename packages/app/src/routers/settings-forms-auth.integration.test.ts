@@ -60,6 +60,7 @@ const FORMS: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   "POST /projects/:slug/settings/tests": {},
   "POST /projects/:slug/settings/capture": {},
   "POST /projects/:slug/settings/capture/superseded": {},
+  "POST /projects/:slug/settings/capture/environment": {},
   "POST /projects/:slug/settings/thresholds": {},
   "POST /projects/:slug/settings/ai": {},
 };

@@ -2,8 +2,9 @@
 
 ## Status
 
-Accepted as the target behavior. Implementation is pending; ADR 0009 describes current behavior
-until it is changed. This decision amends ADR 0009's environment migration and review presentation.
+Accepted as the target behavior, partly implemented: default-branch migrations are compared and
+reported (#327), and the feature-branch mismatch warning and its strict policy exist (#328). For the
+rest ADR 0009 describes current behavior until it is changed. This decision amends ADR 0009's environment migration and review presentation.
 
 ## Context
 
@@ -45,6 +46,17 @@ branch, and the latter can move while a branch is open.
   secondary view when it differs, without changing the primary review or approval target.
 - Surface an instance-level notice when an upgrade causes migrations, and project-level information
   for the affected project. Do not expose one project's details to another project's users.
+
+## Feature-branch policy as implemented
+
+- The policy is one project setting, `projects.strict_environment`, off by default. It blocks only
+  the `testing` status, through the same mapper as every other outcome; there is no new build or
+  snapshot status.
+- It turns an approved build's status into a failure whose text names the environment, not pixels.
+  Capture, play and test failures, rejections and cancellations keep their own outcome in both modes.
+- An approval does not lift the block on that build. Baseline selection is unchanged, so an approval
+  still writes the branch baseline, and a later capture of the branch compares with it.
+- Default-branch builds and local comparisons are never blocked.
 
 ## Consequences
 

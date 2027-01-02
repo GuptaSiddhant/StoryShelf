@@ -64,6 +64,7 @@ const projects = defineTable("projects", {
   runA11y: "run_a11y",
   runTests: "run_tests",
   switchStories: "switch_stories",
+  strictEnvironment: "strict_environment",
   detectUnstable: "detect_unstable",
   browser: "browser",
   viewports: "viewports",

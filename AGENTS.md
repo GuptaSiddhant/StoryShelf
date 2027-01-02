@@ -252,8 +252,10 @@ no-store`; never log a token (`redactSecrets`). Do not add routes under `/_s/` o
   server hides it unless `GET /api/v1/health` reports `testing: true`.
 - **Architecture direction.** Protect the self-hosted, vendor-independent workflow: assess recovery,
   portability and whether a result accurately reports what was compared. ADR 0037 (portability) is
-  proposed direction; ADR 0038 (environment migration/review) is accepted as the target but not yet
-  implemented. ADRs 0003 and 0009 describe current behavior until that work lands. ADR 0041 (schema
+  proposed direction; ADR 0038 (environment migration/review) is accepted and partly
+  implemented: a known mismatch on a feature branch is a warning, and `projects.strict_environment`
+  (default off) fails only the `testing` status, in `statusesForBuild`, whatever the review says.
+  Unknown components are never a mismatch (`isMismatchRow`). ADRs 0003 and 0009 describe current behavior until that work lands. ADR 0041 (schema
   source of truth) is accepted but not yet implemented; until its neutral tables land, change a
   table in every dialect's DDL, Drizzle schema and migration, plus the core row type. ADR 0047
   (toolchain on Vite+ and pnpm) is accepted, gated by a spike; until its epic merges, nub and turbo

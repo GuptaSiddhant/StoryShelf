@@ -52,6 +52,9 @@ export const SupersededOff = pageStory(() => settingsPage({ cancelSuperseded: fa
 /** A member who is not an admin sees the setting but cannot change it or save. */
 export const SupersededNotAdmin = pageStory(() => settingsPage({}, { isAdmin: false }));
 
+/** The environment mismatch policy switched on (off is every other story's state). */
+export const StrictEnvironment = pageStory(() => settingsPage({ strictEnvironment: true }));
+
 /** A value that differs from a set shelf default says so next to its field (informational only). */
 export const DiffersFromShelfDefault = pageStory(() =>
   settingsPage({}, { shelfDefaults: { cancelSuperseded: false, pixelThreshold: 0.2 } }),

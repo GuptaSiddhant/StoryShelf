@@ -1,8 +1,9 @@
+import { isMismatchRow } from "@storyshelf/core/models";
 import type { Build, Project, Snapshot } from "@storyshelf/core/schema";
 import type { HtmlEscapedString } from "hono/utils/html";
-import { Alert } from "../ui/components.tsx";
+import { Alert, VStack } from "../ui/components.tsx";
 import { diffPercent, snapshotPageUrl, snapshotVariant } from "./build-diff-model.ts";
-import { StaleBaselineLine } from "./build-diff-stale.tsx";
+import { RediffForm, StaleBaselineLine } from "./build-diff-stale.tsx";
 import {
   MIGRATED_LABEL,
   describeChange,
@@ -23,12 +24,14 @@ export function EnvironmentChangeNotice(props: {
   project: Project;
   build: Build;
   snapshots: readonly Snapshot[];
+  /** Offer the re-diff that clears a blocking mismatch once the baselines have migrated. */
+  canReview?: boolean;
 }): HtmlEscapedString | Promise<HtmlEscapedString> | null {
   const unknown = summarisePartlyUnknown(props.snapshots);
   const changed = props.build.isDefault ? (
     <EnvironmentMigrationNotice {...props} />
   ) : (
-    <EnvironmentMismatchNotice snapshots={props.snapshots} />
+    <EnvironmentMismatchNotice {...props} />
   );
   return unknown ? (
     <>
@@ -126,19 +129,41 @@ function LargestDifferences(props: {
 
 /** Any other branch: the snapshots were diffed, against a baseline of another environment. */
 function EnvironmentMismatchNotice(props: {
+  project: Project;
+  build: Build;
   snapshots: readonly Snapshot[];
+  canReview?: boolean;
 }): HtmlEscapedString | Promise<HtmlEscapedString> | null {
-  const summary = summariseEnvironmentChanges(props.snapshots);
+  const { project, build, canReview } = props;
+  const summary = summariseEnvironmentChanges(
+    props.snapshots.filter((snapshot) => isMismatchRow(snapshot, build)),
+  );
   if (!summary) {
     return null;
   }
   const { count } = summary;
+  const what = `${count} ${count === 1 ? "snapshot was" : "snapshots were"} compared against a baseline from a different capture environment: ${whatChanged(summary)}.`;
+  if (project.strictEnvironment !== true) {
+    return (
+      <Alert tone="warning" title="Environment mismatch">
+        {what} A difference may come from the environment rather than the code; once the default
+        branch captures in the new environment, a re-diff compares like with like.
+      </Alert>
+    );
+  }
   return (
-    <Alert tone="info" title="Capture environment changed">
-      {count} {count === 1 ? "snapshot was" : "snapshots were"} compared against a baseline from a
-      different capture environment: {whatChanged(summary)}. A difference may come from the
-      environment rather than the code; once the default branch captures in the new environment, a
-      rebuild compares like with like.
+    <Alert tone="danger" title="Environment mismatch blocks the check">
+      <VStack>
+        <span>
+          {what} This project blocks the testing check on that, whether or not pixels changed, and
+          approving changes does not lift it.
+        </span>
+        <span>
+          Capture the default branch in the new environment first. Then re-diff this build; for
+          snapshots that are already approved or rejected, retry the capture.
+        </span>
+        {canReview ? <RediffForm project={project} build={build} /> : null}
+      </VStack>
     </Alert>
   );
 }
@@ -168,7 +193,7 @@ export function EnvironmentChangeSnapshotNotice(props: {
             : "No pixel comparison with the previous image is available."}
         </Alert>
       ) : (
-        <Alert tone="info" title="Capture environment changed">
+        <Alert tone="warning" title="Environment mismatch">
           The baseline was captured in a different environment ({what}), so a difference may come
           from the environment rather than the code.
         </Alert>
@@ -198,7 +223,12 @@ export function ReviewNotices(props: {
           canReview={canReview}
         />
       ) : null}
-      <EnvironmentChangeNotice project={project} build={build} snapshots={snapshots} />
+      <EnvironmentChangeNotice
+        project={project}
+        build={build}
+        snapshots={snapshots}
+        canReview={canReview}
+      />
     </>
   );
 }
