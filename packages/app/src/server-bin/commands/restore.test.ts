@@ -776,16 +776,18 @@ describe("restore of a large archive", () => {
     expect([code, errors.join("")]).toEqual([1, expect.stringMatching(/interrupted by SIGTERM/u)]);
     expect(contents(target.dataDir)).toEqual(before);
 
-    const probe = { peak: 0 };
+    const probe = { peak: 0, samples: 0 };
     const start = process.memoryUsage().rss;
     const timer = setInterval(() => {
+      probe.samples += 1;
       probe.peak = Math.max(probe.peak, process.memoryUsage().rss - start);
     }, 20);
     const result = await run("restore", target.dir, "--from", archive, "--force");
     clearInterval(timer);
     expect(result.code).toBe(0);
     expect(statSync(join(target.dataDir, "content/large")).size).toBe(1024 ** 3);
-    expect(probe.peak).toBeGreaterThan(0);
+    // That it ran at all: RSS need not grow over the baseline when memory is reused.
+    expect(probe.samples).toBeGreaterThan(0);
     expect(probe.peak).toBeLessThan(400 * 1024 ** 2);
     // A real gigabyte, unlike the sparse original.
     rmSync(target.dir, { recursive: true });
