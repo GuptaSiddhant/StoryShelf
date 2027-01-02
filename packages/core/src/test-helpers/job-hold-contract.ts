@@ -80,17 +80,18 @@ async function oneShard(w: World): Promise<string> {
   return shard!.id;
 }
 
+const SNAPSHOT = {
+  storyId: "button--primary",
+  storyName: "Primary",
+  storyTitle: "Button",
+  viewportName: "desktop",
+  viewportWidth: 1280,
+  viewportHeight: 720,
+  screenshotPath: "shots/a.png",
+};
+
 async function oneSnapshot(w: World): Promise<string> {
-  const row = await new SnapshotModel(w.db).create(w.projectId, w.buildId, {
-    storyId: "button--primary",
-    storyName: "Primary",
-    storyTitle: "Button",
-    viewportName: "desktop",
-    viewportWidth: 1280,
-    viewportHeight: 720,
-    screenshotPath: "shots/a.png",
-  });
-  return row.id;
+  return (await new SnapshotModel(w.db).create(w.projectId, w.buildId, SNAPSHOT)).id;
 }
 
 async function oneChannel(w: World): Promise<string> {
@@ -201,8 +202,12 @@ const SHARD_WRITES: FencedWrite[] = (
   read: readShard,
 }));
 
-/** Run the contract against a factory. */
-export function jobHoldContractSuite(label: string, make: JobHoldDatabaseFactory): void {
+/** Run the contract against a factory; the in-memory fake has no unique indexes, every database does. */
+export function jobHoldContractSuite(
+  label: string,
+  make: JobHoldDatabaseFactory,
+  options: { uniqueIndexes?: boolean } = {},
+): void {
   describe(`job hold contract: ${label}`, () => {
     it.each([...STATUS_WRITES, ...FIELD_WRITES, ...SHARD_WRITES])(
       "writes $name for the attempt that holds the job, and nothing for an earlier one",
@@ -220,6 +225,8 @@ export function jobHoldContractSuite(label: string, make: JobHoldDatabaseFactory
     );
     holdCases(make);
     finalizeClaimCases(make);
+    snapshotCases(make);
+    if (options.uniqueIndexes !== false) replacedSnapshotCase(make);
   });
 }
 
@@ -283,5 +290,48 @@ function finalizeClaimCases(make: JobHoldDatabaseFactory): void {
     );
 
     expect(takers.filter(Boolean)).toHaveLength(1);
+  });
+}
+
+function snapshotCases(make: JobHoldDatabaseFactory): void {
+  it("keeps the snapshot of the run that holds the job, and none of a run that lost it", async () => {
+    const w = await setUp(make);
+    const model = (hold: JobHold): SnapshotModel => new SnapshotModel(w.db, undefined, hold);
+    const shots = async (): Promise<string[]> =>
+      (await new SnapshotModel(w.db).listByBuild(w.buildId)).map((row) => row.screenshotPath);
+    const older = { ...SNAPSHOT, screenshotPath: "shots/older.png" };
+    const newer = { ...SNAPSHOT, screenshotPath: "shots/newer.png" };
+
+    await expect(model(w.stale).create(w.projectId, w.buildId, older)).rejects.toThrow(
+      JobHoldLostError,
+    );
+    expect(await shots()).toEqual([]);
+
+    await model(w.current).create(w.projectId, w.buildId, newer);
+    await expect(model(w.stale).create(w.projectId, w.buildId, older)).rejects.toThrow(
+      JobHoldLostError,
+    );
+    expect(await shots()).toEqual(["shots/newer.png"]);
+  });
+}
+
+function replacedSnapshotCase(make: JobHoldDatabaseFactory): void {
+  it("replaces a snapshot an earlier attempt left in the way of the holder's", async () => {
+    const w = await setUp(make);
+    await oneSnapshot(w);
+    const other = { ...SNAPSHOT, viewportName: "mobile" };
+    await new SnapshotModel(w.db).create(w.projectId, w.buildId, other);
+
+    const held = new SnapshotModel(w.db, undefined, w.current);
+    const written = await held.create(w.projectId, w.buildId, {
+      ...SNAPSHOT,
+      screenshotPath: "shots/newer.png",
+    });
+
+    const rows = await held.listByBuild(w.buildId);
+    expect(rows).toHaveLength(2);
+    expect(rows.find((row) => row.viewportName === "desktop")?.id).toBe(written.id);
+    // Without a hold nobody may say the row is a leftover: the conflict is an error, as before.
+    await expect(oneSnapshot(w)).rejects.toThrow();
   });
 }

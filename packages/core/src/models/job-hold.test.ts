@@ -6,7 +6,7 @@ import { CaptureJobModel } from "./capture-job.ts";
 import { JobHoldLostError } from "./job-hold-lost.ts";
 import { JobHold, jobHoldOf, rethrowIfAbandoned } from "./job-hold.ts";
 
-jobHoldContractSuite("fake database", () => makeDatabase().db);
+jobHoldContractSuite("fake database", () => makeDatabase().db, { uniqueIndexes: false });
 
 const NOW = "2026-01-01T00:00:00.000Z";
 

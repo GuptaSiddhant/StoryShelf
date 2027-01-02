@@ -104,8 +104,50 @@ export class SnapshotModel {
    * @param buildId - Build ID.
    * @param input - Snapshot creation input.
    * @returns The created snapshot.
+   *
+   * With a hold (#1192), which an insert cannot carry: the lease is read after the insert, once per
+   * story, and a run that lost it removes its own row and stops. A row such a run left in the way of
+   * the holder's is replaced.
    */
   async create(projectId: string, buildId: string, input: SnapshotCreateInput): Promise<Snapshot> {
+    const { hold } = this;
+    if (hold === undefined) return await this.#insert(projectId, buildId, input);
+    const row = await this.#insert(projectId, buildId, input).catch(async (error: unknown) => {
+      await this.#clearTheWay(hold, buildId, input, error);
+      return await this.#insert(projectId, buildId, input);
+    });
+    try {
+      await hold.checkOnce(`snapshot:${input.storyId}`);
+    } catch (error) {
+      await this.db.remove(this.tables.snapshots, row.id);
+      throw error;
+    }
+    return row;
+  }
+
+  /** Remove the row that made an insert fail; rethrows `error` when there is none, and only for the holder. */
+  async #clearTheWay(
+    hold: JobHold,
+    buildId: string,
+    input: SnapshotCreateInput,
+    error: unknown,
+  ): Promise<void> {
+    const { snapshots } = this.tables;
+    const [row] = (await this.db.list(snapshots, {
+      where: and(
+        eq(col(snapshots, "buildId"), buildId),
+        eq(col(snapshots, "storyId"), input.storyId),
+        eq(col(snapshots, "viewportName"), input.viewportName),
+        eq(col(snapshots, "browser"), input.browser ?? DEFAULT_BROWSER),
+      ),
+      limit: 1,
+    })) as unknown as Snapshot[];
+    if (row === undefined) throw error;
+    await hold.check();
+    await this.db.remove(snapshots, row.id);
+  }
+
+  async #insert(projectId: string, buildId: string, input: SnapshotCreateInput): Promise<Snapshot> {
     const now = new Date().toISOString();
     return (await this.db.insert(this.tables.snapshots, {
       id: ulid(),

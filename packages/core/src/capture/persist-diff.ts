@@ -128,7 +128,7 @@ export async function persistMigration(
   change: EnvironmentChange,
 ): Promise<void> {
   const { ctx, capture, viewport, screenshot } = input;
-  const snapshots = new SnapshotModel(ctx.db, ctx.tables);
+  const snapshots = new SnapshotModel(ctx.db, ctx.tables, ctx.hold);
   const diff = await compareMigration(input);
   const compared = diff !== NOT_COMPARED;
   const snapshot = await snapshots.create(ctx.project.id, ctx.build.id, {
@@ -173,7 +173,7 @@ export async function persistDiff(input: BaselineCapture): Promise<void> {
   const { ctx, capture, screenshot, baseline, change } = input;
   const diff = await compareWithBaseline(input);
   const passed = diff.diffPassed === true;
-  const snapshot = await new SnapshotModel(ctx.db, ctx.tables).create(
+  const snapshot = await new SnapshotModel(ctx.db, ctx.tables, ctx.hold).create(
     ctx.project.id,
     ctx.build.id,
     {
