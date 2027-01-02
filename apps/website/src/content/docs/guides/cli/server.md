@@ -67,6 +67,7 @@ storyshelf-server serve [--port 3000] [--watch]   # start the instance; SIGTERM 
 storyshelf-server migrate                         # run the database migrations, then exit
 storyshelf-server purge [--ttl-days 30]           # purge expired builds
 storyshelf-server check-storage [--sample 50]     # read-only: blobs, baseline and snapshot images
+storyshelf-server backup --out <path> [--keep 7]  # SQLite and local storage in one .tar.gz
 storyshelf-server doctor                          # installed packages and peers, module, settings, schema level
 ```
 
@@ -85,6 +86,21 @@ export default defineShelfInstance(
 );
 ```
 
-`storyshelf-server` loads `.env` (the shell's variables win), refuses renamed settings, calls the factory and creates the app for the command. `serve` runs everything; `migrate` sets only the database up; `purge`, `check-storage` and `doctor` run as tools: they never migrate and start no job consumer, timers or replay, so the database must already be at this release's level (`doctor` reports it). A module that exports a constructed app is refused. An optional peer the module imports but you did not install (a database driver, a storage SDK) fails with the package or subpath that needs it, the range and the `npm install` line; `doctor` checks the installed `@storyshelf/*` packages before it imports the module and fails on mixed `@storyshelf/*` versions or a second copy of `@storyshelf/core`. `--entry <file>` or `"storyshelf": { "server": "<file>" }` in `package.json` names the module; without either the usual names are searched. `purge` and `check-storage` run in-process with the instance's admin token (`config.adminToken`, `SHELF_ADMIN_TOKEN`). `storyshelf server serve`, `storyshelf server check-storage` and `storyshelf purge` were removed without a replacement alias.
+`storyshelf-server` loads `.env` (the shell's variables win), refuses renamed settings, calls the factory and creates the app for the command. `serve` runs everything; `migrate` sets only the database up; `purge`, `check-storage`, `backup` and `doctor` run as tools: they never migrate and start no job consumer, timers or replay, so the database must already be at this release's level (`doctor` reports it). A module that exports a constructed app is refused. An optional peer the module imports but you did not install (a database driver, a storage SDK) fails with the package or subpath that needs it, the range and the `npm install` line; `doctor` checks the installed `@storyshelf/*` packages before it imports the module and fails on mixed `@storyshelf/*` versions or a second copy of `@storyshelf/core`. `--entry <file>` or `"storyshelf": { "server": "<file>" }` in `package.json` names the module; without either the usual names are searched. `purge` and `check-storage` run in-process with the instance's admin token (`config.adminToken`, `SHELF_ADMIN_TOKEN`). `storyshelf server serve`, `storyshelf server check-storage` and `storyshelf purge` were removed without a replacement alias.
+
+### `backup`
+
+```bash
+storyshelf-server backup --out /backups --keep 7
+```
+
+Writes the instance's SQLite database and its local storage to one `.tar.gz`, while the server keeps running. The paths come from the instance's own configuration. Any other database or storage is refused: use its own tools, as in [Back up and restore](/guides/backup-restore/).
+
+- `--out` is an existing directory, where the file gets a name with the time in it, or the path of a new file. An existing file is never overwritten, and the archive appears only when it is complete.
+- `--keep <n>` keeps the newest `n` archives in that directory and deletes older ones, only after the new one is complete. It deletes nothing that `backup` did not write. Give each instance a directory of its own.
+- The archive holds password hashes, sessions and encrypted credentials. It is readable by its owner only (`0600`); keep it that way when you copy it. `SHELF_SECRET` is not in it.
+- It holds StoryShelf's stored objects only. Your configuration file, `.env` and anything else you keep in the data directory are left out, and the command names them.
+
+There is no command to restore an archive yet. Until there is, keep following the steps in [Back up and restore](/guides/backup-restore/).
 
 See [Getting started](/guides/getting-started/) for the full init flow and [Configuration](/guides/config/) for env vars.
