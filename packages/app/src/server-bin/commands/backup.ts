@@ -16,7 +16,7 @@ export function humanBytes(bytes: number): string {
 
 /** Say what the archive holds, and what it does not. */
 function report(result: BackupResult, io: Io): void {
-  const { database, storage, vanished, leftOut } = result;
+  const { database, storage, vanished, unknown, leftOut } = result;
   io.out(`Backup written: ${result.path}`);
   io.out(
     `Database ${humanBytes(database.bytes)}, ${storage.files} stored file(s) ${humanBytes(storage.bytes)}`,
@@ -27,6 +27,11 @@ function report(result: BackupResult, io: Io): void {
   if (vanished > 0) {
     io.err(
       `${vanished} stored file(s) were deleted while the backup ran (a purge or a deleted build). Builds removed in that time may be incomplete in this archive.`,
+    );
+  }
+  if (unknown.length > 0) {
+    io.err(
+      `In the archive, although no project in the database has this id: ${unknown.join(", ")}. If this is an old archive directory or something else of yours, move it out of the storage directory, or every backup will hold it.`,
     );
   }
   if (leftOut.length > 0) {

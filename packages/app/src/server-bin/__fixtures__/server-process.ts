@@ -5,9 +5,10 @@ import { fileURLToPath } from "node:url";
 
 const bin = fileURLToPath(new URL("../bin.ts", import.meta.url));
 
-/** `storyshelf-server` in a process of its own, from source. */
-export function spawnBin(...args: string[]): ReturnType<typeof spawn> {
-  return spawn(process.execPath, ["--conditions=source", bin, ...args], {
+/** `storyshelf-server` in a process of its own, from source; `preload` is a module it loads first. */
+export function spawnBin(args: string[], preload?: string): ReturnType<typeof spawn> {
+  const loaded = preload === undefined ? [] : ["--import", preload];
+  return spawn(process.execPath, ["--conditions=source", ...loaded, bin, ...args], {
     stdio: ["ignore", "pipe", "pipe"],
   });
 }
@@ -31,7 +32,7 @@ async function freePort(): Promise<number> {
 
 /** Start `serve` for the instance in `dir` on a free port and wait until it listens. */
 export async function startServerProcess(dir: string): Promise<RunningServer> {
-  const child = spawnBin("serve", "--dir", dir, "--port", String(await freePort()));
+  const child = spawnBin(["serve", "--dir", dir, "--port", String(await freePort())]);
   const exited = once(child, "exit");
   const url = await new Promise<string>((resolve, reject) => {
     let output = "";

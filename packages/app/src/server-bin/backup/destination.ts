@@ -12,7 +12,7 @@ export interface Destination {
 }
 
 /** Top-level storage directories that belong to no project. */
-const SHARED_DIRECTORIES = ["content", "derived"];
+export const SHARED_DIRECTORIES = ["content", "derived"];
 
 async function kindOf(path: string): Promise<"directory" | "other" | "absent"> {
   try {

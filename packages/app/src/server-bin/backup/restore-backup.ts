@@ -6,8 +6,10 @@ import { extractArchive, type Staging } from "./archive-extract.ts";
 import type { DataLocation } from "./data-location.ts";
 import { lockDatabase, type DatabaseLock } from "./database-lock.ts";
 import { archivesInside } from "./destination.ts";
+import { refuseFullDisk } from "./free-space.ts";
 import { readArchiveManifest, type BackupManifest } from "./manifest.ts";
 import { checkSnapshot } from "./snapshot.ts";
+import { printable } from "./storage-key.ts";
 import { readStorageTop } from "./storage-tree.ts";
 import { swapData, type SwapPlan } from "./swap.ts";
 
@@ -69,7 +71,9 @@ async function planDirectories(
   const reserved = reservedNames(location, archives);
   const clash = directories.find((name) => reserved.includes(name));
   if (clash !== undefined) {
-    throw new Error(`The archive's stored directory "${clash}" would replace something else there`);
+    throw new Error(
+      `The archive's stored directory ${printable(clash)} would replace something else there`,
+    );
   }
   return { oldDirectories: old.directories, newDirectories: directories };
 }
@@ -157,8 +161,9 @@ async function withStaging<T>(
  * A failure at any point leaves the old data in place.
  */
 export async function restoreBackup(request: RestoreRequest): Promise<RestoreResult> {
-  await acceptableManifest(request);
+  const manifest = await acceptableManifest(request);
   await mkdir(request.location.storage, { recursive: true });
+  await refuseFullDisk(request.location, manifest);
   const lock = lockDatabase(request.location.database);
   try {
     return await withStaging(

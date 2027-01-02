@@ -119,6 +119,31 @@ describe("backup", () => {
     expect(entries).toEqual(["manifest.json", "database.sqlite", "storage/content/abc"]);
   });
 
+  it("archives a directory it does not know, and names it", async () => {
+    const { dir, dataDir, out } = await instance();
+    store(dataDir, "p1/content/a.png");
+    store(dataDir, "derived/published-gzip/x.gz");
+    store(dataDir, "old-backups/shelf.tar.gz");
+    const { code, stderr } = await backup(dir, "--out", out);
+    expect([code, stderr]).toEqual([
+      0,
+      [expect.stringMatching(/no project in the database has this id: old-backups\. /u)],
+    ]);
+    const { entries } = unpack(join(out, readdirSync(out)[0] ?? ""));
+    expect(entries).toContain("storage/old-backups/shelf.tar.gz");
+  });
+
+  it("refuses a stored file whose name no archive can hold", async () => {
+    const { dir, dataDir, out } = await instance();
+    store(dataDir, "p1/content/a\nb");
+    const { code, stderr } = await backup(dir, "--out", out);
+    expect([code, stderr[0]]).toEqual([
+      1,
+      expect.stringContaining(String.raw`"p1/content/a\nb" has a`),
+    ]);
+    expect(readdirSync(out)).toEqual([]);
+  });
+
   it("rotates with --keep, and only after the new archive is in place", async () => {
     const { dir, dataDir, out } = await instance();
     store(out, "mine.tar.gz");

@@ -10,7 +10,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { gunzipSync, gzipSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
-import { extractArchive, storageKeyOf } from "./archive-extract.ts";
+import { extractArchive } from "./archive-extract.ts";
 import { encodeManifest, type ManifestFacts } from "./manifest.ts";
 import { tarEnd, tarFileHeader, tarPadding } from "./tar-format.ts";
 
@@ -111,11 +111,6 @@ describe("extractArchive", () => {
     const flipped = Buffer.from(whole);
     flipped[flipped.length - 6] = (flipped.at(-6) ?? 0) + 1;
     await expect(extracting(flipped).done).rejects.toThrow(/incorrect data check/u);
-  });
-
-  it("names the key of an ordinary entry", () => {
-    expect(storageKeyOf("storage/p1/builds/b1/größe.js")).toBe("p1/builds/b1/größe.js");
-    expect(() => storageKeyOf("storage/p1/a\0b")).toThrow("not a place");
   });
 });
 

@@ -28,19 +28,29 @@ async function locate(ctx: CommandContext): Promise<DataLocation> {
   }
 }
 
-function report({ manifest, replaced }: RestoreResult, io: Io): void {
+function report({ manifest, schemaRelease, replaced }: RestoreResult, io: Io): void {
   io.out(
     `Restored the backup of ${manifest.createdAt} (release ${manifest.storyshelfVersion}): the database and ${manifest.storage.files} stored file(s)`,
   );
   for (const dir of replaced) {
     io.out(`The old data is in ${dir}. Delete it once you have checked the restored instance.`);
   }
+  if (needsMigration(schemaRelease)) {
+    io.out(
+      `The database is as release ${schemaRelease ?? "unknown"} left it: restore does not migrate. storyshelf-server migrate does, and so does serve when it starts.`,
+    );
+  }
   io.out("Start the server with the SHELF_SECRET of the backup: stored credentials need it.");
+}
+
+/** Whether the restored database has another schema level than this release writes. */
+function needsMigration(schemaRelease: string | null): boolean {
+  return normalizeRelease(schemaRelease) !== normalizeRelease(packageVersion());
 }
 
 /**
  * Run the `check-storage` check on the restored data. An older database may lack columns this release
- * reads until the next boot migrates it: that is said, and is not a failure.
+ * reads until something migrates it: that is said, and is not a failure.
  */
 async function verify(ctx: CommandContext, schemaRelease: string | null): Promise<number> {
   try {
@@ -52,10 +62,10 @@ async function verify(ctx: CommandContext, schemaRelease: string | null): Promis
     printStorageReport(found, ctx.io);
     return problemsIn(found) > 0 ? 1 : 0;
   } catch (error) {
-    const older = normalizeRelease(schemaRelease) !== normalizeRelease(packageVersion());
+    const older = needsMigration(schemaRelease);
     ctx.io.err(
       older
-        ? `The storage check needs a migrated database (this one is from release ${schemaRelease ?? "unknown"}). Start the server, then run storyshelf-server check-storage.`
+        ? "The storage check needs a migrated database. Migrate it, then run storyshelf-server check-storage."
         : `The data is restored, but the storage check failed: ${(error as Error).message}`,
     );
     return older ? 0 : 1;

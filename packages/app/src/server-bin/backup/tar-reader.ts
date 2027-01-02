@@ -3,7 +3,8 @@
  * a device, a directory entry or an unknown extension is refused rather than skipped, because this
  * command never writes one and a reader that guesses can be led outside its directory.
  */
-import { TAR_BLOCK } from "./tar-format.ts";
+import { printable } from "./storage-key.ts";
+import { PAX_FILE_NAME, TAR_BLOCK } from "./tar-format.ts";
 
 /** One file of the archive. Its contents must be read to the end before the next one. */
 export interface TarEntry {
@@ -88,21 +89,45 @@ function parseHeader(block: Buffer): Header {
   return { name: text(block, 0, 100), size: octal(block, 124, 12), type: text(block, 156, 1) };
 }
 
-/** The records of a pax header; only the two this command writes are known. */
-function parsePax(body: Buffer): { path?: string; size?: number } {
-  const found: { path?: string; size?: number } = {};
+/** What a pax header says; only the two records this command writes are known. */
+interface PaxRecords {
+  path?: string;
+  size?: number;
+}
+
+/** Add one record, `<key>=<value>\n`, to what the header said before it. */
+function addRecord(found: PaxRecords, record: string): void {
+  const [, key, value] = /^(?<key>path|size)=(?<value>.+)\n$/su.exec(record) ?? [];
+  if (value === undefined || (key === "size" && !/^\d+$/u.test(value))) {
+    throw damaged("it has a header this command does not write");
+  }
+  if (found[key as keyof PaxRecords] !== undefined) throw damaged("a header says one thing twice");
+  if (key === "path") found.path = value;
+  else found.size = Number(value);
+}
+
+/** The records of a pax header, each `<length> <key>=<value>\n`. */
+function parsePax(body: Buffer): PaxRecords {
+  const found: PaxRecords = {};
   for (let at = 0; at < body.length;) {
     const match = /^(?<length>\d{1,6}) /u.exec(body.toString("latin1", at, at + 8));
     const length = Number(match?.groups?.["length"]);
-    const record = body.toString("utf8", at + (match?.[0].length ?? 0), at + length);
-    const [, key, value] = /^(?<key>path|size)=(?<value>.+)\n$/su.exec(record) ?? [];
-    if (value === undefined || (key === "size" && !/^\d+$/u.test(value)))
-      throw damaged("it has a header this command does not write");
-    if (key === "path") found.path = value;
-    else found.size = Number(value);
+    addRecord(found, body.toString("utf8", at + (match?.[0].length ?? 0), at + length));
     at += length;
   }
   return found;
+}
+
+/**
+ * Apply a pax header to the classic one after it. The writer leaves a fixed value where pax has the
+ * real one; anything else there means that two readers could see two different files.
+ */
+function applyPax(file: Header, pax: PaxRecords): Header {
+  const agrees =
+    (pax.path === undefined || file.name === PAX_FILE_NAME) &&
+    (pax.size === undefined || file.size === 0);
+  if (!agrees) throw damaged("two headers of a file disagree");
+  return { ...file, name: pax.path ?? file.name, size: pax.size ?? file.size };
 }
 
 /** The header of the next file, with its pax header applied; `null` at the end marker. */
@@ -114,8 +139,7 @@ async function nextHeader(reader: ByteReader): Promise<Header | null> {
   if (header.size > MAX_PAX_BYTES) throw damaged("a header is too long");
   const pax = parsePax(await reader.take(header.size));
   await reader.take(paddingOf(header.size));
-  const file = parseHeader(await reader.take(TAR_BLOCK));
-  return { ...file, name: pax.path ?? file.name, size: pax.size ?? file.size };
+  return applyPax(parseHeader(await reader.take(TAR_BLOCK)), pax);
 }
 
 function paddingOf(size: number): number {
@@ -141,7 +165,8 @@ export async function* readTar(source: AsyncIterable<Buffer>): AsyncGenerator<Ta
     const header = await nextHeader(reader);
     if (header === null) break;
     const { name, size, type } = header;
-    if (type !== "0") throw new Error(`The archive holds "${name}", which is not a regular file`);
+    if (type !== "0")
+      throw new Error(`The archive holds ${printable(name)}, which is not a regular file`);
     if (!Number.isSafeInteger(size)) throw damaged("a file has no valid size");
     yield { name, size, contents: reader.stream(size) };
     // oxlint-disable-next-line no-await-in-loop -- as above

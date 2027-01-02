@@ -8,10 +8,10 @@ import {
   DATABASE_ENTRY,
   encodeManifest,
   MANIFEST_MEMBER_BYTES,
-  STORAGE_PREFIX,
   type BackupManifest,
   type ManifestFacts,
 } from "./manifest.ts";
+import { isStorageKey, printable, STORAGE_PREFIX } from "./storage-key.ts";
 import { isGone, storageKeys } from "./storage-tree.ts";
 import { tarEnd, tarFileHeader, tarPadding } from "./tar-format.ts";
 
@@ -59,9 +59,12 @@ async function* tarFile(handle: FileHandle, name: string): AsyncGenerator<Buffer
 }
 
 /** Open a stored file, or `null` when it was removed since it was listed. */
-async function openStored(path: string): Promise<FileHandle | null> {
+async function openStored(storage: string, key: string): Promise<FileHandle | null> {
+  if (!isStorageKey(key)) {
+    throw new Error(`${printable(key)} has a name that no archive can hold. Rename or move it`);
+  }
   try {
-    return await open(path, "r");
+    return await open(join(storage, key), "r");
   } catch (error) {
     if (isGone(error)) return null;
     throw error;
@@ -73,7 +76,7 @@ async function* storageBlocks(input: ArchiveInput, totals: ArchiveTotals): Async
   for (const directory of input.directories) {
     // oxlint-disable-next-line no-await-in-loop -- one stream: files follow each other
     for await (const key of storageKeys(input.storage, directory)) {
-      const handle = await openStored(join(input.storage, key));
+      const handle = await openStored(input.storage, key);
       if (handle === null) {
         totals.vanished += 1;
         continue;

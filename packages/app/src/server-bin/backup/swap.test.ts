@@ -12,18 +12,33 @@ import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { swapData, type SwapPlan } from "./swap.ts";
 
-/** Calls that fail: a rename whose target ends with one of `renames`, or every `link`. */
-const broken = vi.hoisted(() => ({ renames: [] as string[], link: false }));
+/**
+ * Calls that fail: a rename whose target ends with one of `renames`, every `link`, or the one change
+ * to the file system that `countdown` reaches 0 at.
+ */
+const broken = vi.hoisted(() => ({ renames: [] as string[], link: false, countdown: -1 }));
+
+/** Count one change to the file system, and fail the one `countdown` names. */
+function step(): void {
+  broken.countdown -= 1;
+  if (broken.countdown === -1) throw new Error("the disk failed");
+}
 
 vi.mock("node:fs/promises", async (importOriginal) => {
   const actual = await importOriginal<typeof PromisesModule>();
   return {
     ...actual,
+    mkdir: async (...args: Parameters<typeof actual.mkdir>) => {
+      step();
+      return await actual.mkdir(...args);
+    },
     rename: async (from: string, to: string) => {
+      step();
       if (broken.renames.some((end) => to.endsWith(end))) throw new Error(`no rename to ${to}`);
       await actual.rename(from, to);
     },
     link: async (from: string, to: string) => {
+      if (!broken.link) step();
       if (broken.link) throw new Error("no hard links here");
       await actual.link(from, to);
     },
@@ -33,6 +48,7 @@ vi.mock("node:fs/promises", async (importOriginal) => {
 afterEach(() => {
   broken.renames = [];
   broken.link = false;
+  broken.countdown = -1;
 });
 
 function write(path: string, content: string): void {
@@ -108,6 +124,36 @@ describe("swapData", () => {
     expect(tree(root)).toEqual(before);
     expect(existsSync(join(root, "data/.old"))).toBe(false);
     expect(existsSync(join(root, "db/.old"))).toBe(false);
+  });
+
+  it.each([
+    ["with", false, 8],
+    ["without", true, 8],
+  ])("puts everything back at every step, %s hard links", async (_case, noLinks, steps) => {
+    for (let at = 0; at < steps; at += 1) {
+      const { root, ...swap } = plan();
+      const before = tree(root);
+      broken.link = noLinks;
+      broken.countdown = at;
+      // oxlint-disable-next-line no-await-in-loop -- one failing step at a time
+      const outcome = await swapData(swap).then(
+        () => "swapped",
+        (error: unknown) => (error as Error).message,
+      );
+      // Only a failed hard link is not a failure: the file is moved instead.
+      const linkFailed = !noLinks && outcome === "swapped";
+      if (linkFailed) expect(tree(root)).toEqual(SWAPPED);
+      else {
+        expect(outcome).toBe("the disk failed. The old data is back in place");
+        expect(tree(root)).toEqual(before);
+      }
+    }
+    // And no step was missed: past the last one, nothing fails.
+    const { root, ...swap } = plan();
+    broken.link = noLinks;
+    broken.countdown = steps;
+    await swapData(swap);
+    expect(tree(root)).toEqual(SWAPPED);
   });
 
   it("refuses to replace a database that still has a log", async () => {

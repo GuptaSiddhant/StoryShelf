@@ -19,6 +19,7 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { gunzipSync, gzipSync } from "node:zlib";
 import { describe, expect, it, vi } from "vitest";
 // The bin and the instance module import these on demand. Imported here, the app's source graph is
 // transformed when the file is collected, not on the first test's timeout.
@@ -33,7 +34,9 @@ import {
   startServerProcess,
   type RunningServer,
 } from "../__fixtures__/server-process.ts";
+import { lockDatabase } from "../backup/database-lock.ts";
 import { encodeManifest, readArchiveManifest } from "../backup/manifest.ts";
+import { tarEnd, tarFileHeader, tarPadding } from "../backup/tar-format.ts";
 import { runServerBin } from "../main.ts";
 
 // A source run reports 0.0.0, which has no schema level; pin a release so archives carry one.
@@ -106,6 +109,164 @@ function contents(dataDir: string): unknown {
 
 const replacedIn = (dataDir: string): string[] =>
   readdirSync(dataDir).filter((name) => name.startsWith(".storyshelf-"));
+
+/** The old instance's project and files, wherever in the data directory they are now. */
+function oldDataIn(dataDir: string): string[] {
+  const files = readdirSync(dataDir, { recursive: true, withFileTypes: true })
+    .filter((entry) => entry.isFile())
+    .map((entry) => join(entry.parentPath, entry.name));
+  const images = files
+    .filter((path) => /(?:a\.png|shared)$/u.test(path) && !path.includes(".storyshelf-restore-"))
+    .map((path) => readFileSync(path, "utf8"));
+  const projects = files
+    .filter((path) => path.endsWith("/shelf.db"))
+    .flatMap((path) => sql(dirname(path), "SELECT id FROM projects") as { id: string }[])
+    .map(({ id }) => id);
+  const old = [...projects, ...images].filter((value) => value.startsWith("p2"));
+  return [...new Set(old)].toSorted();
+}
+
+/** A module that kills its process instead of making rename number `at`. */
+function killAtRename(dir: string, at: number): string {
+  const file = join(dir, "kill.mjs");
+  const source = `import fs from "node:fs/promises";
+import { syncBuiltinESMExports } from "node:module";
+const { rename } = fs;
+let left = ${at};
+fs.rename = async (from, to) => {
+  if (left === 0) process.kill(process.pid, "SIGKILL");
+  left -= 1;
+  await rename(from, to);
+};
+syncBuiltinESMExports();
+`;
+  write(file, source);
+  return file;
+}
+
+/** One tar member; `type` and `link` make it something else than a file. */
+function member(name: string, body = "x", type = "0", link = ""): Buffer {
+  const content = Buffer.from(body);
+  const header = tarFileHeader({ name, size: content.length, mtimeMs: 0 });
+  const block = header.length - 512;
+  header.write(type, block + 156);
+  header.write(link, block + 157);
+  return Buffer.concat([resum(header, block), content, tarPadding(content.length)]);
+}
+
+/** A pax record of `text`, shorter than 98 bytes. */
+function record(text: string): string {
+  return `${text.length + 4} ${text}\n`;
+}
+
+/** Make the checksum of the header block at `start` right again. */
+function resum(header: Buffer, start: number): Buffer {
+  header.fill(" ", start + 148, start + 156);
+  let sum = 0;
+  for (const byte of header.subarray(start, start + 512)) sum += byte;
+  header.write(`${sum.toString(8).padStart(6, "0")}\0 `, start + 148);
+  return header;
+}
+
+/** Why each of the archives below is refused. */
+const REFUSALS: Record<string, string> = {
+  absolute: "not a place",
+  "absolute below storage": "not a place",
+  "parent directory": "not a place",
+  backslashes: "not a place",
+  "drive letter": "not a place",
+  "control character": "not a place",
+  duplicate: "EEXIST",
+  "second database": "not a place",
+  symlink: "not a regular file",
+  "hard link": "not a regular file",
+  device: "not a regular file",
+  directory: "not a regular file",
+  "pax path beside another name": "headers of a file disagree",
+  "pax size beside another size": "headers of a file disagree",
+  "pax path said twice": "one thing twice",
+  "two pax headers": "headers of a file disagree",
+  "oversized pax header": "header is too long",
+  "pax link": "does not write",
+  "more files than it says": "more stored files",
+  "gzip bomb": "goes on after its end",
+  "no end": "ends too early",
+  "data after the end": "goes on after its end",
+};
+
+/** Archives that are right but for one thing, made from the good one's database; name to file. */
+function hostileArchives(good: string): Record<string, string> {
+  const tar = gunzipSync(readFileSync(good));
+  const databaseAt = tar.indexOf("database.sqlite\0");
+  const databaseEnd =
+    databaseAt +
+    512 +
+    Number.parseInt(tar.toString("latin1", databaseAt + 124, databaseAt + 135), 8);
+  const head = tar.subarray(0, databaseEnd);
+  const gigabyte = 1024 ** 3;
+  const pax = (records: string): Buffer => member("pax-header", records, "x");
+  const long = "l".repeat(150);
+  const bodies: Record<string, Buffer[]> = {
+    // The control: made the same way, with nothing wrong.
+    harmless: [member("storage/p1/x"), member(`storage/p1/${long}`)],
+    absolute: [member("/p1/x")],
+    "absolute below storage": [member("storage//p1/x")],
+    "parent directory": [member("storage/p1/../../../x")],
+    backslashes: [member("storage/p1/..\\..\\x")],
+    "drive letter": [member("storage/C:/x")],
+    "control character": [member("storage/p1/\u001B[2Jx")],
+    duplicate: [member("storage/p1/x"), member("storage/p1/x")],
+    "second database": [member("database.sqlite")],
+    symlink: [member("storage/p1/x", "", "2", "/etc")],
+    "hard link": [member("storage/p1/x", "", "1", "/etc/passwd")],
+    device: [member("storage/p1/x", "", "3")],
+    directory: [member("storage/p1/x", "", "5")],
+    "pax path beside another name": [pax(record("path=storage/p1/y")), member("storage/p1/x")],
+    "pax size beside another size": [pax(record("size=10")), member("storage/p1/x")],
+    "pax path said twice": [pax(record("path=storage/p1/y").repeat(2)), member("pax-file")],
+    "two pax headers": [
+      pax(record("size=10")),
+      pax(record("path=storage/p1/y")),
+      member("pax-file", ""),
+    ],
+    "oversized pax header": [pax("x".repeat(70_000)), member("storage/p1/x")],
+    "pax link": [pax(record("linkpath=/etc/")), member("storage/p1/x")],
+    "more files than it says": [
+      member("storage/p1/x"),
+      member(`storage/p1/${long}`),
+      member("storage/p1/z"),
+    ],
+    "gzip bomb": [member("storage/p1/x"), Buffer.alloc(gigabyte / 4)],
+    "no end": [member("storage/p1/x")],
+    "data after the end": [member("storage/p1/x"), tarEnd(), member("storage/p1/y")],
+  };
+  const out = mkdtempSync(join(tmpdir(), "storyshelf-hostile-"));
+  const files = Object.entries(bodies).map(([name, body], index) => {
+    const end = name === "no end" || name === "data after the end" ? [] : [tarEnd()];
+    const file = join(out, `${index}.tar.gz`);
+    const count = Math.min(2, body.length);
+    const facts = {
+      complete: true,
+      createdAt: NOW,
+      storyshelfVersion: "1.2.3",
+      schemaRelease: "1.2.3",
+      database: { bytes: databaseEnd - databaseAt - 512 },
+      storage: { files: count, bytes: count },
+    };
+    const rest = gzipSync(
+      Buffer.concat([
+        head.subarray(databaseAt),
+        tarPadding(databaseEnd - databaseAt),
+        ...body,
+        ...end,
+      ]),
+      { level: 1 },
+    );
+    writeFileSync(file, Buffer.concat([encodeManifest(facts), rest]));
+    return [name, file] as const;
+  });
+  return Object.fromEntries(files);
+}
 
 describe("restore", () => {
   it("fills an empty instance, and says the data needs its secret", async () => {
@@ -237,7 +398,14 @@ describe("restore", () => {
     const target = instanceDir();
     const result = await run("restore", target.dir, "--from", archive);
     expect(result.code).toBe(0);
-    expect(result.stderr).toEqual([expect.stringMatching(/from release 1\.1\.0\)\. Start the/u)]);
+    expect(result.stderr).toEqual([expect.stringMatching(/needs a migrated database\. Migrate/u)]);
+    expect(result.stdout).toContain(
+      "The database is as release 1.1.0 left it: restore does not migrate. storyshelf-server migrate does, and so does serve when it starts.",
+    );
+    // Not touched: the schema and its level are the archive's.
+    expect(sql(target.dataDir, "SELECT version FROM schema_meta")).toEqual([{ version: "1.1.0" }]);
+    expect((await run("migrate", target.dir)).code).toBe(0);
+    expect((await run("check-storage", target.dir)).code).toBe(0);
   });
 
   it("exits 1 when the restored database names files that are missing", async () => {
@@ -274,6 +442,52 @@ export default defineShelfInstance(async () => {
     expect([text.code, text.stderr[0]]).toEqual([1, expect.stringMatching(/not a StoryShelf/u)]);
     expect((await run("restore", dir, "--from", `${archive}.nope`)).code).toBe(1);
   });
+
+  it("leaves the old data untouched whatever a hostile archive holds", async () => {
+    const good = await backup((await instance("p1")).dir);
+    const target = await instance("p2");
+    const before = contents(target.dataDir);
+    const { harmless = "", ...hostile } = hostileArchives(good);
+    for (const [name, archive] of Object.entries(hostile)) {
+      // oxlint-disable-next-line no-await-in-loop -- one archive at a time over the same instance
+      const { code, stderr } = await run("restore", target.dir, "--from", archive, "--force");
+      expect([name, code, stderr[0]]).toEqual([
+        name,
+        1,
+        expect.stringContaining(REFUSALS[name] ?? "a reason"),
+      ]);
+      expect([name, contents(target.dataDir)]).toEqual([name, before]);
+    }
+    expect((await run("restore", target.dir, "--from", harmless, "--force")).code).toBe(0);
+  });
+
+  it("loses nothing when it is killed in the middle of the swap, and can be run again", async () => {
+    const archive = await backup((await instance("p1")).dir);
+    // Old `content` and `p2` move out, new `content` and `p1` move in, then the database.
+    const targets: { dir: string; dataDir: string }[] = [];
+    // oxlint-disable-next-line no-await-in-loop -- one instance at a time in this process
+    while (targets.length < 5) targets.push(await instance("p2"));
+    const killed = targets.map(async ({ dir, dataDir }, at) => {
+      const child = spawnBin(
+        ["restore", "--dir", dir, "--from", archive, "--force"],
+        killAtRename(dir, at),
+      );
+      child.stdout?.resume();
+      child.stderr?.resume();
+      const [, signal] = (await once(child, "exit")) as [number | null, string | null];
+      expect(signal).toBe("SIGKILL");
+      return { dir, dataDir };
+    });
+    for (const { dir, dataDir } of await Promise.all(killed)) {
+      expect(oldDataIn(dataDir)).toEqual(["p2", "p2 image", "p2 shared"]);
+      // oxlint-disable-next-line no-await-in-loop -- one instance at a time in this process
+      const again = await run("restore", dir, "--from", archive, "--force");
+      expect([again.code, again.stderr]).toEqual([0, []]);
+      expect(sql(dataDir, "SELECT id FROM projects")).toEqual([{ id: "p1" }]);
+      expect(readFileSync(join(dataDir, "content/shared"), "utf8")).toBe("p1 shared");
+      expect(oldDataIn(dataDir)).toEqual(["p2", "p2 image", "p2 shared"]);
+    }
+  }, 60_000);
 
   it("says what to do about a damaged database", async () => {
     const archive = await backup((await instance("p1")).dir);
@@ -385,6 +599,16 @@ describe("backup and restore of a running server", () => {
     expect((await run("restore", source.dir, "--from", archive, "--force")).code).toBe(0);
   }, 90_000);
 
+  it("keeps a server from starting while it runs", async () => {
+    const { dir, dataDir } = await instance("p1");
+    // What `restore` holds from before it unpacks until after the swap.
+    const lock = lockDatabase(join(dataDir, "shelf.db"));
+    await expect(startServerProcess(dir)).rejects.toThrow("database is locked");
+    lock.release();
+    const server = await startServerProcess(dir);
+    await server.stop();
+  }, 30_000);
+
   it("can restore over a server that was killed", async () => {
     const source = await instance("p1");
     const archive = await backup(source.dir);
@@ -403,7 +627,7 @@ describe("restore of a large archive", () => {
     const target = await instance("p2");
     const before = contents(target.dataDir);
 
-    const child = spawnBin("restore", "--dir", target.dir, "--from", archive, "--force");
+    const child = spawnBin(["restore", "--dir", target.dir, "--from", archive, "--force"]);
     const errors: string[] = [];
     child.stderr?.on("data", (chunk: Buffer) => errors.push(chunk.toString()));
     child.stdout?.resume();

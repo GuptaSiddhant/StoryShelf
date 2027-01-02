@@ -15,6 +15,9 @@ export interface TarFile {
   mtimeMs: number;
 }
 
+/** What the classic header is called when the pax header before it has the real name. */
+export const PAX_FILE_NAME = "pax-file";
+
 const NAME_BYTES = 100;
 const MAX_CLASSIC_SIZE = 0o77777777777;
 const ASCII = /^[\u0020-\u007E]+$/u;
@@ -69,7 +72,7 @@ export function tarFileHeader(file: TarFile): Buffer {
     headerBlock(
       {
         // Readers take both from the pax header; these only keep the classic fields valid.
-        name: longName ? "pax-file" : file.name,
+        name: longName ? PAX_FILE_NAME : file.name,
         size: largeSize ? 0 : file.size,
         mtimeMs: file.mtimeMs,
       },

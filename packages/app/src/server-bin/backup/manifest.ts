@@ -15,8 +15,6 @@ import { TAR_BLOCK, tarFileHeader } from "./tar-format.ts";
 export const MANIFEST_ENTRY = "manifest.json";
 /** The database snapshot's name in the archive. */
 export const DATABASE_ENTRY = "database.sqlite";
-/** The prefix of every stored object in the archive; the rest of the name is its storage key. */
-export const STORAGE_PREFIX = "storage/";
 
 const FORMAT = "storyshelf-backup";
 const FORMAT_VERSION = 1;

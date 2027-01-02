@@ -1,7 +1,7 @@
 /** Unpack a backup archive into empty staging directories, checking everything it claims. */
 import { createReadStream } from "node:fs";
 import { mkdir, open } from "node:fs/promises";
-import { dirname, join, sep } from "node:path";
+import { dirname, join } from "node:path";
 import { pipeline } from "node:stream/promises";
 import { createGunzip } from "node:zlib";
 import {
@@ -9,9 +9,9 @@ import {
   MANIFEST_BYTES,
   MANIFEST_ENTRY,
   parseManifest,
-  STORAGE_PREFIX,
   type BackupManifest,
 } from "./manifest.ts";
+import { storageKeyOf } from "./storage-key.ts";
 import { readTar, type TarEntry } from "./tar-reader.ts";
 
 /** Where to unpack. Nothing outside is written. */
@@ -20,22 +20,6 @@ export interface Staging {
   database: string;
   /** An existing, empty directory for the stored objects. */
   storage: string;
-}
-
-/**
- * The storage key an entry names. Refuses a name that is not a plain path below a top-level storage
- * directory: absolute, with `..`, `.` or empty parts, or at a place a backup never takes from.
- */
-export function storageKeyOf(name: string): string {
-  const key = name.slice(STORAGE_PREFIX.length);
-  const parts = key.split("/");
-  const plain = parts.every((part) => part !== "" && part !== "." && part !== "..");
-  const portable = !key.includes("\0") && (sep === "/" || !/[\\:]/u.test(key));
-  const stored = parts.length > 1 && !key.startsWith(".") && parts[0] !== "lost+found";
-  if (!name.startsWith(STORAGE_PREFIX) || !plain || !portable || !stored) {
-    throw new Error(`The archive holds "${name}", which is not a place for stored files`);
-  }
-  return key;
 }
 
 /** Write an entry to a new file; one that exists is an entry listed twice. Returns when it is closed. */

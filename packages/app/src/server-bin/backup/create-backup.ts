@@ -7,6 +7,7 @@ import {
   archivesInside,
   refuseExisting,
   refuseStorageDirectory,
+  SHARED_DIRECTORIES,
   type Destination,
 } from "./destination.ts";
 import { snapshotDatabase } from "./snapshot.ts";
@@ -26,6 +27,11 @@ export interface BackupRequest {
 /** A finished backup. */
 export interface BackupResult extends ArchiveTotals {
   path: string;
+  /**
+   * Top-level directories that were archived but belong to no project in the snapshot: a project
+   * created since, or something that is not StoryShelf's.
+   */
+  unknown: string[];
   /** Top-level entries of the storage directory that are not storage and not StoryShelf's own. */
   leftOut: string[];
 }
@@ -61,6 +67,12 @@ async function publish(file: string, destination: Destination): Promise<string> 
   return path;
 }
 
+/** The directories that are neither shared nor a project's. */
+function unknownDirectories(directories: string[], projectIds: readonly string[]): string[] {
+  const known = new Set([...SHARED_DIRECTORIES, ...projectIds]);
+  return directories.filter((name) => !known.has(name));
+}
+
 /** Snapshot and archive into `work`, a private directory; returns the archive's path and contents. */
 async function buildArchive(
   request: BackupRequest,
@@ -81,7 +93,12 @@ async function buildArchive(
     facts: { createdAt, storyshelfVersion: release, schemaRelease },
     ...(signal === undefined ? {} : { signal }),
   });
-  return { ...totals, file, leftOut: top.others.filter((n) => !isKnown(n, location, archives)) };
+  return {
+    ...totals,
+    file,
+    unknown: unknownDirectories(top.directories, projectIds),
+    leftOut: top.others.filter((name) => !isKnown(name, location, archives)),
+  };
 }
 
 /**
