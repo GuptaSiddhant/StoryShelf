@@ -298,7 +298,8 @@ describe("git channel status fan-out", () => {
     const app = createShelfApp({
       database: db,
       storage,
-      testing: { runner, concurrency: 1 },
+      // The build fails on the last attempt only, so this one is the last.
+      testing: { runner, concurrency: 1, retries: 0 },
       config: {
         scratchDir,
         secret: "test-secret-of-at-least-32-characters",

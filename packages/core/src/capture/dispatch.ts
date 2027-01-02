@@ -24,7 +24,7 @@ import { leaseProgress, type CaptureProgress } from "./progress.ts";
 import { executeCaptureShard } from "./shards/execute.ts";
 import type { FinalSummary } from "./shards/reduce.ts";
 import { hasApprovedBuildForSha } from "./skip-checks.ts";
-import { SignedUrlLifetimeError } from "./token-chunks.ts";
+import { isRetried, SignedUrlLifetimeError } from "./token-chunks.ts";
 
 /** Build the queue's job runner: post pending, apply skip rules, capture, report. */
 export function createDispatchJob(
@@ -217,6 +217,7 @@ async function finishUnlessSharded(ctx: JobContext, summary: CaptureSummary): Pr
 
 async function runAndReport(ctx: JobContext, job: CaptureDispatchJob): Promise<void> {
   const { deps, build } = ctx;
+  const final = isFinalDelivery(deps, job);
   await new CaptureAttemptModel(deps.db, deps.tables).markRunning(ctx.attempt.id);
   await emitAttemptLog(ctx.recordLog, deps.logger, "info", "capture started", {
     buildId: build.id,
@@ -234,24 +235,35 @@ async function runAndReport(ctx: JobContext, job: CaptureDispatchJob): Promise<v
           projectId: ctx.project.id,
         },
         recordLog: ctx.recordLog,
+        final,
         progress: ctx.progress,
       },
       deps.jobOptions,
     );
     await finishUnlessSharded(ctx, summary);
   } catch (error: unknown) {
-    await reportFailure(ctx, error);
+    await reportFailure(ctx, error, final);
   }
 }
 
-/** Record a failed run, then rethrow so the job is redelivered, unless another try cannot help. */
-async function reportFailure(ctx: JobContext, error: unknown): Promise<void> {
+/** Whether the queue will not deliver this job again if it fails now. */
+function isFinalDelivery(deps: DispatchDeps, job: CaptureDispatchJob): boolean {
+  return (job.attempts ?? 0) >= (deps.maxRetries ?? 0);
+}
+
+/**
+ * Record a failed run, then rethrow so the job is redelivered, unless another try cannot help. A
+ * run that will be retried closes only its own attempt: the build has not failed yet, so its state
+ * is not reported either.
+ */
+async function reportFailure(ctx: JobContext, error: unknown, final: boolean): Promise<void> {
   const { deps, build } = ctx;
   if (error instanceof JobAbortedError) {
     // Abandoned at its deadline: a redelivery owns the build now, so this run writes no status.
     throw error;
   }
   await finishAttempt(ctx, "failed", errorText(error));
+  if (isRetried(error, final)) throw error;
   await deps.buildState.request(build.id);
   if (error instanceof SignedUrlLifetimeError) {
     // A configuration problem: another delivery would fail the same way. The build is failed.
@@ -287,7 +299,7 @@ async function runShardJob(
   job: CaptureDispatchJob & { shard: string },
   lease?: JobLease,
 ): Promise<void> {
-  const final = (job.attempts ?? 0) >= (deps.maxRetries ?? 0);
+  const final = isFinalDelivery(deps, job);
   await executeCaptureShard(
     {
       buildId: job.buildId,

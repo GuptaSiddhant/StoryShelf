@@ -61,7 +61,8 @@ queues a slot loop with the idle backoff of 250 ms doubling to 5 s for queues th
 once). A failing job is requeued with delay `1000 ms * 2^attempts` (capped at 30 s) until its last
 attempt (a handler may state its own `backoff`, and a job its own `maxAttempts`), `attempt >= maxAttempts` for the database queue (`attempts >= maxRetries` for queues that
 only count deliveries), then nacked without requeue so it ends `failed`; the constants live in
-`consumer/retry.ts`. The lease is kept by heartbeat and progress (`keepJobLease`): a lost lease or a `cancelled`
+`consumer/retry.ts`. A failed attempt that will be retried closes only its own attempt row: the build keeps its
+state (`capturing`) and no status is sent, in one piece as in shards; the last attempt fails the build. The lease is kept by heartbeat and progress (`keepJobLease`): a lost lease or a `cancelled`
 reading stops the run through `runner.cancel(buildId, shard)`; a lost lease writes nothing (the
 new holder settles the job), a cancel ends the job `cancelled`. `stop()` (SIGTERM) stops polling
 and waits for the jobs in flight. `stop({ graceMs })` bounds that wait (#912, `consumer/shutdown.ts`):

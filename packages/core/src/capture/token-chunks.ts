@@ -38,6 +38,11 @@ export class SignedUrlLifetimeError extends Error {
   override readonly name = "SignedUrlLifetimeError";
 }
 
+/** Whether the queue delivers a run again after `error`: it has retries left, and one can help. */
+export function isRetried(error: unknown, final: boolean | undefined): boolean {
+  return final === false && !(error instanceof SignedUrlLifetimeError);
+}
+
 /** Render the pass, minting a fresh signed URL for each slice; results are concatenated. */
 export async function renderInSlices(input: SliceInput): Promise<RenderResult> {
   const slices = slicesOf(input);

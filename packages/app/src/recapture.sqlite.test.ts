@@ -141,17 +141,17 @@ async function world(mode: { sharded: boolean }) {
       runner: fakeRunner(renders),
       scratchDir: join(dir, "scratch"),
       logger,
-      maxRetries: 0,
+      maxRetries: 2,
       shardSize: mode.sharded ? 2 : undefined,
       enqueue: async (job) => {
         shards.push(job.shard);
         await Promise.resolve();
       },
     });
-  const run = async (id: string, on: DatabaseAdapter = db, shard?: string) => {
+  const run = async (id: string, on: DatabaseAdapter = db, shard?: string, attempts = 2) => {
     const generation = (await builds.get(id))?.captureGeneration ?? 0;
     await handler(on).run(
-      { buildId: id, shard, attempts: 0, data: { generation } },
+      { buildId: id, shard, attempts, data: { generation } },
       { logger, touch: () => {}, signal: new AbortController().signal },
     );
   };
@@ -197,6 +197,7 @@ async function world(mode: { sharded: boolean }) {
     newBuild,
     renders,
     shards,
+    run,
     drainShards,
     deliver,
     retry,
@@ -369,6 +370,29 @@ describe.each([
 });
 
 describe("capturing a build again in one piece", () => {
+  it("ends approved when the first attempt throws and its retry succeeds", async () => {
+    const w = await world({ sharded: false });
+    w.renders.before = async () => await Promise.reject(new Error("browser crashed"));
+    await expect(w.run(w.build.id, w.db, undefined, 0)).rejects.toThrow("browser crashed");
+    expect((await w.builds.get(w.build.id))?.status).toBe("capturing");
+    w.renders.before = undefined;
+    await w.run(w.build.id, w.db, undefined, 1);
+    expect(await w.builds.get(w.build.id)).toMatchObject({ status: "approved", snapshotCount: 5 });
+    const attempts = await new CaptureAttemptModel(w.db).listByBuild(w.build.id);
+    expect(attempts.map((attempt) => attempt.status)).toEqual(["failed", "completed"]);
+  });
+
+  it("stays cancelled when the cancel lands between an attempt and its retry", async () => {
+    const w = await world({ sharded: false });
+    w.renders.before = async () => await Promise.reject(new Error("browser crashed"));
+    await expect(w.run(w.build.id, w.db, undefined, 0)).rejects.toThrow("browser crashed");
+    await w.builds.setStatus(w.build.id, "cancelled");
+    w.renders.before = undefined;
+    await w.run(w.build.id, w.db, undefined, 1);
+    expect(await w.builds.get(w.build.id)).toMatchObject({ status: "cancelled" });
+    expect(await w.rowsOf(w.build.id)).toEqual([]);
+  });
+
   it("leaves the earlier result readable when the retry never gets to store", async () => {
     const w = await world({ sharded: false });
     await w.deliver(w.build.id);
