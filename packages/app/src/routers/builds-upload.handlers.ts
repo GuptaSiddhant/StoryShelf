@@ -254,24 +254,15 @@ async function storeMultipart(projectId: string, buildId: string, form: FormData
   await recordUses(projectId, buildId, files, sizes);
 }
 
-/** Store one file sent with `PUT`-style semantics: the hash travels in `x-content-hash`. */
-async function storeSingle(projectId: string, buildId: string, req: HonoRequest): Promise<void> {
-  const hash = req.header("x-content-hash") ?? "";
-  refuseInvalidHash(hash);
-  const buffer = Buffer.from(await req.arrayBuffer());
-  refuseMismatch(hash, buffer);
-  await writeContent(buildId, hash, buffer);
-  await recordUses(projectId, buildId, [{ hash }], new Map([[hash, buffer.length]]));
-}
-
-/** Store the content of a build: a multipart form of files, or a single file with a hash header. */
+/** Store the content of a build: a multipart form of files. */
 export async function storeContentUpload(
   projectId: string,
   buildId: string,
   req: HonoRequest,
 ): Promise<void> {
-  const contentType = req.header("content-type") ?? "";
-  await (contentType.includes("multipart/")
-    ? storeMultipart(projectId, buildId, await req.formData())
-    : storeSingle(projectId, buildId, req));
+  // The route refuses another content type itself; a request with no body and no type gets here.
+  if (!(req.header("content-type") ?? "").includes("multipart/")) {
+    throw new HTTPException(415, { message: "Unsupported Media Type" });
+  }
+  await storeMultipart(projectId, buildId, await req.formData());
 }

@@ -56,5 +56,5 @@ export class ZipLimitError extends Error {
 /** Message of the 413 an over-limit zip gets on a host with no `publish` consumer. */
 export const FILE_BY_FILE_HINT =
   "Zip is larger than the inline publish limit and this host runs no publish consumer. " +
-  "Upload the Storybook file by file instead: POST /dedup, then PUT /content, then POST /manifest " +
+  "Upload the Storybook file by file instead: POST /dedup, then POST /content, then POST /manifest " +
   "(the storyshelf CLI does this when it is given a directory).";

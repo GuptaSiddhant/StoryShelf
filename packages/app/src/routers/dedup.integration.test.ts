@@ -378,17 +378,14 @@ describe("content hashes are validated before they become storage keys", () => {
     expect([...objects.keys()]).toEqual(keysBefore);
   });
 
-  it.each(BAD_HASHES)(
-    "a single-file upload with the X-Content-Hash %j writes nothing (the route takes multipart only)",
-    async (hash) => {
+  it.each([
+    ["a body", { headers: { "content-type": "application/octet-stream" }, body: "evil" }],
+    ["no body and no content type", {}],
+  ])(
+    "answers 415 to content that is not multipart, with %s, and writes nothing",
+    async (_, init) => {
       const { app, calls, objects, keysBefore } = await seedUploadTarget();
-      const res = await app.request(`${BASE}/content`, {
-        method: "POST",
-        headers: { "x-content-hash": hash, "content-type": "application/octet-stream" },
-        body: "evil",
-      });
-      // The OpenAPI body schema refuses anything but multipart before the handler runs; the
-      // handler's own check on that header (and `contentKey`) is a second line behind it.
+      const res = await app.request(`${BASE}/content`, { method: "POST", ...init });
       expect(res.status).toBe(415);
       for (const spy of calls) expect(spy).not.toHaveBeenCalled();
       expect([...objects.keys()]).toEqual(keysBefore);

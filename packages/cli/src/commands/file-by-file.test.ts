@@ -10,7 +10,7 @@ import { runUpload } from "./upload.ts";
 
 const HINT =
   "Zip is larger than the inline publish limit and this host runs no publish consumer. " +
-  "Upload the Storybook file by file instead: POST /dedup, then PUT /content, then POST /manifest";
+  "Upload the Storybook file by file instead: POST /dedup, then POST /content, then POST /manifest";
 
 const sha = (text: string): string => createHash("sha256").update(text).digest("hex");
 

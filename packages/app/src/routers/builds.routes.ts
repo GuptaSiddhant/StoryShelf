@@ -107,7 +107,7 @@ export const uploadZipRoute = createRoute({
     413: {
       content: { "application/json": { schema: errorSchema } },
       description:
-        "Upload exceeds the configured size limit, or the zip is over the inline limit and this host (serverless) runs no publish consumer: upload file by file instead (POST /dedup, PUT /content, POST /manifest)",
+        "Upload exceeds the configured size limit, or the zip is over the inline limit and this host (serverless) runs no publish consumer: upload file by file instead (POST /dedup, POST /content, POST /manifest)",
     },
     ...badRequest,
     ...forbiddenResponse,
@@ -151,7 +151,7 @@ export const contentUploadRoute = createRoute({
   tags: ["Builds"],
   summary: "Upload build content",
   description:
-    "File-by-file upload, step 2: store the missing files content-addressed (multipart, or one file with an X-Content-Hash header). In a multipart body each field is named by the SHA-256 of its file. When /dedup lists `gzip`, a file may instead be sent gzip-compressed in a field named `gzip:<hash>`, the hash still that of the original bytes; the compressed files of one request may expand to 64 MiB in all.",
+    "File-by-file upload, step 2: store the missing files content-addressed. In the multipart body each field is named by the SHA-256 of its file. When /dedup lists `gzip`, a file may instead be sent gzip-compressed in a field named `gzip:<hash>`, the hash still that of the original bytes; the compressed files of one request may expand to 64 MiB in all.",
   path: "/api/v1/projects/{slug}/builds/{buildId}/content",
   request: {
     params: z.object({ slug: z.string(), buildId: z.string() }),
