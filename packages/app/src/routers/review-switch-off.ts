@@ -10,7 +10,7 @@ import { getStore } from "../store.ts";
  * build's git channels are asked to show its new state. Returns the number of builds accepted.
  */
 export async function runSwitchOffPass(before: Project, after: Project): Promise<number> {
-  if (before.reviewEnabled === false || after.reviewEnabled !== false) {
+  if (!before.reviewEnabled || after.reviewEnabled) {
     return 0;
   }
   const accepted = await acceptPendingWithoutWork(getStore().db, after.id);

@@ -6,12 +6,13 @@ import {
   isBaselineDrifted,
   type BaselineStatus,
 } from "@storyshelf/core/models";
-import type { Build, Project, Snapshot } from "@storyshelf/core/schema";
+import type { Build, Project } from "@storyshelf/core/schema";
 import { HTTPException } from "hono/http-exception";
+import type { ListedSnapshot } from "../listed-snapshot.ts";
 import { getStore } from "../store.ts";
 
 /** Whether a snapshot is awaiting a review decision. */
-export function isOpenSnapshot(snapshot: Pick<Snapshot, "status">): boolean {
+export function isOpenSnapshot(snapshot: Pick<ListedSnapshot, "status">): boolean {
   return snapshot.status === "new" || snapshot.status === "changed";
 }
 
@@ -19,7 +20,7 @@ export function isOpenSnapshot(snapshot: Pick<Snapshot, "status">): boolean {
 export async function snapshotBaselineStatus(
   project: Pick<Project, "id" | "gitDefaultBranch">,
   build: Pick<Build, "gitBranch">,
-  snapshot: Snapshot,
+  snapshot: ListedSnapshot,
 ): Promise<BaselineStatus> {
   const baselines = new BaselineModel(getStore().db);
   const current = await baselines.resolve(
@@ -37,7 +38,7 @@ export async function snapshotBaselineStatus(
 export async function findDriftedSnapshots(
   project: Pick<Project, "id" | "gitDefaultBranch">,
   build: Pick<Build, "gitBranch">,
-  snapshots: Snapshot[],
+  snapshots: ListedSnapshot[],
 ): Promise<Map<string, BaselineStatus>> {
   const open = snapshots.filter((snapshot) => isOpenSnapshot(snapshot));
   const statuses = await Promise.all(
@@ -76,7 +77,7 @@ export function baselineChanged(snapshotId: string, status: BaselineStatus): HTT
 export async function assertBaselineCurrent(
   project: Pick<Project, "id" | "gitDefaultBranch">,
   build: Pick<Build, "gitBranch">,
-  snapshot: Snapshot,
+  snapshot: ListedSnapshot,
   force: boolean,
 ): Promise<void> {
   if (!isOpenSnapshot(snapshot)) {
@@ -113,7 +114,7 @@ export interface BaselineView {
 export async function loadBaselineView(
   project: Pick<Project, "id" | "gitDefaultBranch">,
   build: Pick<Build, "gitBranch" | "isDefault">,
-  snapshots: Snapshot[],
+  snapshots: ListedSnapshot[],
 ): Promise<BaselineView> {
   const baselines = new BaselineModel(getStore().db);
   const map = await baselines.loadFor(project.id, build.gitBranch, project.gitDefaultBranch, [

@@ -18,7 +18,8 @@ export interface SnapshotEnvironment {
  * matches the components are unknown, never taken from the baseline being replaced.
  */
 export function snapshotEnvironment(
-  snapshot: Pick<Snapshot, "infraHash" | "envChange" | "comparisonMetadata">,
+  snapshot: Pick<Snapshot, "infraHash" | "envChange"> &
+    Partial<Pick<Snapshot, "comparisonMetadata">>,
 ): SnapshotEnvironment {
   const infraHash = snapshot.infraHash ?? null;
   const reference = parseComparisonReference(snapshot.comparisonMetadata);

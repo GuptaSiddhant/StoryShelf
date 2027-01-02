@@ -1,6 +1,7 @@
 import { LabelModel } from "@storyshelf/core/models";
 import type { Build } from "@storyshelf/core/schema";
 import type { Project } from "@storyshelf/core/schema";
+import { BUILD_ROW_DEFAULTS, PROJECT_ROW_DEFAULTS } from "@storyshelf/core/test-helpers";
 import { makeDatabase, makeStorage } from "@storyshelf/core/test-helpers";
 import { pino } from "pino";
 import { describe, expect, it, vi } from "vitest";
@@ -9,6 +10,7 @@ const silentLogger = pino({ level: "silent" });
 
 describe("Label-driven build resolution", () => {
   const mockProject: Project = {
+    ...PROJECT_ROW_DEFAULTS,
     id: "p1",
     name: "Test Project",
     slug: "test-project",
@@ -25,6 +27,7 @@ describe("Label-driven build resolution", () => {
   };
 
   const mockBuild: Build = {
+    ...BUILD_ROW_DEFAULTS,
     id: "b1",
     projectId: "p1",
     gitSha: "sha-1",
@@ -143,6 +146,7 @@ describe("Label-driven build resolution", () => {
 
 describe("PATCH label-type endpoint", () => {
   const localProject: Project = {
+    ...PROJECT_ROW_DEFAULTS,
     id: "p1",
     name: "Test Project",
     slug: "test-project",

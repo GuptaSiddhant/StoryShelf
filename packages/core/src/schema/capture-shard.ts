@@ -1,3 +1,5 @@
+import type { InferRow } from "../db/define-table.ts";
+import type { captureShards } from "../db/tables/capture.ts";
 /** What a row of `capture_shards` is: a stage of a sharded capture, or the claim that finalizes it. */
 export type CaptureShardKind = "plan" | "render" | "finalize";
 
@@ -10,22 +12,4 @@ export type CaptureShardStatus = "pending" | "running" | "done" | "failed";
  * claim that makes exactly one worker finish the build. `(buildId, kind, ordinal)` is unique, so
  * inserting a row is an atomic claim on every database.
  */
-export interface CaptureShard {
-  id: string;
-  projectId: string;
-  buildId: string;
-  kind: CaptureShardKind;
-  ordinal: number;
-  status: CaptureShardStatus;
-  /** Attempt row the build's log history and result belong to (plan row only). */
-  attemptId: string | null;
-  /** JSON: the stories and engines of a render shard, or the plan's settings. */
-  payload: string | null;
-  /** JSON outcome once the stage ended (failed, flaky and a11y story ids, counts, duration). */
-  result: string | null;
-  error: string | null;
-  startedAt: string | null;
-  finishedAt: string | null;
-  createdAt: string;
-  updatedAt: string;
-}
+export interface CaptureShard extends InferRow<typeof captureShards> {}

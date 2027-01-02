@@ -1,4 +1,3 @@
-/** Load triage evidence inputs (snapshots, logs, comments, thumbnails) and assemble them. */
 import {
   buildTriageEvidence,
   rankSnapshots,
@@ -14,7 +13,9 @@ import {
   SnapshotModel,
 } from "@storyshelf/core/models";
 import { modeSegment } from "@storyshelf/core/paths";
-import type { Build, CaptureLog, Project, Snapshot } from "@storyshelf/core/schema";
+import type { Build, CaptureLog, Project } from "@storyshelf/core/schema";
+/** Load triage evidence inputs (snapshots, logs, comments, thumbnails) and assemble them. */
+import type { ListedSnapshot } from "../listed-snapshot.ts";
 import type { InsightDeps } from "./deps.ts";
 
 function storyIdOf(log: CaptureLog): string | null {
@@ -52,7 +53,7 @@ function logFor(logs: Map<string, string>, storyId: string): { log?: string } {
   return log === undefined ? {} : { log };
 }
 
-function toEvidence(snapshot: Snapshot, logs: Map<string, string>): SnapshotEvidence {
+function toEvidence(snapshot: ListedSnapshot, logs: Map<string, string>): SnapshotEvidence {
   return {
     storyId: snapshot.storyId,
     title: snapshot.storyTitle,
@@ -67,7 +68,7 @@ function toEvidence(snapshot: Snapshot, logs: Map<string, string>): SnapshotEvid
 
 async function attachScreenshots(
   deps: InsightDeps,
-  rows: Map<string, Snapshot>,
+  rows: Map<string, ListedSnapshot>,
   items: SnapshotEvidence[],
   limits: EvidenceLimits,
 ): Promise<SnapshotEvidence[]> {

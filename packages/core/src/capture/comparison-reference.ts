@@ -1,7 +1,6 @@
 /** Freeze a baseline image under the consuming build so it survives baseline movement. */
 import { createHash } from "node:crypto";
 import { z } from "zod";
-import { DEFAULT_BROWSER } from "../adapters/capture-runner.ts";
 import type { DatabaseAdapter } from "../adapters/database.ts";
 import type { StorageAdapter } from "../adapters/storage.ts";
 import { SnapshotModel } from "../models/snapshot.ts";
@@ -125,7 +124,7 @@ export async function sourceSnapshotId(
     snapshot.projectId !== baseline.projectId ||
     snapshot.storyId !== baseline.storyId ||
     snapshot.viewportName !== baseline.viewportName ||
-    (snapshot.browser ?? DEFAULT_BROWSER) !== (baseline.browser ?? DEFAULT_BROWSER) ||
+    snapshot.browser !== baseline.browser ||
     snapshot.screenshotPath !== baseline.screenshotPath
   )
     return null;

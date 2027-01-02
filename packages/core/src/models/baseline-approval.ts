@@ -89,7 +89,7 @@ async function baselineFor(
       eq(col(tables.baselines, "projectId"), snapshot.projectId),
       eq(col(tables.baselines, "storyId"), snapshot.storyId),
       eq(col(tables.baselines, "viewportName"), snapshot.viewportName),
-      eq(col(tables.baselines, "browser"), snapshot.browser ?? "chromium"),
+      eq(col(tables.baselines, "browser"), snapshot.browser),
       eq(col(tables.baselines, "branch"), branch),
     ),
     limit: 1,

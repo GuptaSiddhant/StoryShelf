@@ -5,7 +5,8 @@ import {
   baselineStatus,
   resolveBaselineOrigin,
 } from "@storyshelf/core/models";
-import type { Baseline, Build, Project, Snapshot } from "@storyshelf/core/schema";
+import type { Baseline, Build, Project } from "@storyshelf/core/schema";
+import type { ListedSnapshot } from "../listed-snapshot.ts";
 import { getStore } from "../store.ts";
 import { readComparisonImage, validFrozenReference } from "./comparison-image.ts";
 import { pngSizeOf, readPngSize, type PngSize } from "./png-size.ts";
@@ -28,7 +29,7 @@ export type BaselineReference =
 export async function loadBaselineReference(
   project: Project,
   build: Build,
-  snapshot: Snapshot,
+  snapshot: ListedSnapshot,
 ): Promise<BaselineReference> {
   if (snapshot.comparisonImagePath || snapshot.comparisonMetadata) {
     return await frozenReference(project, build, snapshot);
@@ -39,7 +40,7 @@ export async function loadBaselineReference(
 async function legacyReference(
   project: Project,
   build: Build,
-  snapshot: Snapshot,
+  snapshot: ListedSnapshot,
 ): Promise<BaselineReference> {
   if (snapshot.baselineVersion === "none" && snapshot.baselineId === null) return { kind: "none" };
   if (!snapshot.baselineId || !snapshot.baselineVersion) return { kind: "unavailable" };
@@ -75,7 +76,7 @@ async function legacyReference(
 async function frozenReference(
   project: Project,
   build: Build,
-  snapshot: Snapshot,
+  snapshot: ListedSnapshot,
 ): Promise<BaselineReference> {
   const frozen = validFrozenReference(snapshot, project.id, build.id);
   if (!frozen) return { kind: "unavailable" };
@@ -107,7 +108,7 @@ export interface DefaultComparison {
 export async function loadDefaultComparison(
   project: Project,
   build: Build,
-  snapshot: Snapshot,
+  snapshot: ListedSnapshot,
 ): Promise<DefaultComparison | null> {
   if (build.gitBranch === project.gitDefaultBranch) return null;
   const { db } = getStore();

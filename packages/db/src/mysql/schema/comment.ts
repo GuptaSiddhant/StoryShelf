@@ -1,3 +1,4 @@
+import type { CommentKind } from "@storyshelf/core/types";
 import { boolean, index, mysqlTable, text } from "drizzle-orm/mysql-core";
 import { builds } from "./build.ts";
 import { datetime } from "./datetime.ts";
@@ -25,7 +26,7 @@ export const comments = mysqlTable(
     updatedAt: datetime("updated_at", { mode: "string", fsp: 3 }).notNull(),
     storyId: text("story_id"),
     mentions: text("mentions"),
-    kind: text("kind").notNull().default("comment"),
+    kind: text("kind").$type<CommentKind>().notNull().default("comment"),
     resolvedAt: datetime("resolved_at", { mode: "string", fsp: 3 }),
     resolvedBy: text("resolved_by"),
   },
@@ -46,7 +47,7 @@ export interface Comment {
   updatedAt: string;
   storyId: string | null;
   mentions: string | null;
-  kind: string;
+  kind: CommentKind;
   resolvedAt: string | null;
   resolvedBy: string | null;
 }

@@ -1,5 +1,6 @@
 import type { Build } from "@storyshelf/core/schema";
 import type { Project } from "@storyshelf/core/schema";
+import { BUILD_ROW_DEFAULTS, PROJECT_ROW_DEFAULTS } from "@storyshelf/core/test-helpers";
 import { makeDatabase, makeStorage } from "@storyshelf/core/test-helpers";
 import { storybookDir } from "@storyshelf/core/utils";
 import { pino } from "pino";
@@ -11,6 +12,7 @@ const silentLogger = pino({ level: "silent" });
 
 function mockProject(overrides: Partial<Project> = {}): Project {
   return {
+    ...PROJECT_ROW_DEFAULTS,
     id: "p1",
     name: "Test Project",
     slug: "test-project",
@@ -30,6 +32,7 @@ function mockProject(overrides: Partial<Project> = {}): Project {
 
 function mockBuild(overrides: Partial<Build> = {}): Build {
   return {
+    ...BUILD_ROW_DEFAULTS,
     id: "b1",
     projectId: "p1",
     gitSha: "sha-1",

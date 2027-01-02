@@ -1,5 +1,6 @@
 import { CommentModel, SnapshotModel } from "@storyshelf/core/models";
 import type { Build, Project } from "@storyshelf/core/schema";
+import { PROJECT_ROW_DEFAULTS } from "@storyshelf/core/test-helpers";
 import { makeDatabase, makeStorage } from "@storyshelf/core/test-helpers";
 import { pino } from "pino";
 import { describe, expect, it } from "vitest";
@@ -19,6 +20,7 @@ const PAGE = "/projects/test-project/builds/f1/diff";
 const REVIEW_PAGE = `https://shelf.test${PAGE}`;
 
 const project: Project = {
+  ...PROJECT_ROW_DEFAULTS,
   id: "p1",
   name: "Test Project",
   slug: "test-project",

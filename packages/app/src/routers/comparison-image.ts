@@ -3,13 +3,13 @@ import {
   parseComparisonReference,
   type ComparisonReference,
 } from "@storyshelf/core/capture";
-import type { Snapshot } from "@storyshelf/core/schema";
 import { createHash } from "node:crypto";
+import type { ListedSnapshot } from "../listed-snapshot.ts";
 import { getStore } from "../store.ts";
 
 /** Validate provenance and ownership before reading a frozen reference. */
 export function validFrozenReference(
-  snapshot: Snapshot,
+  snapshot: ListedSnapshot,
   projectId: string,
   buildId: string,
 ): { reference: ComparisonReference; path: string } | null {

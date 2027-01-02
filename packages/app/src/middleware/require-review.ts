@@ -44,7 +44,7 @@ async function reviewIsOff(c: Context): Promise<boolean> {
   }
   try {
     const project = await resolveAuthorizedProject(c, slug, ...VIEWER_ROLES);
-    return project.reviewEnabled === false;
+    return !project.reviewEnabled;
   } catch {
     return false;
   }

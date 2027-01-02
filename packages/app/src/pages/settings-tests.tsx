@@ -141,7 +141,7 @@ function TestChecks(props: {
         label="Run Storybook tests (.test())"
         name="runTests"
         value="true"
-        checked={project.runTests === true ? true : undefined}
+        checked={project.runTests ? true : undefined}
         disabled={!isAdmin}
         hint={`Off by default, because it changes what a build contains. When enabled, each .test() entry runs once on the primary browser and a failing test fails the build (flaky stories excepted).${differsNote(project, "runTests", defaults)}`}
       />
@@ -149,7 +149,7 @@ function TestChecks(props: {
         label="Accessibility checks (axe)"
         name="runA11y"
         value="true"
-        checked={project.runA11y === false ? undefined : true}
+        checked={project.runA11y ? true : undefined}
         disabled={!isAdmin}
         hint={`On by default. Each story is scanned with axe-core (WCAG A/AA and best-practice rules). Violations are shown on the snapshot in review and never block the build.${differsNote(project, "runA11y", defaults)}`}
       />
@@ -157,7 +157,7 @@ function TestChecks(props: {
         label="Detect unstable renders"
         name="detectUnstable"
         value="true"
-        checked={project.detectUnstable === false ? undefined : true}
+        checked={project.detectUnstable ? true : undefined}
         disabled={!isAdmin}
         hint={`On by default. A snapshot that differs from its baseline is rendered once more; if the two renders differ, it is flagged as a likely flaky story. It stays a change to review and never changes the build status. Costs one extra render per changed snapshot.${differsNote(project, "detectUnstable", defaults)}`}
       />
@@ -177,7 +177,7 @@ function VerifiedDefaultCheck(props: {
       label="Verify default-branch builds with the git host"
       name="requireVerifiedDefault"
       value="true"
-      checked={project.requireVerifiedDefault === false ? undefined : true}
+      checked={project.requireVerifiedDefault ? true : undefined}
       disabled={!isAdmin}
       hint={`On by default. A build that names ${project.gitDefaultBranch} auto-approves and moves the default-branch baselines only after a git channel confirms the commit is on ${project.gitDefaultBranch}. Turn it off only for a project with no git host: its default-branch builds then count unverified, and anyone with an upload token can move the baselines.${differsNote(project, "requireVerifiedDefault", defaults)}`}
     />

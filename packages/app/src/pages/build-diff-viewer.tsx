@@ -1,6 +1,7 @@
-import type { Build, Project, Snapshot } from "@storyshelf/core/schema";
+import type { Build, Project } from "@storyshelf/core/schema";
 import { createUrlBuilder } from "@storyshelf/core/urls";
 import type { HtmlEscapedString } from "hono/utils/html";
+import type { ListedSnapshot } from "../listed-snapshot.ts";
 import type { BaselineReference, DefaultComparison } from "../routers/baseline-reference.ts";
 import {
   Badge,
@@ -35,9 +36,9 @@ import { snapshotState } from "./snapshot-state.ts";
 export interface DiffViewerProps {
   project: Project;
   build: Build;
-  selected: Snapshot;
+  selected: ListedSnapshot;
   /** The selected story/mode's snapshots on every engine (browser tabs when more than one). */
-  siblings?: Snapshot[];
+  siblings?: ListedSnapshot[];
   hasBaseline: Record<string, boolean>;
   reference?: BaselineReference;
   defaultComparison?: DefaultComparison | null;
@@ -109,7 +110,7 @@ function hasFigures(props: DiffViewerProps): boolean {
 
 /** Pixel count and share of the diff. */
 function DiffFigures(props: {
-  selected: Snapshot;
+  selected: ListedSnapshot;
 }): HtmlEscapedString | Promise<HtmlEscapedString> {
   const { selected } = props;
   const percent = diffPercent(selected);
@@ -145,8 +146,8 @@ function ComparisonLine(
 function BrowserTabs(props: {
   project: Project;
   build: Build;
-  selected: Snapshot;
-  siblings: Snapshot[];
+  selected: ListedSnapshot;
+  siblings: ListedSnapshot[];
 }): HtmlEscapedString | Promise<HtmlEscapedString> | null {
   const { project, build, selected, siblings } = props;
   if (siblings.length < 2) return null;
@@ -167,7 +168,7 @@ function BrowserTabs(props: {
 /** Link to the story file's component page, anchored at the story. */
 function ViewComponentButton(props: {
   project: Project;
-  selected: Snapshot;
+  selected: ListedSnapshot;
   base?: string;
 }): HtmlEscapedString | Promise<HtmlEscapedString> | null {
   const { project, selected, base } = props;

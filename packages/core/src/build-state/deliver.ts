@@ -96,7 +96,7 @@ async function statesOf(
     urls,
     flags,
     publishing: await publishingOfBuild({ db: deps.db, storage: deps.storage }, build),
-    strictEnvironment: project.strictEnvironment === true,
+    strictEnvironment: project.strictEnvironment,
     source: (await skipSourceOf(deps, build, flags.testing)) ?? undefined,
     approvals: await approvalsOf(deps, build, project),
     changes: snapshots,
@@ -260,7 +260,7 @@ async function approvalsOf(
   const reviews = latestVerdicts(await new BuildReviewModel(deps.db).listByBuild(build.id));
   return {
     given: reviews.filter((review) => review.verdict === "approved").length,
-    required: Math.max(1, project.reviewApprovals ?? 1),
+    required: Math.max(1, project.reviewApprovals),
   };
 }
 

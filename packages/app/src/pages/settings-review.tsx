@@ -20,7 +20,7 @@ function reviewItems(
   isAdmin: boolean,
   defaults: ShelfDefaults | undefined,
 ): SummaryItem[] {
-  const on = project.reviewEnabled !== false;
+  const on = project.reviewEnabled;
   const approvals = project.reviewApprovals ?? 1;
   const note = `${differsNote(project, "reviewEnabled", defaults)}${differsNote(project, "reviewApprovals", defaults)}`;
   return [

@@ -1,3 +1,5 @@
+import type { InsightStatus } from "@storyshelf/core/schema";
+import type { InsightKind } from "@storyshelf/core/schema";
 import { integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
 import { builds } from "./build.ts";
 import { projects } from "./project.ts";
@@ -9,10 +11,10 @@ export const insights = sqliteTable("insights", {
     .notNull()
     .references(() => projects.id, { onDelete: "cascade" }),
   buildId: text("build_id").references(() => builds.id, { onDelete: "cascade" }),
-  kind: text("kind").notNull(),
+  kind: text("kind").$type<InsightKind>().notNull(),
   windowKey: text("window_key"),
   inputHash: text("input_hash").notNull(),
-  status: text("status").notNull(),
+  status: text("status").$type<InsightStatus>().notNull(),
   profile: text("profile").notNull(),
   model: text("model").notNull(),
   promptVersion: text("prompt_version").notNull(),
@@ -39,7 +41,7 @@ export const aiUsage = sqliteTable("ai_usage", {
   outputTokens: integer("output_tokens").notNull().default(0),
   estimated: integer("estimated", { mode: "boolean" }).notNull().default(false),
   images: integer("images").notNull().default(0),
-  status: text("status").notNull(),
+  status: text("status").$type<"ok" | "failed" | "pending">().notNull(),
   createdAt: text("created_at").notNull(),
 });
 
@@ -56,10 +58,10 @@ export interface Insight {
   id: string;
   projectId: string;
   buildId: string | null;
-  kind: string;
+  kind: InsightKind;
   windowKey: string | null;
   inputHash: string;
-  status: string;
+  status: InsightStatus;
   profile: string;
   model: string;
   promptVersion: string;
@@ -84,7 +86,7 @@ export interface AiUsage {
   outputTokens: number;
   estimated: boolean;
   images: number;
-  status: string;
+  status: "ok" | "failed" | "pending";
   createdAt: string;
 }
 

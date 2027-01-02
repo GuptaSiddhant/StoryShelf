@@ -2,9 +2,9 @@ import { parseTestResults } from "@storyshelf/core/models";
 import type { Build } from "@storyshelf/core/schema";
 import type { Comment } from "@storyshelf/core/schema";
 import type { Project } from "@storyshelf/core/schema";
-import type { Snapshot } from "@storyshelf/core/schema";
 import type { HtmlEscapedString } from "hono/utils/html";
 import type { InsightPanelData } from "../insights/panel.ts";
+import type { ListedSnapshot } from "../listed-snapshot.ts";
 import type { BaselineReference, DefaultComparison } from "../routers/baseline-reference.ts";
 import type { EarlierVerdict } from "../routers/earlier-verdict.ts";
 import { DocumentLayout, type NavConfig, type RenderedContent } from "../shell/document.tsx";
@@ -34,7 +34,7 @@ import { migrationOutcome } from "./environment-change.ts";
 export interface BuildDiffData {
   project: Project;
   build: Build;
-  snapshots: Snapshot[];
+  snapshots: ListedSnapshot[];
   comments: Comment[];
   selectedId?: string;
   /** Whether the viewer may decide (approve, reject); the server's `canVerdict`. */
@@ -71,9 +71,9 @@ export interface BuildDiffData {
 export interface DiffReviewGridProps {
   project: Project;
   build: Build;
-  snapshots: Snapshot[];
+  snapshots: ListedSnapshot[];
   comments: Comment[];
-  selected?: Snapshot;
+  selected?: ListedSnapshot;
   canReview: boolean;
   canComment: boolean;
   /** Whether the viewer may resolve and reopen comments. */
@@ -92,7 +92,10 @@ export interface DiffReviewGridProps {
 }
 
 /** The snapshot the review page shows: the requested one, else the first needing review. */
-export function selectedSnapshot(snapshots: Snapshot[], selectedId?: string): Snapshot | undefined {
+export function selectedSnapshot(
+  snapshots: ListedSnapshot[],
+  selectedId?: string,
+): ListedSnapshot | undefined {
   return (
     snapshots.find((s) => s.id === selectedId) ??
     snapshots.find((s) => s.status === "changed" || s.status === "new") ??
@@ -103,10 +106,10 @@ export function selectedSnapshot(snapshots: Snapshot[], selectedId?: string): Sn
 /** The comment thread of the selected snapshot; none while the project has review off. */
 function SnapshotComments(props: {
   grid: DiffReviewGridProps;
-  selected: Snapshot;
+  selected: ListedSnapshot;
 }): HtmlEscapedString | Promise<HtmlEscapedString> | null {
   const { grid, selected } = props;
-  return grid.project.reviewEnabled === false ? null : (
+  return grid.project.reviewEnabled ? (
     <DiffComments
       project={grid.project}
       build={grid.build}
@@ -118,12 +121,12 @@ function SnapshotComments(props: {
       earlier={grid.earlier}
       names={grid.names}
     />
-  );
+  ) : null;
 }
 
 /** "Every change reviewed", once a build with changes has nothing left open. */
 function DoneNotice(props: {
-  snapshots: Snapshot[];
+  snapshots: ListedSnapshot[];
 }): HtmlEscapedString | Promise<HtmlEscapedString> | null {
   const progress = reviewProgress(props.snapshots);
   if (progress.reviewable === 0 || progress.pending > 0) {
@@ -238,7 +241,7 @@ function DetailsPanel(props: {
 /** The stage: snapshots and their comparison, or the empty state; absent with capture off. */
 function Stage(props: {
   data: BuildDiffData;
-  selected: Snapshot | undefined;
+  selected: ListedSnapshot | undefined;
 }): HtmlEscapedString | Promise<HtmlEscapedString> | null {
   const { data, selected } = props;
   if (data.details?.testing === false) {

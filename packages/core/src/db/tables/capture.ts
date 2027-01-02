@@ -1,8 +1,9 @@
+import type { JobStatus } from "../../adapters/capture-queue.ts";
 /**
  * The capture tables, as neutral tables: the database queue (`capture_jobs`), and each build's
  * capture attempts, their log lines and the stages of a sharded capture.
  */
-import type { JobStatus } from "../../adapters/capture-queue.ts";
+import type { CaptureLogLevel } from "../../schema/capture-attempt.ts";
 import type {
   CaptureAttemptStatus,
   CaptureJobEntry,
@@ -22,20 +23,35 @@ export const captureJobs = defineTable(
   {
     id: id("id").primaryKey(),
     entry: key("entry", 64).$type<CaptureJobEntry>().notNull(),
+    /** The job this row belongs to (a job row's own id). */
     jobId: id("job_id").notNull(),
     kind: key("kind", 32).$type<CaptureJobKind>().notNull(),
+    /** Build the job works on; notify jobs may have none. */
     buildId: id("build_id"),
+    /** `capture_shards` row a shard job renders; null for the build's own job. */
     shardId: id("shard_id"),
+    /** Job row: attempts started so far. Attempt row: its number, from 1. */
     attempt: int("attempt").notNull().default(0),
+    /** Attempts allowed in total (`testing.retries` + 1); copied onto attempt rows. */
     maxAttempts: int("max_attempts").notNull().default(3),
     status: key("status", 32).$type<CaptureJobStatus | CaptureAttemptStatus>().notNull(),
+    /** Queued job: when it may be claimed. Running attempt: its lease expiry. Otherwise null. */
     visibleAt: timestamp("visible_at"),
+    /** Instance holding an attempt; null on job rows. */
     owner: text("owner"),
+    /** JSON: request id, traceparent and kind-specific fields. */
     payload: text("payload"),
+    /** Set once cancel was asked for; the holder turns it into `runner.cancel`. */
     cancelRequestedAt: timestamp("cancel_requested_at"),
-    /** Single-flight kinds: at most one non-terminal job per key; NULLs never collide. */
+    /**
+     * Job row of a single-flight kind: the key at most one non-terminal job may hold (unique), e.g.
+     * `notify:<channelId>:<buildId>`; cleared in the write that ends the job. Null otherwise, and
+     * always null on attempt rows.
+     */
     activeKey: key("active_key", 191),
+    /** Running job row: a request arrived for its key while it ran, so one more pass is owed. */
     rerunRequestedAt: timestamp("rerun_requested_at"),
+    /** Job row: the last attempt's error. Attempt row: its own. */
     error: text("error"),
     startedAt: timestamp("started_at"),
     finishedAt: timestamp("finished_at"),
@@ -95,7 +111,7 @@ export const captureLogs = defineTable(
     buildId: buildId(),
     attemptId: id("attempt_id").notNull().references("capture_attempts", "id", "cascade"),
     seq: int("seq").notNull(),
-    level: key("level", 16).notNull().default("info"),
+    level: key("level", 16).$type<CaptureLogLevel>().notNull().default("info"),
     message: text("message").notNull(),
     fields: text("fields"),
     createdAt: timestamp("created_at").notNull(),
@@ -113,8 +129,11 @@ export const captureShards = defineTable(
     kind: key("kind", 32).$type<CaptureShardKind>().notNull(),
     ordinal: int("ordinal").notNull(),
     status: key("status", 32).$type<CaptureShardStatus>().notNull().default("pending"),
+    /** Attempt row the build's log history and result belong to (plan row only). */
     attemptId: id("attempt_id"),
+    /** JSON: the stories and engines of a render shard, or the plan's settings. */
     payload: text("payload"),
+    /** JSON outcome once the stage ended (failed, flaky and a11y story ids, counts, duration). */
     result: text("result"),
     error: text("error"),
     startedAt: timestamp("started_at"),

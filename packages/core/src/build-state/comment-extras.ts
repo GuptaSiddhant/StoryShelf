@@ -35,7 +35,9 @@ export function failureReasonOf(stored: string | null | undefined): string | und
 const OVERFLOW_LINE = /^…and (?<omitted>\d+) more$/u;
 
 /** Accessibility findings behind the snapshots: notes are no finding, `…and N more` stands for N. */
-export function a11yCountOf(snapshots: readonly Pick<Snapshot, "a11yViolations">[]): number {
+export function a11yCountOf(
+  snapshots: readonly Partial<Pick<Snapshot, "a11yViolations">>[],
+): number {
   return snapshots
     .flatMap((snapshot) => parseList(snapshot.a11yViolations))
     .filter((text) => !isA11yNote(text))
@@ -43,7 +45,7 @@ export function a11yCountOf(snapshots: readonly Pick<Snapshot, "a11yViolations">
 }
 
 /** `Title / test name` of every failing Storybook test of the build. */
-export function failedTestsOf(build: Pick<Build, "testResults">): string[] {
+export function failedTestsOf(build: Partial<Pick<Build, "testResults">>): string[] {
   return parseTestResults(build.testResults)
     .filter((result) => result.status === "failed")
     .map((result) => `${result.title} / ${result.name}`);
@@ -64,7 +66,7 @@ async function reviewerOf(deps: BuildStateDeps, build: Build): Promise<string | 
  * public, so any value with an `@` (or equal to the user's email) is left out.
  */
 export function publicNameOf(
-  user: Pick<User, "name" | "email" | "displayNameOverride">,
+  user: Pick<User, "name" | "email"> & Partial<Pick<User, "displayNameOverride">>,
 ): string | undefined {
   const email = user.email.toLowerCase();
   return [user.displayNameOverride, user.name].find(

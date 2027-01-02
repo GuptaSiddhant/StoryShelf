@@ -92,14 +92,11 @@ describe("spike tables", () => {
     expectTypeOf<InferRow<typeof webhooks>>().toEqualTypeOf<Webhook>();
   });
 
-  it("match the core capture rows, the log level apart", () => {
+  it("match the core capture rows exactly", () => {
     expectTypeOf<InferRow<typeof captureJobs>>().toEqualTypeOf<CaptureJobRow>();
     expectTypeOf<InferRow<typeof captureAttempts>>().toEqualTypeOf<CaptureAttempt>();
     expectTypeOf<InferRow<typeof captureShards>>().toEqualTypeOf<CaptureShard>();
-    // `CaptureLog` narrows `level` to `CaptureLogLevel`; the Drizzle schemas read it as `string`.
-    type Log = InferRow<typeof captureLogs>;
-    expectTypeOf<Omit<Log, "level">>().toEqualTypeOf<Omit<CaptureLog, "level">>();
-    expectTypeOf<Log["level"]>().toEqualTypeOf<string>();
+    expectTypeOf<InferRow<typeof captureLogs>>().toEqualTypeOf<CaptureLog>();
   });
 
   it("match the core build-content rows exactly", () => {
@@ -109,18 +106,13 @@ describe("spike tables", () => {
     expectTypeOf<InferRow<typeof contentUses>>().toEqualTypeOf<ContentUse>();
   });
 
-  it("match the core snapshot rows once their optional fields are required", () => {
-    // `Snapshot` and `Baseline` mark columns optional that every dialect always returns.
-    expectTypeOf<InferRow<typeof snapshots>>().toEqualTypeOf<Required<Snapshot>>();
-    expectTypeOf<InferRow<typeof baselines>>().toEqualTypeOf<Required<Baseline>>();
+  it("match the core snapshot rows exactly", () => {
+    expectTypeOf<InferRow<typeof snapshots>>().toEqualTypeOf<Snapshot>();
+    expectTypeOf<InferRow<typeof baselines>>().toEqualTypeOf<Baseline>();
   });
 
-  it("match the core comment row apart from mentions and kind", () => {
-    // `Comment` marks `mentions` optional and narrows `kind` to `CommentKind`; the Drizzle
-    // schemas read it as `string`.
-    type Row = InferRow<typeof comments>;
-    expectTypeOf<Omit<Row, "kind">>().toEqualTypeOf<Required<Omit<Comment, "kind">>>();
-    expectTypeOf<Row["kind"]>().toEqualTypeOf<string>();
+  it("match the core comment row exactly", () => {
+    expectTypeOf<InferRow<typeof comments>>().toEqualTypeOf<Comment>();
   });
 
   it("match the core design, budget alert and git rows", () => {
@@ -140,44 +132,21 @@ describe("spike tables", () => {
     expectTypeOf<InferRow<typeof deliveryLog>>().toEqualTypeOf<DeliveryLogRow>();
   });
 
-  it("match the core insight and AI usage rows apart from kind and status", () => {
-    // `InsightRow` narrows `kind` and `status`, and `AiUsageRow` narrows `status`; the Drizzle
-    // schemas read them as `string`.
-    type Insight = InferRow<typeof insights>;
-    type Usage = InferRow<typeof aiUsage>;
-    expectTypeOf<Omit<Insight, "kind" | "status">>().toEqualTypeOf<
-      Omit<InsightRow, "kind" | "status">
-    >();
-    expectTypeOf<Insight["kind"]>().toEqualTypeOf<string>();
-    expectTypeOf<Insight["status"]>().toEqualTypeOf<string>();
-    expectTypeOf<Omit<Usage, "status">>().toEqualTypeOf<Omit<AiUsageRow, "status">>();
-    expectTypeOf<Usage["status"]>().toEqualTypeOf<string>();
+  it("match the core insight and AI usage rows exactly", () => {
+    expectTypeOf<InferRow<typeof insights>>().toEqualTypeOf<InsightRow>();
+    expectTypeOf<InferRow<typeof aiUsage>>().toEqualTypeOf<AiUsageRow>();
   });
 
-  it("match the core project row apart from storybook_meta", () => {
-    // `Project` marks fourteen columns optional that every dialect always returns, and reads
-    // `storybookMeta` as `string | null | undefined` (the Drizzle schemas' `$type`); the column is
-    // plain nullable text.
-    type Row = InferRow<typeof projects>;
-    expectTypeOf<Omit<Row, "storybookMeta">>().toEqualTypeOf<
-      Required<Omit<Project, "storybookMeta">>
-    >();
-    expectTypeOf<Row["storybookMeta"]>().toEqualTypeOf<string | null>();
+  it("match the core project row exactly", () => {
+    expectTypeOf<InferRow<typeof projects>>().toEqualTypeOf<Project>();
   });
 
-  it("match the core user row once its optional fields are required", () => {
-    // `User` marks four columns optional (`passwordHash?` …) that every dialect always returns.
-    expectTypeOf<InferRow<typeof users>>().toEqualTypeOf<Required<User>>();
+  it("match the core user row exactly", () => {
+    expectTypeOf<InferRow<typeof users>>().toEqualTypeOf<User>();
   });
 
-  it("match the core build row apart from retention_state and branch_verified", () => {
-    // `Build` has no `retentionState`, marks ten columns optional, and narrows `branchVerified`
-    // to `BranchVerification`, which the Drizzle schemas read as `string`.
-    type Row = InferRow<typeof builds>;
-    expectTypeOf<Omit<Row, "retentionState" | "branchVerified">>().toEqualTypeOf<
-      Required<Omit<Build, "branchVerified">>
-    >();
-    expectTypeOf<Row["branchVerified"]>().toEqualTypeOf<string | null>();
+  it("match the core build row exactly", () => {
+    expectTypeOf<InferRow<typeof builds>>().toEqualTypeOf<Build>();
   });
 
   it("list every table parents first", () => {

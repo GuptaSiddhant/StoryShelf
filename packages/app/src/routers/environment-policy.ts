@@ -16,14 +16,14 @@ const RECENT_BUILDS = 200;
  * lookup is logged, not thrown. Returns the number of builds asked.
  */
 export async function refreshEnvironmentPolicy(before: Project, after: Project): Promise<number> {
-  if ((before.strictEnvironment === true) === (after.strictEnvironment === true)) {
+  if (before.strictEnvironment === after.strictEnvironment) {
     return 0;
   }
   const { db, logger } = getStore();
   try {
     const asked = await requestNewestStates(db, after.id);
     logger.info(
-      { projectId: after.id, strict: after.strictEnvironment === true, asked },
+      { projectId: after.id, strict: after.strictEnvironment, asked },
       "environment mismatch policy changed",
     );
     return asked;

@@ -1,9 +1,10 @@
+import type { Build, Project } from "@storyshelf/core/schema";
 /**
  * `subdomain` hosting (ADR 0051, decisions 1, 5, 8, 9, 12): host dispatch, content hosts for public and
  * private builds, the `/_x/` exchange and its cookie, the portal redirect, alias hosts, and the boot
  * refusals. Requests carry the `Host` through their URL, as a proxy that passes `Host` on would.
  */
-import type { Build, Project } from "@storyshelf/core/schema";
+import { BUILD_ROW_DEFAULTS, PROJECT_ROW_DEFAULTS } from "@storyshelf/core/test-helpers";
 import { makeDatabase, makeStorage } from "@storyshelf/core/test-helpers";
 import {
   signStorybookToken,
@@ -30,6 +31,7 @@ const SCRIPT = { "sec-fetch-mode": "no-cors", "sec-fetch-dest": "script" };
 
 function project(): Project {
   return {
+    ...PROJECT_ROW_DEFAULTS,
     id: "p1",
     name: "Test",
     slug: "test-project",
@@ -48,6 +50,7 @@ function project(): Project {
 
 function build(id: string, overrides: Partial<Build> = {}): Build {
   return {
+    ...BUILD_ROW_DEFAULTS,
     id,
     projectId: "p1",
     gitSha: `sha-${id}`,

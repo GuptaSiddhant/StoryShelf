@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 import type { Baseline } from "../schema/baseline.ts";
+import { BASELINE_ROW_DEFAULTS } from "../test-helpers/row-defaults.ts";
 import { baselineStatus, isBaselineDrifted, NO_BASELINE } from "./baseline-status.ts";
 
 const baseline: Baseline = {
+  ...BASELINE_ROW_DEFAULTS,
   id: "bl1",
   projectId: "p1",
   storyId: "a",

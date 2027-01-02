@@ -1,4 +1,5 @@
 import { CommentModel } from "@storyshelf/core/models";
+import type { BuildSummary } from "@storyshelf/core/models";
 import type { Build, CommentMention } from "@storyshelf/core/schema";
 import type { Comment } from "@storyshelf/core/schema";
 import type { Project } from "@storyshelf/core/schema";
@@ -59,7 +60,7 @@ export const SNAPSHOT_COMMENTS_ID = "snapshot-comments";
 /** One comment's props: where it sits, and what its head shows beside the author. */
 export interface CommentCardProps {
   project: Project;
-  build: Build;
+  build: BuildSummary;
   comment: Comment;
   /** Whether the viewer may resolve and reopen it (developers and above, and the build's author). */
   canTriage: boolean;

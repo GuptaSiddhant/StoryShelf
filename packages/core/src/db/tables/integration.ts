@@ -1,9 +1,10 @@
+import type { GitConnectionProvider, GitRepositoryLinkState } from "../../schema/git-connection.ts";
 /**
  * The tables of the built-in integrations (ADR 0049): design links, credentials and nodes, AI
  * insights and usage, and git connections with their repository links, as neutral tables. `@storyshelf/db`
  * generates its boot DDL from them; its adapters still query through the hand-written Drizzle schemas.
  */
-import type { GitConnectionProvider, GitRepositoryLinkState } from "../../schema/git-connection.ts";
+import type { InsightKind, InsightStatus } from "../../schema/insight.ts";
 import { bool, id, int, key, text, timestamp, type NeutralColumn } from "../columns.ts";
 import { defineTable, index, uniqueIndex } from "../define-table.ts";
 
@@ -18,7 +19,9 @@ export const designLinks = defineTable(
   {
     id: id("id").primaryKey(),
     projectId: projectId(),
+    /** Story file the URL is mapped to; null for a project-level design file link. */
     importPath: key("import_path", 512),
+    /** Display label of a project-level link. */
     label: text("label"),
     url: text("url").notNull(),
     createdAt: createdAt(),
@@ -38,10 +41,13 @@ export const designCredentials = defineTable(
   {
     id: id("id").primaryKey(),
     projectId: projectId(),
+    /** Provider `metadata.kind`, e.g. `figma`. */
     provider: key("provider", 64).notNull(),
     tokenEncrypted: text("token_encrypted").notNull(),
+    /** Last API outcome: `unknown` | `ok` | `unauthorized` | `forbidden`. */
     status: key("status", 32).notNull().default("unknown"),
     checkedAt: timestamp("checked_at"),
+    /** When the credential was set or replaced; drives the rotation clock. */
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -54,16 +60,25 @@ export const designNodes = defineTable(
   {
     id: id("id").primaryKey(),
     projectId: projectId(),
+    /** Provider `metadata.kind`. */
     provider: key("provider", 64).notNull(),
+    /** Whose access fetched the entry: `""` for the project credential, else a user id. */
     viewerId: key("viewer_id", 128).notNull().default(""),
     fileKey: key("file_key", 128).notNull(),
+    /** Provider node id; empty string for a whole-file link. */
     nodeId: key("node_id", 128).notNull().default(""),
     name: text("name"),
+    /** File version at fetch time. */
     version: text("version"),
+    /** File `lastModified` at fetch time. */
     lastModified: text("last_modified"),
+    /** `ok` | `deleted` | `unauthorized` | `forbidden`. */
     state: key("state", 32).notNull().default("ok"),
+    /** Storage path of the cached PNG render (node links only); null when none was fetched. */
     renderPath: text("render_path"),
+    /** File `version` the cached render was taken at; a newer file version refetches. */
     renderVersion: text("render_version"),
+    /** Claim of the last `design:changed` event sent for this node (see `designChange`); null when none. */
     notifiedVersion: text("notified_version"),
     fetchedAt: timestamp("fetched_at").notNull(),
     createdAt: createdAt(),
@@ -88,11 +103,13 @@ export const insights = defineTable(
   {
     id: id("id").primaryKey(),
     projectId: projectId(),
+    /** Null for project-health rows. */
     buildId: id("build_id").references("builds", "id", "cascade"),
-    kind: key("kind", 32).notNull(),
+    kind: key("kind", 32).$type<InsightKind>().notNull(),
+    /** Health window key (e.g. `30d`); null for triage rows. */
     windowKey: key("window_key", 64),
     inputHash: key("input_hash", 64).notNull(),
-    status: key("status", 32).notNull(),
+    status: key("status", 32).$type<InsightStatus>().notNull(),
     profile: text("profile").notNull(),
     model: text("model").notNull(),
     promptVersion: text("prompt_version").notNull(),
@@ -128,7 +145,8 @@ export const aiUsage = defineTable(
     outputTokens: int("output_tokens").notNull().default(0),
     estimated: bool("estimated").notNull().default(false),
     images: int("images").notNull().default(0),
-    status: key("status", 32).notNull(),
+    /** `pending` is a reserved call whose provider answer has not arrived yet (zero tokens). */
+    status: key("status", 32).$type<"ok" | "failed" | "pending">().notNull(),
     createdAt: createdAt(),
   },
   {
@@ -149,12 +167,17 @@ export const aiBudgetAlerts = defineTable("ai_budget_alerts", {
 
 /** A site-wide git host connection (ADR 0049). */
 export const gitConnections = defineTable("git_connections", {
+  /** Stable id; a connection that comes from configuration keeps the id it is configured with. */
   id: id("id").primaryKey(),
   provider: key("provider", 32).$type<GitConnectionProvider>().notNull(),
   name: key("name", 255).notNull(),
+  /** API base of the host (GitHub Enterprise Server, self-managed GitLab); null for the public host. */
   apiBase: text("api_base"),
+  /** JSON, never secrets: app id, account, permissions ceiling, token expiry. */
   config: text("config").notNull(),
+  /** AES-256-GCM secret (app private key or token); rotated with the other credentials. */
   secretEncrypted: text("secret_encrypted"),
+  /** User that created it; null for a configured connection. */
   createdBy: id("created_by"),
   state: key("state", 32).notNull().default("active"),
   createdAt: createdAt(),
@@ -169,18 +192,27 @@ export const gitRepositoryLinks = defineTable(
     projectId: projectId(),
     // No foreign key: a configured connection has no row (#1543); the model checks the reference.
     connectionId: id("connection_id").notNull(),
+    /** Host of the connection's API, lower case; part of the uniqueness key. */
     host: key("host", 255).notNull(),
+    /** Repository owner, lower case. */
     owner: key("owner", 128).notNull(),
+    /** Repository name, lower case. */
     repo: key("repo", 128).notNull(),
+    /** The host's own repository id, once known. */
     hostRepositoryId: key("host_repository_id", 128),
+    /** Status-name prefix; the empty string when the link uses the default. */
     prefix: key("prefix", 64).notNull().default(""),
     state: key("state", 32).$type<GitRepositoryLinkState>().notNull().default("pending"),
+    /** Why a link is `refused` or `broken`, as shown to the project. */
     reason: text("reason"),
+    /** JSON of what the link posts: storybook status, comment mode, annotations. */
     outputs: text("outputs").notNull().default("{}"),
+    /** Cached installation id of a GitHub App connection. */
     installationId: id("installation_id"),
     requestedBy: id("requested_by"),
     approvedBy: id("approved_by"),
     approvedAt: timestamp("approved_at"),
+    /** When delivery last posted for this link; null until it has (expand step, ADR 0053). */
     lastDeliveredAt: timestamp("last_delivered_at"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),

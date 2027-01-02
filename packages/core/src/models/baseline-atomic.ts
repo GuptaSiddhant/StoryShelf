@@ -1,7 +1,6 @@
 /** Transactional baseline mutation for adapters with explicit reference lifecycle support. */
 import { and, eq } from "drizzle-orm";
 import type { Table } from "drizzle-orm";
-import { DEFAULT_BROWSER } from "../adapters/capture-runner.ts";
 import type { BuildReferenceLifecycle, TxStore } from "../adapters/database.ts";
 import type { Baseline } from "../schema/baseline.ts";
 import type { Snapshot } from "../schema/snapshot.ts";
@@ -131,7 +130,7 @@ async function assertSource(tx: TxStore, table: Table, input: AtomicBaselineInpu
     row.projectId !== input.projectId ||
     row.storyId !== input.storyId ||
     row.viewportName !== input.viewport ||
-    (row.browser ?? DEFAULT_BROWSER) !== input.browser ||
+    row.browser !== input.browser ||
     row.screenshotPath !== input.originalPath ||
     origin !== input.sourceBuildId
   ) {

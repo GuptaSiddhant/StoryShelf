@@ -1,4 +1,5 @@
 import type { JobStatus } from "@storyshelf/core/adapter/capture-queue";
+import type { CaptureLogLevel } from "@storyshelf/core/schema";
 import { index, int, mysqlTable, text, uniqueIndex } from "drizzle-orm/mysql-core";
 import { builds } from "./build.ts";
 import { datetime } from "./datetime.ts";
@@ -48,7 +49,7 @@ export const captureLogs = mysqlTable(
       .notNull()
       .references(() => captureAttempts.id, { onDelete: "cascade" }),
     seq: int("seq").notNull(),
-    level: text("level").notNull().default("info"),
+    level: text("level").$type<CaptureLogLevel>().notNull().default("info"),
     message: text("message").notNull(),
     fields: text("fields"),
     createdAt: datetime("created_at", { mode: "string", fsp: 3 }).notNull(),
@@ -81,7 +82,7 @@ export interface CaptureLog {
   buildId: string;
   attemptId: string;
   seq: number;
-  level: string;
+  level: CaptureLogLevel;
   message: string;
   fields: string | null;
   createdAt: string;

@@ -11,6 +11,7 @@ import type {
   Project,
   Snapshot,
 } from "@storyshelf/core/schema";
+import { PROJECT_ROW_DEFAULTS } from "@storyshelf/core/test-helpers";
 import { hoursAgo } from "./time.ts";
 
 /**
@@ -41,6 +42,7 @@ export const BUILD_SKIPPED_SOURCE_GONE = id("BLD010");
 export const BUILD_SKIPPED_MANY_FILES = id("BLD011");
 
 export const project: Project = {
+  ...PROJECT_ROW_DEFAULTS,
   id: PROJECT_ID,
   name: "Design system",
   slug: "design-system",
@@ -86,6 +88,16 @@ const build = (overrides: Partial<Build> & Pick<Build, "id" | "gitSha" | "gitBra
   changedFiles: null,
   affectedImportPaths: null,
   testResults: null,
+  branchVerified: null,
+  retentionState: "available",
+  captureGeneration: 0,
+  reviewCycle: 0,
+  reviewRequestedCycle: null,
+  captureJobId: null,
+  skippedFromBuildId: null,
+  supersededByBuildId: null,
+  idempotencyKey: null,
+  manifestSha256: null,
   createdAt: hoursAgo(48),
   updatedAt: hoursAgo(48),
   ...overrides,
@@ -348,6 +360,11 @@ function snapshotsOf(
       a11yViolations: null,
       createdAt: hoursAgo(5),
       updatedAt: hoursAgo(4.5),
+      sourceBuildId: null,
+      comparisonImagePath: null,
+      comparisonMetadata: null,
+      mode: null,
+      unstable: null,
     };
   });
 }
@@ -380,7 +397,13 @@ export const baselines: Baseline[] = catalogEntries.map((story) => ({
   screenshotPath: `${PROJECT_ID}/${BUILD_MAIN}/${story.id}.png`,
   infraHash: null,
   fingerprint: null,
+  mode: null,
   browser: "chromium",
+  previousScreenshotPath: null,
+  previousFingerprint: null,
+  previousSnapshotId: null,
+  previousSourceBuildId: null,
+  environmentMigratedAt: null,
   createdAt: hoursAgo(47),
   updatedAt: hoursAgo(47),
 }));
@@ -395,6 +418,7 @@ export const comments: Comment[] = [
     userId: "grace@example.com",
     body: "The radius change looks intentional. Please confirm with design before approving.",
     parentId: null,
+    mentions: null,
     resolved: false,
     kind: "comment",
     resolvedAt: null,
@@ -411,6 +435,7 @@ export const comments: Comment[] = [
     userId: "alan@example.com",
     body: "Corners now match the Figma frame.",
     parentId: null,
+    mentions: null,
     resolved: true,
     kind: "comment",
     resolvedAt: hoursAgo(2),

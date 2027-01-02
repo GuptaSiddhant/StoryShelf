@@ -53,8 +53,6 @@ export async function closeEarlierAttempts(
 async function isCurrentRun({ options, build }: RunTarget): Promise<boolean> {
   const now = await new BuildModel(options.db, options.tables).get(build.id);
   return (
-    now !== null &&
-    now.status !== "cancelled" &&
-    (now.captureGeneration ?? 0) === (build.captureGeneration ?? 0)
+    now !== null && now.status !== "cancelled" && now.captureGeneration === build.captureGeneration
   );
 }

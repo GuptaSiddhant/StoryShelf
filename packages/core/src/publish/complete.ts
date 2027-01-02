@@ -96,7 +96,7 @@ async function applyVerdict(
     published: outcome.ok,
     captureWillRun: options.captureWillRun,
     defaultBranch: build.gitBranch === project.gitDefaultBranch,
-    reviewEnabled: project.reviewEnabled !== false,
+    reviewEnabled: project.reviewEnabled,
     status: build.status,
   });
   if (!outcome.ok) {

@@ -1,4 +1,5 @@
 import type { JobStatus } from "@storyshelf/core/adapter/capture-queue";
+import type { CaptureLogLevel } from "@storyshelf/core/schema";
 import { index, integer, pgTable, text, timestamp, uniqueIndex } from "drizzle-orm/pg-core";
 import { builds } from "./build.ts";
 import { projects } from "./project.ts";
@@ -47,7 +48,7 @@ export const captureLogs = pgTable(
       .notNull()
       .references(() => captureAttempts.id, { onDelete: "cascade" }),
     seq: integer("seq").notNull(),
-    level: text("level").notNull().default("info"),
+    level: text("level").$type<CaptureLogLevel>().notNull().default("info"),
     message: text("message").notNull(),
     fields: text("fields"),
     createdAt: timestamp("created_at", { withTimezone: true, mode: "string" }).notNull(),
@@ -80,7 +81,7 @@ export interface CaptureLog {
   buildId: string;
   attemptId: string;
   seq: number;
-  level: string;
+  level: CaptureLogLevel;
   message: string;
   fields: string | null;
   createdAt: string;

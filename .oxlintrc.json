@@ -16,6 +16,7 @@
   "rules": {
     "arrow-body-style": "allow",
     "eslint/no-use-before-define": "allow",
+    "typescript/no-empty-object-type": ["error", { "allowInterfaces": "with-single-extends" }],
     "eslint/one-var": "allow",
     "id-length": [
       "warn",

@@ -145,7 +145,7 @@ const PROJECT_VALUES: Record<keyof ShelfDefaults, Reader> = {
   browsers: (project) => parseBrowsers(project.browsers) ?? [project.browser ?? "chromium"],
   viewports: (project) => parseViewports(project.viewports),
   modesAllowlist: (project) => parseModesAllowlist(project.modesAllowlist) ?? [],
-  runTests: (project) => project.runTests === true,
+  runTests: (project) => project.runTests,
   executePlay: (project) => project.executePlay,
   runA11y: (project) => on(project.runA11y),
   detectUnstable: (project) => on(project.detectUnstable),

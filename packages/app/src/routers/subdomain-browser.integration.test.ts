@@ -1,3 +1,4 @@
+import type { Build, Project } from "@storyshelf/core/schema";
 /**
  * Real-browser tests of `subdomain` hosting (ADR 0051, decisions 5 and 9), gated by RUN_INTEGRATION=1.
  * One https server answers on `shelf.test:<port>` (the portal) and on `<build-id>.shelf.test:<port>`
@@ -9,7 +10,7 @@
  * browser itself decides cookies, Fetch Metadata and Cross-Origin-Resource-Policy, which is the
  * point: these cases cannot be proven with `app.request`.
  */
-import type { Build, Project } from "@storyshelf/core/schema";
+import { BUILD_ROW_DEFAULTS, PROJECT_ROW_DEFAULTS } from "@storyshelf/core/test-helpers";
 import { makeDatabase, makeStorage } from "@storyshelf/core/test-helpers";
 import { storybookDir } from "@storyshelf/core/utils";
 import { execFileSync } from "node:child_process";
@@ -56,6 +57,7 @@ function makeCertificate(): { key: string; cert: string } {
 
 function project(): Project {
   return {
+    ...PROJECT_ROW_DEFAULTS,
     id: "p1",
     name: "Test",
     slug: "test-project",
@@ -74,6 +76,7 @@ function project(): Project {
 
 function build(id: string, isPublic: boolean): Build {
   return {
+    ...BUILD_ROW_DEFAULTS,
     id,
     projectId: "p1",
     gitSha: `sha-${id}`,

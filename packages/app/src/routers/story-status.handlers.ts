@@ -1,8 +1,9 @@
 import { contentHostSuffix } from "@storyshelf/core/config";
 import { normalizeImportPath, SnapshotModel, worstStatus } from "@storyshelf/core/models";
-import type { Build, Project, Snapshot } from "@storyshelf/core/schema";
+import type { Build, Project } from "@storyshelf/core/schema";
 import type { SnapshotStatus } from "@storyshelf/core/types";
 import { createUrlBuilder } from "@storyshelf/core/urls";
+import type { ListedSnapshot } from "../listed-snapshot.ts";
 import { getStore } from "../store.ts";
 import { driftByFile } from "./design-coverage.handlers.ts";
 
@@ -40,7 +41,10 @@ export async function storyStatusOf(project: Project, build: Build): Promise<Sto
   };
 }
 
-function entryOf(own: readonly Snapshot[], drift: ReadonlyMap<string, string>): StoryStatusEntry {
+function entryOf(
+  own: readonly ListedSnapshot[],
+  drift: ReadonlyMap<string, string>,
+): StoryStatusEntry {
   const status = worstStatus(own.map((snap) => snap.status));
   const file = own[0]?.storyImportPath;
   const problem = file ? drift.get(normalizeImportPath(file)) : undefined;

@@ -1,7 +1,8 @@
-// oxlint-disable typescript/promise-function-async -- Hono JSX may return Promise<HtmlEscapedString>
 import { contentHostSuffix } from "@storyshelf/core/config";
+// oxlint-disable typescript/promise-function-async -- Hono JSX may return Promise<HtmlEscapedString>
+import type { BuildSummary } from "@storyshelf/core/models";
 import type { DesignDrift } from "@storyshelf/core/models";
-import type { Build, Project } from "@storyshelf/core/schema";
+import type { Project } from "@storyshelf/core/schema";
 import { createUrlBuilder } from "@storyshelf/core/urls";
 import type { HtmlEscapedString } from "hono/utils/html";
 import { DocumentLayout, type RenderedContent } from "../shell/document.tsx";
@@ -50,7 +51,7 @@ export interface CoverageComponent {
 export interface DesignCoverageData {
   project: Project;
   /** The accepted build whose catalog was read; null when the project has none. */
-  build: Build | null;
+  build: BuildSummary | null;
   /** Components with no design link. */
   unlinked: CoverageComponent[];
   /** Linked components whose design changed after the baseline was approved, or was deleted. */

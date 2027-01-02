@@ -1,4 +1,5 @@
 import type { Catalog } from "@storyshelf/core/catalog";
+import type { BuildSummary } from "@storyshelf/core/models";
 import {
   BuildModel,
   changesetOf,
@@ -64,7 +65,7 @@ async function supersederOf(build: Build): Promise<ReviewSectionData["superseded
 
 /** Whether review is on for the project (a row without the column counts as on). */
 export function reviewIsOn(project: Pick<Project, "reviewEnabled">): boolean {
-  return project.reviewEnabled !== false;
+  return project.reviewEnabled;
 }
 
 /** The viewer's review rights: everything with auth off, else by their role on the project. */
@@ -185,7 +186,7 @@ export interface ComponentReview {
 /** Story comments of `build` for a component page; null when the project has review off. */
 export async function loadComponentReview(
   project: Project,
-  build: Build,
+  build: BuildSummary,
 ): Promise<ComponentReview | null> {
   if (!reviewIsOn(project)) {
     return null;
