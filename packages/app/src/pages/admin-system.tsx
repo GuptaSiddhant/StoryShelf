@@ -30,6 +30,7 @@ import { renderAdminPage } from "./admin-layout.tsx";
 import { ConfigurationCard, type ServerConfigView } from "./admin-server-config.tsx";
 import { UnverifiedDefaultNotice, type UnverifiedDefaultProject } from "./admin-system-branch.tsx";
 import type { IntegrationsView } from "./admin-system-integrations.tsx";
+import { EnvironmentMigrationsNotice, type MigratedProject } from "./admin-system-migrations.tsx";
 import { PublicOriginCard, type PublicOriginView } from "./admin-system-origin.tsx";
 import { RuntimeStatusCard } from "./admin-system-status.tsx";
 import { CaptureTargetsCard, type UnreachableView } from "./admin-system-targets.tsx";
@@ -67,6 +68,8 @@ export interface AdminSystemData {
   retentionPause?: RetentionPause | undefined;
   /** Projects whose default-branch builds count without the git host's confirmation. */
   unverifiedDefault?: readonly UnverifiedDefaultProject[] | undefined;
+  /** Projects whose baselines recently migrated to a new capture environment (ADR 0038). */
+  migrations?: readonly MigratedProject[] | undefined;
   /** Integrations and whether projects are offered them (issue #1126); omitted when none is known. */
   integrations?: IntegrationsView | undefined;
   /** Per-project git channels not yet moved, and the release they stop in (ADR 0054, decision 8). */
@@ -333,15 +336,25 @@ function HostingOnlyNotice(props: {
   );
 }
 
-/** Hosting-only mode, or the projects that count default-branch claims unverified (ADR 0009). */
+/** Hosting-only mode, or what testing projects need the admin to know (ADR 0009, ADR 0038). */
 export function TestingNotice(props: {
   data: AdminSystemData;
 }): HtmlEscapedString | Promise<HtmlEscapedString> | null {
   const { data } = props;
-  return data.testing === false ? (
-    <HostingOnlyNotice hiddenSnapshots={data.hiddenSnapshots ?? 0} />
-  ) : (
-    <UnverifiedDefaultNotice projects={data.unverifiedDefault} />
+  if (data.testing === false) {
+    return <HostingOnlyNotice hiddenSnapshots={data.hiddenSnapshots ?? 0} />;
+  }
+  if ((data.unverifiedDefault?.length ?? 0) + (data.migrations?.length ?? 0) === 0) {
+    return null;
+  }
+  // A stack keeps the alerts apart; the page column keeps the last one off the card below.
+  return (
+    <div>
+      <VStack>
+        <UnverifiedDefaultNotice projects={data.unverifiedDefault} />
+        <EnvironmentMigrationsNotice projects={data.migrations} />
+      </VStack>
+    </div>
   );
 }
 

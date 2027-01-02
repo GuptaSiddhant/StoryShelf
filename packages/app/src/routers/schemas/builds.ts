@@ -69,6 +69,11 @@ export const snapshotSchema = z
     reviewedBy: z.string().nullable(),
     reviewedAt: z.string().nullable(),
     inherited: z.boolean(),
+    /**
+     * JSON of the capture-environment change against the baseline; null when none is known. With a
+     * `migration` key the snapshot is an environment migration, not evidence of unchanged pixels.
+     */
+    envChange: z.string().nullable().optional(),
     /** JSON array of the axe violations found on this capture (non-blocking); null when none. */
     a11yViolations: z.string().nullable().optional(),
     /** A second render of this changed snapshot differed from the first (likely flaky); null: not checked. */

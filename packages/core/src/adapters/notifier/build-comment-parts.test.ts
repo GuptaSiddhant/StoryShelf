@@ -123,5 +123,7 @@ describe("build-comment-changes", () => {
         earlier: [{ state: "x", sha: "1", url: "u" }],
       }),
     ).toBe("6 unchanged · 1 a11y finding · 1 earlier build");
+    expect(detailsSummary({ ...base, migrated: 2 })).toBe("4 unchanged · 2 environment migrations");
+    expect(detailsSummary({ ...base, migrated: 6 })).toBe("6 environment migrations");
   });
 });

@@ -118,11 +118,17 @@ function FailureAlert(props: {
   );
 }
 
+/** Counts of the build's snapshots; `migrated` ones are not counted as unchanged. */
+interface SnapshotCounts {
+  snapshots: number;
+  migrated: number;
+}
+
 /** The build's numbers as label/value pairs (capture counts only with capture on). */
 export function detailItems(
   build: Build,
   details: BuildDetailsData,
-  snapshotCount: number,
+  counts: SnapshotCounts,
   a11y: A11ySummary,
 ): { label: string; value: string | number; note?: string }[] {
   const catalog =
@@ -137,10 +143,11 @@ export function detailItems(
   }
   return [
     ...catalog,
-    { label: "Snapshots", value: snapshotCount },
+    { label: "Snapshots", value: counts.snapshots },
     { label: "Inherited (reused without rendering)", value: build.inheritedCount },
     { label: "Changed / new", value: build.changedCount },
-    { label: "Approved / unchanged", value: build.approvedCount },
+    { label: "Approved / unchanged", value: Math.max(0, build.approvedCount - counts.migrated) },
+    { label: "Environment migrated", value: counts.migrated },
     { label: "Accessibility findings", value: a11y.findings, note: a11ySummaryNote(a11y) },
   ].filter((item) => Boolean(item.value) || item.label === "Accessibility findings");
 }
@@ -169,7 +176,7 @@ interface BuildDetailsProps {
   project: Project;
   build: Build;
   details: BuildDetailsData;
-  snapshotCount: number;
+  counts: SnapshotCounts;
   a11y: A11ySummary;
   staleCount: number;
   canReview: boolean;
@@ -185,7 +192,7 @@ export function BuildDetails(props: BuildDetailsProps): Rendered {
         <FailureAlert project={project} build={build} details={details} />
         <BuildTags build={build} details={details} />
         <AttemptSummary project={project} build={build} details={details} />
-        <DefinitionList items={detailItems(build, details, props.snapshotCount, props.a11y)} />
+        <DefinitionList items={detailItems(build, details, props.counts, props.a11y)} />
         {details.testing ? (
           <DefaultBranchNotice project={project} build={build} canReview={canReview} />
         ) : null}

@@ -1,6 +1,6 @@
 import type { Build, Project, Snapshot } from "@storyshelf/core/schema";
 import type { HtmlEscapedString } from "hono/utils/html";
-import { Badge, Button, Kbd, statusLabel, statusTone } from "../ui/components.tsx";
+import { Badge, Button, Kbd } from "../ui/components.tsx";
 import {
   actionBar,
   actionGroup,
@@ -15,6 +15,8 @@ import {
   snapshotPageUrl,
   type SnapshotGroup,
 } from "./build-diff-model.ts";
+import { snapshotState } from "./snapshot-state.ts";
+
 /** Sticky bottom bar props. */
 export interface DiffActionBarProps {
   project: Project;
@@ -242,6 +244,7 @@ export function DiffActionBar(
   const { project, build, snapshots, selected, canReview } = props;
   const around = neighbours(snapshots, selected.id);
   const target = decisionTarget(props);
+  const state = snapshotState(selected, build);
   return (
     <div class={actionBar} data-action-bar role="toolbar" aria-label="Review actions">
       <div class={actionGroup}>
@@ -254,8 +257,8 @@ export function DiffActionBar(
       {canReview && target ? (
         <DecisionButtons project={project} build={build} selected={selected} target={target} />
       ) : (
-        <Badge tone={statusTone(selected.status)} icon>
-          {statusLabel(selected.status)}
+        <Badge tone={state.tone} icon>
+          {state.label}
         </Badge>
       )}
       <div class={actionHints}>

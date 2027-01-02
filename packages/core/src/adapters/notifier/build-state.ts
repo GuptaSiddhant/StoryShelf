@@ -6,6 +6,7 @@
  * nothing.
  */
 import { LOCAL_SHA_PREFIX } from "@storyshelf/affected";
+import { isMigratedRow } from "../../models/migrated-row.ts";
 import type { UrlBuilder } from "../../urls.ts";
 import { openChanges } from "./build-comment-headline.ts";
 import { percentOf } from "./build-comment-text.ts";
@@ -84,6 +85,8 @@ export interface BuildStateChange {
   storyId?: string | undefined;
   /** Share of pixels that differ (0 to 1), shown as a percent. */
   diffRatio?: number | null | undefined;
+  /** The recorded change of the capture environment (`snapshots.env_change`). */
+  envChange?: string | null | undefined;
 }
 
 /** Inputs of {@link statusesForBuild}. */
@@ -431,6 +434,7 @@ function commentOf(
       counts: build,
       changes: testing ? commentChanges(input) : undefined,
       approvals: input.approvals,
+      migrated: migratedOf(input),
       capture: captureOf(build),
       updatedAt: build.updatedAt,
       supersededBy: supersededLink(input),
@@ -664,12 +668,21 @@ function approvedChanges(changes: BuildStateInput["changes"]): number | undefine
   return changes?.filter((change) => change.status === "approved").length;
 }
 
+/** Snapshots whose baseline moved to a new capture environment: not evidence of equal pixels. */
+function migratedOf(input: BuildStateInput): number {
+  return (input.changes ?? []).filter((change) => isMigratedRow(change, input.build)).length;
+}
+
 function approvedText(input: BuildStateInput): string {
   const approved = approvedChanges(input.changes);
   if (approved === undefined) {
     return input.build.snapshotCount === 0
       ? "Review closed: no visual changes"
       : "Review closed: changes approved";
+  }
+  const migrated = migratedOf(input);
+  if (approved === 0 && migrated > 0) {
+    return `Review closed: ${plural(migrated, "environment migration")}`;
   }
   return approved === 0
     ? "Review closed: no visual changes"

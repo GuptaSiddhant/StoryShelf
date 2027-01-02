@@ -11,6 +11,7 @@ import {
   NotificationChannelModel,
   ProjectModel,
   UserDirectoryModel,
+  recentMigrations,
 } from "@storyshelf/core/models";
 import { Retention } from "@storyshelf/core/retention";
 import { createUrlBuilder } from "@storyshelf/core/urls";
@@ -373,10 +374,31 @@ async function publicOriginView(): Promise<AdminSystemData["publicOrigin"]> {
 async function projectFacts(
   db: DatabaseAdapter,
   testing: boolean | undefined,
-): Promise<Pick<AdminSystemData, "hiddenSnapshots" | "unverifiedDefault">> {
+): Promise<Pick<AdminSystemData, "hiddenSnapshots" | "unverifiedDefault" | "migrations">> {
   return testing
-    ? { hiddenSnapshots: 0, unverifiedDefault: await unverifiedDefaultProjects(db) }
+    ? {
+        hiddenSnapshots: 0,
+        unverifiedDefault: await unverifiedDefaultProjects(db),
+        migrations: await migratedProjects(db),
+      }
     : { hiddenSnapshots: await countHiddenSnapshots(db), unverifiedDefault: [] };
+}
+
+/** Projects whose baselines recently migrated to a new capture environment, by name. */
+async function migratedProjects(
+  db: DatabaseAdapter,
+): Promise<NonNullable<AdminSystemData["migrations"]>> {
+  const migrations = await recentMigrations(db);
+  if (migrations.length === 0) {
+    return [];
+  }
+  const byId = new Map(
+    (await new ProjectModel(db).list()).map((project) => [project.id, project] as const),
+  );
+  return migrations.flatMap(({ projectId, snapshots, latestBuildId }) => {
+    const project = byId.get(projectId);
+    return project ? [{ name: project.name, slug: project.slug, snapshots, latestBuildId }] : [];
+  });
 }
 
 /** Projects that turned default-branch verification off (shown on the System page). */

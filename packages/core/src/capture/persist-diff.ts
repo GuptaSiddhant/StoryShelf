@@ -3,6 +3,7 @@ import type { Viewport } from "../adapters/story-source.ts";
 import { SnapshotModel } from "../models/snapshot.ts";
 import type { Baseline } from "../schema/baseline.ts";
 import type { SnapshotStatus } from "../types.ts";
+import { JobAbortedError } from "../utils/job-aborted.ts";
 import { diffPath } from "../utils/paths.ts";
 import { refreshDefaultBaseline, upsertDefaultBaseline } from "./baseline-promotion.ts";
 import { baselineFingerprintOf, type CaptureFingerprint } from "./capture-fingerprint.ts";
@@ -56,10 +57,67 @@ function snapshotInput(input: BaselineCapture): Parameters<SnapshotModel["create
   };
 }
 
+/** The diff fields of a snapshot row; all null when nothing was compared. */
+interface DiffFields {
+  diffPath: string | null;
+  diffPixels: number | null;
+  diffRatio: number | null;
+  diffPassed: boolean | null;
+}
+
+const NOT_COMPARED: DiffFields = {
+  diffPath: null,
+  diffPixels: null,
+  diffRatio: null,
+  diffPassed: null,
+};
+
+/** Diff the capture against its frozen baseline image and store the overlay. */
+async function compareWithBaseline(input: BaselineCapture): Promise<DiffFields> {
+  const { ctx, capture, screenshot, baseline } = input;
+  const result = await diffStoredScreenshots(
+    ctx,
+    ctx.project,
+    baseline.screenshotPath === screenshot ? screenshot : input.comparison.comparisonImagePath,
+    screenshot,
+    capture.story.parameters?.diffThreshold,
+    { baseline: input.image, ...capturedBytes(capture) },
+  );
+  const path = diffPath(
+    ctx.project.id,
+    ctx.build.id,
+    capture.story.id,
+    capture.viewportName,
+    browserOf(capture),
+  );
+  return {
+    diffPath: await writeDiffOverlay(ctx.storage, path, result, result.passed),
+    diffPixels: result.diffPixels,
+    diffRatio: result.diffRatio,
+    diffPassed: result.passed,
+  };
+}
+
+/** The same comparison for a migration, which it only informs: a failure is "not compared". */
+async function compareMigration(input: BaselineCapture): Promise<DiffFields> {
+  try {
+    return await compareWithBaseline(input);
+  } catch (error) {
+    if (error instanceof JobAbortedError) throw error;
+    input.ctx.logger?.warn(
+      { err: error, storyId: input.capture.story.id, viewport: input.viewport.name },
+      "could not compare the images of an environment migration",
+    );
+    return NOT_COMPARED;
+  }
+}
+
 /**
- * The default branch's capture environment changed (browser build, fonts, platform, scale): pixels
- * would differ with no code change, so no diff is computed. The snapshot is accepted, records what
- * changed, and the new screenshot becomes the baseline.
+ * The default branch's capture environment changed (browser build, fonts, platform, scale): the
+ * same code may render differently, so a difference is no verdict. The snapshot is accepted and its
+ * screenshot becomes the baseline, but the two images are still compared and the row says it is a
+ * migration: a regression that landed in the same build can be seen (ADR 0038). The status stays
+ * `unchanged` (no new value, ADR 0053); readers go by `envChange.migration`.
  */
 export async function persistMigration(
   input: BaselineCapture,
@@ -67,19 +125,19 @@ export async function persistMigration(
 ): Promise<void> {
   const { ctx, capture, viewport, screenshot } = input;
   const snapshots = new SnapshotModel(ctx.db, ctx.tables);
+  const diff = await compareMigration(input);
+  const compared = diff !== NOT_COMPARED;
   const snapshot = await snapshots.create(ctx.project.id, ctx.build.id, {
     ...snapshotInput(input),
-    envChange: JSON.stringify(change),
+    envChange: JSON.stringify({ ...change, migration: { compared } }),
     status: "unchanged",
-    diffPixels: 0,
-    diffRatio: 0,
-    diffPassed: true,
+    ...diff,
   });
   const target = baselineFingerprintOf(input.baseline, input.now);
   await upsertDefaultBaseline(ctx, snapshot.id, capture, screenshot, target);
   ctx.logger?.debug(
-    { storyId: capture.story.id, viewport: viewport.name, changed: change.changed },
-    "capture environment changed; accepted without a diff",
+    { storyId: capture.story.id, viewport: viewport.name, changed: change.changed, compared },
+    "capture environment changed; baseline migrated",
   );
 }
 
@@ -93,33 +151,16 @@ export function capturedBytes(capture: RenderedSnapshot): { current?: Buffer } {
 /** Diff against the baseline; a feature-branch environment change rides along as `envChange`. */
 export async function persistDiff(input: BaselineCapture): Promise<void> {
   const { ctx, capture, screenshot, baseline, change } = input;
-  const result = await diffStoredScreenshots(
-    ctx,
-    ctx.project,
-    baseline.screenshotPath === screenshot ? screenshot : input.comparison.comparisonImagePath,
-    screenshot,
-    capture.story.parameters?.diffThreshold,
-    { baseline: input.image, ...capturedBytes(capture) },
-  );
-  const diff = diffPath(
-    ctx.project.id,
-    ctx.build.id,
-    capture.story.id,
-    capture.viewportName,
-    browserOf(capture),
-  );
-  const overlay = await writeDiffOverlay(ctx.storage, diff, result, result.passed);
+  const diff = await compareWithBaseline(input);
+  const passed = diff.diffPassed === true;
   const snapshot = await new SnapshotModel(ctx.db, ctx.tables).create(
     ctx.project.id,
     ctx.build.id,
     {
       ...snapshotInput(input),
       ...(change ? { envChange: JSON.stringify(change) } : {}),
-      status: diffStatus(result.passed, ctx.build.isDefault),
-      diffPath: overlay,
-      diffPixels: result.diffPixels,
-      diffRatio: result.diffRatio,
-      diffPassed: result.passed,
+      status: diffStatus(passed, ctx.build.isDefault),
+      ...diff,
     },
   );
   if (ctx.build.isDefault) {
@@ -130,7 +171,7 @@ export async function persistDiff(input: BaselineCapture): Promise<void> {
       screenshot,
       baseline,
       target,
-      passed: result.passed,
+      passed,
     });
   }
 }

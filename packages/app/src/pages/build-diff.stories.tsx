@@ -283,3 +283,37 @@ export const ReviewComplete = pageStory(() => {
   const all = reviewData().snapshots.map((snapshot) => decided(snapshot));
   return renderBuildDiffPage(reviewData({ snapshots: all }));
 });
+
+/** A snapshot of the default branch after a browser upgrade; the first two differ. */
+function migratedSnapshot(snapshot: Snapshot, index: number, compared: boolean): Snapshot {
+  const ratio = compared && index < 2 ? 0.031 / (index + 1) : 0;
+  return Object.assign(structuredClone(snapshot), {
+    status: "unchanged",
+    envChange: JSON.stringify({
+      changed: ["browserVersion", "fontsHash"],
+      from: { engine: "chromium", browserVersion: "151.0.7922.34" },
+      to: { engine: "chromium", browserVersion: "157.0.8103.78" },
+      migration: { compared },
+    }),
+    diffPath: ratio > 0 ? `${snapshot.id}.diff.png` : null,
+    diffRatio: compared ? ratio : null,
+    diffPixels: compared ? Math.round(ratio * 1_024_000) : null,
+    diffPassed: compared ? ratio === 0 : null,
+  } as const);
+}
+
+/** Nine migrated snapshots; the rest stay unchanged in the same environment. */
+const migratedSnapshots = (compared: boolean): Snapshot[] =>
+  snapshots
+    .filter((snapshot) => snapshot.buildId === BUILD_MAIN)
+    .map((snapshot, index) => (index < 9 ? migratedSnapshot(snapshot, index, compared) : snapshot));
+
+/** Environment migrated, compared: the largest differences are linked, a masked change shows. */
+export const EnvironmentMigrated = pageStory(() =>
+  buildPage(BUILD_MAIN, { snapshots: migratedSnapshots(true) }),
+);
+
+/** Environment migrated, but the images could not be compared: the page says so, without figures. */
+export const EnvironmentMigratedNotCompared = pageStory(() =>
+  buildPage(BUILD_MAIN, { snapshots: migratedSnapshots(false) }),
+);
