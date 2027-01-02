@@ -1,6 +1,7 @@
 import type { Logger } from "pino";
 import { describe, expect, it, vi } from "vitest";
 import type { AttemptLogRecorder } from "../models/capture-attempt.ts";
+import { JobAbortedError } from "../utils/job-aborted.ts";
 import { mirrorAttemptLog } from "./attempt-logger.ts";
 
 function fakeLogger(): { logger: Logger; calls: unknown[][] } {
@@ -126,6 +127,28 @@ describe("mirrorAttemptLog", () => {
     mirror.log("info", "x");
     await expect(mirror.flush()).resolves.toBeUndefined();
     expect(warn).toHaveBeenCalled();
+  });
+
+  it("keeps a failed write for flush, skips the lines after it, and leaves no promise rejected", async () => {
+    const unhandled = vi.fn();
+    process.on("unhandledRejection", unhandled);
+    try {
+      const abandoned = new JobAbortedError(new Error("lease lost"));
+      const record = vi.fn(async () => await Promise.reject(abandoned));
+      const mirror = mirrorAttemptLog(fakeLogger().logger, record);
+      mirror.log("info", "first");
+      mirror.logger.error("second");
+      // Node reports an unhandled rejection once the microtasks have drained: give it that turn.
+      await new Promise((resolve) => {
+        setImmediate(resolve);
+      });
+      mirror.log("info", "third");
+      await expect(mirror.flush()).rejects.toBe(abandoned);
+      expect(record).toHaveBeenCalledTimes(1);
+      expect(unhandled).not.toHaveBeenCalled();
+    } finally {
+      process.off("unhandledRejection", unhandled);
+    }
   });
 
   it("works without a recorder or a logger", async () => {
