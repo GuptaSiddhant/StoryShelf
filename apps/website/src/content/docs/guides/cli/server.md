@@ -3,7 +3,7 @@ title: CLI — Server
 description: create-storyshelf and storyshelf-server — scaffold and operate a self-hosted server.
 ---
 
-Scaffold and operate a self-hosted StoryShelf server. For the cloud Terraform modules see [Deployment](/guides/deployment/).
+For the cloud Terraform modules see [Deployment](/guides/deployment/).
 
 ## `create-storyshelf`
 
@@ -29,11 +29,11 @@ Dockerfile        # only if you choose Docker
 compose.yaml      # only when the Docker stack has more than one service
 ```
 
-The entry is a `defineShelfInstance` module that `storyshelf-server` loads. Entry code lives in `src/` so you can split logic into more files (use `.ts` in relative imports). The Docker image installs production dependencies and runs `src/index.ts` directly with Node, the same as `npm start`; there is no build step. A single-container setup (for example SQLite + local storage) gets `docker:build` / `docker:run` scripts and no compose file; compose is generated when the stack adds Postgres.
+The entry is a `defineShelfInstance` module that `storyshelf-server` loads. Split it into more files in `src/` as you like (use `.ts` in relative imports). The Docker image runs `src/index.ts` directly with Node, as `npm start` does; there is no build step. A single-container setup (for example SQLite + local storage) gets `docker:build` / `docker:run` scripts and no compose file; compose is generated when the stack adds Postgres.
 
-Notifications and OpenTelemetry wiring are opt-in: the generated server only imports what you selected, so the default output stays short.
+Notifications and OpenTelemetry are opt-in: the server imports only what you selected.
 
-`--install` runs the install with the package manager that launched it (read from `npm_config_user_agent`); without it nothing is installed and the next steps say what to run. `--dir <path>` picks the output directory.
+`--install` installs with the package manager that launched it; without it the next steps say what to run. `--dir <path>` picks the output directory.
 
 **Deploy targets** (when prompted, `local` or `docker`):
 
@@ -86,21 +86,8 @@ export default defineShelfInstance(
 );
 ```
 
-`storyshelf-server` loads `.env` (the shell's variables win), refuses renamed settings, calls the factory and creates the app for the command. `serve` runs everything; `migrate` sets only the database up; `purge`, `check-storage`, `backup` and `doctor` run as tools: they never migrate and start no job consumer, timers or replay, so the database must already be at this release's level (`doctor` reports it). A module that exports a constructed app is refused. An optional peer the module imports but you did not install (a database driver, a storage SDK) fails with the package or subpath that needs it, the range and the `npm install` line; `doctor` checks the installed `@storyshelf/*` packages before it imports the module and fails on mixed `@storyshelf/*` versions or a second copy of `@storyshelf/core`. `--entry <file>` or `"storyshelf": { "server": "<file>" }` in `package.json` names the module; without either the usual names are searched. `purge` and `check-storage` run in-process with the instance's admin token (`config.adminToken`, `SHELF_ADMIN_TOKEN`). `storyshelf server serve`, `storyshelf server check-storage` and `storyshelf purge` were removed without a replacement alias.
+`storyshelf-server` loads `.env` (the shell's variables win), refuses renamed settings, calls the factory and creates the app for the command. `serve` runs everything; `migrate` sets only the database up; `purge`, `check-storage`, `backup` and `doctor` run as tools: they never migrate and start no job consumer, timers or replay, so the database must already be at this release's level (`doctor` reports it). A module that exports a constructed app is refused. A missing optional peer (a database driver, a storage SDK) fails with the `npm install` line to run; `doctor` also fails on mixed `@storyshelf/*` versions or a second copy of `@storyshelf/core`. `--entry <file>` or `"storyshelf": { "server": "<file>" }` in `package.json` names the module; otherwise the usual names are searched. `purge` and `check-storage` run in-process with the instance's admin token (`config.adminToken`, `SHELF_ADMIN_TOKEN`).
 
-### `backup`
-
-```bash
-storyshelf-server backup --out /backups --keep 7
-```
-
-Writes the instance's SQLite database and its local storage to one `.tar.gz`, while the server keeps running. The paths come from the instance's own configuration. Any other database or storage is refused: use its own tools, as in [Back up and restore](/guides/backup-restore/).
-
-- `--out` is an existing directory, where the file gets a name with the time in it, or the path of a new file. An existing file is never overwritten, and the archive appears only when it is complete.
-- `--keep <n>` keeps the newest `n` archives in that directory and deletes older ones, only after the new one is complete. It deletes nothing that `backup` did not write. Give each instance a directory of its own.
-- The archive holds password hashes, sessions and encrypted credentials. It is readable by its owner only (`0600`); keep it that way when you copy it. `SHELF_SECRET` is not in it.
-- It holds StoryShelf's stored objects only. Your configuration file, `.env` and anything else you keep in the data directory are left out, and the command names them.
-
-There is no command to restore an archive yet. Until there is, keep following the steps in [Back up and restore](/guides/backup-restore/).
+`backup` needs SQLite and local storage. The archive holds password hashes and sessions, so keep it private; `--keep` removes only older archives `backup` wrote. There is no restore command yet: to recover, follow [Back up and restore](/guides/backup-restore/).
 
 See [Getting started](/guides/getting-started/) for the full init flow and [Configuration](/guides/config/) for env vars.

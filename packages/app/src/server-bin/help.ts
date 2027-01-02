@@ -14,7 +14,9 @@ Commands:
                   (--sample <n>; exits 1 when something is missing)
   backup          Write the SQLite database and local storage to one .tar.gz while the server runs
                   (--out <file or directory>; --keep <n> keeps the newest n archives in that
-                  directory). Other databases and storage: use their own tools
+                  directory, one directory per instance). Files in the data directory that are not
+                  StoryShelf storage are left out and named. Other databases and storage: use
+                  their own tools
   doctor          Check the installed @storyshelf/* packages and their peers, the instance module, its
                   settings and the schema level (no side effects)
   invite <email>  Invite someone: stage their account and print a one-time link, once (--name, --role
