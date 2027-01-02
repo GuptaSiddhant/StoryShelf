@@ -84,6 +84,8 @@ Add the story to any of these links, or to a short link (`/_/:slug/` or `/_/:bui
 
 `/projects/:slug/storybook?path=/story/button--primary` therefore always shows that story in the latest approved build. A link with a build id stays on that build.
 
+`globals` and `args` on the link open the story with them (`&globals=theme:dark`), and **Copy link** keeps them.
+
 ## Public vs auth gate
 
 A build is **public** iff `builds.public = true` or `builds.git_branch` matches `projects.public_branch_regex` (e.g. `^main$`, `^release-`). Public builds are viewable **without auth**; all others require at least `viewer` membership (see [Roles](/concepts/roles/) and [Auth](/guides/auth/)). Unauthenticated users can still review public published Storybooks while review stays gated.

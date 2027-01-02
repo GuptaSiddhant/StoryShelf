@@ -32,7 +32,10 @@ slash and the alias host pass the query on. `app/src/routers/story-link.ts` read
 can have: the manager's `?path=/story/<id>` (or `/docs/<id>`), the portal's `?storyId=<id>[&viewMode=docs]`
 and the preview's `?id=<id>`.
 
-- The landing page (`trusted`, `sandboxed`) frames the story any of them names.
+- The landing page (`trusted`, `sandboxed`) frames the story any of them names, and passes `globals` and
+  `args` to the frame and the copy link. It passes no other parameter, and drops a value over 2048 characters.
+- `/projects/:slug/storybook/` and `/projects/:slug/storybook/build/:id` redirect to the canonical form
+  with the query kept, before any lookup, so they say nothing about what exists (#497).
 - Where the link ends at a Storybook manager (a short link in any mode, a content host), `?storyId=` and
   `?id=` become `?path=`, the only form the manager reads; other parameters (`globals`, `args`) are kept.
 - An id may hold what Storybook's `sanitize` keeps, in any script (`größe--default`), and is percent-encoded.

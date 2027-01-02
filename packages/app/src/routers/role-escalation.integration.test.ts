@@ -227,6 +227,8 @@ const MIN_ROLE: Readonly<Record<string, MinRole>> = {
   "POST /admin/git/channels/:id/move": "site-admin",
   "GET /admin/ai": "site-admin",
   "GET /projects/:slug/storybook": "viewer",
+  "GET /projects/:slug/storybook/": "viewer",
+  "GET /projects/:slug/storybook/build/:buildId": "viewer",
   "GET /projects/:slug/storybook/:key/*": "viewer",
   "GET /projects/:slug/storybook/build/:buildId/*": "viewer",
   "GET /projects/:slug/jobs": "viewer",

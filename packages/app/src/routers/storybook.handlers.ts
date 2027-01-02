@@ -17,7 +17,7 @@ import {
 } from "./published-access.ts";
 import { publishedRelativePath, servePublishedFile } from "./published-files.ts";
 import { redirectToReadGrant } from "./read-grants.ts";
-import { linkedStory, managerSearch } from "./story-link.ts";
+import { linkedStory, managerSearch, storyParams } from "./story-link.ts";
 
 type Access = NonNullable<Awaited<ReturnType<typeof publishedAccess>>>;
 
@@ -121,6 +121,26 @@ function searchOf(c: Context): string {
 export function redirectToShortLink(c: Context): Response {
   const id = c.req.param("id") ?? "";
   return c.redirect(`/_/${encodeURIComponent(id)}/${searchOf(c)}`, 302);
+}
+
+/** `/projects/:slug/storybook/` → the resolver, unchecked like {@link redirectToShortLink} (#497). */
+export function redirectToProjectResolver(c: Context): Response {
+  const slug = encodeURIComponent(c.req.param("slug") ?? "");
+  return c.redirect(`/projects/${slug}/storybook${searchOf(c)}`, 302);
+}
+
+/**
+ * A build link without its trailing slash → the canonical path, unchecked (#497). A build id has no
+ * dot, so a dotted segment is a file name (`build/<id>/../x` normalizes to one) and stays a 404.
+ */
+export function redirectToBuildRoot(c: Context): Response | Promise<Response> {
+  const slug = encodeURIComponent(c.req.param("slug") ?? "");
+  const buildId = c.req.param("buildId") ?? "";
+  if (buildId.includes(".")) {
+    return c.notFound();
+  }
+  const target = `/projects/${slug}/storybook/build/${encodeURIComponent(buildId)}/`;
+  return c.redirect(`${target}${searchOf(c)}`, 302);
 }
 
 /**
@@ -277,7 +297,7 @@ async function storybookLanding(
       search: managerSearch(c.req.url),
     });
   }
-  const story = linkedStory(c.req.url) ?? undefined;
+  const story = { ...linkedStory(c.req.url), params: storyParams(c.req.url) };
   return c.html(renderStorybookPage(project, build, project.slug, story), 200, headers);
 }
 
