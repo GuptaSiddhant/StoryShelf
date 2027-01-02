@@ -1,13 +1,17 @@
 import type { DatabaseAdapter } from "@storyshelf/core/adapter/database";
 import { createSqliteDatabase } from "@storyshelf/db/sqlite";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, type Mock, vi } from "vitest";
 import { createShelfAuth, type ShelfAuth } from "./engine.ts";
 import { listUserSessions } from "./sessions.ts";
 
 const BASE_URL = "http://localhost:3000";
 const PASSWORD = "hunter2hunter2";
 
-async function limitedEngine(enabled = true): Promise<{ db: DatabaseAdapter; shelf: ShelfAuth }> {
+async function limitedEngine(enabled = true): Promise<{
+  db: DatabaseAdapter;
+  shelf: ShelfAuth;
+  hash: Mock<(password: string) => Promise<string>>;
+}> {
   const db = createSqliteDatabase(":memory:");
   await db.lifecycle?.setup({ config: {}, logger: undefined as never });
   const shelf = createShelfAuth({
@@ -16,7 +20,31 @@ async function limitedEngine(enabled = true): Promise<{ db: DatabaseAdapter; she
     baseURL: BASE_URL,
     rateLimit: { enabled },
   });
-  return { db, shelf };
+  return { db, shelf, hash: await cheapPasswords(shelf) };
+}
+
+/**
+ * Swap the engine's scrypt for a free stand-in on this instance's own context. The engine hashes the
+ * password of every sign-in it does not rate limit, unknown users included: some 80 ms of CPU each,
+ * up to a dozen per case here, which under a loaded `turbo verify` overran the test timeout (#1378). The
+ * limiter runs before the handler, so no count or status depends on the hash; `engine.test.ts` signs
+ * in with the real one.
+ */
+async function cheapPasswords(
+  shelf: ShelfAuth,
+): Promise<Mock<(password: string) => Promise<string>>> {
+  const { password } = await (
+    shelf.auth as unknown as {
+      $context: Promise<{
+        password: {
+          hash: (password: string) => Promise<string>;
+        };
+      }>;
+    }
+  ).$context;
+  const hash = vi.fn(async (plain: string) => `test:${plain}`);
+  password.hash = hash;
+  return hash;
 }
 
 /** One `POST /sign-in/email`, as a client the app named with `client` (no header when undefined). */
@@ -87,11 +115,14 @@ describe("engine sign-in rate limit", () => {
   });
 
   it("treats a header that is not one IP address as naming no client", async () => {
-    const { shelf } = await limitedEngine();
+    const { shelf, hash } = await limitedEngine();
     for (const claimed of ["not-an-ip", "203.0.113.41, 203.0.113.42"]) {
       // oxlint-disable-next-line eslint/no-await-in-loop -- sequential by design
       expect(await exhaust(shelf, claimed)).not.toContain(429);
     }
+    // Every request reached the sign-in handler, through the stand-in: a library upgrade that stops
+    // reading the context's hasher would bring the slow one back unnoticed.
+    expect(hash).toHaveBeenCalledTimes(12);
   });
 
   it("stores the address the app named on the session", async () => {
