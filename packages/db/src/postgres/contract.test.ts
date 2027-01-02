@@ -5,6 +5,7 @@ import {
   jobHoldContractSuite,
   jobLifecycleContractSuite,
   pushSubscriptionContractSuite,
+  runLifecycleContractSuite,
 } from "@storyshelf/core/test-helpers";
 import { afterEach } from "vitest";
 import { createPostgresDatabase } from "./index.ts";
@@ -37,6 +38,7 @@ buildLifecycleContractSuite("pglite", emptyPglite);
 // This suite keeps one database for all its cases, so `afterEach` must not close it.
 jobHoldContractSuite("pglite", () => createPgliteDatabase());
 jobLifecycleContractSuite("pglite", emptyPglite);
+runLifecycleContractSuite("pglite", emptyPglite);
 pushSubscriptionContractSuite("pglite", emptyPglite);
 
 // Real Postgres, on the same disposable database the live lifecycle suite uses (see
@@ -53,6 +55,9 @@ if (LIVE) {
     createPostgresDatabase({ url: process.env["DATABASE_URL"] ?? "" }),
   );
   jobLifecycleContractSuite("postgres", () =>
+    createPostgresDatabase({ url: process.env["DATABASE_URL"] ?? "" }),
+  );
+  runLifecycleContractSuite("postgres", () =>
     createPostgresDatabase({ url: process.env["DATABASE_URL"] ?? "" }),
   );
 }

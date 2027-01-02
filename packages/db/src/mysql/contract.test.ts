@@ -18,6 +18,7 @@ import {
   jobHoldContractSuite,
   jobLifecycleContractSuite,
   pushSubscriptionContractSuite,
+  runLifecycleContractSuite,
 } from "@storyshelf/core/test-helpers";
 import { afterAll, describe } from "vitest";
 import { createMysqlDatabase } from "./index.ts";
@@ -53,6 +54,7 @@ describe.skipIf(url === undefined || url === "")(
     buildLifecycleContractSuite("mysql", make);
     jobHoldContractSuite("mysql", make);
     jobLifecycleContractSuite("mysql", make);
+    runLifecycleContractSuite("mysql", make);
     pushSubscriptionContractSuite("mysql", make);
   },
 );

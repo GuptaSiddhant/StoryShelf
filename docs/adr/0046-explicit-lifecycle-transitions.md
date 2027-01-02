@@ -65,6 +65,8 @@ what happened.
    - **Capture job and attempt status** (`queued`, `running`, `exhausting`, `done`, `failed`,
      `cancelled`; attempts `running`, `done`, `failed`, `expired`): the same table form. Lease
      expiry and redelivery are where stale writes come from (ADR 0040).
+   - **Capture run history** (`capture_attempts`: `queued`, `running`, `completed`, `failed`,
+     `cancelled`): the same table form, `lifecycle/run-lifecycle.ts` (#1724).
    - **Build retention state** (`available → deleting`, ADR 0039): already fenced; restated as a
      table for one style, with no change in behaviour.
 5. **Not covered.** Snapshot status and review verdicts are derived (the snapshot rollup; the
