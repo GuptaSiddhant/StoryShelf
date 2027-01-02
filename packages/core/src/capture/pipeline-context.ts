@@ -8,6 +8,7 @@ import type { BaselineMap } from "../models/baseline-map.ts";
 import type { BaselineTables } from "../models/baseline.ts";
 import type { BuildTables } from "../models/build.ts";
 import type { AttemptLogRecorder } from "../models/capture-attempt.ts";
+import type { JobHold } from "../models/job-hold.ts";
 import type { SnapshotTables } from "../models/snapshot.ts";
 import type { Build } from "../schema/build.ts";
 import type { Project } from "../schema/project.ts";
@@ -25,6 +26,8 @@ export type PipelineTables = BuildTables & BaselineTables & SnapshotTables;
 export interface CaptureContext {
   /** Database adapter. */
   db: DatabaseAdapter;
+  /** The running job's hold: what the run writes applies only while it lasts (#1192). */
+  hold?: JobHold | undefined;
   /** Table handles. */
   tables: PipelineTables;
   /** Storage adapter. */

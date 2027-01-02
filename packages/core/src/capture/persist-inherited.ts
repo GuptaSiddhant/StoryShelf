@@ -100,7 +100,7 @@ async function persistInheritedSnapshot(
       sourceSnapshotId: sourceId,
     },
   );
-  await new SnapshotModel(ctx.db, ctx.tables).create(ctx.project.id, ctx.build.id, {
+  await new SnapshotModel(ctx.db, ctx.tables, ctx.hold).create(ctx.project.id, ctx.build.id, {
     ...comparison,
     browser,
     a11yViolations: await inheritedA11yJson(ctx.db, ctx.tables, {

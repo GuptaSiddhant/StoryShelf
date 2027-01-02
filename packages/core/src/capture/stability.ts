@@ -97,7 +97,7 @@ export async function detectUnstableRenders(
 ): Promise<StabilityOutcome> {
   const outcome: StabilityOutcome = { compared: 0, unstable: 0, missed: 0 };
   if (input.project.detectUnstable === false) return outcome;
-  const snapshots = new SnapshotModel(input.db, input.tables);
+  const snapshots = new SnapshotModel(input.db, input.tables, input.hold);
   const candidates = stabilityCandidates(await snapshots.listByBuild(input.build.id), scope);
   const rows = new Map(candidates.map((snapshot) => [snapshotKey(snapshot), snapshot] as const));
   for (const batch of batchesOf(candidates, input.stories)) {

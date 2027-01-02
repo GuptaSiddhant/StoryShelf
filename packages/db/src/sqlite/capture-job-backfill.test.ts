@@ -1,7 +1,7 @@
 import { DatabaseSync } from "node:sqlite";
 import { describe, expect, it } from "vitest";
+import { DDL } from "./boot-ddl.ts";
 import { CAPTURE_JOB_BACKFILL } from "./capture-job-backfill.ts";
-import { DDL } from "./ddl.ts";
 
 function database(): DatabaseSync {
   const sqlite = new DatabaseSync(":memory:");

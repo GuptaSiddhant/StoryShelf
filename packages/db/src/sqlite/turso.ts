@@ -13,9 +13,9 @@ import * as drizzleLibsqlCore from "drizzle-orm/libsql/driver-core";
  * `@libsql/client` peer (`nub add @libsql/client`).
  */
 import { createRequire } from "node:module";
+import { DDL, IDENTITY_STATEMENTS, tableColumns } from "./boot-ddl.ts";
 import { CAPTURE_JOB_BACKFILL } from "./capture-job-backfill.ts";
 import { commentsRebuildStatements } from "./comments-rebuild.ts";
-import { DDL, IDENTITY_STATEMENTS, tableColumns } from "./ddl.ts";
 import { createDrizzleAdapter } from "./drizzle-factory.ts";
 import { gitLinksRebuildStatements, hasGitConnectionKey } from "./git-links-rebuild.ts";
 import {

@@ -4,6 +4,8 @@ import type { StorageAdapter } from "../adapters/storage.ts";
 import type { ConsumerJob, KindHandler } from "../jobs/consumer/types.ts";
 import type { Logger } from "../logger.ts";
 import { BuildModel } from "../models/build.ts";
+import { jobHoldOf, rethrowIfAbandoned, type JobHold } from "../models/job-hold.ts";
+import { storybookDir, storybookZipPath } from "../utils/paths.ts";
 import type { PublishCompleter } from "./complete.ts";
 import { ZipLimitError, type ExtractionLimits } from "./limits.ts";
 import { publishStoredZip } from "./run.ts";
@@ -79,6 +81,7 @@ async function publishOnce(
   projectId: string,
 ): Promise<void> {
   const { completer, storage, scratchDir, limits, db } = options;
+  const hold = jobHoldOf(db, job, context.logger);
   try {
     await publishStoredZip(
       {
@@ -93,12 +96,33 @@ async function publishOnce(
       { projectId, buildId: job.buildId },
     );
   } catch (error) {
-    // Resolves only for a cap breach (final); every other outcome throws.
-    await settleFailure(options, job, { error, signal: context.signal });
-    return;
+    if (!(await alreadyPublished(storage, { projectId, buildId: job.buildId }, context))) {
+      // Resolves only for a cap breach (final); every other outcome throws.
+      await settleFailure(options, job, { error, signal: context.signal, hold });
+      return;
+    }
   }
   context.signal.throwIfAborted();
-  await completer.complete(job.buildId, { ok: true });
+  await completer.complete(job.buildId, { ok: true }, hold);
+}
+
+/**
+ * Whether an earlier attempt published the build and deleted its zip while this one was starting or
+ * reading it: the manifest, written last, is committed and the zip is gone. What this attempt could
+ * not read is then no failure, and the build is completed as published (#1192).
+ */
+async function alreadyPublished(
+  storage: StorageAdapter,
+  target: { projectId: string; buildId: string },
+  context: { logger: Logger; signal: AbortSignal },
+): Promise<boolean> {
+  context.signal.throwIfAborted();
+  const { projectId, buildId } = target;
+  const published =
+    !(await storage.exists(storybookZipPath(projectId, buildId))) &&
+    (await storage.exists(`${storybookDir(projectId, buildId)}/manifest.json`));
+  if (published) context.logger.info("an earlier attempt already published the build");
+  return published;
 }
 
 /**
@@ -109,15 +133,16 @@ async function publishOnce(
 async function settleFailure(
   options: PublishHandlerOptions,
   job: ConsumerJob,
-  failure: { error: unknown; signal: AbortSignal },
+  failure: { error: unknown; signal: AbortSignal; hold: JobHold | undefined },
 ): Promise<void> {
-  const { error, signal } = failure;
+  const { error, signal, hold } = failure;
   const permanent = error instanceof ZipLimitError;
   if (signal.aborted) {
     throw error;
   }
+  await rethrowIfAbandoned(error, hold);
   if (permanent || (job.attempt ?? 1) >= (job.maxAttempts ?? 1)) {
-    await options.completer.complete(job.buildId, { ok: false, error: messageOf(error) });
+    await options.completer.complete(job.buildId, { ok: false, error: messageOf(error) }, hold);
   }
   if (!permanent) {
     throw error;

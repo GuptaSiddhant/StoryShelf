@@ -359,15 +359,15 @@ describe("failCrashedCapture", () => {
       await w.builds.setStatus(w.build.id, "failed"); // an earlier pass already finalized the build
       const original = CaptureShardModel.prototype.get;
       let reads = 0;
-      // The retry lands right after the cleanup's third shard read: the guard in `failShard`, the
-      // one inside `fail`, then the check in `closeEndedAttempt` (before or after its plan read).
+      // The retry lands right after the cleanup's second shard read: the guard in `failShard`, then
+      // the check in `closeEndedAttempt` (before or after its plan read).
       const get = vi.spyOn(CaptureShardModel.prototype, "get").mockImplementation(async function (
         this: CaptureShardModel,
         id: string,
       ) {
         const row = await original.call(this, id);
         reads += 1;
-        if (reads === 3) {
+        if (reads === 2) {
           const newer = await attempts.startAttempt(w.project.id, w.build.id);
           await shards.clearBuild(w.build.id);
           await shards.createPlan(

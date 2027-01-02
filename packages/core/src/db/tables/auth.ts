@@ -1,8 +1,8 @@
 /**
  * The Better Auth tables (base models plus the passkey and SSO plugins) as neutral tables. Their
  * SQL names and column keys are Better Auth's own, so the bridge needs no name translation. Not
- * wired into any adapter: the hand-written tables in `@storyshelf/auth` and `ddl.ts` stay
- * authoritative.
+ * wired in: the hand-written tables in `@storyshelf/auth` and `@storyshelf/db`'s `auth-ddl.ts` stay
+ * authoritative (ADR 0041 decision 3).
  */
 import { bool, id, int, key, text, timestamp, type NeutralColumn } from "../columns.ts";
 import { defineTable, index } from "../define-table.ts";

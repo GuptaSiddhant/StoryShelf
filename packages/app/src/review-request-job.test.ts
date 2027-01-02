@@ -3,6 +3,7 @@ import { createDatabaseCaptureQueue } from "@storyshelf/core/jobs";
 import {
   BuildModel,
   CaptureJobModel,
+  JobHoldLostError,
   MemberModel,
   NotificationChannelModel,
   NotificationSubscriptionModel,
@@ -250,6 +251,26 @@ describe("review-request jobs", () => {
     );
     const row = await new NotificationChannelModel(fx.db, undefined, SECRET).get(fx.channel.id);
     expect(row?.lastError).toContain("lease lost");
+  });
+
+  it("sends and records nothing once another instance runs the job (#1192)", async () => {
+    const fx = await setup();
+    await fx.enqueue({
+      projectId: fx.project.id,
+      eventId: `${fx.build.id}:0`,
+      target: { kind: "channel", channelId: fx.channel.id },
+    });
+    const job = (await fx.queue.poll())!;
+    await new CaptureJobModel(fx.db).markRunning(job.jobId, 2, new Date().toISOString());
+
+    await expect(createReviewRequestHandler(fx.deps).run(job, CONTEXT)).rejects.toThrow(
+      JobHoldLostError,
+    );
+    await reviewRequestExhausted(fx.deps)(job, "lease lost");
+
+    expect(fx.sent).toEqual([]);
+    const row = await new NotificationChannelModel(fx.db, undefined, SECRET).get(fx.channel.id);
+    expect(row).toMatchObject({ lastError: null, lastDeliveredAt: null });
   });
 
   it("delivers directly, as before, where no queue is polled", async () => {

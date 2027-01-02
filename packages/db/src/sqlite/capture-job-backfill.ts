@@ -1,6 +1,6 @@
 /**
  * A run in flight when `builds.capture_job_id` was added owns the build it was started for. Run by
- * every SQLite migration after the columns exist and, unlike the `IDENTITY_STATEMENTS` of `ddl.ts`,
+ * every SQLite migration after the columns exist and, unlike the `IDENTITY_STATEMENTS` of `boot-ddl.ts`,
  * never ignored: a failure leaves in-flight builds unowned, so setup must stop. Internal: it is not
  * part of the published `@storyshelf/db-sqlite/ddl` surface.
  *

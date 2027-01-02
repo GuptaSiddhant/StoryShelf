@@ -11,9 +11,9 @@ import type { DatabaseAdapter } from "@storyshelf/core/adapter/database";
 import { gatedMigration, sqlSchemaLevelStore } from "@storyshelf/core/adapter/database";
 import type { Logger } from "@storyshelf/core/logger";
 import { drizzle } from "drizzle-orm/d1";
+import { DDL, IDENTITY_STATEMENTS, tableColumns } from "./boot-ddl.ts";
 import { CAPTURE_JOB_BACKFILL } from "./capture-job-backfill.ts";
 import { commentsRebuildStatements } from "./comments-rebuild.ts";
-import { DDL, IDENTITY_STATEMENTS, tableColumns } from "./ddl.ts";
 import { createDrizzleAdapter } from "./drizzle-factory.ts";
 import { gitLinksRebuildStatements, hasGitConnectionKey } from "./git-links-rebuild.ts";
 import {

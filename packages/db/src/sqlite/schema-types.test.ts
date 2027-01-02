@@ -5,7 +5,7 @@ import type {
   CaptureShard,
 } from "@storyshelf/core/schema";
 import { expect, expectTypeOf, it } from "vitest";
-import { DDL, IDENTITY_STATEMENTS } from "./ddl.ts";
+import { DDL, IDENTITY_STATEMENTS } from "./boot-ddl.ts";
 import type { baselines } from "./schema/baseline.ts";
 import type { Baseline } from "./schema/baseline.ts";
 import type { buildComponents } from "./schema/build-component.ts";
@@ -153,9 +153,8 @@ const DDL_INDEXES = [
 ];
 
 /**
- * Pin the hand-written `DDL` string to the Drizzle definitions. `ddl.ts` is
- * intentionally hand-written (drizzle-orm cannot emit SQLite DDL); if a
- * table or index changes in `schema/`, update `DDL` alongside it.
+ * Pin the `DDL` string to the Drizzle definitions. The DDL is generated from core's neutral tables,
+ * the definitions in `schema/` are still hand-written: a table or index must be in both.
  */
 it("DDL covers every table and index", () => {
   for (const table of DDL_TABLES) {
