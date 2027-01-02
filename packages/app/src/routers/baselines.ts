@@ -10,6 +10,7 @@ import type { ProjectRole } from "@storyshelf/core/types";
 import { HTTPException } from "hono/http-exception";
 import type { ShelfRouter } from "../app-types.ts";
 import { getStore } from "../store.ts";
+import { authorizeBeforeBody } from "./authorize-before-body.ts";
 import {
   archiveFileName,
   importByteLimit,
@@ -68,6 +69,7 @@ const exportRoute = createRoute({
 });
 
 const importRoute = createRoute({
+  middleware: authorizeBeforeBody(...APPROVER_ROLES),
   method: "post",
   tags: ["Baselines"],
   summary: "Import (upsert) baselines from a zip archive",
