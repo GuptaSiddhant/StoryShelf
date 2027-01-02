@@ -20,6 +20,13 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { describe, expect, it, vi } from "vitest";
+// The bin and the instance module import these on demand. Imported here, the app's source graph is
+// transformed when the file is collected, not on the first test's timeout.
+import "../__fixtures__/instance-app.ts";
+import "./migrate.ts";
+import "./backup.ts";
+import "./check-storage.ts";
+import "./restore.ts";
 import { instanceDir, recordingIo } from "../__fixtures__/instance-dir.ts";
 import {
   spawnBin,

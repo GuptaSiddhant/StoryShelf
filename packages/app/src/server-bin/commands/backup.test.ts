@@ -17,6 +17,9 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+// The bin and the instance module import these on demand. Imported here, the app's source graph is
+// transformed when the file is collected, not on the first test's timeout.
+import "./migrate.ts";
 import { fixtureOptions } from "../__fixtures__/instance-app.ts";
 import { instanceDir, recordingIo, recordRelease } from "../__fixtures__/instance-dir.ts";
 import { readArchiveManifest } from "../backup/manifest.ts";
