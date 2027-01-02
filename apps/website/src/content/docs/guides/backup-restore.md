@@ -96,10 +96,10 @@ If the database file is damaged, `restore` can't tell whether a server uses it a
 
 #### If a restore is killed
 
-An error or Ctrl-C undoes everything. A power cut or `kill -9` can't. While the archive is being unpacked, that changes nothing. In the short moment when data is swapped, it leaves some directories already replaced and the old database still in place. **Don't start the server on that mix.**
+An error or Ctrl-C undoes everything. A power cut or `kill -9` can't. While the archive is being unpacked, that changes nothing. In the short moment when data is swapped, it leaves a mix of old and new. The server then refuses to start, because `.storyshelf-restoring-shelf.db` is still beside the database.
 
 - **To finish the restore:** run the same command again with `--force`.
-- **To go back instead:** look in `.storyshelf-replaced-<time>` in the data directory (and beside the database, if that is in another directory). For each directory in it, delete the one with the same name beside it, if there is one, and move the old one back. If `shelf.db` is in there and the restored one is already in place, move it back too.
+- **To go back instead:** look in `.storyshelf-replaced-<time>` in the data directory (and beside the database, if that is in another directory). For each directory in it, delete the one with the same name beside it, if there is one, and move the old one back. If `shelf.db` is in there and the restored one is already in place, move it back too. Then delete `.storyshelf-restoring-shelf.db`.
 
 Nothing is lost either way: the old data is in its place or in `.storyshelf-replaced-<time>` (in two of them after a second run). When all is well, delete leftover `.storyshelf-restore-*` and `.storyshelf-backup-*` directories. They hold copies of your data.
 

@@ -1,3 +1,4 @@
+import { halfRestore } from "../../restore-marker.ts";
 import { adminCall, adminTokenOf } from "../admin-call.ts";
 import type { Io } from "../io.ts";
 import { withInstance, type CommandContext } from "./context.ts";
@@ -53,6 +54,8 @@ export function printStorageReport(report: StorageReport, io: Io): void {
 export async function checkStorage(ctx: CommandContext): Promise<number> {
   return await withInstance(ctx, "tool", async ({ app, options }) => {
     const { sample } = ctx.flags;
+    const unfinished = await halfRestore(options.database);
+    if (unfinished !== undefined) ctx.io.err(unfinished);
     const report = await adminCall<StorageReport>(
       app,
       adminTokenOf(options, ctx.env),

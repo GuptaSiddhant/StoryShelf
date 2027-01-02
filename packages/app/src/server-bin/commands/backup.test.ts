@@ -277,16 +277,18 @@ describe("backup of a large instance", () => {
     const { dir, dataDir, out } = await instance();
     store(dataDir, "content/large", "");
     truncateSync(join(dataDir, "content/large"), 1024 ** 3);
-    const probe = { peak: 0 };
+    const probe = { peak: 0, samples: 0 };
     const start = process.memoryUsage().rss;
     const timer = setInterval(() => {
+      probe.samples += 1;
       probe.peak = Math.max(probe.peak, process.memoryUsage().rss - start);
     }, 20);
     const { code } = await backup(dir, "--out", join(out, "large.tar.gz"));
     clearInterval(timer);
     expect(code).toBe(0);
     expect((await readArchiveManifest(join(out, "large.tar.gz"))).storage.bytes).toBe(1024 ** 3);
-    expect(probe.peak).toBeGreaterThan(0);
+    // That it ran at all: RSS need not grow over the baseline when memory is reused.
+    expect(probe.samples).toBeGreaterThan(0);
     expect(probe.peak).toBeLessThan(400 * 1024 ** 2);
   }, 60_000);
 

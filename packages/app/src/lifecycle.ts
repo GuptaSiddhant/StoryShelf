@@ -18,6 +18,7 @@ import { sanitizeErrorText } from "@storyshelf/core/utils";
 import type { ShelfAppMode, ShelfRouter, ShelfLifecycle } from "./app-types.ts";
 import { settleInsightJobs } from "./insights/job.ts";
 import { packageVersion } from "./package-version.ts";
+import { halfRestore } from "./restore-marker.ts";
 import { startBranchGcTimer } from "./retention-timer.ts";
 import type { ServerRuntime } from "./runtime.ts";
 
@@ -31,6 +32,8 @@ export interface LifecycleCell {
   bootFailure?: Promise<AdapterSetupResult | null>;
   /** `bootFailure` once settled (undefined while the checks run), so `setup()` need not wait a tick. */
   bootChecked?: AdapterSetupResult | null;
+  /** The one line of a half-finished restore: `setup()` throws it as it is. */
+  halfRestore?: Error;
   /** Fire-and-forget boot tasks (recovery, credential check) that teardown must outwait. */
   background?: Promise<unknown>[];
   /** Override of {@link BACKGROUND_DRAIN_MS} (tests). */
@@ -135,16 +138,44 @@ function trackSettlement(cell: LifecycleCell, promise: Promise<AdapterSetupResul
   );
 }
 
-/** First failing boot check (assembly, auth, AI), or null when all pass. */
+/**
+ * A restore that was killed while it swapped leaves a database and storage that may not belong
+ * together: fail before any setup, migration, consumer or retention run touches them.
+ */
+async function runRestoreCheck(
+  options: ResolvedShelfOptions,
+  logger: Logger,
+  cell: LifecycleCell,
+): Promise<AdapterSetupResult | null> {
+  const line = await halfRestore(options.database);
+  if (line === undefined) return null;
+  cell.halfRestore = new Error(line);
+  logger.error(line);
+  const { kind, name } = options.database.metadata;
+  return { ok: false, failures: [{ category: "database", kind, name, error: line }] };
+}
+
+/** First failing boot check (assembly, restore, auth, AI), or null when all pass. */
 async function firstBootFailure(
   options: ResolvedShelfOptions,
   logger: Logger,
+  cell: LifecycleCell,
 ): Promise<AdapterSetupResult | null> {
   const invalid = validateBootAssembly(adapterSourcesOf(options));
   if (invalid.length > 0) {
     logger.error({ failures: invalid }, "adapter validation failed");
     return { ok: false, failures: invalid };
   }
+  return (
+    (await runRestoreCheck(options, logger, cell)) ?? (await firstFailedCheck(options, logger))
+  );
+}
+
+/** The checks that load or call something, in order; the first failure stops them. */
+async function firstFailedCheck(
+  options: ResolvedShelfOptions,
+  logger: Logger,
+): Promise<AdapterSetupResult | null> {
   for (const [label, run] of [
     ["auth", runAuthSetup],
     ["ai", runAiSetup],
@@ -193,7 +224,9 @@ function kickSetup(
   // Auth is not an adapter: its one-shot boot validation runs first, then
   // the adapter setups. A failing secret check fails readiness, like others.
   const migrateOnly = cell.mode === "migrate";
-  const bootFailure = migrateOnly ? Promise.resolve(null) : firstBootFailure(options, logger);
+  const bootFailure = migrateOnly
+    ? runRestoreCheck(options, logger, cell)
+    : firstBootFailure(options, logger, cell);
   cell.bootFailure = bootFailure;
   bootFailure.then(
     (result) => {
@@ -393,6 +426,8 @@ function invalidSources(
 function refuseBootCheck(cell: LifecycleCell, failed: AdapterSetupResult | null | undefined): void {
   if (failed) {
     settleFailure(cell, failed);
+    // Our own line, naming the file and the ways out.
+    if (cell.halfRestore) throw cell.halfRestore;
     // Names only: a hook's own text stays in `failures` and the structured log, never the message.
     throw new AdapterLifecycleError("setup", failed.failures);
   }

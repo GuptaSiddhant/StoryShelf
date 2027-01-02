@@ -9,6 +9,7 @@ import {
   readdirSync,
   readFileSync,
   realpathSync,
+  renameSync,
   rmSync,
   statSync,
   truncateSync,
@@ -155,6 +156,45 @@ syncBuiltinESMExports();
 `;
   write(file, source);
   return file;
+}
+
+const MARKER = ".storyshelf-restoring-shelf.db";
+
+/** What a half-restored instance answers: writers refuse with one line, readers say it and go on. */
+async function expectRefused(dir: string, dataDir: string): Promise<void> {
+  const line = expect.stringMatching(
+    /A restore did not finish \(.*\.storyshelf-restoring-shelf\.db exists\)\. .*restore --from <file> --force.*backup-restore/u,
+  );
+  const out = join(mkdtempSync(join(tmpdir(), "storyshelf-out-")), "a.tar.gz");
+  for (const [command, ...args] of [
+    ["serve", "--port", "39117"],
+    ["migrate"],
+    ["purge"],
+    ["backup", "--out", out],
+    ["invite", "a@example.com"],
+  ]) {
+    // oxlint-disable-next-line no-await-in-loop -- one command at a time over the same instance
+    const result = await run(command ?? "", dir, ...args);
+    expect([command, result.code, result.stderr[0]]).toEqual([command, 1, line]);
+  }
+  expect(existsSync(out)).toBe(false);
+  expect((await run("check-storage", dir)).stderr[0]).toEqual(line);
+  expect((await run("doctor", dir)).stdout).toContainEqual(line);
+  expect(existsSync(join(dataDir, MARKER))).toBe(true);
+}
+
+/** The guide's way back from a killed restore, then the marker by hand. */
+function goBackByHand(dataDir: string): void {
+  const aside = readdirSync(dataDir).find((name) => name.startsWith(".storyshelf-replaced-"));
+  const from = aside === undefined ? undefined : join(dataDir, aside);
+  for (const name of from === undefined ? [] : readdirSync(from)) {
+    const old = join(from as string, name);
+    // Before its rename the database has two names (a hard link): the live one is already the old one.
+    if (name === "shelf.db" && statSync(old).ino === statSync(join(dataDir, name)).ino) continue;
+    rmSync(join(dataDir, name), { recursive: true, force: true });
+    renameSync(old, join(dataDir, name));
+  }
+  rmSync(join(dataDir, MARKER));
 }
 
 /** One tar member; `type` and `link` make it something else than a file. */
@@ -523,7 +563,7 @@ export default defineShelfInstance(async () => {
     expect((await run("restore", target.dir, "--from", harmless, "--force")).code).toBe(0);
   });
 
-  it("loses nothing when it is killed in the middle of the swap, and can be run again", async () => {
+  it("leaves an instance that refuses to start when killed in the swap, with two ways out", async () => {
     const archive = await backup((await instance("p1")).dir);
     // Old `content` and `p2` move out, new `content` and `p1` move in, then the database.
     const targets: { dir: string; dataDir: string }[] = [];
@@ -542,14 +582,44 @@ export default defineShelfInstance(async () => {
     });
     for (const { dir, dataDir } of await Promise.all(killed)) {
       expect(oldDataIn(dataDir)).toEqual(["p2", "p2 image", "p2 shared"]);
+      // oxlint-disable-next-line no-await-in-loop -- as below
+      await expectRefused(dir, dataDir);
+      const half = mkdtempSync(join(tmpdir(), "storyshelf-half-"));
+      cpSync(dataDir, half, { recursive: true, verbatimSymlinks: true });
+
       // oxlint-disable-next-line no-await-in-loop -- one instance at a time in this process
       const again = await run("restore", dir, "--from", archive, "--force");
       expect([again.code, again.stderr]).toEqual([0, []]);
       expect(sql(dataDir, "SELECT id FROM projects")).toEqual([{ id: "p1" }]);
       expect(readFileSync(join(dataDir, "content/shared"), "utf8")).toBe("p1 shared");
       expect(oldDataIn(dataDir)).toEqual(["p2", "p2 image", "p2 shared"]);
+      expect(existsSync(join(dataDir, MARKER))).toBe(false);
+      // oxlint-disable-next-line no-await-in-loop -- one server at a time
+      await (await startServerProcess(dir)).stop();
+
+      rmSync(dataDir, { recursive: true });
+      cpSync(half, dataDir, { recursive: true, verbatimSymlinks: true });
+      goBackByHand(dataDir);
+      // oxlint-disable-next-line no-await-in-loop -- one server at a time
+      await (await startServerProcess(dir)).stop();
+      expect(sql(dataDir, "SELECT id FROM projects")).toEqual([{ id: "p2" }]);
+      expect(readFileSync(join(dataDir, "content/shared"), "utf8")).toBe("p2 shared");
+      expect(readFileSync(join(dataDir, "p2/content/a.png"), "utf8")).toBe("p2 image");
     }
-  }, 60_000);
+  }, 90_000);
+
+  it("keeps the marker of a killed restore when the next one fails", async () => {
+    const archive = await backup((await instance("p1")).dir);
+    const { dir, dataDir } = await instance("p2");
+    write(join(dataDir, MARKER), "");
+    write(join(dataDir, "p1"), "mine");
+    const blocked = await run("restore", dir, "--from", archive, "--force");
+    expect([blocked.code, blocked.stderr[0]]).toEqual([
+      1,
+      expect.stringMatching(/The old data is back in place$/u),
+    ]);
+    expect(existsSync(join(dataDir, MARKER))).toBe(true);
+  });
 
   it("says what to do about a damaged database", async () => {
     const archive = await backup((await instance("p1")).dir);
@@ -706,16 +776,18 @@ describe("restore of a large archive", () => {
     expect([code, errors.join("")]).toEqual([1, expect.stringMatching(/interrupted by SIGTERM/u)]);
     expect(contents(target.dataDir)).toEqual(before);
 
-    const probe = { peak: 0 };
+    const probe = { peak: 0, samples: 0 };
     const start = process.memoryUsage().rss;
     const timer = setInterval(() => {
+      probe.samples += 1;
       probe.peak = Math.max(probe.peak, process.memoryUsage().rss - start);
     }, 20);
     const result = await run("restore", target.dir, "--from", archive, "--force");
     clearInterval(timer);
     expect(result.code).toBe(0);
     expect(statSync(join(target.dataDir, "content/large")).size).toBe(1024 ** 3);
-    expect(probe.peak).toBeGreaterThan(0);
+    // That it ran at all: RSS need not grow over the baseline when memory is reused.
+    expect(probe.samples).toBeGreaterThan(0);
     expect(probe.peak).toBeLessThan(400 * 1024 ** 2);
     // A real gigabyte, unlike the sparse original.
     rmSync(target.dir, { recursive: true });
