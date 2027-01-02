@@ -277,7 +277,8 @@ no-store`; never log a token (`redactSecrets`). Do not add routes under `/_s/` o
   or type narrowing is a contract step, allowed only one minor after the last release that used the
   thing. Rename = add, dual-write, drop over three releases. A new status value or job kind is read
   first and written one release later; backfills are batched, idempotent jobs, never boot work.
-  Until the claim filter and payload version land, ship no new job kind or status value. A schema
+  The database queue claims only the kinds its consumer handles and hands back a newer payload
+  version; bump a job's `payloadVersion` when an older consumer cannot read it. A schema
   change's changeset carries a `Schema:` line (`checkSchemaLine` fails a PR that touches a schema file without one; `Schema: none` does not count; release notes gain a "Database" section from them).
 - **Story sources.** Storybook is the only source; a new one is built into core (ADR 0001 amendment 2026-11-11), and no new Storybook-specific sites outside the files that hold them.
 
